@@ -1,0 +1,664 @@
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+
+import { AnimatedPressable } from '@/components/animated-pressable';
+import { AppIcon } from '@/components/app-icon';
+import { Chip } from '@/components/chip';
+import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
+import { PrimaryButton } from '@/components/primary-button';
+import { Screen } from '@/components/screen';
+import { ThemedText } from '@/components/themed-text';
+import { Colors, Spacing, themedStyles } from '@/constants/theme';
+import { openPreview } from '@/lib/open-preview';
+import {
+  DEFAULT_STYLE,
+  KIND_INFO,
+  KIND_SLOTS,
+  LABEL_GROUPS,
+  LABEL_PAGE,
+  LABEL_PRESETS,
+  MAX_PAGES,
+  buildLabelsHtml,
+  countLabels,
+  labelTitle,
+  parseBulk,
+  presetById,
+  specFromPreset,
+  type LabelGroup,
+  type LabelJob,
+  type LabelKind,
+  type LabelLayoutSpec,
+  type LabelSerial,
+  type LabelStyle,
+} from '@/lib/printables/labels';
+
+type Source = 'same' | 'list' | 'serial';
+type Group = LabelGroup | 'Custom';
+
+const KINDS = Object.keys(KIND_INFO) as LabelKind[];
+const DEFAULT_PRESET = 's-64x38';
+
+const CUSTOM_SPEC: LabelLayoutSpec = {
+  w: 60,
+  h: 40,
+  cols: 0,
+  rows: 0,
+  gapX: 2,
+  gapY: 2,
+  margin: 6,
+  offsetX: 0,
+  offsetY: 0,
+  single: false,
+};
+
+function num(value: string, fallback = 0) {
+  const n = Number(value.replace(',', '.'));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export default function LabelsScreen() {
+  const [kind, setKind] = useState<LabelKind>('address');
+  const [fields, setFields] = useState<Record<LabelKind, string[]>>(() => emptyFields());
+  const [source, setSource] = useState<Source>('same');
+  const [bulk, setBulk] = useState('');
+  const [serial, setSerial] = useState({ start: '1', step: '1', pad: '3', prefix: '', suffix: '', count: '24' });
+  const [copies, setCopies] = useState(8);
+
+  const [group, setGroup] = useState<Group>('Sticker sheets');
+  const [presetId, setPresetId] = useState(DEFAULT_PRESET);
+  const [custom, setCustom] = useState({ w: '60', h: '40', cols: '0', rows: '0', gapX: '2', gapY: '2', margin: '6' });
+  const [single, setSingle] = useState(false);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [startSlot, setStartSlot] = useState(1);
+
+  const [style, setStyle] = useState<LabelStyle>(DEFAULT_STYLE);
+  const [sheetPage, setSheetPage] = useState(0);
+
+  const info = KIND_INFO[kind];
+  const slots = KIND_SLOTS[kind];
+  const values = fields[kind];
+  const serialAllowed = info.serialSlot !== null;
+  const effectiveSource: Source = source === 'serial' && !serialAllowed ? 'same' : source;
+
+  const spec: LabelLayoutSpec = useMemo(() => {
+    const base =
+      group === 'Custom'
+        ? {
+            ...CUSTOM_SPEC,
+            w: num(custom.w, 60),
+            h: num(custom.h, 40),
+            cols: Math.max(0, Math.floor(num(custom.cols))),
+            rows: Math.max(0, Math.floor(num(custom.rows))),
+            gapX: num(custom.gapX, 2),
+            gapY: num(custom.gapY, 2),
+            margin: num(custom.margin, 6),
+          }
+        : specFromPreset(presetById(presetId) ?? LABEL_PRESETS[0]);
+    return { ...base, single, offsetX: offset.x, offsetY: offset.y };
+  }, [group, custom, presetId, single, offset]);
+
+  const job: LabelJob = useMemo(() => {
+    const serialJob: LabelSerial | null =
+      effectiveSource === 'serial'
+        ? {
+            start: Math.floor(num(serial.start, 1)),
+            step: Math.floor(num(serial.step, 1)) || 1,
+            pad: Math.max(0, Math.floor(num(serial.pad, 0))),
+            prefix: serial.prefix,
+            suffix: serial.suffix,
+            count: Math.max(1, Math.floor(num(serial.count, 1))),
+          }
+        : null;
+    return {
+      kind,
+      fields: values,
+      rows: effectiveSource === 'list' ? parseBulk(bulk) : undefined,
+      serial: serialJob,
+      copies,
+      layout: spec,
+      style,
+      startSlot,
+    };
+  }, [kind, values, effectiveSource, bulk, serial, copies, spec, style, startSlot]);
+
+  const counts = useMemo(() => countLabels(job), [job]);
+  const layout = counts.layout;
+  const perPage = layout.perPage;
+  const skip = single ? 0 : Math.min(perPage, Math.max(1, startSlot)) - 1;
+  const page = Math.min(sheetPage, counts.pages - 1);
+
+  const usesCode = KIND_INFO[kind].codeSlot !== null;
+  // Slots on the sheet being previewed: the first `pageSkip` are used up, then `pageUsed` are printed.
+  const pageSkip = page === 0 ? skip : 0;
+  const labelsBefore = Math.max(0, page * perPage - skip);
+  const pageUsed = Math.max(0, Math.min(perPage - pageSkip, counts.labels - labelsBefore));
+
+  function setField(index: number, text: string) {
+    setFields((current) => {
+      const next = { ...current, [kind]: [...current[kind]] };
+      next[kind][index] = text;
+      return next;
+    });
+  }
+
+  function pickKind(next: LabelKind) {
+    setKind(next);
+    if (source === 'serial' && KIND_INFO[next].serialSlot === null) setSource('same');
+  }
+
+  function openLabels() {
+    openPreview({ title: labelTitle(job), kind: 'label', html: buildLabelsHtml(job), pageCount: counts.pages });
+  }
+
+  const sizeText = `${trim(layout.w)} × ${trim(layout.h)} mm${layout.round ? ' round' : ''}`;
+  const layoutText = single
+    ? 'One label centred on each sheet'
+    : `${layout.cols} × ${layout.rows} = ${perPage} per sheet`;
+
+  return (
+    <Screen
+      title="Print labels"
+      subtitle="Pick a label size, fill it in, print on A4."
+      tabBar={false}
+      backdrop="flat"
+      footer={<PrimaryButton label={`Preview ${counts.labels} label${counts.labels === 1 ? '' : 's'}`} icon="pricetag" onPress={openLabels} />}>
+      <SettingGroup title="What to print">
+        <View style={styles.wrap}>
+          {KINDS.map((item) => (
+            <Chip key={item} label={KIND_INFO[item].label} selected={item === kind} onPress={() => pickKind(item)} />
+          ))}
+        </View>
+        <ThemedText type="caption" themeColor="textSecondary">
+          {info.hint}
+        </ThemedText>
+      </SettingGroup>
+
+      <SettingGroup title="Label size">
+        <View style={styles.wrap}>
+          {[...LABEL_GROUPS, 'Custom' as const].map((item) => (
+            <Chip
+              key={item}
+              label={item}
+              selected={item === group}
+              onPress={() => {
+                setGroup(item);
+                if (item !== 'Custom') {
+                  const first = LABEL_PRESETS.find((p) => p.group === item);
+                  if (first && presetById(presetId)?.group !== item) setPresetId(first.id);
+                }
+              }}
+            />
+          ))}
+        </View>
+        {group === 'Custom' ? (
+          <View style={styles.grid}>
+            <NumField label="Width (mm)" value={custom.w} onChange={(w) => setCustom({ ...custom, w })} />
+            <NumField label="Height (mm)" value={custom.h} onChange={(h) => setCustom({ ...custom, h })} />
+            <NumField label="Across (0 = auto)" value={custom.cols} onChange={(cols) => setCustom({ ...custom, cols })} />
+            <NumField label="Down (0 = auto)" value={custom.rows} onChange={(rows) => setCustom({ ...custom, rows })} />
+            <NumField label="Gap across (mm)" value={custom.gapX} onChange={(gapX) => setCustom({ ...custom, gapX })} />
+            <NumField label="Gap down (mm)" value={custom.gapY} onChange={(gapY) => setCustom({ ...custom, gapY })} />
+            <NumField label="Page margin (mm)" value={custom.margin} onChange={(margin) => setCustom({ ...custom, margin })} />
+          </View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
+            {LABEL_PRESETS.filter((p) => p.group === group).map((item) => (
+              <AnimatedPressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: item.id === presetId }}
+                onPress={() => setPresetId(item.id)}
+                style={[styles.preset, item.id === presetId && styles.presetOn]}>
+                <ThemedText type="smallBold" style={item.id === presetId ? styles.onInk : undefined} numberOfLines={1}>
+                  {item.name}
+                </ThemedText>
+                <ThemedText type="caption" style={item.id === presetId ? styles.onInkSoft : styles.muted} numberOfLines={1}>
+                  {item.hint}
+                </ThemedText>
+              </AnimatedPressable>
+            ))}
+          </ScrollView>
+        )}
+        <ThemedText type="caption" themeColor="textSecondary">
+          {`${sizeText} · ${layoutText}`}
+        </ThemedText>
+        {layout.clamped ? (
+          <ThemedText type="caption" style={styles.warn}>
+            That label is bigger than the sheet, so it was shrunk to fit A4.
+          </ThemedText>
+        ) : null}
+        {layout.tight && !single ? (
+          <ThemedText type="caption" style={styles.warn}>
+            This sheet is labelled right up to the paper edge. The print head cannot reach the outer 1 mm, so the edge labels may print slightly cut. Use the shift controls below, or cut your own labels from plain paper.
+          </ThemedText>
+        ) : null}
+      </SettingGroup>
+
+      <SettingGroup title="Label content">
+        {slots.map((slot, index) => (
+          <View key={`${kind}-${slot.key}`} style={styles.field}>
+            <ThemedText type="smallBold">{slot.label}</ThemedText>
+            <TextInput
+              value={values[index] ?? ''}
+              onChangeText={(text) => setField(index, text)}
+              placeholder={slot.placeholder}
+              placeholderTextColor={Colors.light.muted}
+              multiline={slot.multiline}
+              style={[controlStyles.input, slot.multiline && styles.multiline]}
+              keyboardType={slot.key.toLowerCase().includes('phone') ? 'phone-pad' : 'default'}
+            />
+          </View>
+        ))}
+      </SettingGroup>
+
+      <SettingGroup title="How many" note={manyNote(effectiveSource, kind)}>
+        <Segmented<Source>
+          value={effectiveSource}
+          onChange={setSource}
+          options={[
+            { value: 'same', label: 'Same label' },
+            { value: 'list', label: 'List' },
+            ...(serialAllowed ? [{ value: 'serial' as const, label: 'Numbers' }] : []),
+          ]}
+        />
+        {effectiveSource === 'list' ? (
+          <TextInput
+            value={bulk}
+            onChangeText={setBulk}
+            multiline
+            placeholder={slots.map((s) => s.label).join(' | ')}
+            placeholderTextColor={Colors.light.muted}
+            style={[controlStyles.input, styles.bulk]}
+            autoCapitalize="none"
+          />
+        ) : null}
+        {effectiveSource === 'serial' ? (
+          <View style={styles.grid}>
+            <NumField label="Start at" value={serial.start} onChange={(start) => setSerial({ ...serial, start })} />
+            <NumField label="Step" value={serial.step} onChange={(step) => setSerial({ ...serial, step })} />
+            <NumField label="Digits (zeros)" value={serial.pad} onChange={(pad) => setSerial({ ...serial, pad })} />
+            <NumField label="How many" value={serial.count} onChange={(count) => setSerial({ ...serial, count })} />
+            <TextField label="Before" value={serial.prefix} onChange={(prefix) => setSerial({ ...serial, prefix })} placeholder="SZ-" />
+            <TextField label="After" value={serial.suffix} onChange={(suffix) => setSerial({ ...serial, suffix })} placeholder="" />
+          </View>
+        ) : null}
+        {effectiveSource !== 'serial' ? (
+          <View style={styles.stepRow}>
+            <ThemedText type="small">{effectiveSource === 'list' ? 'Copies of each' : 'Number of labels'}</ThemedText>
+            <Stepper value={copies} min={1} max={effectiveSource === 'list' ? 50 : 500} onChange={setCopies} label="Copies" />
+          </View>
+        ) : null}
+      </SettingGroup>
+
+      <SettingGroup title="Placement">
+        <ToggleRow
+          title="One label per sheet"
+          hint="Centre a single label on each A4 page"
+          value={single}
+          onChange={(value) => {
+            setSingle(value);
+            setSheetPage(0);
+          }}
+        />
+        {!single ? (
+          <View style={styles.stepRow}>
+            <View style={styles.flex}>
+              <ThemedText type="small">Start at label no.</ThemedText>
+              <ThemedText type="caption" themeColor="textSecondary">
+                Skip labels you already used on the sheet
+              </ThemedText>
+            </View>
+            <Stepper value={skip + 1} min={1} max={Math.max(1, perPage)} onChange={setStartSlot} label="Start position" />
+          </View>
+        ) : null}
+        <View style={styles.stepRow}>
+          <View style={styles.flex}>
+            <ThemedText type="small">Shift sideways (mm)</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              Fixes a sheet that prints a little off
+            </ThemedText>
+          </View>
+          <Stepper value={offset.x} min={-10} max={10} onChange={(x) => setOffset({ ...offset, x })} label="Sideways shift" />
+        </View>
+        <View style={styles.stepRow}>
+          <ThemedText type="small" style={styles.flex}>
+            Shift up/down (mm)
+          </ThemedText>
+          <Stepper value={offset.y} min={-10} max={10} onChange={(y) => setOffset({ ...offset, y })} label="Vertical shift" />
+        </View>
+      </SettingGroup>
+
+      <SettingGroup title="Look">
+        <Segmented<LabelStyle['border']>
+          value={style.border}
+          onChange={(border) => setStyle({ ...style, border })}
+          options={[
+            { value: 'none', label: 'No border' },
+            { value: 'dashed', label: 'Cut guide' },
+            { value: 'solid', label: 'Solid' },
+          ]}
+        />
+        <Segmented<LabelStyle['align']>
+          value={style.align}
+          onChange={(align) => setStyle({ ...style, align })}
+          options={[
+            { value: 'left', label: 'Left' },
+            { value: 'center', label: 'Centre' },
+            { value: 'right', label: 'Right' },
+          ]}
+        />
+        {usesCode ? (
+          <Segmented<LabelStyle['codeType']>
+            value={style.codeType}
+            onChange={(codeType) => setStyle({ ...style, codeType })}
+            options={[
+              { value: 'barcode', label: 'Barcode' },
+              { value: 'qr', label: 'QR code' },
+            ]}
+          />
+        ) : null}
+        <ToggleRow title="Bold text" value={style.bold} onChange={(bold) => setStyle({ ...style, bold })} />
+        {!layout.round ? (
+          <View style={styles.stepRow}>
+            <ThemedText type="small" style={styles.flex}>
+              Rounded corners (mm)
+            </ThemedText>
+            <Stepper value={Math.round(style.radius)} min={0} max={10} onChange={(radius) => setStyle({ ...style, radius })} label="Corner radius" />
+          </View>
+        ) : null}
+        <View style={styles.stepRow}>
+          <View style={styles.flex}>
+            <ThemedText type="small">Text size (pt)</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              {style.fontPt === 0 ? 'Auto: the largest size that fits' : 'Fixed size, 0 = auto'}
+            </ThemedText>
+          </View>
+          <Stepper value={style.fontPt} min={0} max={60} onChange={(fontPt) => setStyle({ ...style, fontPt })} label="Text size" />
+        </View>
+      </SettingGroup>
+
+      <SettingGroup
+        title="Sheet preview"
+        note={`${counts.labels} label${counts.labels === 1 ? '' : 's'} · ${counts.pages} sheet${counts.pages === 1 ? '' : 's'}${
+          counts.truncated ? ` (limited to ${MAX_PAGES} sheets)` : ''
+        }`}>
+        <SheetPreview
+          cols={layout.cols}
+          rows={layout.rows}
+          xs={layout.xs}
+          ys={layout.ys}
+          w={layout.w}
+          h={layout.h}
+          round={layout.round}
+          used={pageUsed}
+          skip={pageSkip}
+        />
+        {counts.pages > 1 ? (
+          <View style={styles.pager}>
+            <AnimatedPressable
+              accessibilityLabel="Previous sheet"
+              disabled={page === 0}
+              onPress={() => setSheetPage(page - 1)}
+              style={[styles.pagerButton, page === 0 && styles.dim]}>
+              <AppIcon name="chevron-back" size={20} color={Colors.light.text} />
+            </AnimatedPressable>
+            <ThemedText type="smallBold">
+              Sheet {page + 1} of {counts.pages}
+            </ThemedText>
+            <AnimatedPressable
+              accessibilityLabel="Next sheet"
+              disabled={page >= counts.pages - 1}
+              onPress={() => setSheetPage(page + 1)}
+              style={[styles.pagerButton, page >= counts.pages - 1 && styles.dim]}>
+              <AppIcon name="chevron-forward" size={20} color={Colors.light.text} />
+            </AnimatedPressable>
+          </View>
+        ) : null}
+        <ThemedText type="caption" themeColor="textSecondary">
+          The A4 printer prints on plain paper. For sticky labels, use a sticker sheet of the same size. The page here is A4,{' '}
+          {LABEL_PAGE.width} × 297 mm, and the print head leaves the outer 1 mm blank.
+        </ThemedText>
+      </SettingGroup>
+    </Screen>
+  );
+}
+
+function SheetPreview({
+  cols,
+  rows,
+  xs,
+  ys,
+  w,
+  h,
+  round,
+  used,
+  skip,
+}: {
+  cols: number;
+  rows: number;
+  xs: number[];
+  ys: number[];
+  w: number;
+  h: number;
+  round: boolean;
+  used: number;
+  skip: number;
+}) {
+  // Slots on this sheet: the first `skip` are blank (used up), the next `used` are printed.
+  const cells = [];
+  const total = cols * rows;
+  for (let slot = 0; slot < total; slot += 1) {
+    const col = slot % cols;
+    const row = Math.floor(slot / cols);
+    const state = slot < skip ? 'skipped' : slot < skip + used ? 'used' : 'empty';
+    cells.push(
+      <View
+        key={slot}
+        style={[
+          styles.cell,
+          state === 'used' && styles.cellUsed,
+          state === 'skipped' && styles.cellSkipped,
+          {
+            left: `${(xs[col] / LABEL_PAGE.width) * 100}%`,
+            top: `${(ys[row] / LABEL_PAGE.height) * 100}%`,
+            width: `${(w / LABEL_PAGE.width) * 100}%`,
+            height: `${(h / LABEL_PAGE.height) * 100}%`,
+            borderRadius: round ? 999 : 2,
+          },
+        ]}
+      />
+    );
+  }
+  return (
+    <View accessible accessibilityLabel={`Sheet preview: ${cols} across, ${rows} down`} style={styles.sheetShadow}>
+      <View style={styles.sheet}>{cells}</View>
+    </View>
+  );
+}
+
+function NumField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <View style={styles.gridItem}>
+      <ThemedText type="caption" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        keyboardType="decimal-pad"
+        placeholderTextColor={Colors.light.muted}
+        style={[controlStyles.input, styles.numInput]}
+      />
+    </View>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <View style={styles.gridItem}>
+      <ThemedText type="caption" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        autoCapitalize="characters"
+        placeholderTextColor={Colors.light.muted}
+        style={[controlStyles.input, styles.numInput]}
+      />
+    </View>
+  );
+}
+
+function emptyFields(): Record<LabelKind, string[]> {
+  const out = {} as Record<LabelKind, string[]>;
+  for (const kind of KINDS) out[kind] = KIND_SLOTS[kind].map(() => '');
+  return out;
+}
+
+function trim(value: number) {
+  return String(Math.round(value * 10) / 10);
+}
+
+function manyNote(source: Source, kind: LabelKind) {
+  if (source === 'list') return 'One label per line. Separate the fields with | (a bar), for example: ' + KIND_SLOTS[kind].map((s) => s.label).join(' | ');
+  if (source === 'serial') return 'Numbers go on the first filled field of the label, one label per number.';
+  return 'The same label, repeated.';
+}
+
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    wrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.two,
+    },
+    field: {
+      gap: 6,
+    },
+    multiline: {
+      minHeight: 88,
+      paddingTop: 12,
+      textAlignVertical: 'top',
+    },
+    bulk: {
+      minHeight: 120,
+      paddingTop: 12,
+      textAlignVertical: 'top',
+    },
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.two,
+    },
+    gridItem: {
+      width: '48%',
+      flexGrow: 1,
+      gap: 4,
+    },
+    numInput: {
+      minHeight: 48,
+    },
+    presetRow: {
+      gap: Spacing.two,
+      paddingVertical: 2,
+    },
+    preset: {
+      minWidth: 128,
+      minHeight: 56,
+      borderRadius: 16,
+      paddingHorizontal: Spacing.three,
+      paddingVertical: 8,
+      backgroundColor: Colors.light.surface,
+      borderWidth: 1,
+      borderColor: Colors.light.borderStrong,
+      justifyContent: 'center',
+    },
+    presetOn: {
+      backgroundColor: Colors.light.primaryInk,
+      borderColor: Colors.light.primaryInk,
+    },
+    onInk: {
+      color: Colors.light.white,
+    },
+    onInkSoft: {
+      color: Colors.light.white,
+      opacity: 0.85,
+    },
+    muted: {
+      color: Colors.light.muted,
+    },
+    warn: {
+      color: Colors.light.danger,
+    },
+    flex: {
+      flex: 1,
+    },
+    stepRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: Spacing.two,
+    },
+    sheetShadow: {
+      alignSelf: 'center',
+      width: '70%',
+      maxWidth: 300,
+      aspectRatio: LABEL_PAGE.width / LABEL_PAGE.height,
+      boxShadow: '0 14px 30px rgba(0, 92, 42, 0.16)',
+      elevation: 4,
+    },
+    sheet: {
+      flex: 1,
+      backgroundColor: Colors.light.paper,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: Colors.light.border,
+      overflow: 'hidden',
+    },
+    cell: {
+      position: 'absolute',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: Colors.light.borderStrong,
+      borderStyle: 'dashed',
+    },
+    cellUsed: {
+      backgroundColor: Colors.light.primary,
+      borderStyle: 'solid',
+      opacity: 0.85,
+    },
+    cellSkipped: {
+      backgroundColor: Colors.light.border,
+    },
+    pager: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.three,
+    },
+    pagerButton: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: Colors.light.surface,
+      borderWidth: 1,
+      borderColor: Colors.light.borderStrong,
+    },
+    dim: {
+      opacity: 0.4,
+    },
+  })
+);

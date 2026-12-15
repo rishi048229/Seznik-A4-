@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#999999"
+    android:gravity="center"
+    android:orientation="vertical"
+    tools:context=".MainActivity">
+
+    <TextView
+        android:id="@+id/name_tv"
+        android:layout_width="120dp"
+        android:layout_height="40dp"
+        android:background="@color/white"
+        android:gravity="center"
+        android:onClick="scan"
+        android:text="not connected" />
+
+    <Button
+        android:layout_width="120dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="10dp"
+        android:onClick="connect"
+        android:text="connect" />
+
+    <Button
+        android:layout_width="120dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="10dp"
+        android:onClick="disconnect"
+        android:text="disconnect" />
+
+
+    <Button
+        android:layout_width="120dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="10dp"
+        android:onClick="getInfo"
+        android:text="get info" />
+
+    <Button
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:onClick="testPage"
+        android:text="TEST PAGE"
+        android:layout_marginTop="10dp"
+        />
+
+    <Button
+        android:layout_width="120dp"
+        android:layout_height="40dp"
+        android:onClick="print"
+        android:layout_marginTop="10dp"
+        android:text="PRINT" />
+
+</LinearLayout>

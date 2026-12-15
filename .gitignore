@@ -41,3 +41,23 @@ example
 # generated native folders
 /ios
 /android
+
+# Local over-the-air updates (npm run ota:publish)
+ota-updates/
+builds/
+
+# Release signing (never commit: see scripts/release/README.md)
+keystore.properties
+*.keystore
+
+# Native module build output, JVM crash logs, IDE files
+modules/*/android/build/
+modules/*/android/.cxx/
+**/.cxx/
+hs_err_pid*.log
+replay_pid*.log
+.idea/
+backend/cdk.out/
+backend/dist/
+.env
+.env.local

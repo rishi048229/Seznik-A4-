@@ -1,0 +1,32 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.a4print'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.thermalprinter"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+}
+
+repositories {
+  maven { url 'https://gitee.com/it_space/bluetooth-sdk/raw/master' }
+}
+
+dependencies {
+  implementation "androidx.activity:activity:1.11.0"
+  implementation files("libs/print-sdk.jar")
+
+  // On-device vision (text, document scanner, cut-outs). Bundled text models work offline.
+  implementation "com.google.mlkit:text-recognition:16.0.1"
+  implementation "com.google.mlkit:text-recognition-devanagari:16.0.1"
+  implementation "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"
+  implementation "com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1"
+  implementation "com.google.android.gms:play-services-base:18.11.1"
+}

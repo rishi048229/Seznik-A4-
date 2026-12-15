@@ -1,0 +1,61 @@
+/* ---------- Hero printer scene ---------- */
+.printer-scene { position: relative; width: 100%; max-width: 600px; aspect-ratio: 1 / 1.02; margin: 0 auto; isolation: isolate; }
+.printer-scene .ps-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ps-glow {
+  position: absolute; inset: 12% 8% 10%; border-radius: 50%; z-index: -2;
+  background: radial-gradient(circle at 50% 55%, rgba(0, 180, 81, 0.32), rgba(255, 183, 164, 0.18) 45%, transparent 70%); filter: blur(30px);
+}
+.ps-ring { position: absolute; inset: 2%; width: 96%; height: 96%; z-index: -1; stroke: var(--green); opacity: 0.5; animation: ps-spin 60s linear infinite; }
+@keyframes ps-spin { to { transform: rotate(360deg); } }
+
+.ps-phone {
+  position: absolute; left: -3%; top: 44%; width: 22%; aspect-ratio: 9 / 18.5; border-radius: 22px; padding: 6px;
+  background: #121815; box-shadow: 0 24px 50px rgba(0, 40, 18, 0.35), inset 0 0 0 1.5px #3a4540; rotate: -10deg;
+}
+.ps-phone-screen {
+  height: 100%; border-radius: 17px; background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 6%;
+  padding: 12% 8% 10%; overflow: hidden;
+}
+.ps-phone-bar { width: 34%; height: 5px; border-radius: 3px; background: var(--border-strong); }
+.ps-phone-title { font-size: clamp(8px, 1.3vw, 11px); font-weight: 700; color: var(--text); white-space: nowrap; }
+.ps-phone-thumb { flex: 1; width: 82%; display: grid; place-items: center; min-height: 0; }
+.ps-phone-thumb svg { max-height: 100%; width: 100%; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15)); }
+.ps-phone-btn {
+  width: 100%; text-align: center; padding: 7% 0; border-radius: 999px; background: var(--brand-gradient); color: #fff;
+  font-size: clamp(8px, 1.3vw, 12px); font-weight: 700;
+}
+.ps-chip {
+  position: absolute; padding: 9px 15px; border-radius: 999px; font-size: clamp(12px, 1.3vw, 14px); font-weight: 600; white-space: nowrap;
+  background: var(--glass); border: 1px solid var(--glass-border); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow); color: var(--text);
+}
+.ps-chip b { color: var(--primary-text); font-weight: 900; }
+.ps-chip.c1 { right: -2%; top: 16%; }
+.ps-chip.c2 { left: 2%; top: 20%; }
+.ps-chip.c3 { right: 0; top: 56%; }
+.ps-caption {
+  position: absolute; left: 50%; bottom: -2%; translate: -50% 0; display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 13.5px; font-weight: 600;
+  color: var(--text-2); white-space: nowrap; box-shadow: var(--shadow);
+}
+.ps-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.ps-dot.on { background: #ff8a5c; animation: ps-blink 0.7s infinite; }
+@keyframes ps-blink { 50% { opacity: 0.3; } }
+.printer-scene.compact .ps-phone { top: 48%; }
+@media (max-width: 560px) { .ps-chip.c2 { display: none; } }
+
+/* ---------- Step scenes ---------- */
+.step-scene { position: relative; width: 100%; }
+.connect-scene svg { width: 100%; height: auto; display: block; overflow: visible; }
+.step-status { text-align: center; margin-top: 6px; font-weight: 700; color: var(--text-2); min-height: 24px; }
+.step-status .ok { color: var(--primary-text); }
+.pick-scene { height: 260px; display: grid; place-items: center; }
+.pick-card { position: absolute; width: 112px; border-radius: 8px; box-shadow: 0 10px 24px rgba(0, 40, 18, 0.18); }
+.pick-card svg { display: block; width: 100%; height: auto; border-radius: 6px; }
+.pick-ring { position: absolute; inset: -6px; border-radius: 12px; border: 3px solid var(--green); pointer-events: none; }
+
+/* ---------- Thermal dots ---------- */
+.thermal-sheet {
+  background: #fff; border-radius: 18px; padding: clamp(14px, 2.4vw, 28px); box-shadow: 0 30px 60px rgba(0, 40, 18, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+@media (prefers-reduced-motion: reduce) { .ps-ring, .ps-dot.on { animation: none; } }

@@ -1,0 +1,158 @@
+import { deflate } from 'pako';
+
+import { CODECS, ESC, TSPL, concat, escImageHeader, type PaperType, type PrinterModel } from './protocol';
+
+/** RGBA pixels, as ImageData has them. */
+export type PixelSource = { width: number; height: number; data: Uint8ClampedArray | Uint8Array };
+
+/** 1 bit per dot, rows padded to whole bytes, most significant bit first, 1 = black. */
+export type Raster = { width: number; height: number; rowBytes: number; bits: Uint8Array };
+
+export type RasterOptions = {
+  /** Grey level (0–255) below which a dot prints black. Default 128. */
+  threshold?: number;
+  /** Floyd–Steinberg dithering for photos. The threshold then shifts how dark the result is. */
+  dither?: boolean;
+};
+
+/**
+ * Turns pixels into printer dots.
+ * - Threshold: exactly the SDK's bmp2Gray (print model 1): transparent and pure white are paper,
+ *   anything else is black when (int)(0.3 R + 0.59 G + 0.11 B) is below the threshold.
+ * - Dither: the phone app's Dots.dither (Documents.kt), in 32-bit float like the Kotlin code.
+ */
+export function toRaster(image: PixelSource, options: RasterOptions = {}): Raster {
+  const { width, height, data } = image;
+  const threshold = Math.max(1, Math.min(254, Math.round(options.threshold ?? 128)));
+  const rowBytes = (width + 7) >> 3;
+  const bits = new Uint8Array(rowBytes * height);
+
+  if (!options.dither) {
+    for (let y = 0; y < height; y++) {
+      const row = y * rowBytes;
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const a = data[i + 3];
+        if (a === 0 || (a === 255 && r === 255 && g === 255 && b === 255)) continue;
+        // Same order of double operations as the SDK, so borderline greys land the same way.
+        if (Math.trunc(b * 0.11 + (g * 0.59 + r * 0.3)) < threshold) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+    return { width, height, rowBytes, bits };
+  }
+
+  const f = Math.fround;
+  const R = f(0.299);
+  const G = f(0.587);
+  const B = f(0.114);
+  const darker = threshold - 128;
+  let current = new Float32Array(width + 2);
+  let next = new Float32Array(width + 2);
+  for (let y = 0; y < height; y++) {
+    next.fill(0);
+    const row = y * rowBytes;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const a = data[i + 3];
+      const lum = f(f(f(R * data[i]) + f(G * data[i + 1])) + f(B * data[i + 2]));
+      const alpha = f(a / 255);
+      const paper = f(f(f(lum * a) / 255) + f(255 * f(1 - alpha)));
+      const value = f(f(paper - darker) + current[x + 1]);
+      const black = value < 128;
+      const error = f(value - (black ? 0 : 255));
+      if (black) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+      current[x + 2] = f(current[x + 2] + f(f(error * 7) / 16));
+      next[x] = f(next[x] + f(f(error * 3) / 16));
+      next[x + 1] = f(next[x + 1] + f(f(error * 5) / 16));
+      next[x + 2] = f(next[x + 2] + f(error / 16));
+    }
+    const swap = current;
+    current = next;
+    next = swap;
+  }
+  return { width, height, rowBytes, bits };
+}
+
+/**
+ * The image payload for a model: the vendor's byte substitution (A80, labels), then zlib.
+ * A80 and Y50 use a 1 KB zlib window (windowBits 10), as libPrinterNative does; their firmware
+ * may not have room for a bigger one.
+ */
+export function compressRaster(model: PrinterModel, raster: Raster): Uint8Array {
+  const codec = CODECS[model.id];
+  let input = raster.bits;
+  if (codec.table) {
+    const table = codec.table;
+    input = new Uint8Array(raster.bits.length);
+    for (let i = 0; i < input.length; i++) input[i] = table[raster.bits[i]];
+  }
+  return deflate(input, { level: -1, windowBits: codec.windowBits, memLevel: 8, strategy: 0 });
+}
+
+export type PageJobOptions = {
+  paper: PaperType;
+  /** SDK density 0–15, or null to keep the printer's own setting. */
+  density: number | null;
+  /** Paper pushed out after a copy on continuous paper, in dots. */
+  feedDots: number;
+  /** 1-based copy number of this page and how many copies there are. */
+  copyIndex: number;
+  copies: number;
+};
+
+/**
+ * One copy of one page for the A80 / Y50, in the order A80Printer.printNext builds it
+ * (vendor Printer_A80 / Printer_Y50).
+ */
+export function escPageJob(model: PrinterModel, raster: Raster, data: Uint8Array, options: PageJobOptions): Uint8Array {
+  const { paper, copyIndex, copies } = options;
+  const marked = paper !== 'continuous';
+  const parts: Uint8Array[] = [ESC.enable, ESC.setPaperType(paper)];
+  if (options.density !== null && options.density >= 0) parts.push(ESC.setDensity(options.density));
+  if (model.id === 'A80') {
+    parts.push(ESC.setPaperWidth(model.paperWidthMm));
+    // Gap and black-mark paper: pull back to the mark before the first copy; black mark every copy. Never on tattoo paper.
+    if (paper !== 'tattoo' && ((marked && copyIndex === 1) || paper === 'blackmark')) parts.push(ESC.backoff);
+  } else if (marked && copyIndex === 1) {
+    parts.push(ESC.backoff);
+  }
+  parts.push(escImageHeader(raster.rowBytes, raster.height, data.length), data);
+  if (marked) {
+    parts.push(ESC.fixedPoint);
+    if (copyIndex >= copies) parts.push(ESC.forward);
+  } else {
+    parts.push(ESC.feed(options.feedDots));
+  }
+  parts.push(ESC.disable);
+  return concat(parts);
+}
+
+/** One label for a TSPL printer, as A80Printer's tsplNext (vendor Printer_TSPL) builds it. */
+export function tsplLabelJob(
+  model: PrinterModel,
+  raster: Raster,
+  data: Uint8Array,
+  options: { paper: PaperType; density: number | null; speed?: number }
+): Uint8Array {
+  const heightMm = Math.max(1, Math.ceil(raster.height / model.dotsPerMm));
+  const parts: Uint8Array[] = [
+    TSPL.size(model.paperWidthMm, heightMm),
+    TSPL.paper(options.paper),
+    TSPL.density(options.density !== null && options.density >= 0 ? options.density : 8),
+    TSPL.speed(options.speed ?? 3),
+    TSPL.cls,
+    TSPL.bitmapHeader(raster.rowBytes, raster.height, data.length),
+    data,
+    TSPL.print(1),
+  ];
+  if (options.paper === 'gap') parts.push(TSPL.gapOn);
+  return concat(parts);
+}
+
+/** Label height in mm, for pacing: TSPL printers send no "done". */
+export function labelHeightMm(model: PrinterModel, raster: Raster) {
+  return Math.max(1, Math.ceil(raster.height / model.dotsPerMm));
+}

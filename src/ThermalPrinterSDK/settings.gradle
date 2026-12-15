@@ -1,0 +1,19 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven { url 'https://gitee.com/it_space/bluetooth-sdk/raw/master' }
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://gitee.com/it_space/bluetooth-sdk/raw/master' }
+    }
+}
+
+rootProject.name = "Thermal Printer"
+include ':app'

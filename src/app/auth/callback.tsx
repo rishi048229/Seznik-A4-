@@ -1,0 +1,25 @@
+import { type Href, router } from 'expo-router';
+import { useEffect } from 'react';
+import { ActivityIndicator } from 'react-native';
+
+import { Screen } from '@/components/screen';
+import { ThemedText } from '@/components/themed-text';
+
+/**
+ * Google sends the browser back to a4app://auth/callback. The sign-in itself finishes in the
+ * screen that opened the browser; this only gives the link somewhere to land.
+ */
+export default function AuthCallbackScreen() {
+  useEffect(() => {
+    const id = setTimeout(() => router.replace('/account' as Href), 1500);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <Screen title="Signing you in…" tabBar={false} back={false}>
+      <ActivityIndicator />
+      <ThemedText type="small" themeColor="textSecondary">
+        One moment.
+      </ThemedText>
+    </Screen>
+  );
+}

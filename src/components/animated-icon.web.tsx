@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { Keyframe, Easing } from 'react-native-reanimated';
 
 import classes from './animated-icon.module.css';
+import { themedStyles } from '@/constants/theme';
 const DURATION = 300;
 
 export function AnimatedSplashOverlay() {
@@ -72,7 +73,8 @@ export function AnimatedIcon() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() =>
+  StyleSheet.create({
   container: {
     alignItems: 'center',
     width: '100%',
@@ -105,4 +107,5 @@ const styles = StyleSheet.create({
     height: 128,
     position: 'absolute',
   },
-});
+})
+);

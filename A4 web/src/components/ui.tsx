@@ -1,0 +1,382 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Bluetooth, ExternalLink, Printer } from 'lucide-react';
+import { Link } from 'react-router';
+
+import { A4Preview } from '~/components/A4Preview';
+import { openHtmlInTab, printHtml } from '~/lib/print';
+import { addJob } from '~/lib/jobs';
+import { emitStorageWrite, onExternalWrite } from '~/lib/storageEvents';
+import { cancelPrint, connectPrinter, printHtmlToPrinter, printerSupport, PrinterError, usePrinter } from '~/lib/printer';
+
+/* ---------- Form controls ---------- */
+
+type TextProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  hint?: string;
+  type?: 'text' | 'number' | 'date' | 'tel' | 'email' | 'month' | 'url' | 'password';
+  autoComplete?: string;
+  multiline?: boolean;
+  rows?: number;
+};
+
+export function TextField({ label, value, onChange, placeholder, hint, type = 'text', multiline, rows, autoComplete }: TextProps) {
+  return (
+    <label className="field">
+      <span>
+        {label} {hint ? <em className="hint">· {hint}</em> : null}
+      </span>
+      {multiline ? (
+        <textarea className="input" value={value} rows={rows ?? 4} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      ) : (
+        <input
+          className="input"
+          type={type}
+          autoComplete={autoComplete}
+          inputMode={type === 'number' ? 'decimal' : undefined}
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </label>
+  );
+}
+
+export function Segmented<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label?: string;
+  value: T;
+  options: readonly (T | { value: T; label: string })[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="field">
+      {label ? <span>{label}</span> : null}
+      <div className="segmented" role="group" aria-label={label}>
+        {options.map((option) => {
+          const item = typeof option === 'object' ? option : { value: option, label: String(option) };
+          return (
+            <button key={String(item.value)} type="button" aria-pressed={item.value === value} onClick={() => onChange(item.value)}>
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Bigger choices with a hint line (templates, styles, layouts). */
+export function ChoiceGrid<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label?: string;
+  value: T;
+  options: readonly { value: T; label: string; hint?: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="field">
+      {label ? <span>{label}</span> : null}
+      <div className="choice-grid">
+        {options.map((option) => (
+          <button key={option.value} type="button" className="choice" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
+            <b>{option.label}</b>
+            {option.hint ? <small>{option.hint}</small> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="toggle">
+      {label}
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}
+
+export function Group({ title, icon, children }: { title?: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="card group">
+      {title ? (
+        <h3 className="group-title">
+          {icon}
+          {title}
+        </h3>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+export function PhotoInput({
+  label,
+  multiple,
+  onPick,
+}: {
+  label: string;
+  multiple?: boolean;
+  onPick: (files: File[]) => void;
+}) {
+  return (
+    <label className="btn btn-ghost btn-block" style={{ cursor: 'pointer' }}>
+      {label}
+      <input
+        type="file"
+        accept="image/*"
+        multiple={multiple}
+        hidden
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = '';
+          if (files.length) onPick(files);
+        }}
+      />
+    </label>
+  );
+}
+
+/* ---------- Page layout ---------- */
+
+export function PageHead({
+  title,
+  caption,
+  back = '/studio',
+  right,
+  eyebrow,
+}: {
+  title: string;
+  caption?: string;
+  back?: string;
+  right?: ReactNode;
+  /** Small coloured line above the title, like the app's screen eyebrows ("Bill book", "Create"). */
+  eyebrow?: string;
+}) {
+  return (
+    <div className="page-head fade-in">
+      <Link to={back} className="icon-btn back" aria-label="Back">
+        <ArrowLeft size={20} />
+      </Link>
+      <div className="grow">
+        {eyebrow ? <p className="page-eyebrow">{eyebrow}</p> : null}
+        <h1 className="title">{title}</h1>
+        {caption ? <p className="muted small">{caption}</p> : null}
+      </div>
+      {right ? <div className="page-head-right">{right}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * The standard tool page: form on the left, live A4 preview on the right, Print on top of the preview.
+ * Every document page uses this so they all look and behave the same.
+ */
+export function EditorPage({
+  title,
+  caption,
+  back,
+  html,
+  fileName,
+  kind = 'document',
+  children,
+  canPrint = true,
+  emptyHint,
+  eyebrow,
+}: {
+  title: string;
+  /** Small line above the title (see PageHead). */
+  eyebrow?: string;
+  caption?: string;
+  back?: string;
+  /** The full print document (wrapPrintHtml output). */
+  html: string;
+  /** Used for the PDF name and the jobs list. */
+  fileName?: string;
+  kind?: string;
+  children: ReactNode;
+  canPrint?: boolean;
+  /** Shown instead of the preview while there is nothing to print yet. */
+  emptyHint?: string;
+}) {
+  const name = fileName || title;
+  return (
+    <>
+      <PageHead title={title} caption={caption} back={back} eyebrow={eyebrow} />
+      <div className="editor">
+        <div className="editor-form fade-in">{children}</div>
+        <div className="editor-preview fade-in" id="preview">
+          <div className="preview-head">
+            <span className="preview-dot" aria-hidden />
+            <b>Preview</b>
+            <span className="caption">What prints is what you see</span>
+          </div>
+          <PrintBar html={html} name={name} kind={kind} disabled={!canPrint} />
+          {emptyHint && !canPrint ? (
+            <div className="card empty">
+              <Printer size={34} />
+              <p>{emptyHint}</p>
+            </div>
+          ) : (
+            <A4Preview html={html} />
+          )}
+        </div>
+      </div>
+      <a href="#preview" className="btn btn-primary jump-preview">
+        <Printer size={18} /> Preview & print
+      </a>
+    </>
+  );
+}
+
+export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string; name: string; kind: string; disabled?: boolean; onPrint?: () => void }) {
+  const [toast, setToast] = useToast();
+  const printer = usePrinter();
+  const support = printerSupport();
+  const busy = printer.status === 'connecting' || printer.status === 'printing';
+
+  /** Straight to the Seznik printer: connects first (browser chooser) if needed. */
+  async function printDirect() {
+    if (!support.any) {
+      setToast(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Print or Save PDF.' : 'Open this site in Chrome or Edge to print directly');
+      return;
+    }
+    try {
+      if (printer.status !== 'connected') {
+        // Computers reach the printer as a paired Bluetooth serial port; Android Chrome only has Web Bluetooth.
+        await connectPrinter(support.platform === 'desktop' && support.serial ? 'serial' : undefined);
+      }
+      addJob({ title: name, kind, html });
+      onPrint?.();
+      await printHtmlToPrinter(html);
+      setToast('Printed');
+    } catch (error) {
+      if (error instanceof PrinterError && error.code === 'cancelled') return;
+      setToast(error instanceof Error ? error.message : 'Could not print');
+    }
+  }
+
+  const progress = printer.progress;
+  const label =
+    printer.status === 'connecting'
+      ? 'Connecting…'
+      : printer.status === 'printing'
+        ? progress && progress.pages > 1
+          ? `Printing ${progress.page}/${progress.pages}…`
+          : 'Printing…'
+        : printer.status === 'connected'
+          ? `Print on ${printer.device?.modelLabel ?? 'Seznik'}`
+          : 'Print on Seznik';
+
+  return (
+    <div className="preview-bar">
+      <button className="btn btn-primary print-direct" disabled={disabled || busy} onClick={printDirect} title={support.any ? 'Print straight to your Seznik printer' : 'Needs Chrome or Edge'}>
+        {printer.status === 'connected' || busy ? <Printer size={18} /> : <Bluetooth size={18} />} {label}
+        {printer.status === 'printing' && progress ? <span className="print-progress" style={{ width: `${Math.round(progress.fraction * 100)}%` }} /> : null}
+      </button>
+      {printer.status === 'printing' ? (
+        <button className="btn btn-ghost btn-sm" onClick={() => cancelPrint()}>
+          Stop
+        </button>
+      ) : null}
+      <button
+        className="btn btn-ghost"
+        disabled={disabled}
+        title="Any printer on this computer, through the browser's print dialog"
+        onClick={() => {
+          addJob({ title: name, kind, html });
+          onPrint?.();
+          printHtml(html, name);
+        }}>
+        <Printer size={18} /> Print…
+      </button>
+      <button
+        className="btn btn-ghost"
+        disabled={disabled}
+        title="Choose “Save as PDF” as the printer"
+        onClick={() => {
+          addJob({ title: name, kind, html });
+          onPrint?.();
+          printHtml(html, name);
+          setToast('Pick “Save as PDF” in the printer list');
+        }}>
+        Save PDF
+      </button>
+      <span className="spacer" />
+      <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
+        <ExternalLink size={16} /> Open
+      </button>
+      {toast}
+    </div>
+  );
+}
+
+export function useToast(): [ReactNode, (message: string) => void] {
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), 2600);
+    return () => clearTimeout(timer);
+  }, [message]);
+  return [message ? <div className="toast" role="status">{message}</div> : null, setMessage];
+}
+
+/** useState that survives reloads, for forms people come back to (business details, resume, biodata). */
+export function useStoredState<T>(key: string, initial: T): [T, (value: T | ((previous: T) => T)) => void] {
+  const storageKey = `a4.${key}`;
+  const [value, setValue] = useState<T>(() => readStored(storageKey, initial));
+  /** True right after a value arrived from another tab or from cloud sync: it must not be saved back. */
+  const adopted = useRef(false);
+  const initialRef = useRef(initial);
+  useEffect(
+    () =>
+      onExternalWrite((changed) => {
+        if (changed !== storageKey) return;
+        const next = readStored(storageKey, initialRef.current);
+        adopted.current = true;
+        setValue(next);
+      }),
+    [storageKey]
+  );
+  useEffect(() => {
+    if (adopted.current) {
+      adopted.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(value));
+      } catch {
+        return; // Full or blocked storage: the form still works for this visit.
+      }
+      emitStorageWrite(storageKey);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [storageKey, value]);
+  return [value, setValue];
+}
+
+function readStored<T>(storageKey: string, initial: T): T {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (!saved) return initial;
+    const parsed = JSON.parse(saved) as T;
+    const isPlainObject = typeof initial === 'object' && initial !== null && !Array.isArray(initial);
+    return isPlainObject ? { ...initial, ...parsed } : parsed;
+  } catch {
+    return initial;
+  }
+}

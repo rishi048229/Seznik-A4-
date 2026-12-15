@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg4"
+    android:paddingTop="10dp"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    >
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:text="OTA 升级"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:layout_centerHorizontal="true"
+        />
+
+
+    <TextView
+        android:id="@+id/progress_msg"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_centerHorizontal="true"
+        android:textSize="14sp"
+        android:paddingHorizontal="20dp"
+        />
+
+    <ProgressBar
+        android:id="@+id/progress"
+        style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_marginTop="16dp"
+        android:layout_height="16dp"
+        android:background="@drawable/bg2"
+        android:max="100"
+        android:progress="0"
+        android:progressDrawable="@drawable/progressbg"
+        android:layout_alignParentBottom="true"
+        />
+    <TextView
+        android:id="@+id/progress_num"
+        android:layout_width="wrap_content"
+        android:layout_height="16dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginTop="-16dp"
+        android:text="0%"
+        android:textSize="12sp"
+        android:layout_centerHorizontal="true"
+        android:layout_alignBottom="@+id/progress"
+
+        />
+
+</LinearLayout>

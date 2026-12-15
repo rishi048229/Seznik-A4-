@@ -1,0 +1,237 @@
+import { PAGE_MARGIN_MM, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { codeSvg as buildCodeSvg } from './code';
+
+import { fontDef } from './fonts';
+import { ICON_BY_KEY, strokePath } from './icons';
+import { imageMatrix, isPlain, matrixValues } from './image-matrix';
+import { cellTransform, layoutOnSheet, type SheetMode } from './sheet-layout';
+import type { Doc, El, ImageEl, Page, ShapeEl, TextEl } from './types';
+
+export type ExportOptions = {
+  mode: SheetMode;
+  /** Corner marks (one per sheet) or dashed cut lines (repeats). */
+  cutMarks: boolean;
+  margin?: number;
+  /** Which pages to print (all by default). */
+  pages?: number[];
+};
+
+/** Everything the print HTML needs that only the phone can fetch: photos and the Switzer font. */
+export type ExportAssets = {
+  /** Local uri → data URI. */
+  images: Record<string, string>;
+  /** @font-face rules for the fonts the design uses. */
+  fontCss: string;
+};
+
+export const DEFAULT_EXPORT: ExportOptions = { mode: 'center', cutMarks: true };
+
+const esc = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const n = (value: number) => `${Math.round(value * 1000) / 1000}`;
+const mm = (value: number) => `${n(value)}mm`;
+
+type Ctx = { css: string[]; defs: string[]; imageClass: Map<string, string>; assets: ExportAssets };
+
+function box(el: El) {
+  return `left:${mm(el.x)};top:${mm(el.y)};width:${mm(el.w)};height:${mm(el.h)};${el.rot ? `transform:rotate(${n(el.rot)}deg);` : ''}${el.opacity < 1 ? `opacity:${n(el.opacity)};` : ''}`;
+}
+
+function textHtml(el: TextEl) {
+  const font = fontDef(el.font);
+  const style = [
+    box(el),
+    `font-family:${font.css}`,
+    `font-size:${n(el.size)}pt`,
+    `font-weight:${el.bold ? 700 : 400}`,
+    `font-style:${el.italic ? 'italic' : 'normal'}`,
+    `color:${el.color}`,
+    `text-align:${el.align}`,
+    `line-height:${n(el.lineHeight)}`,
+    el.letterSpacing ? `letter-spacing:${n(el.letterSpacing)}em` : '',
+    el.shadow ? `text-shadow:${n(el.size * 0.03)}mm ${n(el.size * 0.03)}mm 0 #8A8A8A` : '',
+  ]
+    .filter(Boolean)
+    .join(';');
+  return `<div class="el t" style="${style}">${esc(el.text)}</div>`;
+}
+
+function shapeHtml(el: ShapeEl) {
+  const fill = el.fill || 'none';
+  const stroke = el.stroke || 'none';
+  const sw = el.strokeW > 0 ? Math.max(el.strokeW, MIN_STROKE_MM) : 0;
+  let inner = '';
+  let view = `0 0 ${n(el.w)} ${n(el.h)}`;
+  let aspect = '';
+  const dash = el.dash ? ` stroke-dasharray="${n(Math.max(1, sw * 3))} ${n(Math.max(1, sw * 2))}"` : '';
+  if (el.kind === 'rect' || el.kind === 'round') {
+    const r = el.kind === 'round' ? Math.min(el.radius, el.w / 2, el.h / 2) : 0;
+    inner = `<rect x="${n(sw / 2)}" y="${n(sw / 2)}" width="${n(Math.max(0, el.w - sw))}" height="${n(Math.max(0, el.h - sw))}" rx="${n(r)}" fill="${fill}" stroke="${stroke}" stroke-width="${n(sw)}"${dash}/>`;
+  } else if (el.kind === 'ellipse') {
+    inner = `<ellipse cx="${n(el.w / 2)}" cy="${n(el.h / 2)}" rx="${n(Math.max(0, el.w / 2 - sw / 2))}" ry="${n(Math.max(0, el.h / 2 - sw / 2))}" fill="${fill}" stroke="${stroke}" stroke-width="${n(sw)}"${dash}/>`;
+  } else if (el.kind === 'line') {
+    inner = `<line x1="0" y1="${n(el.h / 2)}" x2="${n(el.w)}" y2="${n(el.h / 2)}" stroke="${el.stroke || el.fill || '#000'}" stroke-width="${n(sw)}"${dash} stroke-linecap="butt"/>`;
+  } else {
+    const icon = ICON_BY_KEY[el.kind];
+    if (!icon) return '';
+    view = '0 0 100 100';
+    aspect = ' preserveAspectRatio="none"';
+    const k = 100 / Math.max(1, (el.w + el.h) / 2);
+    const idash = el.dash ? ` stroke-dasharray="${n(Math.max(1, sw * 3) * k)} ${n(Math.max(1, sw * 2) * k)}"` : '';
+    inner = `<path d="${icon.d}" fill="${fill}" fill-rule="${icon.evenOdd ? 'evenodd' : 'nonzero'}" stroke="${stroke}" stroke-width="${n(sw * k)}" stroke-linejoin="round"${idash}/>`;
+  }
+  return `<div class="el" style="${box(el)}"><svg viewBox="${view}"${aspect} width="100%" height="100%" style="overflow:visible;display:block">${inner}</svg></div>`;
+}
+
+function imageHtml(el: ImageEl, ctx: Ctx) {
+  const data = ctx.assets.images[el.uri];
+  if (!data) return '';
+  let cls = ctx.imageClass.get(el.uri);
+  if (!cls) {
+    cls = `im${ctx.imageClass.size}`;
+    ctx.imageClass.set(el.uri, cls);
+    ctx.css.push(`.${cls}{background-image:url("${data}")}`);
+  }
+  if (isPlain(el)) return `<div class="el ph ${cls}" style="${box(el)}background-size:${el.fit}"></div>`;
+  const fid = `f-${el.id}`;
+  if (!ctx.defs.some((d) => d.includes(`id="${fid}"`))) {
+    ctx.defs.push(
+      `<filter id="${fid}" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix type="matrix" values="${matrixValues(imageMatrix(el))}"/></filter>`
+    );
+  }
+  return `<div class="el ph ${cls}" style="${box(el)}background-size:${el.fit};filter:url(#${fid})"></div>`;
+}
+
+/** The code as SVG, exactly the element's box (mm). Shared with the editor's canvas. */
+export const codeSvg = buildCodeSvg;
+
+function codeHtml(el: Extract<El, { type: 'code' }>) {
+  const svg = buildCodeSvg(el, { print: true });
+  if (!svg) return '';
+  return `<div class="el cd" style="${box(el)}">${svg}</div>`;
+}
+
+function drawHtml(el: Extract<El, { type: 'draw' }>) {
+  const paths = el.strokes
+    .map((s) => `<path d="${strokePath(s)}" fill="none" stroke="${el.color}" stroke-width="${n(Math.max(el.width, MIN_STROKE_MM))}" stroke-linecap="round" stroke-linejoin="round"/>`)
+    .join('');
+  return `<div class="el" style="${box(el)}"><svg viewBox="0 0 ${n(el.w)} ${n(el.h)}" width="100%" height="100%" style="overflow:visible;display:block">${paths}</svg></div>`;
+}
+
+/** Thinner than ~3 dots and the printer drops the line altogether. */
+const MIN_STROKE_MM = 0.35;
+
+let patternSeq = 0;
+
+function patternHtml(page: Page, w: number, h: number) {
+  if (page.pattern === 'none') return '';
+  const g = page.patternGap;
+  const c = page.patternColor;
+  const id = `pt${patternSeq++}`;
+  let tile = '';
+  if (page.pattern === 'dots') tile = `<circle cx="${n(g / 2)}" cy="${n(g / 2)}" r="${n(Math.max(0.2, g * 0.05))}" fill="${c}"/>`;
+  if (page.pattern === 'grid') tile = `<path d="M${n(g)} 0 H0 V${n(g)}" fill="none" stroke="${c}" stroke-width="${n(MIN_STROKE_MM)}"/>`;
+  if (page.pattern === 'lines') tile = `<path d="M0 ${n(g)} H${n(g)}" fill="none" stroke="${c}" stroke-width="${n(MIN_STROKE_MM)}"/>`;
+  if (page.pattern === 'checks') tile = `<rect width="${n(g / 2)}" height="${n(g / 2)}" fill="${c}"/><rect x="${n(g / 2)}" y="${n(g / 2)}" width="${n(g / 2)}" height="${n(g / 2)}" fill="${c}"/>`;
+  return `<svg class="pat" viewBox="0 0 ${n(w)} ${n(h)}" width="100%" height="100%"><defs><pattern id="${id}" width="${n(g)}" height="${n(g)}" patternUnits="userSpaceOnUse">${tile}</pattern></defs><rect width="${n(w)}" height="${n(h)}" fill="url(#${id})"/></svg>`;
+}
+
+function elementHtml(el: El, ctx: Ctx) {
+  if (el.type === 'text') return el.text.trim() ? textHtml(el) : '';
+  if (el.type === 'shape') return shapeHtml(el);
+  if (el.type === 'image') return imageHtml(el, ctx);
+  if (el.type === 'code') return codeHtml(el);
+  return drawHtml(el);
+}
+
+function pageHtml(page: Page, doc: Doc, ctx: Ctx) {
+  const inner = page.elements.map((el) => elementHtml(el, ctx)).join('');
+  return `<div class="pg" style="width:${mm(doc.w)};height:${mm(doc.h)};background:${page.bg}">${patternHtml(page, doc.w, doc.h)}${inner}</div>`;
+}
+
+function marks(cell: { x: number; y: number; w: number; h: number }, repeat: boolean) {
+  if (repeat) {
+    return `<div class="cut" style="left:${mm(cell.x)};top:${mm(cell.y)};width:${mm(cell.w)};height:${mm(cell.h)}"></div>`;
+  }
+  const len = 3;
+  const off = 1.2;
+  const out: string[] = [];
+  for (const [cx, cy, sx, sy] of [
+    [cell.x, cell.y, -1, -1],
+    [cell.x + cell.w, cell.y, 1, -1],
+    [cell.x, cell.y + cell.h, -1, 1],
+    [cell.x + cell.w, cell.y + cell.h, 1, 1],
+  ] as const) {
+    out.push(
+      `<i class="mk" style="left:${mm(sx < 0 ? cx - off - len : cx + off)};top:${mm(cy)};width:${mm(len)};height:0;border-top-width:.2mm"></i>`,
+      `<i class="mk" style="left:${mm(cx)};top:${mm(sy < 0 ? cy - off - len : cy + off)};width:0;height:${mm(len)};border-left-width:.2mm"></i>`
+    );
+  }
+  return out.join('');
+}
+
+/**
+ * The print document: one A4 sheet per page of the design (or several, when a page is bigger
+ * than the sheet is tall — never: it is scaled). Smaller pages are centred or repeated.
+ */
+export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOptions = DEFAULT_EXPORT) {
+  const margin = options.margin ?? PAGE_MARGIN_MM;
+  const sheetBox = printableBox(margin);
+  const ctx: Ctx = { css: [], defs: [], imageClass: new Map(), assets };
+  const indices = (options.pages ?? doc.pages.map((_, i) => i)).filter((i) => doc.pages[i]);
+  const gap = options.cutMarks ? 5 : 3;
+
+  const sheets = indices.map((index) => {
+    const page = doc.pages[index];
+    const layout = layoutOnSheet(doc.w, doc.h, { box: sheetBox, mode: options.mode, gap });
+    const repeat = options.mode === 'repeat' && layout.cells.length > 1;
+    const cells = layout.cells
+      .map((cell) => {
+        const body = pageHtml(page, doc, ctx);
+        const t = cellTransform(cell, doc.w, doc.h);
+        return `<div class="cell" style="width:${mm(doc.w)};height:${mm(doc.h)};transform:${t}">${body}</div>${options.cutMarks ? marks(cell, repeat) : ''}`;
+      })
+      .join('');
+    return `<section class="sheet">${cells}</section>`;
+  });
+
+  const defs = ctx.defs.length ? `<svg width="0" height="0" style="position:absolute"><defs>${ctx.defs.join('')}</defs></svg>` : '';
+  const css = `
+    ${pageCss(margin)}
+    body { margin: 0; padding: 0; }
+    ${assets.fontCss}
+    .sheet { position: relative; width: ${mm(sheetBox.width)}; height: ${mm(sheetBox.height)}; overflow: hidden; }
+    .sheet + .sheet { break-before: page; }
+    .cell { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    .pg { position: relative; overflow: hidden; }
+    .pat { position: absolute; left: 0; top: 0; }
+    .el { position: absolute; transform-origin: 50% 50%; }
+    .el.t { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+    .el.ph { background-repeat: no-repeat; background-position: center; }
+    .el.cd svg { width: 100%; height: 100%; display: block; }
+    .mk { position: absolute; border: 0 solid #000; }
+    .cut { position: absolute; border: .15mm dashed #000; }
+    ${ctx.css.join('\n')}
+  `;
+  return wrapPrintHtml(`${defs}${sheets.join('')}`, css);
+}
+
+export function fontsUsed(doc: Doc) {
+  const keys = new Set<string>();
+  const bold = new Set<string>();
+  for (const page of doc.pages) {
+    for (const el of page.elements) {
+      if (el.type === 'text') {
+        keys.add(el.font);
+        if (el.bold) bold.add(el.font);
+      }
+    }
+  }
+  return { keys, bold };
+}
+
+export function imageUris(doc: Doc) {
+  const uris = new Set<string>();
+  for (const page of doc.pages) for (const el of page.elements) if (el.type === 'image') uris.add(el.uri);
+  return [...uris];
+}

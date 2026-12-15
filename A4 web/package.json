@@ -1,0 +1,35 @@
+{
+  "name": "a4-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "konva": "10.14.0",
+    "lenis": "^1.3.30",
+    "lucide-react": "^1.89.0",
+    "modern-screenshot": "^4.7.0",
+    "motion": "^15.0.2",
+    "pako": "^3.0.3",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-konva": "19.3.2",
+    "react-router": "^8.5.3",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/pako": "^2.0.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.2"
+  }
+}

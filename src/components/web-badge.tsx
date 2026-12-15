@@ -5,7 +5,7 @@ import { useColorScheme, StyleSheet } from 'react-native';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
-import { Spacing } from '@/constants/theme';
+import { Spacing, themedStyles } from '@/constants/theme';
 
 export function WebBadge() {
   const scheme = useColorScheme();
@@ -27,7 +27,8 @@ export function WebBadge() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() =>
+  StyleSheet.create({
   container: {
     padding: Spacing.five,
     alignItems: 'center',
@@ -40,4 +41,5 @@ const styles = StyleSheet.create({
     width: 123,
     aspectRatio: 123 / 24,
   },
-});
+})
+);

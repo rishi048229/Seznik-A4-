@@ -1,0 +1,41 @@
+/* Kids corner and paper pages: extra bits on top of styles.css. */
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  font-size: 14px; font-weight: 600; color: var(--text-2); transition: background 0.15s, border-color 0.15s;
+}
+.chip:hover { border-color: var(--border-strong); }
+.chip[aria-pressed='true'] { background: var(--green-ink); border-color: var(--green-ink); color: #fff; }
+
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper-btn {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2);
+  display: grid; place-items: center; color: var(--text);
+}
+.stepper-btn:hover:not(:disabled) { background: var(--mint); }
+.stepper-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.stepper-value { min-width: 34px; text-align: center; font-weight: 700; font-size: 16px; }
+
+.photo-row { display: flex; align-items: center; gap: 12px; }
+.photo-row .grow { flex: 1; }
+.photo-thumb { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--surface-2); border: 1px solid var(--border); flex: none; }
+.photo-thumb.square { border-radius: var(--radius-sm); object-fit: contain; background: #fff; }
+
+.kids-row { text-align: left; }
+.kids-row .tile-icon { flex: none; }
+.kids-row .grow { flex: 1; min-width: 0; }
+
+.paper-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.paper-tile {
+  display: grid; justify-items: center; gap: 6px; padding: 8px; border-radius: var(--radius); border: 2px solid var(--border);
+  background: var(--surface-2); text-align: center; transition: border-color 0.15s, background 0.15s;
+}
+.paper-tile:hover { border-color: var(--border-strong); }
+.paper-tile[aria-pressed='true'] { border-color: var(--green); background: var(--mint); }
+.paper-tile .thumb { width: 64px; aspect-ratio: 92 / 130; background: #fff; border-radius: 4px; border: 1px solid var(--border); overflow: hidden; }
+.paper-tile .thumb svg { width: 100%; height: 100%; display: block; }
+.paper-tile span { font-size: 12px; font-weight: 600; line-height: 1.25; min-height: 30px; }
+
+.month-row { display: flex; align-items: center; gap: 12px; }
+.month-row b { flex: 1; text-align: center; font-size: 17px; }

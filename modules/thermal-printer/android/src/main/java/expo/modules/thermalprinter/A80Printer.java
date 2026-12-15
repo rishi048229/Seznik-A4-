@@ -1,0 +1,1276 @@
+package expo.modules.thermalprinter;
+
+import android.app.Application;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+
+import com.print.base.bean.DeviceItem;
+import com.print.base.bean.ImgData;
+import com.print.base.bean.PrinterConstantPool;
+import com.print.base.bean.TaskCallBean;
+import com.print.base.listen.ConnectListener;
+import com.print.base.listen.TaskCallback;
+import com.print.base.utils.SDKUtils;
+import com.print.printer.Command;
+import com.print.printer.PrintImgHelper;
+import com.print.printer.Printer;
+import com.print.printer.PrinterManage;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Bluetooth session for every Seznik printer the vendor PrintSDK (v70.1) supports,
+ * driven the way the vendor demo (src/A4 SDK) drives each family:
+ *
+ *   A4 Lite / A80 (C80)  modelKey G0Z211   216mm, 8 dots/mm, waits for the printer after each copy
+ *   TEJ / Y50            modelKey Z212     216mm, 8 dots/mm, waits for the printer after each copy
+ *   TSPL label printers  modelKey TP3Z431  100mm labels, 8 dots/mm, timed sends
+ *
+ * The family is picked from the printer's Bluetooth name, as in the demo's YXSDK.newInstance.
+ * Classic SPP socket throughout.
+ *
+ * Every public method must be called on the main thread.
+ */
+public class A80Printer {
+  /** Printer families the SDK drives differently. */
+  public enum Model {
+    // 200 dpi (8 dots/mm), as in the PrintSDK 70.1 vendor demo (YXSDK.dpi = 8). Sending 12 dots/mm
+    // (the old demo's value) printed every page 1.5x too big.
+    A80("A4 Lite", "G0Z211", 216, 8, (216 - 8) * 8),
+    Y50("TEJ", "Z212", 216, 8, (216 - 8) * 8),
+    TSPL("Label printer", "TP3Z431", 100, 8, 100 * 8);
+
+    /** Shown to people. */
+    public final String label;
+    /** DeviceItem.modelKey: tells the SDK which command set to use. */
+    final String key;
+    final int paperWidthMm;
+    final int dotsPerMm;
+    /** Widest image the printer takes. A80 and Y50: the paper width minus 8mm (vendor demo). */
+    public final int pageWidthDots;
+
+    Model(String label, String key, int paperWidthMm, int dotsPerMm, int pageWidthDots) {
+      this.label = label;
+      this.key = key;
+      this.paperWidthMm = paperWidthMm;
+      this.dotsPerMm = dotsPerMm;
+      this.pageWidthDots = pageWidthDots;
+    }
+  }
+
+  /**
+   * Same rule as the vendor demo: SEZNIK-TEJ / Y50 names are the Y50 family, Seznik_A4Lite / A80
+   * the A80 family. Other Seznik and A4 printers are taken as A80 (the app's original printer);
+   * anything else is a TSPL label printer.
+   */
+  public static Model modelFor(String btName) {
+    String name = btName == null ? "" : btName.trim().toUpperCase(Locale.ROOT);
+    if (name.startsWith("SEZNIK-TEJ") || name.startsWith("Y50") || name.contains("TEJ")) {
+      return Model.Y50;
+    }
+    if (name.startsWith("SEZNIK_A4LITE") || name.startsWith("A80") || name.startsWith("C80")
+        || name.contains("A4LITE") || name.contains("SEZNIK") || name.contains("A4")) {
+      return Model.A80;
+    }
+    return Model.TSPL;
+  }
+
+  public static final class Device {
+    /** Name as shown in the phone's Bluetooth settings (the alias, if the user renamed it). */
+    public final String name;
+    /** The printer's own Bluetooth name. The SDK checks this against its licence. */
+    public final String btName;
+    public final String address;
+    public final String type;
+    public final boolean paired;
+    public final boolean likelyPrinter;
+    /** Printer family, from the Bluetooth name. */
+    public final Model model;
+
+    Device(String name, String btName, String address, String type, boolean paired) {
+      this.name = name;
+      this.btName = btName;
+      this.address = address;
+      this.type = type;
+      this.paired = paired;
+      this.likelyPrinter = looksLikePrinter(name) || looksLikePrinter(btName);
+      this.model = modelFor(isBlank(btName) ? name : btName);
+    }
+  }
+
+  public interface DeviceSink {
+    void onDevice(Device device);
+  }
+
+  public interface StateSink {
+    void onState(boolean connected, String name, String address);
+  }
+
+  public interface Result {
+    void onDone(String message);
+
+    void onFailed(String message);
+  }
+
+  public interface InfoSink {
+    void onInfo(Map<String, String> info);
+  }
+
+  /** Per-job settings sent through the SDK print build. */
+  public static final class PrintOptions {
+    /** SDK density 0–15 (A80: 0–4 light, 5–9 normal, 10–15 dark); negative keeps the printer's own setting. */
+    public int density = -1;
+    /** PrinterConstantPool.PaperType: 0 gap, 1 continuous, 2 black mark, 3 tattoo. */
+    public int paperType = PrinterConstantPool.PaperType.CONTINUOUS;
+    /** Grey level below which a pixel prints black. */
+    public int threshold = 128;
+    /** Paper pushed out after each copy on continuous paper, in dots (8 dots = 1 mm feed). */
+    public int feedDots = 160;
+  }
+
+  /** Settles a Result once, on the main thread. */
+  private final class Op {
+    private final Result result;
+    private final AtomicBoolean settled = new AtomicBoolean(false);
+
+    Op(Result result) {
+      this.result = result;
+    }
+
+    boolean isSettled() {
+      return settled.get();
+    }
+
+    void done(String message) {
+      if (settled.compareAndSet(false, true)) {
+        main.post(() -> result.onDone(message));
+      }
+    }
+
+    void failed(String message) {
+      if (settled.compareAndSet(false, true)) {
+        String text = message == null || message.trim().isEmpty() ? "Printer error." : message;
+        main.post(() -> result.onFailed(text));
+      }
+    }
+  }
+
+  /** Page width for the A80, used when no printer is connected yet. */
+  static final int PAGE_WIDTH_DOTS = Model.A80.pageWidthDots;
+  /** Vendor key for PrintSDK 70.1 (src/A4 SDK). It lists the printer names the SDK accepts. */
+  private static final String LICENSE = "I3BGt2y5oVfoHC42lLKaOm/TS0TgUijSpPQUzVKT0R+xGto/kIWBK/ywl0rtszPjoaIX7URER2s=";
+  /**
+   * TSPL printers do not report when a label is done, so labels are spaced out: 30ms per mm of
+   * label, at least 8s. The vendor demo waits at least 30s; that is only needed for slow media.
+   */
+  private static final int TSPL_MS_PER_MM = 30;
+  private static final int TSPL_MIN_GAP_MS = 8000;
+  private static final int TSPL_SPEED = 3;
+  private static final int CONNECT_DELAY_MS = 500;
+  /**
+   * Overall limit for one tap on a printer. RFCOMM failures normally come back
+   * within seconds; this only ends a connect that hangs.
+   */
+  private static final int CONNECT_TIMEOUT_MS = 45000;
+  private static final int SCAN_WINDOW_MS = 12000;
+
+  private final Handler main = new Handler(Looper.getMainLooper());
+  /** Names seen while scanning, by address, for devices the phone has not cached a name for. */
+  private final Map<String, String> scannedNames = new ConcurrentHashMap<>();
+
+  private Printer sppPrinter;
+  private Printer blePrinter;
+  private Printer printer;
+  private PrintImgHelper helper;
+
+  private StateSink stateSink;
+  private DeviceSink scanSink;
+  private BroadcastReceiver discoveryReceiver;
+  private Context discoveryContext;
+  private Op scanOp;
+  private Runnable scanStop;
+
+  // Connect attempt state.
+  private Op connectOp;
+  private int attemptToken;
+  private Printer attemptPrinter;
+  private String attemptName;
+  private String attemptAddress;
+  private Model attemptModel = Model.A80;
+  private Runnable connectTimeout;
+  private Runnable pendingConnect;
+
+  // Current connection.
+  private String connectedName;
+  private String connectedAddress;
+  private volatile Model connectedModel = Model.A80;
+  /** TSPL: earliest time the next label may be sent. */
+  private long tsplReadyAt;
+
+  // Print job state. Read from SDK threads.
+  private volatile Op printOp;
+  private volatile int copies = 1;
+  private volatile int index = 0;
+  private volatile int imageHeight = 1;
+  private volatile String imageName = "page";
+  private volatile PrintOptions jobOptions = new PrintOptions();
+
+  public static void initSdk(Application application) {
+    SDKUtils.init(application, LICENSE);
+  }
+
+  public void setStateSink(StateSink sink) {
+    stateSink = sink;
+  }
+
+  public void open() {
+    PrinterManage manage = PrinterManage.getInstance();
+    if (sppPrinter == null) {
+      sppPrinter = manage.getPrinter(PrinterConstantPool.SocketType.SPP);
+      sppPrinter.setListener(listenerFor(sppPrinter));
+      sppPrinter.setTaskCallback(taskCallback);
+    }
+    if (blePrinter == null) {
+      blePrinter = manage.getPrinter(PrinterConstantPool.SocketType.BLE);
+      if (blePrinter != sppPrinter) {
+        blePrinter.setListener(listenerFor(blePrinter));
+        blePrinter.setTaskCallback(taskCallback);
+      }
+    }
+    if (printer == null) {
+      printer = sppPrinter;
+      helper = sppPrinter.getHelper();
+    }
+  }
+
+  public boolean isConnected() {
+    return printer != null && connectedAddress != null && printer.isConnect();
+  }
+
+  public String connectedName() {
+    return isConnected() ? connectedName : null;
+  }
+
+  public String connectedAddress() {
+    return isConnected() ? connectedAddress : null;
+  }
+
+  /** The connected printer's family, or the A80 when none is connected. */
+  public Model model() {
+    return isConnected() ? connectedModel : Model.A80;
+  }
+
+  /** Width to render pages at for the connected printer. */
+  public int pageWidthDots() {
+    return model().pageWidthDots;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Devices
+
+  /** Throws IllegalStateException with a user-facing message if Bluetooth is unusable. */
+  public static BluetoothAdapter requireAdapter() {
+    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+    if (adapter == null) {
+      throw new IllegalStateException("This phone has no Bluetooth.");
+    }
+    boolean enabled;
+    try {
+      enabled = adapter.isEnabled();
+    } catch (SecurityException error) {
+      throw new IllegalStateException("Allow Nearby devices (Bluetooth) for this app in Settings.");
+    }
+    if (!enabled) {
+      throw new IllegalStateException("Turn on Bluetooth, then try again.");
+    }
+    return adapter;
+  }
+
+  /** The devices paired in the phone's Bluetooth settings, likely printers first. */
+  public List<Device> pairedDevices() {
+    BluetoothAdapter adapter = requireAdapter();
+    Set<BluetoothDevice> bonded;
+    try {
+      bonded = adapter.getBondedDevices();
+    } catch (SecurityException error) {
+      throw new IllegalStateException("Allow Nearby devices (Bluetooth) for this app in Settings.");
+    }
+    List<Device> devices = new ArrayList<>();
+    if (bonded == null) {
+      return devices;
+    }
+    for (BluetoothDevice device : bonded) {
+      if (device == null || isBlank(device.getAddress())) {
+        continue;
+      }
+      devices.add(describe(device, true));
+    }
+    Collections.sort(devices, (a, b) -> {
+      if (a.likelyPrinter != b.likelyPrinter) {
+        return a.likelyPrinter ? -1 : 1;
+      }
+      return a.name.compareToIgnoreCase(b.name);
+    });
+    return devices;
+  }
+
+  /**
+   * Searches for nearby classic Bluetooth printers for a few seconds.
+   *
+   * Uses Android discovery directly rather than the SDK scanner: the SDK restarts discovery
+   * from a delayed task where an error cannot be caught, which can close the app.
+   */
+  public void scan(DeviceSink sink, Result result) {
+    BluetoothAdapter adapter;
+    try {
+      adapter = requireAdapter();
+    } catch (IllegalStateException error) {
+      new Op(result).failed(error.getMessage());
+      return;
+    }
+    stopScan();
+    scanSink = sink;
+    scanOp = new Op(result);
+    final Op op = scanOp;
+
+    Context context;
+    try {
+      context = SDKUtils.getContext();
+    } catch (Throwable error) {
+      context = null;
+    }
+    if (context == null) {
+      finishScan(op, "Bluetooth is not ready yet. Close the app and open it again.");
+      return;
+    }
+    BroadcastReceiver receiver = new BroadcastReceiver() {
+      @Override
+      public void onReceive(Context ctx, Intent intent) {
+        try {
+          onDiscovered(intent);
+        } catch (Throwable ignored) {
+          // A bad broadcast must never close the app.
+        }
+      }
+    };
+    IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_FOUND);
+    filter.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
+    try {
+      if (Build.VERSION.SDK_INT >= 33) {
+        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+      } else {
+        context.registerReceiver(receiver, filter);
+      }
+      discoveryReceiver = receiver;
+      discoveryContext = context;
+    } catch (RuntimeException error) {
+      finishScan(op, "Bluetooth search failed. Try again.");
+      return;
+    }
+
+    scanStop = () -> finishScan(op, null);
+    main.postDelayed(scanStop, SCAN_WINDOW_MS);
+    try {
+      if (adapter.isDiscovering()) {
+        adapter.cancelDiscovery();
+      }
+      if (!adapter.startDiscovery()) {
+        finishScan(op, "Couldn't start a Bluetooth search. Turn Bluetooth off and on, then try again.");
+      }
+    } catch (SecurityException error) {
+      finishScan(op, "Allow Nearby devices for A4 Print in Settings so it can find printers.");
+    } catch (RuntimeException error) {
+      finishScan(op, "Bluetooth search failed. Try again.");
+    }
+  }
+
+  @SuppressWarnings("deprecation")
+  private void onDiscovered(Intent intent) {
+    if (intent == null) {
+      return;
+    }
+    BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+    if (device == null || isBlank(device.getAddress())) {
+      return;
+    }
+    String name = intent.getStringExtra(BluetoothDevice.EXTRA_NAME);
+    if (isBlank(name)) {
+      name = bluetoothName(device);
+    }
+    // The printer also advertises a separate "<name> LE" entry for BLE; the vendor demo skips it.
+    if (isBlank(name) || name.trim().endsWith("LE")) {
+      return;
+    }
+    scannedNames.put(device.getAddress(), name.trim());
+    Device found = describe(device, isBonded(device));
+    main.post(() -> {
+      DeviceSink current = scanSink;
+      if (current != null) {
+        current.onDevice(found);
+      }
+    });
+  }
+
+  private void finishScan(Op op, String error) {
+    if (op != scanOp) {
+      return;
+    }
+    if (error == null) {
+      op.done(null);
+    } else {
+      op.failed(error);
+    }
+    stopScan();
+  }
+
+  public void stopScan() {
+    if (scanStop != null) {
+      main.removeCallbacks(scanStop);
+      scanStop = null;
+    }
+    Op op = scanOp;
+    scanOp = null;
+    scanSink = null;
+    if (discoveryReceiver != null && discoveryContext != null) {
+      try {
+        discoveryContext.unregisterReceiver(discoveryReceiver);
+      } catch (RuntimeException ignored) {
+      }
+    }
+    discoveryReceiver = null;
+    discoveryContext = null;
+    cancelDiscovery();
+    if (op != null) {
+      op.done(null);
+    }
+  }
+
+  private Device describe(BluetoothDevice device, boolean paired) {
+    String address = device.getAddress();
+    String btName = bluetoothName(device);
+    String alias = null;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      try {
+        alias = device.getAlias();
+      } catch (SecurityException ignored) {
+      }
+    }
+    String shown = !isBlank(alias) ? alias.trim() : !isBlank(btName) ? btName : address;
+    return new Device(shown, btName == null ? "" : btName, address, typeName(device), paired);
+  }
+
+  /** The printer's own name, not the user's alias. */
+  private String bluetoothName(BluetoothDevice device) {
+    String name = null;
+    try {
+      name = device.getName();
+    } catch (SecurityException ignored) {
+    }
+    if (isBlank(name)) {
+      name = scannedNames.get(device.getAddress());
+    }
+    return isBlank(name) ? null : name.trim();
+  }
+
+  private static String typeName(BluetoothDevice device) {
+    int type;
+    try {
+      type = device.getType();
+    } catch (SecurityException error) {
+      return "unknown";
+    }
+    switch (type) {
+      case BluetoothDevice.DEVICE_TYPE_CLASSIC:
+        return "classic";
+      case BluetoothDevice.DEVICE_TYPE_LE:
+        return "ble";
+      case BluetoothDevice.DEVICE_TYPE_DUAL:
+        return "dual";
+      default:
+        return "unknown";
+    }
+  }
+
+  private static boolean isBonded(BluetoothDevice device) {
+    try {
+      return device.getBondState() == BluetoothDevice.BOND_BONDED;
+    } catch (SecurityException error) {
+      return false;
+    }
+  }
+
+  private static boolean looksLikePrinter(String name) {
+    if (name == null) {
+      return false;
+    }
+    String text = name.toLowerCase(Locale.ROOT);
+    return text.startsWith("a80") || text.startsWith("c80") || text.startsWith("t80")
+        || text.startsWith("y50") || text.contains("tej") || text.contains("a4")
+        || text.contains("seznik") || text.contains("print");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Connect
+
+  /**
+   * Connects to exactly this address. Works for paired devices and for ones found
+   * by {@link #scan}; nothing else is tried if it fails.
+   */
+  public void connect(String address, Result result) {
+    open();
+    Op op = new Op(result);
+    BluetoothAdapter adapter;
+    try {
+      adapter = requireAdapter();
+    } catch (IllegalStateException error) {
+      op.failed(error.getMessage());
+      return;
+    }
+    if (address == null || !BluetoothAdapter.checkBluetoothAddress(address.toUpperCase(Locale.ROOT))) {
+      op.failed("That Bluetooth address is not valid.");
+      return;
+    }
+    address = address.toUpperCase(Locale.ROOT);
+
+    if (address.equals(connectedAddress) && isConnected() && connectOp == null) {
+      op.done(connectedName);
+      return;
+    }
+
+    BluetoothDevice device;
+    try {
+      device = adapter.getRemoteDevice(address);
+    } catch (IllegalArgumentException error) {
+      op.failed("That Bluetooth address is not valid.");
+      return;
+    }
+    Device info = describe(device, isBonded(device));
+    if (isBlank(info.btName)) {
+      op.failed("The phone does not know this printer's Bluetooth name yet. Pair it in Bluetooth settings, or tap Search nearby first.");
+      return;
+    }
+
+    // Stop whatever was going on before.
+    abortAttempt("Cancelled: another printer was chosen.");
+    stopScan();
+    cancelDiscovery();
+    if (connectedAddress != null) {
+      dropConnection(true);
+    }
+
+    DeviceItem item = DeviceItem.build(device);
+    if (item == null) {
+      item = new DeviceItem();
+      item.blueDevice = device;
+      item.address = address;
+    }
+    // The SDK checks this name against its licence (NativeUtil checkBTName), so it
+    // must be the printer's real Bluetooth name, never the Settings alias.
+    item.name = info.btName;
+    // Tells the SDK which command set to use, picked from the name as in the vendor demo.
+    item.modelKey = info.model.key;
+
+    // Classic SPP like the vendor demo. Only a BLE-only device goes through GATT.
+    Printer target = "ble".equals(info.type) ? blePrinter : sppPrinter;
+
+    final int token = ++attemptToken;
+    final DeviceItem connectItem = item;
+    connectOp = op;
+    attemptPrinter = target;
+    attemptName = info.name;
+    attemptAddress = address;
+    attemptModel = info.model;
+
+    connectTimeout = () -> {
+      if (token == attemptToken) {
+        attemptFailed("The printer did not answer. Check it is on and not connected to another phone, then try again.");
+      }
+    };
+    main.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+
+    pendingConnect = () -> {
+      pendingConnect = null;
+      if (token != attemptToken) {
+        return;
+      }
+      RfcommSockets.begin();
+      try {
+        target.connect(connectItem);
+      } catch (RuntimeException error) {
+        attemptFailed(error.getMessage());
+      }
+    };
+    // Give the old socket a moment to close before opening a new one.
+    main.postDelayed(pendingConnect, CONNECT_DELAY_MS);
+  }
+
+  private void attemptConnected() {
+    Op op = connectOp;
+    if (op == null) {
+      return;
+    }
+    clearAttemptTimers();
+    connectOp = null;
+    printer = attemptPrinter;
+    helper = printer.getHelper();
+    connectedName = attemptName;
+    connectedAddress = attemptAddress;
+    connectedModel = attemptModel;
+    tsplReadyAt = 0;
+    Printer other = printer == sppPrinter ? blePrinter : sppPrinter;
+    if (other != null && other != printer && other.isConnect()) {
+      quietDisconnect(other);
+    }
+    op.done(connectedName);
+    notifyState();
+  }
+
+  private void attemptFailed(String message) {
+    Op op = connectOp;
+    if (op == null) {
+      return;
+    }
+    clearAttemptTimers();
+    connectOp = null;
+    attemptToken++;
+    RfcommSockets.cancel();
+    quietDisconnect(attemptPrinter);
+    op.failed(friendlyConnectError(message));
+  }
+
+  /** Ends an attempt in progress without blaming the printer. */
+  private void abortAttempt(String message) {
+    Op op = connectOp;
+    clearAttemptTimers();
+    connectOp = null;
+    attemptToken++;
+    RfcommSockets.cancel();
+    if (op != null) {
+      quietDisconnect(attemptPrinter);
+      op.failed(message);
+    }
+  }
+
+  private void clearAttemptTimers() {
+    if (connectTimeout != null) {
+      main.removeCallbacks(connectTimeout);
+      connectTimeout = null;
+    }
+    if (pendingConnect != null) {
+      main.removeCallbacks(pendingConnect);
+      pendingConnect = null;
+    }
+  }
+
+  private String friendlyConnectError(String message) {
+    String text = message == null ? "" : message.trim();
+    String lower = text.toLowerCase(Locale.ROOT);
+    if (lower.contains("checkbtname")) {
+      return "The printer SDK does not accept this device (" + attemptBtName() + "). Choose a Seznik printer.";
+    }
+    if (lower.contains("mbluetoothgatt null")) {
+      return "Bluetooth LE did not start. Turn the printer off and on, then try again.";
+    }
+    if (lower.contains("read failed") || lower.contains("socket might closed") || lower.contains("timeout")) {
+      return "The printer refused the connection. Turn it off and on, make sure no other phone is connected to it, then try again.";
+    }
+    if (text.isEmpty() || lower.contains("cancelled")) {
+      return "Could not connect to the printer. Turn it off and on, then try again.";
+    }
+    return text;
+  }
+
+  private String attemptBtName() {
+    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+    if (adapter == null || attemptAddress == null) {
+      return "unknown";
+    }
+    String name = bluetoothName(adapter.getRemoteDevice(attemptAddress));
+    return name == null ? "unknown" : name;
+  }
+
+  public void disconnect() {
+    abortAttempt("Disconnected.");
+    dropConnection(true);
+  }
+
+  private void dropConnection(boolean notify) {
+    boolean had = connectedAddress != null;
+    connectedAddress = null;
+    connectedName = null;
+    Op job = printOp;
+    printOp = null;
+    if (job != null) {
+      job.failed("The printer was disconnected.");
+    }
+    quietDisconnect(sppPrinter);
+    if (blePrinter != sppPrinter) {
+      quietDisconnect(blePrinter);
+    }
+    if (had && notify) {
+      notifyState();
+    }
+  }
+
+  private void notifyState() {
+    StateSink sink = stateSink;
+    if (sink == null) {
+      return;
+    }
+    boolean connected = isConnected();
+    String name = connected ? connectedName : null;
+    String address = connected ? connectedAddress : null;
+    main.post(() -> sink.onState(connected, name, address));
+  }
+
+  private ConnectListener listenerFor(Printer owner) {
+    return new ConnectListener() {
+      @Override
+      public void onConneted() {
+        main.post(() -> {
+          if (connectOp != null && owner == attemptPrinter) {
+            attemptConnected();
+          } else if (owner != printer || connectedAddress == null) {
+            // A late success from an attempt the user already gave up on.
+            quietDisconnect(owner);
+          }
+        });
+      }
+
+      @Override
+      public void onConnetFailed(String message) {
+        main.post(() -> {
+          if (connectOp != null && owner == attemptPrinter) {
+            attemptFailed(message);
+          }
+        });
+      }
+
+      @Override
+      public void closed() {
+        main.post(() -> {
+          if (owner == printer && connectedAddress != null && connectOp == null && !owner.isConnect()) {
+            dropConnection(true);
+          }
+        });
+      }
+    };
+  }
+
+  private void quietDisconnect(Printer target) {
+    if (target == null) {
+      return;
+    }
+    try {
+      target.disconnect();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private void cancelDiscovery() {
+    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+    if (adapter == null) {
+      return;
+    }
+    try {
+      if (adapter.isDiscovering()) {
+        adapter.cancelDiscovery();
+      }
+    } catch (SecurityException ignored) {
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Print
+
+  public boolean isPrinting() {
+    Op job = printOp;
+    return job != null && !job.isSettled();
+  }
+
+  /**
+   * Prints one page image, {@code copyCount} times, the way the vendor A80 demo does:
+   * read status, send the page, wait for 0xAA, read status again for the next copy.
+   */
+  public void printBitmap(Bitmap bitmap, int copyCount, Result result) {
+    printBitmap(bitmap, copyCount, new PrintOptions(), result);
+  }
+
+  public void printBitmap(Bitmap bitmap, int copyCount, PrintOptions options, Result result) {
+    Op op = new Op(result);
+    if (!isConnected()) {
+      op.failed("Connect the printer first.");
+      return;
+    }
+    if (isPrinting()) {
+      op.failed("The printer is still printing.");
+      return;
+    }
+    Model model = connectedModel;
+    Bitmap page = fitToPaper(bitmap, model.pageWidthDots);
+    copies = Math.max(1, copyCount);
+    index = 0;
+    imageHeight = page.getHeight();
+    imageName = "page-" + System.currentTimeMillis();
+    jobOptions = options == null ? new PrintOptions() : options;
+    printOp = op;
+    try {
+      int threshold = Math.max(1, Math.min(254, jobOptions.threshold));
+      helper.setImgData(threshold, new ImgData(imageName, page));
+      if (model == Model.TSPL) {
+        // TSPL printers answer no status; pace the labels instead (vendor demo).
+        main.postDelayed(tsplNext, Math.max(0, tsplReadyAt - System.currentTimeMillis()));
+      } else {
+        printer.addTask(Command.get_status(), null, false, statusCall);
+      }
+    } catch (RuntimeException error) {
+      printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
+    }
+  }
+
+  /** Sends one TSPL label per run, spaced out, then reports the page done (vendor Printer_TSPL). */
+  private final Runnable tsplNext = new Runnable() {
+    @Override
+    public void run() {
+      if (printOp == null || !isConnected()) {
+        return;
+      }
+      try {
+        index++;
+        PrintOptions options = jobOptions;
+        Model model = Model.TSPL;
+        int heightMm = Math.max(1, (int) Math.ceil(imageHeight / (double) model.dotsPerMm));
+        PrintImgHelper.PrintBuild build = helper.build()
+            .CreatePage(model.paperWidthMm, heightMm)
+            .paperType(options.paperType)
+            .density(options.density >= 0 ? Math.min(15, options.density) : 8)
+            .speed(TSPL_SPEED);
+        build.cls().printImg(imageName);
+        if (options.paperType == PrinterConstantPool.PaperType.GAP) {
+          build.fixedPoint();
+        }
+        helper.run(build);
+        int gap = Math.max(heightMm * TSPL_MS_PER_MM, TSPL_MIN_GAP_MS);
+        tsplReadyAt = System.currentTimeMillis() + gap;
+        if (index >= copies) {
+          Op job = printOp;
+          printOp = null;
+          if (job != null) {
+            job.done("Printed");
+          }
+          return;
+        }
+        main.postDelayed(this, gap);
+      } catch (RuntimeException error) {
+        printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
+      }
+    }
+  };
+
+  public void printTestPage(Result result) {
+    Op op = new Op(result);
+    if (!isConnected()) {
+      op.failed("Connect the printer first.");
+      return;
+    }
+    if (isPrinting()) {
+      op.failed("The printer is still printing.");
+      return;
+    }
+    printer.addTask(Command.print_SELFTEST(), null, false, new TaskCallback() {
+      @Override
+      public void sendStatus(TaskCallBean bean) {
+        if (bean.status != PrinterConstantPool.Status.OK) {
+          op.failed(bean.msg == null ? "Could not send the test page." : bean.msg);
+        } else {
+          // The self test does not always answer, so sending it is enough.
+          op.done("Test page sent");
+        }
+      }
+
+      @Override
+      public void readCall(TaskCallBean bean) {
+        op.done("Test page sent");
+      }
+
+      @Override
+      public int timeOut() {
+        return 8000;
+      }
+    });
+  }
+
+  /** One copy on an A80 or Y50, the way the vendor Printer_A80 / Printer_Y50 build it. */
+  private void printNext() {
+    index++;
+    PrintOptions options = jobOptions;
+    Model model = connectedModel;
+    int paperType = options.paperType;
+    boolean marked = paperType != PrinterConstantPool.PaperType.CONTINUOUS;
+    boolean tattoo = paperType == PrinterConstantPool.PaperType.TATTOO;
+    PrintImgHelper.PrintBuild build = helper.build(printCall);
+    build.enable();
+    build.paperType(paperType);
+    if (options.density >= 0) {
+      build.density(Math.min(15, options.density));
+    }
+    if (model == Model.A80) {
+      // Paper width must be the real roll width or the image shifts. The A80 ignores the height.
+      build.CreatePage(model.paperWidthMm, 0);
+      // Gap and black-mark paper: pull back to the mark before the first copy; black mark every copy.
+      // Tattoo paper is never pulled back.
+      if (!tattoo && ((marked && index == 1) || paperType == PrinterConstantPool.PaperType.BLACK)) {
+        build.backoffPaper();
+      }
+    } else if (marked && index == 1) {
+      // Y50: pull back to the mark before the first copy only.
+      build.backoffPaper();
+    }
+    build.printImg(imageName);
+    if (marked) {
+      build.fixedPoint();
+      if (index >= copies) {
+        build.forwardPaper();
+      }
+    } else if (index >= copies) {
+      // No gap between copies; feed after the last one, in steps of at most 255 dots
+      // (the SDK sends the length as one byte, so 320 used to feed only 64).
+      for (int left = Math.max(0, options.feedDots); left > 0; left -= 255) {
+        build.printLinedots(Math.min(255, left));
+      }
+    }
+    build.disenable();
+    helper.run(build);
+  }
+
+  /**
+   * Reads battery, firmware, density, paper state, serial and auto-off time, one command at
+   * a time. Values are the SDK's own text for each reading.
+   */
+  public void queryInfo(InfoSink sink) {
+    Map<String, String> out = new java.util.LinkedHashMap<>();
+    if (!isConnected() || isPrinting()) {
+      main.post(() -> sink.onInfo(out));
+      return;
+    }
+    // Only readings each command set implements: none has a paper-status command here
+    // (asking a TSPL printer for one upsets it), and only the A80 reports its battery.
+    String[] keys;
+    Command[] commands;
+    if (connectedModel == Model.A80) {
+      keys = new String[] {"battery", "version", "density", "serial", "autoOff"};
+      commands = new Command[] {
+          Command.get_battervol(), Command.get_version(), Command.get_DENSITY(),
+          Command.get_SN(), Command.get_shutTime()
+      };
+    } else {
+      keys = new String[] {"version", "density", "serial", "autoOff"};
+      commands = new Command[] {
+          Command.get_version(), Command.get_DENSITY(), Command.get_SN(), Command.get_shutTime()
+      };
+    }
+    queryStep(0, keys, commands, out, sink);
+  }
+
+  private void queryStep(int step, String[] keys, Command[] commands, Map<String, String> out, InfoSink sink) {
+    if (step >= commands.length || !isConnected() || isPrinting()) {
+      main.post(() -> sink.onInfo(out));
+      return;
+    }
+    AtomicBoolean done = new AtomicBoolean(false);
+    Runnable next = () -> queryStep(step + 1, keys, commands, out, sink);
+    // Some firmware never answers a reading; move on after a short wait.
+    main.postDelayed(() -> {
+      if (done.compareAndSet(false, true)) {
+        next.run();
+      }
+    }, 1600);
+    try {
+      printer.addTask(commands[step], null, false, new TaskCallback() {
+        @Override
+        public void sendStatus(TaskCallBean bean) {
+          if (bean.status != PrinterConstantPool.Status.OK && done.compareAndSet(false, true)) {
+            main.post(next);
+          }
+        }
+
+        @Override
+        public void readCall(TaskCallBean bean) {
+          if (!done.compareAndSet(false, true)) {
+            return;
+          }
+          if (bean.status != PrinterConstantPool.Status.TIMEOUT) {
+            String value = safeStatus(bean);
+            if (value != null && !value.trim().isEmpty()) {
+              out.put(keys[step], value.trim());
+            }
+          }
+          main.post(next);
+        }
+
+        @Override
+        public int timeOut() {
+          return 1200;
+        }
+      });
+    } catch (RuntimeException error) {
+      if (done.compareAndSet(false, true)) {
+        main.post(next);
+      }
+    }
+  }
+
+  /** Minutes of idle time before the printer switches itself off. */
+  public void setAutoOff(int minutes, Result result) {
+    Op op = new Op(result);
+    if (!isConnected()) {
+      op.failed("Connect the printer first.");
+      return;
+    }
+    printer.addTask(Command.set_ShutTime(Math.max(0, minutes)), null, false, new TaskCallback() {
+      @Override
+      public void sendStatus(TaskCallBean bean) {
+        if (bean.status != PrinterConstantPool.Status.OK) {
+          op.failed(bean.msg == null ? "The printer did not take the setting." : bean.msg);
+        } else {
+          op.done(null);
+        }
+      }
+
+      @Override
+      public void readCall(TaskCallBean bean) {
+        op.done(null);
+      }
+
+      @Override
+      public int timeOut() {
+        return 2000;
+      }
+    });
+  }
+
+  private void printFinished() {
+    main.removeCallbacks(tsplNext);
+    Op job = printOp;
+    printOp = null;
+    stopHelper();
+    if (job != null) {
+      job.done("Printed");
+    }
+  }
+
+  private void printFailed(String message) {
+    main.removeCallbacks(tsplNext);
+    Op job = printOp;
+    printOp = null;
+    stopHelper();
+    if (job != null) {
+      job.failed(message);
+    }
+  }
+
+  private void stopHelper() {
+    try {
+      if (helper != null) {
+        helper.stopPrint();
+      }
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * 0 ready, -1 printing, -2 cover open, -3 out of paper, -4 low battery, -5 overheated.
+   * Ready, low battery and printing may continue (vendor demo).
+   */
+  private final TaskCallback statusCall = new TaskCallback() {
+    @Override
+    public void sendStatus(TaskCallBean bean) {
+      if (bean.status != PrinterConstantPool.Status.OK) {
+        printFailed(bean.msg == null ? "Could not read the printer status." : bean.msg);
+      }
+    }
+
+    @Override
+    public void readCall(TaskCallBean bean) {
+      if (printOp == null) {
+        return;
+      }
+      String status = safeStatus(bean);
+      if (status == null || (!status.equals("0") && !status.equals("-4") && !status.equals("-1"))) {
+        printFailed(statusMessage(status));
+        return;
+      }
+      try {
+        printNext();
+      } catch (RuntimeException error) {
+        printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
+      }
+    }
+
+    @Override
+    public int timeOut() {
+      return 1000;
+    }
+  };
+
+  private final TaskCallback printCall = new TaskCallback() {
+    @Override
+    public void sendStatus(TaskCallBean bean) {
+      if (bean.status != PrinterConstantPool.Status.OK) {
+        printFailed(bean.msg == null ? "Sending the page failed." : bean.msg);
+      }
+    }
+
+    @Override
+    public void readCall(TaskCallBean bean) {
+      if (printOp == null) {
+        return;
+      }
+      if (bean.status == PrinterConstantPool.Status.TIMEOUT) {
+        printFailed("The printer timed out while printing.");
+        return;
+      }
+      if (bean.data == null || bean.data.length == 0) {
+        return;
+      }
+      if (index >= copies) {
+        printFinished();
+        return;
+      }
+      if (copyDone(bean.data, jobOptions.paperType == PrinterConstantPool.PaperType.CONTINUOUS)) {
+        // Copy done; check status again, then send the next copy.
+        printer.addTask(Command.get_status(), null, false, statusCall);
+      }
+      // Anything else is a progress report: keep waiting (vendor demo). The timeout ends a stuck page.
+    }
+
+    @Override
+    public int timeOut() {
+      // Wait time grows with the image height (vendor demo).
+      return Math.max(imageHeight * 30, 10 * 1000);
+    }
+  };
+
+  /** Continuous paper ends a copy with 0xAA; marked paper answers "OK" (vendor YXSDK.printCall). */
+  private static boolean copyDone(byte[] data, boolean continuous) {
+    if (continuous) {
+      return data[0] == (byte) 0xAA || (data.length == 3 && data[2] == (byte) 0xAA);
+    }
+    for (int i = 0; i + 1 < data.length; i++) {
+      if (data[i] == (byte) 0x4F && data[i + 1] == (byte) 0x4B) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private final TaskCallback taskCallback = new TaskCallback() {
+    @Override
+    public void sendStatus(TaskCallBean bean) {}
+
+    @Override
+    public void readCall(TaskCallBean bean) {}
+
+    @Override
+    public int timeOut() {
+      return 1000;
+    }
+  };
+
+  private String safeStatus(TaskCallBean bean) {
+    try {
+      return printer.data2Str(bean);
+    } catch (Exception error) {
+      return null;
+    }
+  }
+
+  private String statusMessage(String status) {
+    if ("-2".equals(status)) return "The paper cover is open.";
+    if ("-3".equals(status)) return "The printer is out of paper.";
+    if ("-5".equals(status)) return "The print head is too hot. Let it cool, then try again.";
+    if (status == null) return "The printer did not answer.";
+    return "The printer is not ready (" + status + ").";
+  }
+
+  public void release() {
+    abortAttempt("Closed.");
+    stopScan();
+    dropConnection(false);
+    if (sppPrinter != null) {
+      sppPrinter.release();
+    }
+    if (blePrinter != null && blePrinter != sppPrinter) {
+      blePrinter.release();
+    }
+    printer = null;
+    helper = null;
+    sppPrinter = null;
+    blePrinter = null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bitmaps
+
+  /** Scales to the printable width on a white background. Returns the source if it already fits. */
+  static Bitmap fitToPaper(Bitmap source, int width) {
+    if (source.getWidth() == width && !source.hasAlpha()) {
+      return source;
+    }
+    float scale = width / (float) source.getWidth();
+    int targetHeight = Math.max(1, Math.round(source.getHeight() * scale));
+    Bitmap page = Bitmap.createBitmap(width, targetHeight, Bitmap.Config.ARGB_8888);
+    page.setHasAlpha(false);
+    Canvas canvas = new Canvas(page);
+    canvas.drawColor(Color.WHITE);
+    Matrix matrix = new Matrix();
+    matrix.setScale(scale, scale);
+    canvas.drawBitmap(source, matrix, new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+    return page;
+  }
+
+  static Bitmap transform(Bitmap source, boolean mirrored, boolean landscape) {
+    Bitmap current = source;
+    if (landscape) {
+      Matrix matrix = new Matrix();
+      matrix.postRotate(90);
+      Bitmap next = Bitmap.createBitmap(current, 0, 0, current.getWidth(), current.getHeight(), matrix, true);
+      if (next != current) {
+        current.recycle();
+      }
+      current = next;
+    }
+    if (mirrored) {
+      Matrix matrix = new Matrix();
+      matrix.preScale(-1f, 1f);
+      Bitmap next = Bitmap.createBitmap(current, 0, 0, current.getWidth(), current.getHeight(), matrix, true);
+      if (next != current) {
+        current.recycle();
+      }
+      current = next;
+    }
+    return current;
+  }
+
+  private static boolean isBlank(String value) {
+    return value == null || value.trim().isEmpty();
+  }
+}

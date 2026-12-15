@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ExternalLink, FileText, Image as ImageIcon, Printer, Upload } from 'lucide-react';
+import { useSearchParams } from 'react-router';
+
+import { wrapPrintHtml } from '@/lib/documents/html';
+import { EditorPage, Group, PageHead, Segmented, Toggle, useStoredState, useToast } from '~/components/ui';
+
+import { imagesHtml, textFileHtml, type ImageFit, type PerPage, type TextSize } from './printFileHtml';
+import { ClearButton, DropZone, ThumbList, isImageFile, readImage, type LoadedImage } from './shared';
+
+const MAX_IMAGES = 60;
+const ANY_FILE = 'application/pdf,image/*,text/*,.txt,.csv,.md,.json,.log,.html,.htm,.xml';
+const EMPTY_HTML = wrapPrintHtml('');
+
+type Pdf = { url: string; name: string; size: number };
+type TextDoc = { name: string; content: string };
+
+function isPdf(file: File) {
+  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+}
+
+function isText(file: File) {
+  return file.type.startsWith('text/') || /\.(txt|csv|md|json|log|html?|xml)$/i.test(file.name);
+}
+
+function sizeLabel(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * The web version of the home "PDF & docs" and "Photo" buttons. Photos are laid out on A4 here;
+ * PDFs are printed by the browser's own PDF viewer; text files print as plain text.
+ */
+export function PrintFile() {
+  const [params, setParams] = useSearchParams();
+  const photoFirst = params.get('photo') === '1';
+  const fromWhatsApp = params.get('from') === 'whatsapp';
+
+  const [images, setImages] = useState<LoadedImage[]>([]);
+  const [pdf, setPdf] = useState<Pdf | null>(null);
+  const [text, setText] = useState<TextDoc | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [perPage, setPerPage] = useStoredState<PerPage>('printfile.perPage', '1');
+  const [fit, setFit] = useStoredState<ImageFit>('printfile.fit', 'fit');
+  const [turn, setTurn] = useStoredState<boolean>('printfile.turn', true);
+  const [textSize, setTextSize] = useStoredState<TextSize>('printfile.textSize', 'normal');
+  const [mono, setMono] = useStoredState<boolean>('printfile.mono', false);
+
+  // Free the PDF's blob URL when it is replaced or the page closes.
+  useEffect(() => {
+    if (!pdf) return;
+    return () => URL.revokeObjectURL(pdf.url);
+  }, [pdf]);
+
+  async function handleFiles(files: File[]) {
+    const pdfs = files.filter(isPdf);
+    const pictures = files.filter((file) => !isPdf(file) && isImageFile(file));
+    const texts = files.filter((file) => !isPdf(file) && !isImageFile(file) && isText(file));
+    const skipped = files.filter((file) => !isPdf(file) && !isImageFile(file) && !isText(file));
+    const notes: string[] = [];
+    if (skipped.length) {
+      notes.push(`Skipped ${skipped.map((file) => file.name).join(', ')}. For Word or Excel files, open them and save as PDF first.`);
+    }
+
+    if (pdfs.length) {
+      const file = pdfs[0];
+      if (pdfs.length > 1 || pictures.length || texts.length) notes.push(`Showing ${file.name}. Print one PDF at a time.`);
+      setImages([]);
+      setText(null);
+      setPdf({ url: URL.createObjectURL(file), name: file.name, size: file.size });
+    } else if (pictures.length) {
+      const room = MAX_IMAGES - (pdf || text ? 0 : images.length);
+      if (pictures.length > room) notes.push(`Up to ${MAX_IMAGES} photos at a time.`);
+      const loaded = await Promise.all(pictures.slice(0, Math.max(0, room)).map(readImage));
+      setPdf(null);
+      setText(null);
+      setImages((current) => [...(pdf || text ? [] : current), ...loaded].slice(0, MAX_IMAGES));
+    } else if (texts.length) {
+      const file = texts[0];
+      if (texts.length > 1) notes.push(`Showing ${file.name}. Print one text file at a time.`);
+      const content = await file.text();
+      setPdf(null);
+      setImages([]);
+      setText({ name: file.name, content });
+    }
+    setNotice(notes.length ? notes.join(' ') : null);
+  }
+
+  function clearAll() {
+    setPdf(null);
+    setImages([]);
+    setText(null);
+    setNotice(null);
+  }
+
+  if (pdf) return <PdfView pdf={pdf} notice={notice} onFiles={(files) => void handleFiles(files)} onClear={clearAll} />;
+
+  const title = photoFirst && !text ? 'Print photos' : 'Print a file';
+  const picker = photoFirst ? (
+    <DropZone
+      accept="image/*"
+      multiple
+      onFiles={(files) => void handleFiles(files)}
+      icon={<ImageIcon size={28} />}
+      title="Pick photos"
+      hint="One or many. Or drop them here."
+    />
+  ) : (
+    <DropZone
+      accept={ANY_FILE}
+      multiple
+      onFiles={(files) => void handleFiles(files)}
+      icon={<Upload size={28} />}
+      title="Pick a PDF, photo or text file"
+      hint="Or drop it here."
+    />
+  );
+  const switchLink = (
+    <button
+      type="button"
+      className="btn btn-ghost btn-sm"
+      onClick={() => {
+        const next = new URLSearchParams(params);
+        if (photoFirst) next.delete('photo');
+        else next.set('photo', '1');
+        setParams(next, { replace: true });
+      }}>
+      {photoFirst ? <FileText size={16} /> : <ImageIcon size={16} />}
+      {photoFirst ? 'Print a PDF or text file instead' : 'Print photos instead'}
+    </button>
+  );
+
+  if (text) {
+    return (
+      <EditorPage title={title} caption="Text files print as they are, line by line." html={textFileHtml(text.content, { size: textSize, mono, title: text.name })} fileName={text.name}>
+        <Group>
+          <FileRow icon={<FileText size={22} />} name={text.name} detail={`${text.content.split('\n').length} lines`} />
+          <DropZone accept={ANY_FILE} multiple onFiles={(files) => void handleFiles(files)} icon={<Upload size={22} />} title="Pick another file" />
+        </Group>
+        {notice ? <div className="notice">{notice}</div> : null}
+        <Group title="Text">
+          <Segmented
+            label="Size"
+            value={textSize}
+            options={[
+              { value: 'small' as TextSize, label: 'Small' },
+              { value: 'normal' as TextSize, label: 'Normal' },
+              { value: 'large' as TextSize, label: 'Large' },
+            ]}
+            onChange={setTextSize}
+          />
+          <Toggle label="Typewriter font (keeps columns lined up)" checked={mono} onChange={setMono} />
+        </Group>
+        <ClearButton label="Remove file" question="Remove this file?" onClear={clearAll} />
+      </EditorPage>
+    );
+  }
+
+  const html = images.length ? imagesHtml(images, { perPage, fit, turn }) : EMPTY_HTML;
+  const per = Number(perPage);
+  const pages = Math.ceil(images.length / per);
+
+  return (
+    <EditorPage
+      title={title}
+      caption={photoFirst ? 'Put your photos on A4, one or a few per page.' : 'Photos are laid out on A4 here. PDFs print through your browser.'}
+      html={html}
+      fileName={images.length === 1 ? images[0].name.replace(/\.[^.]+$/, '') : `${images.length} photos`}
+      kind="image"
+      canPrint={images.length > 0}
+      emptyHint={photoFirst ? 'Pick photos to see the pages.' : 'Pick a file to see it here.'}>
+      {images.length === 0 ? (
+        <>
+          {fromWhatsApp ? (
+            <div className="notice">
+              Files from WhatsApp: on a computer, open WhatsApp Web, download the PDF or photo, then pick it here. On a phone, the Seznik
+              app can print straight from WhatsApp’s Share button.
+            </div>
+          ) : null}
+          {picker}
+          {switchLink}
+        </>
+      ) : (
+        <Group title={`Photos (${images.length}) · ${pages} ${pages === 1 ? 'page' : 'pages'}`}>
+          <ThumbList
+            items={images}
+            canAdd={images.length < MAX_IMAGES}
+            onAdd={(files) => void handleFiles(files)}
+            onRemove={(index) => setImages((current) => current.filter((_, i) => i !== index))}
+          />
+        </Group>
+      )}
+      {notice ? <div className="notice">{notice}</div> : null}
+
+      {images.length > 0 ? (
+        <>
+          <Group title="Layout">
+            <Segmented
+              label="Photos per page"
+              value={perPage}
+              options={[
+                { value: '1' as PerPage, label: '1' },
+                { value: '2' as PerPage, label: '2' },
+                { value: '4' as PerPage, label: '4' },
+                { value: '6' as PerPage, label: '6' },
+              ]}
+              onChange={setPerPage}
+            />
+            <Segmented
+              label="Size in the box"
+              value={fit}
+              options={[
+                { value: 'fit' as ImageFit, label: 'Whole photo' },
+                { value: 'fill' as ImageFit, label: 'Fill the box' },
+              ]}
+              onChange={setFit}
+            />
+            <p className="caption">{fit === 'fit' ? 'Nothing is cut off. There may be white space around the photo.' : 'Fills the space. The edges may be cut off.'}</p>
+            <Toggle label="Turn photos to print bigger" checked={turn} onChange={setTurn} />
+          </Group>
+          <ClearButton label="Remove all photos" question="Remove all photos?" onClear={clearAll} />
+        </>
+      ) : null}
+    </EditorPage>
+  );
+}
+
+function FileRow({ icon, name, detail }: { icon: ReactNode; name: string; detail: string }) {
+  return (
+    <div className="ps-file-row">
+      <span className="ps-file-icon">{icon}</span>
+      <div className="grow">
+        <b title={name}>{name}</b>
+        <span className="caption">{detail}</span>
+      </div>
+    </div>
+  );
+}
+
+/** A PDF in the browser's own viewer, with Print and Open buttons. */
+function PdfView({ pdf, notice, onFiles, onClear }: { pdf: Pdf; notice: string | null; onFiles: (files: File[]) => void; onClear: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [toast, setToast] = useToast();
+
+  // Wait for the viewer before printing, but never leave the button stuck if onLoad does not fire.
+  useEffect(() => {
+    setLoaded(false);
+    const timer = setTimeout(() => setLoaded(true), 2500);
+    return () => clearTimeout(timer);
+  }, [pdf.url]);
+
+  function openTab() {
+    window.open(pdf.url, '_blank', 'noopener');
+  }
+
+  function print() {
+    try {
+      const win = frame.current?.contentWindow;
+      if (!win) throw new Error('No viewer');
+      win.focus();
+      win.print();
+    } catch {
+      // Some browsers do not let a page print an embedded PDF: open it so its own Print button works.
+      openTab();
+      setToast('Use the print button in the new tab');
+    }
+  }
+
+  return (
+    <>
+      <PageHead title="Print a PDF" caption="Your browser shows the PDF. Print sends it to any printer, or pick “Save as PDF”." />
+      <div className="editor">
+        <div className="editor-form fade-in">
+          <Group>
+            <FileRow icon={<FileText size={22} />} name={pdf.name} detail={`PDF · ${sizeLabel(pdf.size)}`} />
+            <DropZone accept={ANY_FILE} multiple onFiles={onFiles} icon={<Upload size={22} />} title="Pick another file" />
+          </Group>
+          {notice ? <div className="notice">{notice}</div> : null}
+          <Group title="Before you print">
+            <p className="small muted">In the print dialog, pick the Seznik printer, paper size A4 and scale 100% (or “Actual size”). Choose which pages to print there too.</p>
+          </Group>
+          <ClearButton label="Remove file" question="Remove this PDF?" onClear={onClear} />
+        </div>
+        <div className="editor-preview fade-in">
+          <div className="preview-bar">
+            <button className="btn btn-primary" disabled={!loaded} onClick={print}>
+              <Printer size={18} /> Print
+            </button>
+            <span className="spacer" />
+            <button className="btn btn-ghost btn-sm" onClick={openTab} title="Open in a new tab">
+              <ExternalLink size={16} /> Open in new tab
+            </button>
+            {toast}
+          </div>
+          <iframe ref={frame} key={pdf.url} className="ps-pdf" src={pdf.url} title={pdf.name} onLoad={() => setLoaded(true)} />
+        </div>
+      </div>
+    </>
+  );
+}

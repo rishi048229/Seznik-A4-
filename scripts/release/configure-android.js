@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+/**
+ * Brings an existing android/ folder in line with app.json / app.config.js without running
+ * `expo prebuild` (which wipes android/). Run it before every build:
+ *
+ *   node scripts/release/configure-android.js            apply
+ *   node scripts/release/configure-android.js --check    only report (exit 1 if anything differs)
+ *
+ * Environment (same as app.config.js): A4_OTA_URL, A4_OTA=off, A4_RELEASE=1.
+ *
+ * It syncs: versionCode / versionName (build.gradle), expo_runtime_version (strings.xml, the
+ * "appVersion" runtime policy), the update URL / enabled flag / cleartext allowance and the
+ * removal of unwanted permissions (AndroidManifest.xml).
+ */
+const fs = require('fs');
+const path = require('path');
+
+const root = path.resolve(__dirname, '..', '..');
+const check = process.argv.includes('--check');
+const appConfig = require(path.join(root, 'app.config.js'));
+const expo = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).expo;
+const config = appConfig({ config: expo });
+const updates = config.updates || {};
+const cleartext = appConfig.needsCleartext(updates);
+const blocked = (config.android && config.android.blockedPermissions) || [];
+
+const files = {
+  gradle: path.join(root, 'android', 'app', 'build.gradle'),
+  strings: path.join(root, 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml'),
+  manifest: path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'),
+};
+for (const file of Object.values(files)) {
+  if (!fs.existsSync(file)) {
+    console.error(`Missing ${path.relative(root, file)}: run this from a project that has an android/ folder.`);
+    process.exit(2);
+  }
+}
+
+const versionName = String(config.version);
+const versionCode = String(config.android.versionCode);
+const changes = [];
+
+function edit(file, label, transform) {
+  const before = fs.readFileSync(file, 'utf8');
+  const after = transform(before);
+  if (after !== before) {
+    changes.push(label);
+    if (!check) fs.writeFileSync(file, after);
+  }
+}
+
+edit(files.gradle, `build.gradle versionCode ${versionCode} / versionName ${versionName}`, (s) =>
+  s.replace(/versionCode \d+/, `versionCode ${versionCode}`).replace(/versionName "[^"]*"/, `versionName "${versionName}"`)
+);
+
+edit(files.strings, `strings.xml expo_runtime_version ${versionName}`, (s) =>
+  s.replace(/(<string name="expo_runtime_version"[^>]*>)[^<]*(<\/string>)/, `$1${versionName}$2`)
+);
+
+edit(files.manifest, `AndroidManifest.xml updates (${updates.enabled === false ? 'off' : updates.url}), cleartext ${cleartext}`, (s) => {
+  let out = s.replace(/android:usesCleartextTraffic="[^"]*"/, `android:usesCleartextTraffic="${cleartext}"`);
+  const meta = (name) => new RegExp(`\\s*<meta-data android:name="expo\\.modules\\.updates\\.${name}" android:value="[^"]*"/>`);
+  const set = (name, value) => {
+    out = out.replace(new RegExp(`(<meta-data android:name="expo\\.modules\\.updates\\.${name}" android:value=")[^"]*("/>)`), `$1${value}$2`);
+  };
+  if (updates.enabled === false) {
+    set('ENABLED', 'false');
+    set('EXPO_UPDATES_CHECK_ON_LAUNCH', 'NEVER');
+    out = out.replace(meta('EXPO_UPDATE_URL'), '');
+  } else {
+    set('ENABLED', 'true');
+    set('EXPO_UPDATES_CHECK_ON_LAUNCH', 'ALWAYS');
+    if (meta('EXPO_UPDATE_URL').test(out)) {
+      set('EXPO_UPDATE_URL', updates.url);
+    } else {
+      out = out.replace(
+        /(\s*<meta-data android:name="expo\.modules\.updates\.EXPO_UPDATES_LAUNCH_WAIT_MS"[^>]*\/>)/,
+        `$1\n    <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="${updates.url}"/>`
+      );
+    }
+  }
+  for (const permission of blocked) {
+    const name = permission.startsWith('android.') ? permission : `android.permission.${permission}`;
+    out = out.replace(new RegExp(`\\s*<uses-permission android:name="${name.replace(/\./g, '\\.')}"[^>]*/>`), '');
+  }
+  return out;
+});
+
+if (changes.length === 0) {
+  console.log('android/ already matches app.json (versions, updates, permissions).');
+} else {
+  console.log(`${check ? 'Would change' : 'Updated'}:`);
+  for (const change of changes) console.log(`  - ${change}`);
+  if (check) process.exit(1);
+}

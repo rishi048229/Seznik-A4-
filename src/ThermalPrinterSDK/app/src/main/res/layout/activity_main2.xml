@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFFFF"
+    tools:context=".MainActivity"
+    tools:ignore="ExtraText">
+
+    <!-- ImageView for Logo (SVG/VectorDrawable) -->
+    <!-- Replace with your image -->
+    <!-- Replace with your vector drawable -->
+    android:scaleType="fitCenter"
+    android:contentDescription="Thermal Print Logo"
+    app:layout_constraintTop_toTopOf="parent"
+    app:layout_constraintStart_toStartOf="parent"
+    app:layout_constraintEnd_toEndOf="parent"
+    android:layout_marginTop="50dp"/>
+
+
+
+
+    <!-- Footer with Border -->
+
+
+    <TextView
+        android:id="@+id/rightsText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="60dp"
+        android:fontFamily="@font/barlow_condensed_semibold"
+        android:gravity="center"
+        android:letterSpacing="-0.02"
+        android:lineHeight="21sp"
+        android:padding="4dp"
+        android:text="All Rights Reserved."
+        android:textColor="#222457"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0.498"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <ImageView
+        android:id="@+id/imageView6"
+        android:layout_width="238dp"
+        android:layout_height="140dp"
+        app:srcCompat="@drawable/logo__2_"
+        tools:layout_editor_absoluteX="80dp"
+        tools:layout_editor_absoluteY="142dp"
+        tools:ignore="MissingConstraints" />
+
+
+</androidx.constraintlayout.widget.ConstraintLayout>

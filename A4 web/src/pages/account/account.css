@@ -1,0 +1,87 @@
+/* Sign-in, account page, sync chip and first-visit banner. Uses the studio's existing variables. */
+
+.auth-page,
+.account-page { display: grid; gap: 14px; max-width: 520px; margin: 0 auto; width: 100%; }
+.account-page { max-width: 680px; }
+.auth-card { padding: 22px; }
+.auth-form { display: grid; gap: 12px; }
+.auth-form + .auth-form { margin-top: 0; }
+.auth-error { color: var(--danger); font-size: 13.5px; font-weight: 600; margin: 0; }
+.auth-link {
+  background: none; border: 0; padding: 4px 0; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 600;
+  color: var(--primary-text); text-align: center; text-decoration: none;
+}
+.auth-link:hover { text-decoration: underline; }
+.auth-link:disabled { opacity: 0.5; cursor: not-allowed; }
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 12.5px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.auth-switch { text-align: center; font-size: 14px; margin: 14px 0 0; color: var(--text-2); }
+.auth-switch a { color: var(--primary-text); font-weight: 700; }
+.auth-foot { display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.auth-empty { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 22px; color: var(--text-2); }
+.auth-empty p { margin: 0; max-width: 36ch; }
+.auth-form .btn { gap: 8px; }
+
+/* account page cards */
+.account-card { display: flex; align-items: flex-start; gap: 14px; padding: 18px; }
+.account-card .grow { display: grid; gap: 6px; min-width: 0; }
+.account-card p { margin: 0; }
+.account-card.is-notice { background: var(--sun); border-color: transparent; }
+.account-card.is-danger { border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.account-icon {
+  flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--mint); color: var(--primary-text);
+}
+.account-icon.is-cloud { background: var(--sky); color: var(--sky-text); }
+.account-icon.is-danger { background: var(--peach-soft); color: var(--peach-text); }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.account-confirm { display: grid; gap: 10px; margin-top: 4px; }
+.btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.btn.danger-solid { background: var(--danger); color: #fff; }
+.btn.danger-solid:disabled { opacity: 0.45; }
+.usage-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+.usage-bar span { display: block; height: 100%; background: var(--brand-gradient); border-radius: inherit; transition: width 0.4s; }
+
+.sync-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 2px; }
+.sync-dot.is-idle { background: var(--green); }
+.sync-dot.is-syncing { background: var(--sky-text); animation: sync-pulse 1s ease-in-out infinite; }
+.sync-dot.is-waiting, .sync-dot.is-signed-out { background: #d99200; }
+.sync-dot.is-error { background: var(--danger); }
+@keyframes sync-pulse { 50% { opacity: 0.35; } }
+
+/* sidebar / top bar chip, built like the printer chip */
+.sync-chip {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 16px; width: 100%;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none;
+  font: inherit; text-align: left; cursor: pointer; box-shadow: var(--shadow);
+}
+.sync-chip:hover { box-shadow: var(--shadow-strong); }
+.sync-chip-text { display: grid; min-width: 0; line-height: 1.2; }
+.sync-chip-text b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sync-chip-text > span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.sync-chip.is-compact { padding: 6px 10px; gap: 6px; width: auto; max-width: 150px; box-shadow: none; }
+.sync-chip.is-compact .sync-chip-text { display: none; }
+.sync-chip svg { flex: none; color: var(--primary-text); }
+
+/* first-visit choice banner */
+.storage-choice { display: grid; gap: 14px; padding: 18px 20px; }
+.storage-choice-head { display: flex; gap: 12px; align-items: flex-start; }
+.storage-choice-head p { margin: 2px 0 0; }
+.storage-choice-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.storage-option {
+  display: grid; gap: 4px; text-align: left; padding: 14px; border-radius: 16px; cursor: pointer; font: inherit;
+  background: var(--surface); border: 1.5px solid var(--border); color: var(--text); text-decoration: none;
+}
+.storage-option:hover { border-color: var(--green); }
+.storage-option b { display: flex; align-items: center; gap: 8px; }
+.storage-option span { font-size: 13px; color: var(--text-2); }
+@media (max-width: 560px) { .storage-choice-options { grid-template-columns: 1fr; } }
+
+/* conflict toast */
+.sync-toast {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 70; width: min(440px, calc(100vw - 28px));
+  display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--text); color: var(--bg);
+  box-shadow: var(--shadow-strong); font-size: 13.5px;
+}
+.sync-toast button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 4px 8px; text-decoration: underline; }
+.account-card .grow > .btn, .account-card .grow > .account-confirm .btn { justify-self: start; }

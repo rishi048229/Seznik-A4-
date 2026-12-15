@@ -1,0 +1,5 @@
+<resources>
+    <item name="title" type="id" />
+    <string name="app_name">Demo</string>
+    <string name="thermal_print">THERMAL PRINT</string>
+</resources>

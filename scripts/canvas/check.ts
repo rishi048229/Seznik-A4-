@@ -1,0 +1,149 @@
+import { writeFileSync } from 'node:fs';
+
+import { DEFAULT_EXPORT, designHtml } from '../../src/lib/canvas/html';
+import { fitView, hitHandle, hitTest, resizeBox, snapAngle, snapMove, type Box } from '../../src/lib/canvas/geometry';
+import { canRedo, commit, makeHistory, redo, undo } from '../../src/lib/canvas/history';
+import { ICONS } from '../../src/lib/canvas/icons';
+import { layoutOnSheet } from '../../src/lib/canvas/sheet-layout';
+import { TEMPLATES } from '../../src/lib/canvas/templates';
+import { PAGE_PRESETS } from '../../src/lib/canvas/pages';
+import { codeIssue, codeMinSize, codeModel, codeSvg, fixDocCodes, normalizeCode } from '../../src/lib/canvas/code';
+import { aabb, clampView, revealBox, sameView } from '../../src/lib/canvas/viewport';
+import { hitTestPrefer } from '../../src/lib/canvas/geometry';
+import { alignToPage, addPage, duplicateElement, reorder, resizeDoc } from '../../src/lib/canvas/ops';
+
+let failed = 0;
+function ok(cond: boolean, msg: string) {
+  if (!cond) {
+    failed += 1;
+    console.log('FAIL', msg);
+  }
+}
+const near = (a: number, b: number, e = 0.01) => Math.abs(a - b) < e;
+
+const box = { width: 194, height: 280 };
+const card = layoutOnSheet(90, 55, { box, mode: 'repeat', gap: 5 });
+ok(card.cells.length >= 9, `business cards 9 up, got ${card.cells.length}`);
+const a4 = layoutOnSheet(210, 297, { box, mode: 'center' });
+ok(a4.scale < 1 && a4.scale > 0.9, `A4 scales slightly into the box: ${a4.scale}`);
+const land = layoutOnSheet(297, 210, { box, mode: 'center' });
+ok(land.turned, 'A4 landscape is turned on the sheet');
+const label = layoutOnSheet(100, 150, { box, mode: 'repeat', gap: 5 });
+ok(label.cells.length >= 2, `100x150 labels repeat: ${label.cells.length}`);
+for (const l of [card, a4, land, label]) {
+  for (const c of l.cells) ok(c.x >= -0.01 && c.y >= -0.01 && c.x + c.w <= box.width + 0.01 && c.y + c.h <= box.height + 0.01, 'cell inside the sheet');
+}
+
+const b: Box = { x: 40, y: 40, w: 40, h: 20, rot: 0 };
+const se = resizeBox(b, 'se', 100, 80);
+ok(near(se.x, 40) && near(se.y, 40), 'se resize keeps the top-left');
+ok(near(se.w / se.h, 2), 'corner resize keeps the proportions');
+const e = resizeBox(b, 'e', 100, 50);
+ok(near(e.w, 60) && near(e.h, 20) && near(e.x, 40), 'east handle stretches width only');
+const rotated: Box = { x: 40, y: 40, w: 40, h: 20, rot: 90 };
+const rs = resizeBox(rotated, 'e', 60, 100);
+ok(rs.w > 40, `rotated resize works: ${rs.w}`);
+ok(hitHandle(b, 80, 60, 3, 8, true) === 'se', 'hit se handle');
+ok(hitHandle(b, 60, 40 - 8, 3, 8, true) === 'rot', 'hit rotate knob');
+ok(hitTest([{ id: 'a', ...b, locked: false }, { id: 'b', x: 50, y: 45, w: 10, h: 10, rot: 0, locked: false }], 55, 50, 0) === 'b', 'top-most wins');
+ok(hitTest([{ id: 'a', ...b, locked: true }], 55, 50, 0) === '', 'locked is not hit');
+ok(snapAngle(89) === 90 && snapAngle(80) === 80, 'angle snap');
+const sn = snapMove([], '', { x: 83, y: 100, w: 40, h: 10, rot: 0 }, 210, 297, 3);
+ok(near(sn.dx, 2) && sn.vx.length === 1, `snaps to page centre: ${sn.dx}`);
+const v = fitView(400, 800, 210, 297, 20);
+ok(v.s > 1.7 && v.s < 1.8, `fit scale ${v.s}`);
+
+let h = makeHistory(1);
+h = commit(h, 2);
+h = commit(h, 3, 'k');
+h = commit(h, 4, 'k');
+ok(h.past.length === 2, 'same key merges into one step');
+h = undo(h);
+ok(h.present === 2, 'undo restores the state before the merged edits');
+h = redo(h);
+ok(h.present === 4 && !canRedo(h), 'redo');
+
+let doc = TEMPLATES[0].build();
+doc = addPage(doc, 0);
+ok(doc.pages.length === 2, 'add page');
+const first = doc.pages[0].elements[0];
+doc = alignToPage(doc, 0, first.id, 'center');
+const moved = doc.pages[0].elements[0];
+ok(near(moved.x + moved.w / 2, doc.w / 2), 'align centre');
+const dup = duplicateElement(doc, 0, first.id);
+ok(dup.doc.pages[0].elements.length === doc.pages[0].elements.length + 1, 'duplicate');
+ok(reorder(doc, 0, first.id, 'front').pages[0].elements.at(-1)?.id === first.id, 'bring to front');
+const big = resizeDoc(doc, 420, 594, 'custom');
+ok(near(big.pages[0].elements[0].w, doc.pages[0].elements[0].w * 2), 'resize scales elements');
+
+// ---- codes: the symbol is exactly the box, and prints at 8 dots/mm ----
+const codeBase = { color: '#000000', x: 10, y: 10 };
+for (const [kind, symbology, value] of [
+  ['qr', undefined, 'https://seznik.in/a4?x=1'],
+  ['qr', undefined, 'UPI ₹ 500 नमस्ते'],
+  ['barcode', 'code128', 'A4PRINT-2026'],
+  ['barcode', 'code39', 'SKU 12-34'],
+  ['barcode', 'ean13', '590123412345'],
+  ['barcode', 'upca', '03600029145'],
+] as const) {
+  const el = { ...codeBase, kind, symbology, value, w: 40, h: kind === 'qr' ? 40 : 20 };
+  const min = codeMinSize(el);
+  const fixed = { ...el, ...(normalizeCode({ ...el, w: 1, h: 1 }) ?? {}) };
+  ok(fixed.w >= min.w - 1e-6 && fixed.h >= min.h - 1e-6, `${kind}/${symbology}: tiny box grows to the printable minimum`);
+  if (kind === 'qr') ok(near(fixed.w, fixed.h, 0.0001), 'QR stays square');
+  const big = { ...el, w: Math.max(el.w, min.w + 5), h: Math.max(el.h, min.h + 5) };
+  const svg = codeSvg(big, { print: true });
+  ok(svg.includes(`viewBox="0 0 ${big.w} ${big.h}"`.replace(/(\d+\.\d{4})\d+/g, '$1')) || svg.startsWith('<svg'), `${kind}/${symbology}: svg drawn`);
+  ok(svg.includes('width="' + big.w + '"') && svg.includes('height="' + big.h + '"'), `${kind}/${symbology}: svg is exactly the box in mm`);
+  ok(codeIssue(big) === null, `${kind}/${symbology}: no issue at a printable size (${codeIssue(big)})`);
+  const model = codeModel(big);
+  if (model.ok && model.kind === 'barcode') {
+    const unit = big.w / model.total;
+    ok(unit >= 0.3125 - 1e-6, `${symbology}: narrowest bar ${unit.toFixed(3)} mm is at least 2 dots`);
+    const sum = model.bars.widths.reduce((a, b) => a + b, 0);
+    ok(sum === model.bars.modules, `${symbology}: bar widths add up to the modules`);
+  }
+  if (model.ok && model.kind === 'qr') ok(Math.min(big.w, big.h) / model.total >= 0.425 - 1e-6, 'QR module is at least 3 dots');
+}
+ok(codeIssue({ ...codeBase, kind: 'barcode', symbology: 'ean13', value: '12', w: 50, h: 20 }) !== null, 'bad EAN-13 is reported');
+ok(codeIssue({ ...codeBase, kind: 'barcode', symbology: 'code39', value: 'abc#', w: 60, h: 20 }) !== null, 'Code 39 rejects #');
+ok(codeIssue({ ...codeBase, kind: 'qr', value: 'x'.repeat(4000), w: 40, h: 40 }) !== null, 'QR too long is reported');
+ok(codeSvg({ ...codeBase, kind: 'qr', value: 'hi', w: 40, h: 40, color: '#FFE000' }, { print: true }).includes('fill="#000000"'), 'a light code colour prints black');
+const oldDoc = { pages: [{ elements: [{ type: 'code', id: 'q', kind: 'qr', value: 'hi', color: '#000', x: 5, y: 5, w: 3, h: 9, rot: 0 }] }] };
+const healed = fixDocCodes(oldDoc).pages[0].elements[0] as unknown as { w: number; h: number };
+ok(near(healed.w, healed.h, 0.0001) && healed.w >= 9, 'an old stretched QR is repaired');
+
+// ---- hit-test prefers the selected element, view is kept ----
+const stack = [
+  { id: 'under', x: 0, y: 0, w: 50, h: 50, rot: 0, locked: false },
+  { id: 'over', x: 20, y: 20, w: 50, h: 50, rot: 0, locked: false },
+];
+ok(hitTestPrefer(stack, '', 30, 30, 1) === 'over', 'top element wins when nothing is selected');
+ok(hitTestPrefer(stack, 'under', 30, 30, 1) === 'under', 'the selected element wins under a stack');
+const stage = { w: 400, h: 600 };
+const view = { s: 2, x: 20, y: 40 };
+const inside = { x: 30, y: 60, w: 40, h: 40, rot: 0 };
+ok(sameView(revealBox(view, stage, inside), view), 'a visible element does not move the view');
+const small = { w: 400, h: 300 };
+const low = { x: 30, y: 200, w: 40, h: 40, rot: 0 };
+const moved2 = revealBox(view, small, low);
+ok(moved2.s === view.s && moved2.x === view.x && moved2.y < view.y, 'a hidden element is revealed by moving, not zooming');
+const b2 = aabb({ x: 0, y: 0, w: 20, h: 10, rot: 90 });
+ok(near(b2.x1 - b2.x0, 10) && near(b2.y1 - b2.y0, 20), 'rotated bounds');
+const lost = clampView({ s: 1, x: 5000, y: -5000 }, stage, { w: 210, h: 297 });
+ok(lost.x <= stage.w && lost.y >= -297, 'a flung view is pulled back so the page is never lost');
+
+
+for (const t of TEMPLATES) {
+  const d = t.build();
+  const html = designHtml(d, { images: {}, fontCss: '' }, { ...DEFAULT_EXPORT, mode: 'center' });
+  ok(html.includes('class="sheet"'), `${t.id} renders`);
+  for (const el of d.pages[0].elements) ok(el.x > -1 && el.y > -1 && el.x + el.w <= d.w + 1 && el.y + el.h <= d.h + 1, `${t.id}: ${el.id} inside the page`);
+  writeFileSync(`${process.env.OUT ?? '.'}/t-${t.id}.html`, html);
+}
+const cards = designHtml(TEMPLATES.find((t) => t.id === 'business-card')!.build(), { images: {}, fontCss: '' }, { mode: 'repeat', cutMarks: true });
+writeFileSync(`${process.env.OUT ?? '.'}/t-cards-repeat.html`, cards);
+const sheet = `<html><body style="margin:10px;font:12px sans-serif">${ICONS.map((i) => `<div style="display:inline-block;width:80px;text-align:center"><svg viewBox="0 0 100 100" width="64" height="64"><path d="${i.d}" fill-rule="${i.evenOdd ? 'evenodd' : 'nonzero'}" fill="#111"/></svg><br>${i.label}</div>`).join('')}</body></html>`;
+writeFileSync(`${process.env.OUT ?? '.'}/icons.html`, sheet);
+console.log(PAGE_PRESETS.length, 'presets,', ICONS.length, 'icons,', TEMPLATES.length, 'templates;', failed ? `${failed} FAILED` : 'all checks passed');
+process.exit(failed ? 1 : 0);

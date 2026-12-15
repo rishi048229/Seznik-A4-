@@ -1,0 +1,212 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Dimensions, Keyboard, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance, type ViewProps } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+
+import { AnimatedPressable } from '@/components/animated-pressable';
+import { AppIcon } from '@/components/app-icon';
+import { Backdrop, type BackdropTone } from '@/components/backdrop';
+import { FadeIn } from '@/components/fade-in';
+import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
+import { ThemedText } from '@/components/themed-text';
+import { BottomTabInset, Colors, Glass, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
+
+type ScreenProps = ViewProps & {
+  title?: string;
+  subtitle?: string;
+  scroll?: boolean;
+  tabBar?: boolean;
+  children: ReactNode;
+  headerRight?: ReactNode;
+  /** Small green label above the title. */
+  eyebrow?: string;
+  /** See components/backdrop.tsx. Default: quiet. */
+  backdrop?: BackdropTone;
+  /** Show a back button. Defaults to true on screens without the tab bar. */
+  back?: boolean;
+  /** Pinned under the scroll area (e.g. the Print button). */
+  footer?: ReactNode;
+};
+
+export function Screen({
+  title,
+  subtitle,
+  scroll = true,
+  tabBar = true,
+  children,
+  headerRight,
+  eyebrow,
+  backdrop = 'quiet',
+  back,
+  footer,
+  style,
+}: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  const [keyboard, setKeyboard] = useState(0);
+
+  // The window does not resize for the keyboard (edge-to-edge), so lift the screen by its height
+  // and scroll the field being typed in back into view.
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (event) => {
+      const height = event.endCoordinates.height;
+      setKeyboard(height);
+      const field = TextInput.State.currentlyFocusedInput?.();
+      if (!field || !scrollRef.current) return;
+      field.measureInWindow((_x, y, _w, h) => {
+        const visibleBottom = Dimensions.get('window').height - height - 24;
+        const overlap = y + h - visibleBottom;
+        if (overlap > 0) scrollRef.current?.scrollTo({ y: scrollY.current + overlap, animated: true });
+      });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  const content = (
+    <FadeIn style={[styles.inner, scroll ? styles.innerScroll : styles.innerFill, style]}>
+      {title ? (
+        <View style={styles.header}>
+          {(back ?? !tabBar) ? (
+            <AnimatedPressable
+              accessibilityLabel="Go back"
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              style={styles.back}>
+              <AppIcon name="chevron-back" size={22} color={Colors.light.text} />
+            </AnimatedPressable>
+          ) : null}
+          <View style={styles.headerText}>
+            {eyebrow ? (
+              <ThemedText type="label" themeColor="primaryDark">
+                {eyebrow}
+              </ThemedText>
+            ) : null}
+            <ThemedText type="heading" accessibilityRole="header">
+              {title}
+            </ThemedText>
+            {subtitle ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {subtitle}
+              </ThemedText>
+            ) : null}
+          </View>
+          {headerRight}
+        </View>
+      ) : null}
+      <ScreenErrorBoundary>{children}</ScreenErrorBoundary>
+    </FadeIn>
+  );
+
+  const paddingBottom = (tabBar ? BottomTabInset : 0) + Spacing.four;
+
+  const body = scroll ? (
+    <ScrollView
+      ref={scrollRef}
+      style={styles.scroll}
+      contentContainerStyle={{ paddingBottom, flexGrow: 1 }}
+      onScroll={(event) => {
+        scrollY.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={32}
+      keyboardShouldPersistTaps="handled">
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
+        {content}
+      </SafeAreaView>
+    </ScrollView>
+  ) : (
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safe, styles.scroll, { paddingBottom }]}>
+      {content}
+    </SafeAreaView>
+  );
+
+  return (
+    <View style={[styles.root, keyboard > 0 && { paddingBottom: keyboard }]}>
+      <Backdrop tone={backdrop} />
+      {body}
+      {/* Content scrolls under the status bar otherwise: keep the clock and battery on solid ground. */}
+      <View pointerEvents="none" style={[styles.statusStrip, { height: insets.top }]} />
+      {footer ? (
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
+          <View style={styles.footerInner}>{footer}</View>
+        </SafeAreaView>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = themedStyles(() =>
+  StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: Colors.light.background,
+  },
+  scroll: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  statusStrip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: Colors.light.background,
+  },
+  safe: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  inner: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+    gap: Spacing.three,
+  },
+  innerScroll: {
+    flexGrow: 1,
+  },
+  innerFill: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    marginBottom: Spacing.one,
+  },
+  back: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Glass.fillStrong,
+    borderWidth: 1,
+    borderColor: Glass.border,
+    boxShadow: Glass.shadow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: {
+    flex: 1,
+    gap: 4,
+  },
+  footer: {
+    backgroundColor: Colors.light.surface,
+    borderTopWidth: 1,
+    borderTopColor: Glass.solidBorder,
+    alignItems: 'center',
+  },
+  footerInner: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    paddingHorizontal: Spacing.four,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 8,
+  },
+})
+);
