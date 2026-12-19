@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import nodemailer from 'nodemailer';
 import type { EmailMessage, EmailSender } from '../ports';
 
 /**
@@ -55,5 +56,57 @@ export class ConsoleEmail implements EmailSender {
   async send(m: EmailMessage): Promise<void> {
     this.outbox.push(m);
     if (this.print) console.log(`[email] to=${m.to} subject="${m.subject}"\n${m.text}`);
+  }
+}
+
+/**
+ * Plain SMTP (Gmail / Google Workspace, Zoho, any provider) through nodemailer.
+ * Gmail and Workspace: host smtp.gmail.com, port 465, the full address as user and a 16-character App Password
+ * (Google account -> Security -> 2-Step Verification -> App passwords). Gmail sends as the signed-in account, so
+ * EMAIL_FROM must be that address or a verified "Send mail as" alias.
+ * The body holds a one-time code, so neither the body nor the recipient is ever logged.
+ */
+export class SmtpEmail implements EmailSender {
+  private transport: import('nodemailer').Transporter;
+  constructor(
+    opts: { host: string; port: number; secure: boolean; user?: string; pass?: string },
+    private from: string,
+    private replyTo?: string,
+    createTransport: typeof import('nodemailer').createTransport = nodemailer.createTransport,
+  ) {
+    this.transport = createTransport({
+      host: opts.host,
+      port: opts.port,
+      secure: opts.secure,
+      ...(opts.user ? { auth: { user: opts.user, pass: opts.pass ?? '' } } : {}),
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+    });
+  }
+
+  async send(m: EmailMessage): Promise<void> {
+    const mail = {
+      from: this.from,
+      to: m.to,
+      subject: m.subject,
+      text: m.text,
+      ...(m.html ? { html: m.html } : {}),
+      ...(this.replyTo ? { replyTo: this.replyTo } : {}),
+    };
+    try {
+      await this.transport.sendMail(mail);
+    } catch (e: any) {
+      // One retry for dropped connections / temporary (4xx) SMTP answers; auth and address errors fail at once.
+      const code = Number(e?.responseCode ?? 0);
+      const temporary = !code || (code >= 400 && code < 500);
+      if (!temporary) throw new Error(`smtp returned ${code}`);
+      await new Promise((r) => setTimeout(r, 1500));
+      try {
+        await this.transport.sendMail(mail);
+      } catch (e2: any) {
+        throw new Error(`smtp returned ${e2?.responseCode ?? 'a network error'}`);
+      }
+    }
   }
 }

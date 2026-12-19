@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createArgon2Hasher } from './adapters/hasher';
 import { createGoogleVerifier } from './adapters/google';
 import { MemoryHub, PgHub } from './adapters/hub';
-import { ResendEmail } from './adapters/email';
+import { ResendEmail, SmtpEmail } from './adapters/email';
 import { ConsoleSms, DisabledSms, Msg91Sms } from './adapters/sms';
 import { createSpacesStore } from './adapters/objectstore';
 import type { Config } from './config';
@@ -31,7 +31,7 @@ export async function buildProdDeps(cfg: Config): Promise<{ deps: Deps; close: (
     db,
     clock: realClock,
     ids: realIds,
-    email: new ResendEmail(cfg.resendApiKey!, cfg.emailFrom, fetch, cfg.emailReplyTo),
+    email: cfg.smtp ? new SmtpEmail(cfg.smtp, cfg.emailFrom, cfg.emailReplyTo) : new ResendEmail(cfg.resendApiKey!, cfg.emailFrom, fetch, cfg.emailReplyTo),
     // Phone sign-in only when MSG91 is configured (needs DLT registration in India); otherwise it is hidden.
     sms:
       cfg.smsProvider === 'msg91' && cfg.msg91AuthKey && cfg.msg91TemplateId

@@ -11,6 +11,8 @@ export interface Config {
   spaces?: { endpoint: string; region: string; bucket: string; key: string; secret: string };
   googleClientIds: string[];
   resendApiKey?: string;
+  /** SMTP instead of Resend (Gmail / Google Workspace / any provider). Used when SMTP_HOST is set. */
+  smtp?: { host: string; port: number; secure: boolean; user?: string; pass?: string };
   emailFrom: string;
   /** Optional Reply-To for transactional mail (e.g. your support inbox). */
   emailReplyTo?: string;
@@ -76,6 +78,15 @@ export function loadConfig(env: Env = process.env): Config {
     spaces,
     googleClientIds: list(env.GOOGLE_CLIENT_IDS || env.GOOGLE_CLIENT_ID),
     resendApiKey: env.RESEND_API_KEY || undefined,
+    smtp: env.SMTP_HOST
+      ? {
+          host: env.SMTP_HOST,
+          port: Number(env.SMTP_PORT || 465),
+          secure: env.SMTP_SECURE !== undefined ? bool(env.SMTP_SECURE) : Number(env.SMTP_PORT || 465) === 465,
+          user: env.SMTP_USER || undefined,
+          pass: env.SMTP_PASS || undefined,
+        }
+      : undefined,
     emailFrom: env.EMAIL_FROM || 'Seznik A4 <no-reply@example.com>',
     emailReplyTo: env.EMAIL_REPLY_TO || undefined,
     newDeviceAlerts: env.NEW_DEVICE_ALERTS !== undefined ? bool(env.NEW_DEVICE_ALERTS) : prod,
@@ -98,7 +109,8 @@ export function loadConfig(env: Env = process.env): Config {
     if (!cfg.databaseUrl) problems.push('DATABASE_URL (pooled Neon connection) is required');
     if (!cfg.spaces) problems.push('SPACES_ENDPOINT, SPACES_BUCKET, SPACES_KEY and SPACES_SECRET are required');
     if (!cfg.corsOrigins.length) problems.push('CORS_ORIGINS is required (comma-separated website origins)');
-    if (!cfg.resendApiKey) problems.push('RESEND_API_KEY is required (email codes)');
+    if (!cfg.resendApiKey && !cfg.smtp) problems.push('Email is required for sign-in codes: set SMTP_HOST/SMTP_USER/SMTP_PASS (Gmail, Workspace, any SMTP) or RESEND_API_KEY');
+    if (cfg.smtp && (!cfg.smtp.user || !cfg.smtp.pass)) problems.push('SMTP_USER and SMTP_PASS are required with SMTP_HOST');
     if (cfg.hubMode === 'pg' && !cfg.databaseUrlDirect) problems.push('HUB_MODE=pg needs DATABASE_URL_DIRECT');
     if (!env.PUBLIC_API_URL) problems.push('PUBLIC_API_URL is required');
     if (cfg.argon2.memoryCost < 19456) problems.push('ARGON2_MEMORY_KIB must be at least 19456 in production');
@@ -107,7 +119,7 @@ export function loadConfig(env: Env = process.env): Config {
       if (!/^https?:\/\/[^/\s]+$/.test(o)) problems.push(`CORS_ORIGINS entry "${o}" must be an origin like https://yourdomain.in (no path, no trailing slash)`);
     }
     if (/@example\.com/i.test(cfg.emailFrom)) problems.push('EMAIL_FROM must use your own verified sending domain, e.g. "Seznik A4 <no-reply@yourdomain.in>"');
-    if (/CHANGE_ME/.test([env.DATABASE_URL, env.DATABASE_URL_DIRECT, env.JWT_KEYS, env.SPACES_KEY, env.SPACES_SECRET, env.RESEND_API_KEY].join(' '))) {
+    if (/CHANGE_ME/.test([env.DATABASE_URL, env.DATABASE_URL_DIRECT, env.JWT_KEYS, env.SPACES_KEY, env.SPACES_SECRET, env.RESEND_API_KEY, env.SMTP_PASS].join(' '))) {
       problems.push('A secret still contains the CHANGE_ME placeholder');
     }
     if (cfg.databaseUrl && /neondb_owner/.test(cfg.databaseUrl)) problems.push('DATABASE_URL must use the seznik_app role, not the owner (owners bypass row level security)');

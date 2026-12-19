@@ -29,12 +29,16 @@ envs:
   - { key: SPACES_ENDPOINT, value: "https://sgp1.digitaloceanspaces.com", scope: RUN_TIME }
   - { key: SPACES_REGION, value: sgp1, scope: RUN_TIME }
   - { key: SPACES_BUCKET, value: seznik-a4-blobs, scope: RUN_TIME }
-  # Until a domain is verified in Resend, Resend only delivers from onboarding@resend.dev to the Resend account's own
-  # email address. Switch to no-reply@<your domain> after verifying it.
-  - { key: EMAIL_FROM, value: "Seznik A4 <onboarding@resend.dev>", scope: RUN_TIME }
+  # Sign-in codes go out over SMTP (Gmail / Google Workspace App Password). EMAIL_FROM must be the SMTP account itself
+  # (or a verified "Send mail as" alias). Resend is still supported: drop the SMTP_* keys and set RESEND_API_KEY.
+  - { key: SMTP_HOST, value: smtp.gmail.com, scope: RUN_TIME }
+  - { key: SMTP_PORT, value: "465", scope: RUN_TIME }
+  - { key: SMTP_USER, value: "CHANGE_ME@gmail-or-workspace-address", scope: RUN_TIME }
+  - { key: EMAIL_FROM, value: "Seznik A4 <CHANGE_ME@gmail-or-workspace-address>", scope: RUN_TIME }
   # Optional (uncomment when ready):
-  # - { key: GOOGLE_CLIENT_IDS, value: "", scope: RUN_TIME }   # web client id(s), comma separated; empty hides Google sign-in
-  # - { key: SMS_PROVIDER, value: "", scope: RUN_TIME }        # "msg91" once DLT + template are approved; empty hides phone sign-in
+  # - { key: GOOGLE_CLIENT_IDS, value: "", scope: RUN_TIME }   # Google OAuth Web client id (not secret); empty hides Google sign-in
+  - { key: SMS_PROVIDER, value: msg91, scope: RUN_TIME }       # phone sign-in codes over MSG91 (DLT-approved OTP template)
+  - { key: MSG91_TEMPLATE_ID, value: "CHANGE_ME", scope: RUN_TIME }   # MSG91 -> OTP -> template id (not secret)
   - { key: WORKER_INTERVAL_SECONDS, value: "900", scope: RUN_TIME }
   - { key: ACCOUNT_DELETE_GRACE_HOURS, value: "0", scope: RUN_TIME }
   - { key: DATABASE_URL, type: SECRET, value: "CHANGE_ME (pooled, role seznik_app)", scope: RUN_TIME }
@@ -42,9 +46,8 @@ envs:
   - { key: JWT_KEYS, type: SECRET, value: "CHANGE_ME (k1:<64 random chars>)", scope: RUN_TIME }
   - { key: SPACES_KEY, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
   - { key: SPACES_SECRET, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
-  - { key: RESEND_API_KEY, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
-  # - { key: MSG91_AUTH_KEY, type: SECRET, value: "", scope: RUN_TIME }
-  # - { key: MSG91_TEMPLATE_ID, value: "", scope: RUN_TIME }
+  - { key: SMTP_PASS, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }   # Google App Password (16 letters)
+  - { key: MSG91_AUTH_KEY, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
 
 services:
   - name: api

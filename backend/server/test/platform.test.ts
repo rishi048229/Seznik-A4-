@@ -27,6 +27,10 @@ describe('config', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL[\s\S]*JWT_KEYS|JWT_KEYS[\s\S]*DATABASE_URL/);
     expect(() => loadConfig({ ...prod, JWT_KEYS: 'k1:short' })).toThrow(/at least 32/);
     expect(() => loadConfig({ ...prod, CORS_ORIGINS: '' })).toThrow(/CORS_ORIGINS/);
+    // Email: SMTP can replace Resend, but one of them is required, and SMTP needs a user + password.
+    expect(loadConfig({ ...prod, RESEND_API_KEY: '', SMTP_HOST: 'smtp.gmail.com', SMTP_USER: 'a@b.in', SMTP_PASS: 'x' }).smtp).toMatchObject({ port: 465, secure: true });
+    expect(() => loadConfig({ ...prod, RESEND_API_KEY: '' })).toThrow(/SMTP_HOST/);
+    expect(() => loadConfig({ ...prod, RESEND_API_KEY: '', SMTP_HOST: 'smtp.gmail.com' })).toThrow(/SMTP_USER and SMTP_PASS/);
     expect(() => loadConfig({ ...prod, DEV_AUTH: '1' })).toThrow(/DEV_AUTH/);
     expect(() => loadConfig({ ...prod, ARGON2_MEMORY_KIB: '8' })).toThrow(/ARGON2/);
     expect(() => loadConfig({ ...prod, CORS_ORIGINS: 'https://a4.example.com/' })).toThrow(/no trailing slash/);

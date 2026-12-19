@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'vitest';
-import { ResendEmail } from '../adapters/email';
+import { ResendEmail, SmtpEmail } from '../adapters/email';
 import { Msg91Sms } from '../adapters/sms';
 import { codeEmail, newDeviceEmail } from '../emails';
 import { Harness } from './helpers';
@@ -55,6 +55,42 @@ describe('Resend adapter', () => {
     const g = fakeFetch([{ status: 403 }]);
     await expect(new ResendEmail('k', 'x <x@y.z>', g.fn).send(codeEmail('a@b.in', 'login', '111111', 10))).rejects.toThrow(/403/);
     expect(g.calls).toHaveLength(1);
+  });
+});
+
+describe('SMTP adapter', () => {
+  function fakeTransport(answers: Array<'ok' | number>) {
+    const sent: any[] = [];
+    let opts: any = null;
+    const create = ((o: any) => {
+      opts = o;
+      return {
+        sendMail: async (m: any) => {
+          const a = answers.shift() ?? 'ok';
+          if (a !== 'ok') throw Object.assign(new Error('smtp'), { responseCode: a });
+          sent.push(m);
+          return {};
+        },
+      };
+    }) as any;
+    return { create, sent, opts: () => opts };
+  }
+  test('sends the code email with auth, from and reply-to', async () => {
+    const t = fakeTransport(['ok']);
+    await new SmtpEmail({ host: 'smtp.gmail.com', port: 465, secure: true, user: 'a4@seznik.test', pass: 'app-pass' }, 'Seznik A4 <a4@seznik.test>', 'help@seznik.test', t.create).send(
+      codeEmail('a@b.in', 'verify', '123456', 10),
+    );
+    expect(t.opts()).toMatchObject({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: 'a4@seznik.test', pass: 'app-pass' } });
+    expect(t.sent[0]).toMatchObject({ from: 'Seznik A4 <a4@seznik.test>', to: 'a@b.in', replyTo: 'help@seznik.test' });
+    expect(t.sent[0].text).toContain('123456');
+  });
+  test('retries once on a temporary failure, fails at once on auth errors', async () => {
+    const t = fakeTransport([421, 'ok']);
+    await new SmtpEmail({ host: 'h', port: 587, secure: false, user: 'u', pass: 'p' }, 'x <x@y.z>', undefined, t.create).send(codeEmail('a@b.in', 'login', '111111', 10));
+    expect(t.sent).toHaveLength(1);
+    const bad = fakeTransport([535, 'ok']);
+    await expect(new SmtpEmail({ host: 'h', port: 465, secure: true, user: 'u', pass: 'p' }, 'x <x@y.z>', undefined, bad.create).send(codeEmail('a@b.in', 'login', '111111', 10))).rejects.toThrow(/535/);
+    expect(bad.sent).toHaveLength(0);
   });
 });
 
