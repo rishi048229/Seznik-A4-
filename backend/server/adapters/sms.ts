@@ -19,14 +19,17 @@ export class DisabledSms implements SmsSender {
 }
 
 /**
- * MSG91 "Send OTP" (checked against docs.msg91.com/otp/sendotp on 2026-12-19):
+ * MSG91, two ways to send our own code (we generate and check it ourselves in otp.ts; MSG91 only delivers it).
+ * Indian operators only deliver DLT-registered templates, so the free-form `text` is never used.
+ *
+ * 'flow' (default): an SMS template from MSG91 -> SMS -> Templates (Flow), e.g. SEZNIK_LOGIN_OTP. Verified live
+ *   on 2026-12-19: the OTP endpoint below answers "success" for such a template but sends nothing.
+ *   POST https://control.msg91.com/api/v5/flow
+ *   body { template_id, short_url: "0", recipients: [{ mobiles: "91XXXXXXXXXX", OTP: "<code>" }] }
+ *   The recipient key OTP fills the template's ##OTP## variable.
+ * 'otp' (MSG91_API=otp): a template added in MSG91's OTP section.
  *   POST https://control.msg91.com/api/v5/otp?template_id=..&mobile=91XXXXXXXXXX&otp=..&otp_expiry=<minutes>
- *   headers: authkey, content-type: application/json   ->  { "type": "success", "request_id": "..." }
- * We generate and check the code ourselves (otp.ts) and hand MSG91 our own value in `otp`; MSG91 fills the
- * `##OTP##` variable of the DLT-approved template `template_id`. The free-form `text` is not used: Indian
- * operators only deliver DLT-registered templates.
- * Before this can deliver in India: DLT entity + sender id (header) + OTP template registered, and the same
- * template added in MSG91's OTP section (that gives MSG91_TEMPLATE_ID).
+ * Both answer { "type": "success", ... } with the authkey header.
  */
 export class Msg91Sms implements SmsSender {
   readonly available = true;
@@ -34,18 +37,25 @@ export class Msg91Sms implements SmsSender {
     private authKey: string,
     private templateId: string,
     private fetchFn: typeof fetch = fetch,
+    private api: 'flow' | 'otp' = 'flow',
   ) {}
 
   async send(to: string, _text: string, otp?: { code: string; minutes: number }): Promise<void> {
     if (!otp) throw new Error('msg91 needs the code');
     const mobile = to.replace(/^\+/, ''); // E.164 without the plus, e.g. 919876543210
-    const qs = new URLSearchParams({ template_id: this.templateId, mobile, otp: otp.code, otp_expiry: String(Math.max(1, otp.minutes)) });
-    const res = await this.fetchFn(`https://control.msg91.com/api/v5/otp?${qs}`, {
-      method: 'POST',
-      headers: { authkey: this.authKey, 'content-type': 'application/json', accept: 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(10_000),
-    });
+    const headers = { authkey: this.authKey, 'content-type': 'application/json', accept: 'application/json' };
+    const res =
+      this.api === 'flow'
+        ? await this.fetchFn('https://control.msg91.com/api/v5/flow', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ template_id: this.templateId, short_url: '0', recipients: [{ mobiles: mobile, OTP: otp.code }] }),
+            signal: AbortSignal.timeout(10_000),
+          })
+        : await this.fetchFn(
+            `https://control.msg91.com/api/v5/otp?${new URLSearchParams({ template_id: this.templateId, mobile, otp: otp.code, otp_expiry: String(Math.max(1, otp.minutes)) })}`,
+            { method: 'POST', headers, body: '{}', signal: AbortSignal.timeout(10_000) },
+          );
     let body: { type?: string } | undefined;
     try {
       body = (await res.json()) as { type?: string };

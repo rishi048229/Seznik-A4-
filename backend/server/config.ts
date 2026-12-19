@@ -21,6 +21,7 @@ export interface Config {
   smsProvider: 'console' | 'msg91';
   msg91AuthKey?: string;
   msg91TemplateId?: string;
+  msg91Api: 'flow' | 'otp';
   corsOrigins: string[];
   publicApiUrl: string;
   /** Number of proxies in front of the app whose X-Forwarded-For entry is trusted (0 = none). */
@@ -93,6 +94,7 @@ export function loadConfig(env: Env = process.env): Config {
     smsProvider: env.SMS_PROVIDER === 'msg91' ? 'msg91' : 'console',
     msg91AuthKey: env.MSG91_AUTH_KEY || undefined,
     msg91TemplateId: env.MSG91_TEMPLATE_ID || undefined,
+    msg91Api: env.MSG91_API === 'otp' ? 'otp' : 'flow',
     corsOrigins: list(env.CORS_ORIGINS),
     publicApiUrl: (env.PUBLIC_API_URL || `http://127.0.0.1:${int(env.PORT, 8080)}`).replace(/\/+$/, ''),
     trustProxy: env.TRUST_PROXY === 'true' ? 1 : Math.max(0, int(env.TRUST_PROXY, 0)),

@@ -38,7 +38,7 @@ envs:
   # Optional (uncomment when ready):
   # - { key: GOOGLE_CLIENT_IDS, value: "", scope: RUN_TIME }   # Google OAuth Web client id (not secret); empty hides Google sign-in
   - { key: SMS_PROVIDER, value: msg91, scope: RUN_TIME }       # phone sign-in codes over MSG91 (DLT-approved OTP template)
-  - { key: MSG91_TEMPLATE_ID, value: "CHANGE_ME", scope: RUN_TIME }   # MSG91 -> OTP -> template id (not secret)
+  - { key: MSG91_TEMPLATE_ID, value: "CHANGE_ME", scope: RUN_TIME }   # MSG91 -> SMS -> Templates (Flow) id, template text uses ##OTP## (not secret). OTP-section template: add MSG91_API=otp
   - { key: WORKER_INTERVAL_SECONDS, value: "900", scope: RUN_TIME }
   - { key: ACCOUNT_DELETE_GRACE_HOURS, value: "0", scope: RUN_TIME }
   - { key: DATABASE_URL, type: SECRET, value: "CHANGE_ME (pooled, role seznik_app)", scope: RUN_TIME }

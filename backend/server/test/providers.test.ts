@@ -95,9 +95,16 @@ describe('SMTP adapter', () => {
 });
 
 describe('MSG91 adapter', () => {
-  test('posts our own code to the OTP endpoint with the authkey header', async () => {
-    const f = fakeFetch([{ status: 200, body: { type: 'success', request_id: 'r1' } }]);
+  test('by default posts our own code to the Flow endpoint for an SMS template', async () => {
+    const f = fakeFetch([{ status: 200, body: { type: 'success', message: 'm1' } }]);
     await new Msg91Sms('auth', 'tmpl', f.fn).send('+919876543210', 'ignored', { code: '654321', minutes: 10 });
+    expect(f.calls[0].url).toBe('https://control.msg91.com/api/v5/flow');
+    expect(JSON.parse(String(f.calls[0].init.body))).toEqual({ template_id: 'tmpl', short_url: '0', recipients: [{ mobiles: '919876543210', OTP: '654321' }] });
+    expect((f.calls[0].init.headers as Record<string, string>).authkey).toBe('auth');
+  });
+  test('with MSG91_API=otp posts our own code to the OTP endpoint with the authkey header', async () => {
+    const f = fakeFetch([{ status: 200, body: { type: 'success', request_id: 'r1' } }]);
+    await new Msg91Sms('auth', 'tmpl', f.fn, 'otp').send('+919876543210', 'ignored', { code: '654321', minutes: 10 });
     const u = new URL(f.calls[0].url);
     expect(u.origin + u.pathname).toBe('https://control.msg91.com/api/v5/otp');
     expect(Object.fromEntries(u.searchParams)).toEqual({ template_id: 'tmpl', mobile: '919876543210', otp: '654321', otp_expiry: '10' });

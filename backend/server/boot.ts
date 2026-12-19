@@ -35,7 +35,7 @@ export async function buildProdDeps(cfg: Config): Promise<{ deps: Deps; close: (
     // Phone sign-in only when MSG91 is configured (needs DLT registration in India); otherwise it is hidden.
     sms:
       cfg.smsProvider === 'msg91' && cfg.msg91AuthKey && cfg.msg91TemplateId
-        ? new Msg91Sms(cfg.msg91AuthKey, cfg.msg91TemplateId)
+        ? new Msg91Sms(cfg.msg91AuthKey, cfg.msg91TemplateId, fetch, cfg.msg91Api)
         : cfg.nodeEnv === 'production'
           ? new DisabledSms()
           : new ConsoleSms(true),
