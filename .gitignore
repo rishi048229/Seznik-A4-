@@ -61,3 +61,10 @@ backend/cdk.out/
 backend/dist/
 .env
 .env.local
+.neon
+
+.vercel
+.env*
+# Templates without secrets are committed
+!.env.example
+!.env.production.example

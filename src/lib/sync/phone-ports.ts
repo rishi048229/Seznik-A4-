@@ -5,7 +5,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 import * as SecureStore from 'expo-secure-store';
 
 import { base64ToBytes } from './core/base64';
-import type { BlobPort, CryptoPort, FetchLike, KeyValue, SecureStorage } from './core/ports';
+import type { BlobPort, CryptoPort, FetchLike, KeyValue, SecureStorage, SocketFactory, SocketLike } from './core/ports';
 
 /** Android Keystore-backed storage for the sign-in tokens. */
 export const phoneSecure: SecureStorage = {
@@ -33,6 +33,9 @@ export const phoneFetch: FetchLike = (url, init) =>
     headers: init?.headers,
     body: init?.body as never,
   }) as unknown as ReturnType<FetchLike>;
+
+/** React Native's WebSocket. Opened only through the controller, which refuses outside Cloud mode. */
+export const phoneSocket: SocketFactory = (url) => new WebSocket(url) as unknown as SocketLike;
 
 const EXTENSIONS = ['png', 'jpg', 'webp', 'gif'] as const;
 

@@ -3,7 +3,9 @@
     "target": "ES2022",
     "module": "preserve",
     "moduleResolution": "bundler",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "esModuleInterop": true,
@@ -12,8 +14,22 @@
     "resolveJsonModule": true,
     "outDir": "dist",
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src", "lib", "bin", "test", "dev-server.ts", "vitest.config.mts"],
-  "exclude": ["node_modules", "cdk.out", "dist"]
+  "include": [
+    "src",
+    "lib",
+    "bin",
+    "test",
+    "server",
+    "dev-server.aws.ts",
+    "vitest.config.mts"
+  ],
+  "exclude": [
+    "node_modules",
+    "cdk.out",
+    "dist"
+  ]
 }

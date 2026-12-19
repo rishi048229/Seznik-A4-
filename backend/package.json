@@ -2,7 +2,7 @@
   "name": "seznik-a4-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "AWS backend (Cognito + API Gateway + Lambda + DynamoDB + S3) for Seznik A4 cloud sync",
+  "description": "Seznik A4 cloud backend: Node (Fastify) + Neon Postgres + DigitalOcean Spaces. The AWS CDK stack is kept as legacy.",
   "type": "commonjs",
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -11,7 +11,19 @@
     "diff": "cdk diff",
     "deploy": "cdk deploy",
     "destroy": "cdk destroy",
-    "dev:server": "tsx dev-server.ts"
+    "dev:server": "tsx server/dev.ts",
+    "db:check": "node db/check.mjs",
+    "server:typecheck": "tsc --noEmit",
+    "dev:server:aws": "tsx dev-server.aws.ts",
+    "server:start": "node dist/server/main.js",
+    "server:build": "node scripts/build-server.mjs",
+    "migrate": "tsx server/migrate.ts",
+    "migrate:prod": "node dist/server/migrate.js",
+    "worker": "tsx server/worker.ts",
+    "worker:prod": "node dist/server/worker.js",
+    "smoke": "node scripts/smoke.mjs",
+    "admin": "tsx server/admin.ts",
+    "verify:deploy": "node scripts/verify-deploy.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -22,13 +34,22 @@
     "@aws-sdk/client-s3": "3.1190.0",
     "@aws-sdk/lib-dynamodb": "3.1190.0",
     "@aws-sdk/s3-request-presigner": "3.1190.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/websocket": "^11.3.8",
+    "@node-rs/argon2": "^2.2.2",
     "aws-cdk-lib": "2.279.0",
     "constructs": "10.8.1",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/aws-lambda": "8.10.165",
     "@types/node": "26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
     "aws-cdk": "2.1150.0",
     "aws-sdk-client-mock": "4.1.0",
     "esbuild": "0.28.2",

@@ -31,8 +31,13 @@ function flashRequires(): Plugin {
 }
 
 export default defineConfig({
+  // Use the web's own tsconfig for every file, also the shared ../src ones, so a build without the phone app's
+  // node_modules (Vercel) does not need expo/tsconfig.base.
+  tsconfig: fileURLToPath(new URL('./tsconfig.json', import.meta.url)),
   plugins: [flashRequires(), react()],
   resolve: {
+    // Shared ../src files import these; resolve them from the web's node_modules (the phone's may be absent).
+    dedupe: ['qrcode-generator', 'react', 'react-dom'],
     alias: [
       // Phone-only modules the shared generators import, swapped for web versions.
       { find: /^@\/lib\/printables\/image-data$/, replacement: fileURLToPath(new URL('./src/shims/image-data.ts', import.meta.url)) },

@@ -1,24 +1,21 @@
 import { ApiClient } from './api';
-import { type AuthStep, CognitoClient, normalizeEmail, normalizePhone, type RawTokens } from './cognito';
-import { bytesToBase64Url, utf8Bytes } from './base64';
-import { AuthError, NetworkError, OfflineModeError } from './errors';
+import { AuthClient } from './auth-client';
+import { AuthError, ApiError, authErrorFrom, NetworkError, OfflineModeError } from './errors';
 import { CollectionAdapter, SyncEngine } from './engine';
 import { createGate } from './gate';
-import { buildAuthorizeUrl, createPkce, exchangeCode, parseCallback } from './pkce';
-import type { BlobPort, Clock, CryptoPort, FetchLike, KeyValue, SecureStorage } from './ports';
-import { AuthSession } from './session';
-import type { AuthUser, ConflictInfo, Item, MeResponse, SyncMode, SyncSnapshot } from './types';
+import { maskEmail, maskPhone, normalizeEmail, normalizePhone } from './identity';
+import type { BlobPort, Clock, CryptoPort, FetchLike, KeyValue, LockRunner, SecureStorage, SocketFactory } from './ports';
+import { AuthSession, DEV_REFRESH } from './session';
+import { countPdfPages, MAX_PRINT_PDF_BYTES, type PrintJob, type PrintJobHint, type PrintJobStatus, uuidV4 } from './print-jobs';
+import { bytesToHex } from './base64';
+import { defaultScheduler, type Scheduler, StreamClient, streamUrl } from './stream';
+import type { AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, Item, MeResponse, SyncMode, SyncSnapshot } from './types';
 
-/** Build-time settings. None of it is secret (the app client is public and uses PKCE). */
+/** Build-time settings. None of it is secret. */
 export type CloudConfig = {
+  /** https://api.example.com (http only for a local development server). */
   apiUrl: string;
-  region: string;
-  clientId: string;
-  /** Hosted UI domain (for Google), without https://. */
-  domain?: string;
-  /** a4app://auth/callback on the phone; the page URL on the web. */
-  redirectUri?: string;
-  /** Development only: sign in as this user against the local dev server (backend/dev-server.ts). */
+  /** Development only: sign in as this user against the local dev server (backend `npm run dev:server`). */
   devUser?: string;
 };
 
@@ -31,6 +28,15 @@ export type ControllerDeps = {
   adapters: CollectionAdapter[];
   /** null when the build has no cloud settings: the app then stays offline only. */
   config: CloudConfig | null;
+  /** 'android' | 'ios' | 'web': sent with every sign-in so the device list is readable. */
+  platform: 'android' | 'ios' | 'web';
+  deviceName?: () => string | undefined;
+  appVersion?: string;
+  /** WebSocket factory. Without one there is no realtime channel and the app just polls. */
+  socket?: SocketFactory;
+  /** Cross-tab lock for token refreshes (browser only). */
+  lock?: LockRunner;
+  schedule?: Scheduler;
   now?: Clock;
   random?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -44,29 +50,37 @@ export type ControllerSnapshot = {
   configured: boolean;
   user: AuthUser | null;
   sync: SyncSnapshot;
+  /** The realtime socket is open: changes elsewhere arrive within a second or two. */
+  live: boolean;
 };
 
 export type AuthNext =
   | { next: 'done'; localCount: number }
+  /** An email code is needed (sign-up, or an account that was never verified). */
   | { next: 'confirm'; destination?: string }
+  /** An SMS code is needed. */
   | { next: 'code'; destination?: string };
 
 const MODE_KEY = 'a4.sync.mode.v1';
+const CAPS_TTL_MS = 5 * 60_000;
+/** Polling while the socket is down; a long safety poll while it is up. */
+const POLL_DOWN_MS = 45_000;
+const POLL_LIVE_MS = 5 * 60_000;
+const REGISTER_EVERY_MS = 10 * 60_000;
 
 type Flow =
-  | { kind: 'confirm'; username: string; password?: string }
-  | { kind: 'phone-otp'; username: string; session: string }
-  | { kind: 'phone-signup'; username: string }
-  | { kind: 'reset'; username: string };
+  | { kind: 'verify'; email: string; password?: string }
+  | { kind: 'phone'; phone: string }
+  | { kind: 'reset'; email: string };
 
 /**
- * The single owner of "where does my data live". It creates the gated network clients, the
- * sign-in session and the sync engine, and exposes plain actions for the screens.
+ * The single owner of "where does my data live". It creates the gated network clients, the sign-in session,
+ * the sync engine and the realtime channel, and exposes plain actions for the screens.
  */
 export class SyncController {
   readonly session: AuthSession;
   readonly engine: SyncEngine;
-  private readonly cognito: CognitoClient;
+  private readonly auth: AuthClient;
   private readonly api: ApiClient;
   private readonly gate: ReturnType<typeof createGate>;
   private mode: SyncMode = 'offline';
@@ -74,17 +88,33 @@ export class SyncController {
   private flow: Flow | null = null;
   private snapshot: ControllerSnapshot;
   private readonly listeners = new Set<() => void>();
+  private readonly printListeners = new Set<(hint: PrintJobHint) => void>();
+  private caps: { at: number; value: AuthCapabilities } | null = null;
+  private live = false;
+  private stream: StreamClient | null = null;
+  private realtimeOn = false;
+  private cancelPoll: (() => void) | null = null;
+  private lastRegisterAt = 0;
+  private lastPollAt = 0;
+  private lastRegisterSeq = -1;
+  private readonly schedule: Scheduler;
+  private readonly now: Clock;
 
   constructor(private readonly deps: ControllerDeps) {
+    this.schedule = deps.schedule ?? defaultScheduler;
+    this.now = deps.now ?? Date.now;
     this.gate = createGate(() => this.mode, deps.fetch);
-    this.cognito = new CognitoClient({
-      region: deps.config?.region ?? 'unset',
-      clientId: deps.config?.clientId ?? 'unset',
+    const base = deps.config?.apiUrl ?? 'https://unset.invalid';
+    this.auth = new AuthClient({
+      baseUrl: base,
       fetch: this.gate.auth,
+      deviceId: () => this.engine.deviceId(),
+      platform: deps.platform,
+      deviceName: deps.deviceName,
     });
-    this.session = new AuthSession(deps.secure, this.cognito, deps.now);
+    this.session = new AuthSession(deps.secure, this.auth, deps.now, deps.lock);
     this.api = new ApiClient({
-      baseUrl: deps.config?.apiUrl ?? 'https://unset.invalid',
+      baseUrl: base,
       fetch: this.gate.api,
       getToken: (force) => this.session.accessToken(force),
       sleep: deps.sleep,
@@ -153,6 +183,7 @@ export class SyncController {
       configured: this.isConfigured(),
       user: this.session.user(),
       sync: this.engine.getSnapshot(),
+      live: this.live && this.mode === 'cloud',
     };
   }
 
@@ -164,7 +195,8 @@ export class SyncController {
       next.chosen === prev.chosen &&
       next.configured === prev.configured &&
       next.user === prev.user &&
-      next.sync === prev.sync
+      next.sync === prev.sync &&
+      next.live === prev.live
     )
       return;
     this.snapshot = next;
@@ -174,6 +206,7 @@ export class SyncController {
   private async setMode(mode: SyncMode, chosen = this.chosen) {
     this.mode = mode;
     this.chosen = chosen;
+    if (mode !== 'cloud') this.stopRealtime();
     this.engine.refresh();
     this.refresh();
     try {
@@ -202,26 +235,38 @@ export class SyncController {
     if (this.mode === 'offline') await this.setMode('connecting');
   }
 
-  // ---- sign in / up ---------------------------------------------------------------------
-
-  private identify(input: string): string {
-    const email = normalizeEmail(input);
-    if (email) return email;
-    const phone = normalizePhone(input);
-    if (phone) return phone;
-    throw new AuthError('other', 'Enter a valid email address or mobile number.');
+  /**
+   * Which sign-in methods this server has set up. Asks the server (this is the first request of a sign-in, so
+   * it moves the app to 'connecting'; leaving the screen cancels that). Never throws: when the server cannot be
+   * reached only email sign-in is offered.
+   */
+  async capabilities(): Promise<AuthCapabilities> {
+    if (this.caps && this.now() - this.caps.at < CAPS_TTL_MS) return this.caps.value;
+    await this.enterConnecting();
+    try {
+      const value = await this.auth.capabilities();
+      this.caps = { at: this.now(), value };
+      return value;
+    } catch {
+      return { email: true, google: false, phone: false };
+    }
   }
+
+  // ---- sign in / up ---------------------------------------------------------------------
 
   async signIn(identifier: string, password: string): Promise<AuthNext> {
     await this.enterConnecting();
-    const username = this.identify(identifier);
+    const email = normalizeEmail(identifier);
+    const phone = email ? null : normalizePhone(identifier);
+    if (!email && !phone) throw new AuthError('other', 'Enter a valid email address or mobile number.');
     try {
-      return await this.finishStep(await this.cognito.passwordSignIn(username, password));
+      return await this.finish(await this.auth.login((email ?? phone) as string, password));
     } catch (error) {
-      if (error instanceof AuthError && error.code === 'not_confirmed') {
-        const sent = await this.cognito.resendCode(username).catch(() => ({ destination: undefined }));
-        this.flow = { kind: 'confirm', username, password };
-        return { next: 'confirm', destination: sent.destination };
+      if (error instanceof AuthError && error.code === 'not_confirmed' && email) {
+        // The password was right but the email was never confirmed: send a code and carry on to the code screen.
+        await this.auth.resendVerification(email).catch(() => undefined);
+        this.flow = { kind: 'verify', email, password };
+        return { next: 'confirm', destination: maskEmail(email) };
       }
       throw error;
     }
@@ -229,123 +274,121 @@ export class SyncController {
 
   async signUpEmail(email: string, password: string): Promise<AuthNext> {
     await this.enterConnecting();
-    const username = normalizeEmail(email);
-    if (!username) throw new AuthError('other', 'Enter a valid email address.');
-    const out = await this.cognito.signUp({ username, password, email: username });
-    if (out.confirmed) return this.finishStep(await this.cognito.passwordSignIn(username, password));
-    this.flow = { kind: 'confirm', username, password };
-    return { next: 'confirm', destination: out.destination };
+    const address = normalizeEmail(email);
+    if (!address) throw new AuthError('other', 'Enter a valid email address.');
+    await this.auth.signup({ email: address, password });
+    this.flow = { kind: 'verify', email: address, password };
+    return { next: 'confirm', destination: maskEmail(address) };
   }
 
-  /** The code from the confirmation email. */
-  async confirmCode(code: string): Promise<AuthNext> {
+  /** Whether the code screen must ask for the password (the app was closed between sign-up and the code). */
+  verifyNeedsPassword(): boolean {
+    return !this.flow || this.flow.kind !== 'verify' || !this.flow.password;
+  }
+
+  /** The email a pending code was sent to. */
+  pendingEmail(): string | null {
+    return this.flow && (this.flow.kind === 'verify' || this.flow.kind === 'reset') ? this.flow.email : null;
+  }
+
+  /** Start the code screen for an email that already has a code (no sign-up in this session). */
+  async beginVerify(email: string): Promise<void> {
+    await this.enterConnecting();
+    const address = normalizeEmail(email);
+    if (!address) throw new AuthError('other', 'Enter a valid email address.');
+    this.flow = { kind: 'verify', email: address };
+  }
+
+  /** The 6-digit code from the confirmation email. `password` is only needed when the flow lost it. */
+  async confirmCode(code: string, password?: string): Promise<AuthNext> {
     await this.enterConnecting();
     const flow = this.flow;
-    if (!flow || flow.kind !== 'confirm') throw new AuthError('other', 'Start again from the sign-in screen.');
-    await this.cognito.confirmSignUp({ username: flow.username, code });
-    if (!flow.password) throw new AuthError('other', 'Confirmed. Please sign in.');
-    return this.finishStep(await this.cognito.passwordSignIn(flow.username, flow.password));
+    if (!flow || flow.kind !== 'verify') throw new AuthError('other', 'Start again from the sign-in screen.');
+    const pw = flow.password ?? password;
+    if (!pw) throw new AuthError('other', 'Type your password to finish.');
+    return this.finish(await this.auth.verifyEmail({ email: flow.email, code: code.trim(), password: pw }));
   }
 
-  async resendCode(): Promise<CodeDestination> {
+  async resendCode(): Promise<{ destination?: string }> {
     await this.enterConnecting();
     const flow = this.flow;
     if (!flow) throw new AuthError('other', 'Start again from the sign-in screen.');
-    if (flow.kind === 'phone-otp') {
-      const step = await this.cognito.startOtp(flow.username);
-      if (step.type === 'challenge') this.flow = { kind: 'phone-otp', username: flow.username, session: step.challenge.session };
-      return {};
+    if (flow.kind === 'phone') {
+      await this.auth.phoneStart(flow.phone);
+      return { destination: maskPhone(flow.phone) };
     }
-    if (flow.kind === 'reset') return this.cognito.forgotPassword(flow.username);
-    return this.cognito.resendCode(flow.username);
+    if (flow.kind === 'reset') await this.auth.forgotPassword(flow.email);
+    else await this.auth.resendVerification(flow.email);
+    return { destination: maskEmail(flow.email) };
   }
 
   /** Phone number: signs in with an SMS code, creating the account on first use. */
   async startPhone(input: string): Promise<AuthNext> {
     await this.enterConnecting();
-    const username = normalizePhone(input);
-    if (!username) throw new AuthError('other', 'Enter a valid mobile number.');
-    try {
-      const step = await this.cognito.startOtp(username);
-      if (step.type !== 'challenge') return this.finishStep(step);
-      this.flow = { kind: 'phone-otp', username, session: step.challenge.session };
-      return { next: 'code', destination: maskPhone(username) };
-    } catch (error) {
-      if (error instanceof AuthError && error.code === 'user_not_found') {
-        const out = await this.cognito.signUp({ username, phone: username });
-        this.flow = { kind: 'phone-signup', username };
-        return { next: 'code', destination: out.destination ?? maskPhone(username) };
-      }
-      throw error;
-    }
+    const phone = normalizePhone(input);
+    if (!phone) throw new AuthError('other', 'Enter a valid mobile number.');
+    await this.auth.phoneStart(phone);
+    this.flow = { kind: 'phone', phone };
+    return { next: 'code', destination: maskPhone(phone) };
   }
 
   async verifyPhoneCode(code: string): Promise<AuthNext> {
     await this.enterConnecting();
     const flow = this.flow;
-    if (!flow || (flow.kind !== 'phone-otp' && flow.kind !== 'phone-signup')) throw new AuthError('other', 'Start again from the sign-in screen.');
-    if (flow.kind === 'phone-otp') {
-      return this.finishStep(await this.cognito.verifyOtp({ username: flow.username, session: flow.session, code }));
-    }
-    const confirmed = await this.cognito.confirmSignUp({ username: flow.username, code });
-    const step = confirmed.session
-      ? await this.cognito.signInWithSession(flow.username, confirmed.session)
-      : await this.cognito.startOtp(flow.username);
-    if (step.type === 'challenge') {
-      this.flow = { kind: 'phone-otp', username: flow.username, session: step.challenge.session };
-      return { next: 'code', destination: maskPhone(flow.username) };
-    }
-    return this.finishStep(step);
+    if (!flow || flow.kind !== 'phone') throw new AuthError('other', 'Start again from the sign-in screen.');
+    return this.finish(await this.auth.phoneVerify(flow.phone, code.trim()));
   }
 
-  async forgotPassword(identifier: string): Promise<AuthNext> {
+  async forgotPassword(email: string): Promise<AuthNext> {
     await this.enterConnecting();
-    const username = this.identify(identifier);
-    const out = await this.cognito.forgotPassword(username);
-    this.flow = { kind: 'reset', username };
-    return { next: 'code', destination: out.destination };
+    const address = normalizeEmail(email);
+    if (!address) throw new AuthError('other', 'Enter the email address of your account.');
+    await this.auth.forgotPassword(address);
+    this.flow = { kind: 'reset', email: address };
+    return { next: 'code', destination: maskEmail(address) };
   }
 
+  /** Sets the new password with the emailed code, then signs in with it. */
   async confirmReset(code: string, newPassword: string): Promise<AuthNext> {
     await this.enterConnecting();
     const flow = this.flow;
     if (!flow || flow.kind !== 'reset') throw new AuthError('other', 'Start again from the sign-in screen.');
-    await this.cognito.confirmForgotPassword({ username: flow.username, code, newPassword });
-    return this.finishStep(await this.cognito.passwordSignIn(flow.username, newPassword));
+    await this.auth.resetPassword({ email: flow.email, code: code.trim(), newPassword });
+    return this.finish(await this.auth.login(flow.email, newPassword));
   }
 
   /**
-   * Google through the hosted UI. `open` shows the page (a browser tab) and resolves with the final
-   * redirect URL, or null when the person closes it.
+   * Google. `getIdToken` shows Google's sign-in (a browser tab on the phone, Google Identity Services on the
+   * web) and resolves with the ID token, or null when the person closes it.
    */
-  async signInWithGoogle(open: (authorizeUrl: string, redirectUri: string) => Promise<string | null>): Promise<AuthNext> {
+  async signInWithGoogle(getIdToken: () => Promise<string | null>): Promise<AuthNext> {
     await this.enterConnecting();
-    const cfg = this.deps.config;
-    if (!cfg || !cfg.domain || !cfg.redirectUri) throw new AuthError('not_configured', 'Google sign-in is not available in this build.');
-    const host = { domain: cfg.domain, clientId: cfg.clientId, redirectUri: cfg.redirectUri };
-    const pkce = await createPkce(this.deps.crypto);
-    const result = await open(buildAuthorizeUrl(host, pkce), cfg.redirectUri);
-    if (!result) throw new AuthError('cancelled', 'Sign-in was cancelled.');
-    const reply = parseCallback(result);
-    if (reply.error && !reply.code) throw new AuthError('other', 'Google sign-in did not finish. Please try again.');
-    if (!reply.code || reply.state !== pkce.state) throw new AuthError('other', 'Google sign-in did not finish. Please try again.');
-    let tokens: RawTokens;
-    try {
-      tokens = await exchangeCode(host, this.gate.auth, reply.code, pkce.verifier);
-    } catch (error) {
-      if (error instanceof AuthError) throw error;
-      throw new NetworkError();
-    }
-    return this.finishStep({ type: 'tokens', tokens });
+    const idToken = await getIdToken();
+    if (!idToken) throw new AuthError('cancelled', 'Sign-in was cancelled.');
+    return this.finish(await this.auth.google(idToken));
   }
 
-  private async finishStep(step: AuthStep): Promise<AuthNext> {
-    if (step.type !== 'tokens') throw new AuthError('unsupported', 'This account needs a sign-in step the app does not support yet.');
-    await this.session.setTokens(step.tokens);
+  private async finish(tokens: AuthSessionTokens): Promise<AuthNext> {
+    await this.session.setTokens(tokens);
     this.flow = null;
+    // The free plan has no cloud sync: show the plan card right away (no refused request first) and offer no upload.
+    if (tokens.user.plan === 'free') this.engine.markPlanRequired();
     await this.setMode('cloud', true);
-    const localCount = await this.engine.countLocal();
+    const localCount = tokens.user.plan === 'free' ? 0 : await this.engine.countLocal();
     return { next: 'done', localCount };
+  }
+
+  /** Development only: `Authorization: Bearer dev-<name>` against the local dev server. */
+  async signInDevelopment(): Promise<AuthNext> {
+    const name = this.deps.config?.devUser;
+    if (!name) throw new AuthError('not_configured', 'Developer sign-in is not enabled.');
+    await this.enterConnecting();
+    return this.finish({
+      accessToken: `dev-${name}`,
+      refreshToken: DEV_REFRESH,
+      expiresInSec: 10 * 365 * 24 * 3600,
+      user: { sub: `dev-${name}`, email: `${name}@dev.local`, plan: 'plus' },
+    });
   }
 
   // ---- after signing in -----------------------------------------------------------------
@@ -358,6 +401,7 @@ export class SyncController {
 
   async syncNow(opts: { manual?: boolean } = { manual: true }): Promise<void> {
     await this.engine.sync(opts);
+    void this.reportProgress();
   }
 
   /** Signed in again after the session expired. */
@@ -369,22 +413,22 @@ export class SyncController {
     if (this.mode !== 'cloud') throw new OfflineModeError();
   }
 
+  /** The account as the server sees it. Also keeps the saved plan current, and unblocks syncing after an upgrade. */
   async me(): Promise<MeResponse> {
     this.requireCloud();
-    return this.api.me();
-  }
-
-  /** Development only: `Authorization: Bearer dev-<name>` against the local dev server. */
-  async signInDevelopment(): Promise<AuthNext> {
-    const name = this.deps.config?.devUser;
-    if (!name) throw new AuthError('not_configured', 'Developer sign-in is not enabled.');
-    await this.enterConnecting();
-    const enc = (o: unknown) => bytesToBase64Url(utf8Bytes(JSON.stringify(o)));
-    const idToken = `${enc({ alg: 'none' })}.${enc({ sub: `dev-${name}`, email: `${name}@dev.local` })}.dev`;
-    return this.finishStep({
-      type: 'tokens',
-      tokens: { accessToken: `dev-${name}`, idToken, refreshToken: 'dev', expiresInSec: 10 * 365 * 24 * 3600 },
-    });
+    const me = await this.api.me();
+    const user = this.session.user();
+    if (user && user.plan !== me.plan) {
+      await this.session.setUser({ ...user, plan: me.plan });
+      if (me.plan !== 'free') {
+        this.engine.clearPlanBlock();
+        void this.syncNow({ manual: true }).catch(() => undefined);
+      }
+    } else if (me.plan !== 'free' && me.planStatus === 'active' && this.engine.planBlock() !== 'none') {
+      this.engine.clearPlanBlock();
+    }
+    if (me.planStatus === 'free') this.engine.markPlanRequired();
+    return me;
   }
 
   async exportAll(): Promise<Item[]> {
@@ -398,9 +442,63 @@ export class SyncController {
       this.requireCloud();
       await this.api.deleteAccount();
     }
-    await this.session.signOut(!options.deleteCloud);
+    this.stopRealtime();
+    await this.session.signOut();
     await this.engine.reset();
     await this.setMode('offline', true);
+  }
+
+  /** Signs out every device at once, then this one. */
+  async signOutEverywhere(): Promise<void> {
+    this.requireCloud();
+    try {
+      await this.api.logoutAll();
+    } catch (error) {
+      // Not being able to reach the server must not keep someone signed in here; but say so.
+      if (!(error instanceof NetworkError)) throw mapAuthError(error);
+    }
+    this.stopRealtime();
+    await this.session.clear();
+    await this.engine.reset();
+    await this.setMode('offline', true);
+  }
+
+  async changePassword(currentPassword: string | undefined, newPassword: string): Promise<void> {
+    this.requireCloud();
+    try {
+      const tokens = await this.api.changePassword({
+        ...(currentPassword ? { currentPassword } : {}),
+        newPassword,
+        deviceId: this.engine.deviceId(),
+        platform: this.deps.platform,
+      });
+      await this.session.setTokens(tokens);
+    } catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  async devices(): Promise<DeviceInfo[]> {
+    this.requireCloud();
+    try {
+      return await this.api.devices();
+    } catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    this.requireCloud();
+    try {
+      await this.api.revokeDevice(deviceId);
+    } catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  /** This install's id, as shown in the device list. */
+  deviceId(): string {
+    return this.engine.deviceId();
   }
 
   /** Items that could not be synced, with a plain reason each. */
@@ -416,10 +514,190 @@ export class SyncController {
   localDeleted(collection: Parameters<SyncEngine['markDeleted']>[0], id: string) {
     this.engine.markDeleted(collection, id);
   }
+
+  // ---- realtime -------------------------------------------------------------------------
+
+  /** Whether the realtime channel is open right now. */
+  isLive(): boolean {
+    return this.live && this.mode === 'cloud';
+  }
+
+  /**
+   * Cloud on and the app visible: open the socket (pull on every nudge) and keep a polling timer as the
+   * fallback. Safe to call repeatedly. Does nothing in Offline mode.
+   */
+  startRealtime(): void {
+    if (this.mode !== 'cloud' || !this.session.isSignedIn() || !this.deps.config) return;
+    if (this.realtimeOn) return;
+    this.realtimeOn = true;
+    this.lastPollAt = this.now();
+    if (this.deps.socket && this.engine.planBlock() !== 'required') this.openStream();
+    this.armPoll();
+  }
+
+  /** The app went to the background or the tab is hidden: close the socket and stop polling. */
+  stopRealtime(): void {
+    this.realtimeOn = false;
+    this.cancelPoll?.();
+    this.cancelPoll = null;
+    this.stream?.stop();
+    this.stream = null;
+    this.setLive(false);
+  }
+
+  private openStream() {
+    const config = this.deps.config;
+    const socket = this.deps.socket;
+    if (!config || !socket) return;
+    this.stream?.stop();
+    this.stream = new StreamClient({
+      getTicket: () => this.api.streamTicket(this.engine.deviceId()),
+      url: streamUrl(config.apiUrl),
+      // The socket is part of "the cloud": it may only open in Cloud mode.
+      socket: (url) => {
+        if (this.mode !== 'cloud') throw new OfflineModeError();
+        return socket(url);
+      },
+      deviceId: () => this.engine.deviceId(),
+      onChanged: () => {
+        void this.syncNow({ manual: false }).catch(() => undefined);
+      },
+      onLive: (live) => this.setLive(live),
+      onPrintJob: (hint) => this.emitPrintHint(hint as PrintJobHint),
+      schedule: this.schedule,
+      random: this.deps.random,
+    });
+    this.stream.start();
+  }
+
+  private setLive(live: boolean) {
+    if (this.live === live) return;
+    this.live = live;
+    // Jobs may have arrived while the socket was down.
+    if (live) this.emitPrintHint({});
+    // The polling interval depends on whether the socket is up.
+    if (this.realtimeOn) this.armPoll();
+    this.refresh();
+  }
+
+  private armPoll() {
+    this.cancelPoll?.();
+    this.cancelPoll = null;
+    if (!this.realtimeOn) return;
+    // A flapping socket must not keep postponing the poll: count the time since the last one.
+    const interval = this.live ? POLL_LIVE_MS : POLL_DOWN_MS;
+    const wait = Math.max(1_000, interval - (this.now() - this.lastPollAt));
+    this.cancelPoll = this.schedule(wait, () => {
+      this.cancelPoll = null;
+      this.lastPollAt = this.now();
+      if (!this.realtimeOn || this.mode !== 'cloud') return;
+      void this.syncNow({ manual: false }).catch(() => undefined);
+      this.emitPrintHint({});
+      // A socket that gave up (e.g. after a sign-in problem) is tried again at every poll.
+      if (this.deps.socket && this.stream && !this.stream.isRunning() && this.engine.planBlock() !== 'required') this.stream.start();
+      this.armPoll();
+    });
+  }
+
+  // ---- print from anywhere ----------------------------------------------------------------
+
+  /** Cloud on, signed in, and the plan includes the cloud: print jobs can be sent and received. */
+  canPrintRemotely(): boolean {
+    return this.mode === 'cloud' && Boolean(this.deps.config) && this.session.isSignedIn() && this.engine.planBlock() === 'none';
+  }
+
+  /** Called on a print-job socket message (with the job id), when the socket comes up and at each poll. */
+  onPrintJob(listener: (hint: PrintJobHint) => void): () => void {
+    this.printListeners.add(listener);
+    return () => {
+      this.printListeners.delete(listener);
+    };
+  }
+
+  private emitPrintHint(hint: PrintJobHint) {
+    for (const listener of [...this.printListeners]) {
+      try {
+        listener(hint);
+      } catch {
+        // A screen's listener must not break the socket.
+      }
+    }
+  }
+
+  /**
+   * Sends a rendered PDF to this account's phones: uploads it (content addressed, so a resend uploads nothing)
+   * and creates the job. Throws ApiError (plan_required, quota, too_large, ...) or NetworkError.
+   */
+  async sendPrintJob(input: { pdf: Uint8Array; title: string; pageCount?: number; copies?: number; targetDevice?: string }): Promise<PrintJob> {
+    if (this.mode !== 'cloud') throw new OfflineModeError();
+    if (input.pdf.length > MAX_PRINT_PDF_BYTES) throw new ApiError(413, 'too_large', 'This document is too large to send (16 MB at most)');
+    const sha256 = bytesToHex(await this.deps.crypto.sha256(input.pdf));
+    const up = await this.api.uploadUrl({ sha256, size: input.pdf.length, contentType: 'application/pdf' });
+    if (!up.exists && up.url) {
+      await this.api.putBlob(up.url, up.headers ?? { 'Content-Type': 'application/pdf' }, input.pdf);
+      await this.api.confirmBlob(up.key);
+    }
+    const name = this.deps.deviceName?.()?.trim().slice(0, 60);
+    return this.api.createPrintJob({
+      id: uuidV4(this.deps.crypto),
+      deviceId: this.engine.deviceId(),
+      ...(name ? { deviceName: name } : {}),
+      ...(input.targetDevice ? { targetDevice: input.targetDevice } : {}),
+      title: input.title.trim().slice(0, 120) || 'Document',
+      pageCount: input.pageCount ?? countPdfPages(input.pdf),
+      ...(input.copies ? { copies: input.copies } : {}),
+      pdf: up.key,
+    });
+  }
+
+  /** Jobs waiting for this phone (open, from other devices, not taken by another phone). */
+  incomingPrintJobs(): Promise<PrintJob[]> {
+    return this.api.listPrintJobs({ status: 'open', forDevice: this.engine.deviceId() });
+  }
+
+  /** The last day's jobs, every status (the sender's view). */
+  recentPrintJobs(): Promise<PrintJob[]> {
+    return this.api.listPrintJobs({ status: 'recent' });
+  }
+
+  printJob(id: string): Promise<PrintJob> {
+    return this.api.getPrintJob(id);
+  }
+
+  setPrintJobStatus(id: string, status: PrintJobStatus, error?: string): Promise<PrintJob> {
+    return this.api.updatePrintJob(id, { deviceId: this.engine.deviceId(), status, ...(error ? { error: error.slice(0, 200) } : {}) });
+  }
+
+  /** The job's PDF bytes. */
+  async printJobPdf(job: Pick<PrintJob, 'pdf'>): Promise<Uint8Array> {
+    const url = await this.api.printPdfUrl(job.pdf);
+    return this.api.getBlob(url);
+  }
+
+  /** Tells the server how far this install has read. Rare, quiet and never fatal. */
+  private async reportProgress() {
+    if (this.mode !== 'cloud' || !this.deps.config) return;
+    const seq = this.engine.lastSeq();
+    if (seq === this.lastRegisterSeq && this.now() - this.lastRegisterAt < REGISTER_EVERY_MS) return;
+    if (this.engine.getSnapshot().status === 'plan-required') return;
+    this.lastRegisterSeq = seq;
+    this.lastRegisterAt = this.now();
+    try {
+      await this.api.registerDevice({
+        deviceId: this.engine.deviceId(),
+        platform: this.deps.platform,
+        ...(this.deps.deviceName?.() ? { name: this.deps.deviceName()?.slice(0, 60) } : {}),
+        ...(this.deps.appVersion ? { appVersion: this.deps.appVersion } : {}),
+        lastPulledSeq: seq,
+      });
+    } catch {
+      this.lastRegisterAt = 0; // try again next time
+    }
+  }
 }
 
-type CodeDestination = { destination?: string; medium?: string };
-
-function maskPhone(phone: string) {
-  return phone.length > 6 ? `${phone.slice(0, 3)}••••${phone.slice(-3)}` : phone;
+/** Errors from signed-in account calls, in the same words as the sign-in screens use. */
+export function mapAuthError(error: unknown): unknown {
+  if (error instanceof ApiError) return authErrorFrom(error.status, error.code, error.message, error.retryAfterSec);
+  return error;
 }

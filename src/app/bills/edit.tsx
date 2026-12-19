@@ -1,17 +1,15 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
 import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
-import { ChipRow, Field, StatePicker } from '@/components/bill-fields';
-import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { ChipRow, StatePicker } from '@/components/bill-fields';
+import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections, RepeatRows } from '@/components/form';
+import { Segmented, controlStyles } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { GST_RATES, UNITS, billTotals, gstinState, isValidGstin, lineTotals, money, rupees, today } from '@/lib/bills/gst';
 import { billHtml } from '@/lib/bills/print';
@@ -29,6 +27,7 @@ import {
 } from '@/lib/bills/store';
 import type { Bill, BillLine, BillStatus, BillType, BusinessProfile, Customer, Product } from '@/lib/bills/types';
 import { openPreview } from '@/lib/open-preview';
+import { anyFilled } from '@/lib/forms/fields';
 
 const EMPTY_LINE: BillLine = { name: '', hsn: '', qty: 1, unit: 'pcs', rate: 0, discount: 0, gstRate: 18 };
 
@@ -176,11 +175,13 @@ export default function EditBillScreen() {
   }
 
   const footer = (
-    <View style={styles.footer}>
-      <PrimaryButton label="Save" icon="save" variant="secondary" disabled={saving || !ready} onPress={() => void save('view')} style={styles.footerSave} />
-      <PrimaryButton label={`Save & print · ${rupees(totals.total, 0)}`} icon="print" disabled={saving || !ready} onPress={() => void save('print')} style={styles.flex} />
-    </View>
+    <FormActionBar
+      summary={{ label: bill.type === 'estimate' ? 'Estimate total' : 'Bill total', value: rupees(totals.total, 0) }}
+      secondary={[{ label: 'Save', icon: 'save-outline', disabled: saving || !ready, onPress: () => void save('view') }]}
+      primary={{ label: 'Save & print', icon: 'print', busy: saving, busyLabel: 'Saving…', disabled: !ready, onPress: () => void save('print') }}
+    />
   );
+  const itemsDone = bill.lines.some((line) => line.name.trim() && line.qty > 0);
 
   return (
     <Screen title={isNew ? 'New bill' : 'Edit bill'} eyebrow="Bill book" tabBar={false} backdrop="quiet" footer={footer}>
@@ -197,198 +198,222 @@ export default function EditBillScreen() {
         </AnimatedPressable>
       ) : null}
 
-      <Segmented
-        options={[
-          { value: 'tax', label: 'Tax invoice', hint: 'With GST' },
-          { value: 'supply', label: 'Bill of supply', hint: 'No GST' },
-          { value: 'estimate', label: 'Estimate', hint: 'Quotation' },
-        ]}
-        value={bill.type}
-        onChange={(type) => void changeType(type)}
-      />
+      <FormSections>
+        <FormJumpBar
+          items={[
+            { id: 'bill', title: 'Bill', done: Boolean(bill.number.trim()) },
+            { id: 'customer', title: 'Customer', done: anyFilled(bill.customer.name) },
+            { id: 'items', title: 'Items', done: itemsDone },
+            { id: 'totals', title: 'Totals', done: itemsDone },
+            ...(bill.type !== 'estimate' ? [{ id: 'payment', title: 'Payment', done: bill.status !== 'unpaid' }] : []),
+          ]}
+        />
 
-      <View style={controlStyles.card}>
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <Field label={bill.type === 'estimate' ? 'Estimate no.' : 'Bill no.'} value={bill.number} onChangeText={(number) => patch({ number })} autoCapitalize="characters" />
-          </View>
-          <View style={styles.flex}>
-            <Field label="Date" value={bill.date} onChangeText={(date) => patch({ date })} placeholder="2026-01-31" hint="Year-month-day" />
-          </View>
-        </View>
-      </View>
-
-      <View style={controlStyles.card}>
-        <ThemedText type="subheading">Customer</ThemedText>
-        <View>
-          <Field
-            label="Name"
-            value={bill.customer.name}
-            onChangeText={(name) => {
-              patchCustomer({ name, id: undefined });
-              setCustomerQuery(name);
-            }}
-            placeholder="Cash customer"
+        <FormSection id="bill" title="Bill" hint="The kind of bill, its number and date." icon="receipt-outline">
+          <Segmented
+            options={[
+              { value: 'tax', label: 'Tax invoice', hint: 'With GST' },
+              { value: 'supply', label: 'Bill of supply', hint: 'No GST' },
+              { value: 'estimate', label: 'Estimate', hint: 'Quotation' },
+            ]}
+            value={bill.type}
+            onChange={(type) => void changeType(type)}
           />
-          {customerMatches.length > 0 ? (
-            <View style={styles.suggestions}>
-              {customerMatches.map((customer) => (
-                <AnimatedPressable
-                  key={customer.id}
-                  onPress={() => {
-                    const { id, ...rest } = customer;
-                    setBill((current) => ({ ...current, customer: { ...rest, id }, placeOfSupply: customer.state || current.placeOfSupply }));
-                    setCustomerQuery('');
-                  }}
-                  style={styles.suggestion}>
-                  <AppIcon name="person-circle" size={22} color={Colors.light.primaryInk} />
-                  <View style={styles.flex}>
-                    <ThemedText type="smallBold">{customer.name}</ThemedText>
-                    <ThemedText type="caption" themeColor="textSecondary">
-                      {[customer.phone, customer.gstin].filter(Boolean).join(' · ') || 'Saved customer'}
-                    </ThemedText>
-                  </View>
-                </AnimatedPressable>
-              ))}
-            </View>
-          ) : null}
-        </View>
-        <Field label="WhatsApp / phone" value={bill.customer.phone} onChangeText={(phone) => patchCustomer({ phone })} keyboardType="phone-pad" placeholder="For sending the bill" />
-        {bill.type !== 'estimate' ? (
-          <Field
-            label="Customer GSTIN"
-            value={bill.customer.gstin}
-            onChangeText={(gstin) => patchCustomer({ gstin: gstin.toUpperCase() })}
-            autoCapitalize="characters"
-            maxLength={15}
-            placeholder="Only for business customers (B2B)"
-            error={bill.customer.gstin && !isValidGstin(bill.customer.gstin) ? 'Check this GSTIN' : undefined}
-          />
-        ) : null}
-        <Field label="Address" value={bill.customer.address} onChangeText={(address) => patchCustomer({ address })} placeholder="Optional" multiline />
-        {taxed ? (
-          <StatePicker
-            label="Place of supply"
-            value={bill.placeOfSupply}
-            onChange={(placeOfSupply) => patch({ placeOfSupply })}
-            placeholder="Same as your state"
-          />
-        ) : null}
-        {taxed && totals.interState ? (
-          <ThemedText type="caption" themeColor="textSecondary">
-            Another state: IGST instead of CGST + SGST.
-          </ThemedText>
-        ) : null}
-      </View>
-
-      <View style={styles.sectionHead}>
-        <ThemedText type="subheading">Items</ThemedText>
-        {taxed ? <ToggleChip label="Prices include GST" value={bill.taxIncluded} onChange={(taxIncluded) => patch({ taxIncluded })} /> : null}
-      </View>
-
-      {bill.lines.map((line, index) => {
-        const t = lineTotals(line, bill.taxIncluded, taxed);
-        const q = line.name.trim().toLowerCase();
-        const suggestions =
-          focusLine === index && q.length > 0 ? products.filter((p) => p.name.toLowerCase().includes(q) && p.name.toLowerCase() !== q).slice(0, 4) : [];
-        return (
-          <Animated.View key={index} entering={FadeIn.duration(Motion.enterMs)} layout={LinearTransition.duration(Motion.change.duration)} style={controlStyles.card}>
-            <View style={styles.lineHead}>
-              <ThemedText type="caption" themeColor="textSecondary">
-                Item {index + 1}
-              </ThemedText>
-              {bill.lines.length > 1 ? (
-                <AnimatedPressable
-                  accessibilityLabel={`Remove item ${index + 1}`}
-                  onPress={() => patch({ lines: bill.lines.filter((_, i) => i !== index) })}
-                  style={styles.iconButton}>
-                  <AppIcon name="trash" size={20} color={Colors.light.danger} />
-                </AnimatedPressable>
-              ) : null}
-            </View>
-            <TextInput
-              value={line.name}
-              onChangeText={(name) => patchLine(index, { name })}
-              onFocus={() => setFocusLine(index)}
-              placeholder="Item or service"
-              placeholderTextColor={Colors.light.muted}
-              style={controlStyles.input}
+          <FieldRow>
+            <FormField
+              label={bill.type === 'estimate' ? 'Estimate no.' : 'Bill no.'}
+              value={bill.number}
+              onChangeText={(number) => patch({ number })}
+              autoCapitalize="characters"
+              required
             />
-            {suggestions.length > 0 ? (
+            <FormField
+              label="Date"
+              value={bill.date}
+              onChangeText={(date) => patch({ date })}
+              placeholder="2026-01-31"
+              hint="Year-month-day"
+              action={{ label: 'Today', onPress: () => patch({ date: today() }) }}
+              validate={(value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? undefined : 'Write the date as 2026-01-31.')}
+            />
+          </FieldRow>
+        </FormSection>
+
+        <FormSection id="customer" title="Customer" hint="Start typing to pick a saved customer." icon="person-outline">
+          <View>
+            <FormField
+              label="Name"
+              value={bill.customer.name}
+              onChangeText={(name) => {
+                patchCustomer({ name, id: undefined });
+                setCustomerQuery(name);
+              }}
+              kind="name"
+              placeholder="Cash customer"
+            />
+            {customerMatches.length > 0 ? (
               <View style={styles.suggestions}>
-                {suggestions.map((product) => (
-                  <AnimatedPressable key={product.id} onPress={() => applyProduct(index, product)} style={styles.suggestion}>
-                    <AppIcon name="cube" size={20} color={Colors.light.primaryInk} />
-                    <ThemedText type="small" style={styles.flex}>
-                      {product.name}
-                    </ThemedText>
-                    <ThemedText type="smallBold">{rupees(product.price)}</ThemedText>
+                {customerMatches.map((customer) => (
+                  <AnimatedPressable
+                    key={customer.id}
+                    accessibilityLabel={`Use saved customer ${customer.name}`}
+                    onPress={() => {
+                      const { id, ...rest } = customer;
+                      setBill((current) => ({ ...current, customer: { ...rest, id }, placeOfSupply: customer.state || current.placeOfSupply }));
+                      setCustomerQuery('');
+                    }}
+                    style={styles.suggestion}>
+                    <AppIcon name="person-circle" size={22} color={Colors.light.primaryInk} />
+                    <View style={styles.flex}>
+                      <ThemedText type="smallBold">{customer.name}</ThemedText>
+                      <ThemedText type="caption" themeColor="textSecondary">
+                        {[customer.phone, customer.gstin].filter(Boolean).join(' · ') || 'Saved customer'}
+                      </ThemedText>
+                    </View>
                   </AnimatedPressable>
                 ))}
               </View>
             ) : null}
-            <View style={styles.row}>
-              <Mini label="Qty" value={shown(line.qty)} onChange={(v) => patchLine(index, { qty: num(v) })} />
-              <Mini label={`Rate (₹/${line.unit})`} value={shown(line.rate)} onChange={(v) => patchLine(index, { rate: num(v) })} wide />
-              <Mini label="Disc %" value={shown(line.discount)} onChange={(v) => patchLine(index, { discount: Math.min(100, num(v)) })} />
-            </View>
-            <ChipRow options={UNITS.slice(0, 6)} value={(UNITS.slice(0, 6) as readonly string[]).includes(line.unit) ? line.unit : 'pcs'} onChange={(unit) => patchLine(index, { unit })} />
-            {taxed ? (
-              <View style={styles.gstRow}>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  GST
-                </ThemedText>
-                <ChipRow
-                  options={GST_RATES.includes(line.gstRate as (typeof GST_RATES)[number]) ? GST_RATES : [...GST_RATES, line.gstRate]}
-                  value={line.gstRate}
-                  onChange={(gstRate) => patchLine(index, { gstRate })}
-                  format={(rate) => `${rate}%`}
-                />
-                <TextInput
-                  value={GST_RATES.includes(line.gstRate as (typeof GST_RATES)[number]) ? '' : String(line.gstRate)}
-                  onChangeText={(v) => patchLine(index, { gstRate: Math.min(100, num(v)) })}
-                  placeholder="Other %"
-                  placeholderTextColor={Colors.light.muted}
-                  keyboardType="decimal-pad"
-                  style={[controlStyles.input, styles.otherRate]}
-                />
-              </View>
-            ) : null}
-            <View style={styles.row}>
-              <Field label="HSN / SAC" value={line.hsn} onChangeText={(hsn) => patchLine(index, { hsn: hsn.replace(/\D/g, '').slice(0, 8) })} keyboardType="number-pad" style={styles.hsn} />
-              <View style={styles.amount}>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  {taxed && t.tax > 0 ? `Tax ${money(t.tax)}` : 'Amount'}
-                </ThemedText>
-                <ThemedText type="subheading">{rupees(t.amount)}</ThemedText>
-              </View>
-            </View>
-          </Animated.View>
-        );
-      })}
+          </View>
+          <FormField label="WhatsApp / phone" value={bill.customer.phone} onChangeText={(phone) => patchCustomer({ phone })} kind="phone" hint="For sending the bill." />
+          {taxed ? (
+            <StatePicker label="Place of supply" value={bill.placeOfSupply} onChange={(placeOfSupply) => patch({ placeOfSupply })} placeholder="Same as your state" />
+          ) : null}
+          {taxed && totals.interState ? (
+            <ThemedText type="caption" themeColor="textSecondary">
+              Another state: IGST instead of CGST + SGST.
+            </ThemedText>
+          ) : null}
+        </FormSection>
 
-      <PrimaryButton label="Add another item" icon="add" variant="secondary" onPress={() => patch({ lines: [...bill.lines, { ...EMPTY_LINE, gstRate: bill.lines.at(-1)?.gstRate ?? 18 }] })} />
+        <FormSection
+          id="b2b"
+          title="Business customer"
+          hint="GSTIN and address, for B2B bills."
+          icon="business-outline"
+          optional={{ addLabel: 'Add GSTIN and address', filled: anyFilled(bill.customer.gstin, bill.customer.address) }}>
+          {bill.type !== 'estimate' ? (
+            <FormField
+              label="Customer GSTIN"
+              value={bill.customer.gstin}
+              onChangeText={(gstin) => patchCustomer({ gstin })}
+              kind="gstin"
+              validate={(value) => (isValidGstin(value) ? undefined : 'Check this GSTIN, or leave it empty.')}
+            />
+          ) : null}
+          <FormField label="Address" value={bill.customer.address} onChangeText={(address) => patchCustomer({ address })} kind="multiline" placeholder="Building, street, city" />
+        </FormSection>
 
-      <View style={controlStyles.card}>
-        <Row label="Taxable value" value={money(totals.taxable)} />
-        {taxed && totals.interState ? <Row label="IGST" value={money(totals.igst)} /> : null}
-        {taxed && !totals.interState ? (
-          <>
-            <Row label="CGST" value={money(totals.cgst)} />
-            <Row label="SGST" value={money(totals.sgst)} />
-          </>
-        ) : null}
-        {totals.roundOff ? <Row label="Round off" value={money(totals.roundOff)} /> : null}
-        <View style={styles.divider} />
-        <View style={styles.totalRow}>
-          <ThemedText type="subheading">Total</ThemedText>
-          <ThemedText type="title">{rupees(totals.total, 0)}</ThemedText>
-        </View>
-      </View>
+        <FormSection id="items" title="Items" hint="Type to pick a saved product. Use the arrows to reorder." icon="cube-outline" badge={`${bill.lines.length} item${bill.lines.length === 1 ? '' : 's'}`}>
+          {taxed ? <ToggleChip label="Prices include GST" value={bill.taxIncluded} onChange={(taxIncluded) => patch({ taxIncluded })} /> : null}
+          <RepeatRows
+            items={bill.lines}
+            onChange={(lines) => patch({ lines })}
+            keyOf={(_, index) => `line-${index}`}
+            make={() => ({ ...EMPTY_LINE, gstRate: bill.lines.at(-1)?.gstRate ?? 18 })}
+            duplicate={(line) => ({ ...line })}
+            addLabel="Add another item"
+            noun="item"
+            min={1}
+            max={60}
+            renderRow={(line, index, update) => {
+              const t = lineTotals(line, bill.taxIncluded, taxed);
+              const q = line.name.trim().toLowerCase();
+              const suggestions =
+                focusLine === index && q.length > 0 ? products.filter((p) => p.name.toLowerCase().includes(q) && p.name.toLowerCase() !== q).slice(0, 4) : [];
+              return (
+                <View style={styles.line}>
+                  <TextInput
+                    value={line.name}
+                    onChangeText={(name) => update({ name })}
+                    onFocus={() => setFocusLine(index)}
+                    placeholder="Item or service"
+                    placeholderTextColor={Colors.light.muted}
+                    accessibilityLabel={`Item ${index + 1} name`}
+                    style={controlStyles.input}
+                  />
+                  {suggestions.length > 0 ? (
+                    <View style={styles.suggestions}>
+                      {suggestions.map((product) => (
+                        <AnimatedPressable key={product.id} accessibilityLabel={`Use saved product ${product.name}`} onPress={() => applyProduct(index, product)} style={styles.suggestion}>
+                          <AppIcon name="cube" size={20} color={Colors.light.primaryInk} />
+                          <ThemedText type="small" style={styles.flex}>
+                            {product.name}
+                          </ThemedText>
+                          <ThemedText type="smallBold">{rupees(product.price)}</ThemedText>
+                        </AnimatedPressable>
+                      ))}
+                    </View>
+                  ) : null}
+                  <View style={styles.row}>
+                    <Mini label="Qty" value={shown(line.qty)} onChange={(v) => update({ qty: num(v) })} />
+                    <Mini label={`Rate (₹/${line.unit})`} value={shown(line.rate)} onChange={(v) => update({ rate: num(v) })} wide />
+                    <Mini label="Disc %" value={shown(line.discount)} onChange={(v) => update({ discount: Math.min(100, num(v)) })} />
+                  </View>
+                  <ChipRow options={UNITS.slice(0, 6)} value={(UNITS.slice(0, 6) as readonly string[]).includes(line.unit) ? line.unit : 'pcs'} onChange={(unit) => update({ unit })} />
+                  {taxed ? (
+                    <View style={styles.gstRow}>
+                      <ThemedText type="caption" themeColor="textSecondary">
+                        GST
+                      </ThemedText>
+                      <ChipRow
+                        options={GST_RATES.includes(line.gstRate as (typeof GST_RATES)[number]) ? GST_RATES : [...GST_RATES, line.gstRate]}
+                        value={line.gstRate}
+                        onChange={(gstRate) => update({ gstRate })}
+                        format={(rate) => `${rate}%`}
+                      />
+                      <TextInput
+                        value={GST_RATES.includes(line.gstRate as (typeof GST_RATES)[number]) ? '' : String(line.gstRate)}
+                        onChangeText={(v) => update({ gstRate: Math.min(100, num(v)) })}
+                        placeholder="Other %"
+                        placeholderTextColor={Colors.light.muted}
+                        keyboardType="decimal-pad"
+                        accessibilityLabel={`Item ${index + 1} other GST rate`}
+                        style={[controlStyles.input, styles.otherRate]}
+                      />
+                    </View>
+                  ) : null}
+                  <View style={styles.row}>
+                    <FormField
+                      label="HSN / SAC"
+                      value={line.hsn}
+                      onChangeText={(hsn) => update({ hsn: hsn.slice(0, 8) })}
+                      kind="number"
+                      maxLength={8}
+                      style={styles.hsn}
+                    />
+                    <View style={styles.amount}>
+                      <ThemedText type="caption" themeColor="textSecondary">
+                        {taxed && t.tax > 0 ? `Tax ${money(t.tax)}` : 'Amount'}
+                      </ThemedText>
+                      <ThemedText type="subheading">{rupees(t.amount)}</ThemedText>
+                    </View>
+                  </View>
+                </View>
+              );
+            }}
+          />
+        </FormSection>
 
-      {bill.type !== 'estimate' ? (
-        <View style={controlStyles.card}>
-          <SettingGroup title="Payment">
+        <FormSection id="totals" title="Totals" icon="calculator-outline" badge={rupees(totals.total, 0)}>
+          <Row label="Taxable value" value={money(totals.taxable)} />
+          {taxed && totals.interState ? <Row label="IGST" value={money(totals.igst)} /> : null}
+          {taxed && !totals.interState ? (
+            <>
+              <Row label="CGST" value={money(totals.cgst)} />
+              <Row label="SGST" value={money(totals.sgst)} />
+            </>
+          ) : null}
+          {totals.roundOff ? <Row label="Round off" value={money(totals.roundOff)} /> : null}
+          <View style={styles.divider} />
+          <View style={styles.totalRow}>
+            <ThemedText type="subheading">Total</ThemedText>
+            <ThemedText type="title">{rupees(totals.total, 0)}</ThemedText>
+          </View>
+        </FormSection>
+
+        {bill.type !== 'estimate' ? (
+          <FormSection id="payment" title="Payment" hint="Marks the bill paid or due in your bill book." icon="wallet-outline">
             <Segmented<BillStatus>
               options={[
                 { value: 'unpaid', label: 'Not paid' },
@@ -398,14 +423,22 @@ export default function EditBillScreen() {
               value={bill.status}
               onChange={(status) => patch({ status })}
             />
-          </SettingGroup>
-          {bill.status === 'partial' ? (
-            <Field label="Amount received (₹)" value={shown(bill.paid)} onChangeText={(v) => patch({ paid: num(v) })} keyboardType="decimal-pad" />
-          ) : null}
-        </View>
-      ) : null}
+            {bill.status === 'partial' ? (
+              <FormField
+                label="Amount received"
+                value={shown(bill.paid)}
+                onChangeText={(v) => patch({ paid: num(v) })}
+                kind="currency"
+                validate={() => (bill.paid > totals.total ? 'More than the bill total.' : undefined)}
+              />
+            ) : null}
+          </FormSection>
+        ) : null}
 
-      <Field label="Note on the bill" value={bill.notes} onChangeText={(notes) => patch({ notes })} placeholder="Delivery, warranty, due date…" multiline />
+        <FormSection id="note" title="Note on the bill" hint="Delivery, warranty, due date…" icon="chatbox-outline" optional={{ addLabel: 'Add a note', filled: anyFilled(bill.notes) }}>
+          <FormField label="Note" value={bill.notes} onChangeText={(notes) => patch({ notes })} kind="multiline" placeholder="Delivery, warranty, due date…" />
+        </FormSection>
+      </FormSections>
     </Screen>
   );
 }
@@ -457,12 +490,8 @@ const styles = themedStyles(() =>
   flex: {
     flex: 1,
   },
-  footer: {
-    flexDirection: 'row',
+  line: {
     gap: Spacing.two,
-  },
-  footerSave: {
-    width: 112,
   },
   setup: {
     flexDirection: 'row',
@@ -486,24 +515,6 @@ const styles = themedStyles(() =>
     borderBottomWidth: 1,
     borderBottomColor: Colors.light.border,
   },
-  sectionHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-  },
-  lineHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: -8,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   mini: {
     flex: 1,
     gap: 4,
@@ -519,6 +530,7 @@ const styles = themedStyles(() =>
     minHeight: 44,
   },
   hsn: {
+    flex: 0,
     width: 150,
   },
   amount: {
@@ -541,6 +553,7 @@ const styles = themedStyles(() =>
     alignItems: 'center',
   },
   toggleChip: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

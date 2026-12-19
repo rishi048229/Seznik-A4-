@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bluetooth, Cable, Check, FileDown, Monitor, Printer, Settings2, Smartphone, X } from 'lucide-react';
 
+import { PrinterPhoto, PRINTER_PHOTO_INFO, photoModelFor } from '~/components/PrinterPhoto';
 import { Group, PageHead, Segmented, Toggle, useToast } from '~/components/ui';
 import {
   PrinterError,
@@ -20,7 +21,7 @@ import {
 
 const MODEL_OPTIONS: { value: ModelId; label: string }[] = [
   { value: 'A80', label: 'A4 Lite' },
-  { value: 'Y50', label: 'TEJ' },
+  { value: 'Y50', label: 'A4 HD' },
   { value: 'TSPL', label: 'Label' },
 ];
 const DENSITY_OPTIONS = [
@@ -59,6 +60,8 @@ export function PrinterSetup() {
 
   const busy = printer.status === 'connecting' || printer.status === 'printing';
   const connected = Boolean(printer.device);
+  // Picture of the connected printer, or of the model picked below while nothing is connected.
+  const shownModel = photoModelFor(printer.device?.model ?? settings.model);
 
   const run = async (action: () => Promise<unknown>, success?: string) => {
     try {
@@ -85,6 +88,17 @@ export function PrinterSetup() {
       <div className="editor" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <div className="editor-form fade-in">
           <Group title="Connect" icon={<Bluetooth size={18} />}>
+            {shownModel ? (
+              <div className={`printer-setup-photo ${connected ? 'is-on' : ''}`}>
+                <PrinterPhoto model={shownModel} float={connected} />
+                <div className="printer-setup-photo-text">
+                  <b>{PRINTER_PHOTO_INFO[shownModel].name}</b>
+                  <span className="small muted">
+                    {connected ? `Connected · ${printer.device?.name ?? ''}` : 'Selected model · not connected yet'}
+                  </span>
+                </div>
+              </div>
+            ) : null}
             <div className="list">
               {checks.map((item) => (
                 <div key={item.label} className="list-row" style={{ padding: '4px 0' }}>

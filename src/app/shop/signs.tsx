@@ -1,17 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert } from '@/lib/dialog';
 import { A4Sheet } from '@/components/a4-sheet';
 import { Chip } from '@/components/chip';
-import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { Segmented, SettingGroup } from '@/components/print-controls';
+import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
-import { Colors, Spacing, themedStyles } from '@/constants/theme';
+import { Spacing, themedStyles } from '@/constants/theme';
 import { loadBusiness } from '@/lib/bills/store';
 import { openPreview } from '@/lib/open-preview';
 import { READY_SIGNS, offerPosterHtml, signHtml, type SignOrientation, type SignStyle } from '@/lib/printables/shop';
@@ -96,7 +96,7 @@ export default function SignsScreen() {
     });
   }
 
-  const footer = <PrimaryButton label="Preview & print" icon="print" onPress={print} />;
+  const footer = <FormActionBar summary={{ label: 'One A4 sheet', value: orientation === 'landscape' ? 'Landscape' : 'Portrait' }} primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />;
   const landscape = orientation === 'landscape';
   const banner = style === 'banner';
 
@@ -164,97 +164,69 @@ export default function SignsScreen() {
 
       {mode === 'sign' ? (
         <Animated.View key="sign" entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
-          <View style={controlStyles.card}>
-            <SettingGroup title="Ready signs">
-              <View style={styles.chips}>
-                {READY_SIGNS.map((sign) => (
-                  <Chip key={sign.id} label={sign.en} selected={sign.id === signId} onPress={() => pickSign(sign.id)} />
-                ))}
-              </View>
-            </SettingGroup>
-          </View>
-          <View style={controlStyles.card}>
-            <SettingGroup title="Big words">
-              <TextInput
-                value={headline}
-                onChangeText={(value) => {
-                  setHeadline(value);
-                  setSignId(null);
-                }}
-                placeholder="e.g. OPEN"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-              />
-            </SettingGroup>
-            <SettingGroup title="Hindi line" note="Optional. Leave empty for English only.">
-              <TextInput
-                value={hindi}
-                onChangeText={(value) => {
-                  setHindi(value);
-                  setSignId(null);
-                }}
-                placeholder="जैसे: दुकान खुली है"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-              />
-            </SettingGroup>
-            <SettingGroup title="Small line" note="Optional: timings, phone number, a note.">
-              <TextInput
-                value={subline}
-                onChangeText={setSubline}
-                placeholder="e.g. 9 AM – 9 PM, Sunday closed"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-              />
-            </SettingGroup>
-          </View>
+          <FormSection id="ready" title="Ready signs" hint="Tap one to start, then change the words." icon="flash-outline">
+            <View style={styles.chips}>
+              {READY_SIGNS.map((sign) => (
+                <Chip key={sign.id} label={sign.en} selected={sign.id === signId} onPress={() => pickSign(sign.id)} />
+              ))}
+            </View>
+          </FormSection>
+          <FormSection id="words" title="Words on the sign" icon="create-outline">
+            <FormField
+              label="Big words"
+              value={headline}
+              onChangeText={(value) => {
+                setHeadline(value);
+                setSignId(null);
+              }}
+              placeholder="e.g. OPEN"
+              autoCapitalize="characters"
+            />
+            <FormField
+              label="Hindi line"
+              value={hindi}
+              onChangeText={(value) => {
+                setHindi(value);
+                setSignId(null);
+              }}
+              placeholder="जैसे: दुकान खुली है"
+              hint="Optional. Leave empty for English only."
+            />
+            <FormField label="Small line" value={subline} onChangeText={setSubline} placeholder="e.g. 9 AM – 9 PM, Sunday closed" hint="Optional: timings, phone number, a note." />
+          </FormSection>
         </Animated.View>
       ) : (
         <Animated.View key="offer" entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
-          <View style={controlStyles.card}>
-            <SettingGroup title="Title">
-              <View style={styles.chips}>
-                {OFFER_TITLES.map((item) => (
-                  <Chip key={item} label={item} selected={title === item} onPress={() => setTitle(item)} />
-                ))}
-              </View>
-              <TextInput value={title} onChangeText={setTitle} placeholder="SALE" placeholderTextColor={Colors.light.muted} style={controlStyles.input} />
-            </SettingGroup>
-            <SettingGroup title="The offer">
-              <View style={styles.chips}>
-                {OFFER_DEALS.map((item) => (
-                  <Chip key={item} label={item} selected={offer === item} onPress={() => setOffer(item)} />
-                ))}
-              </View>
-              <TextInput value={offer} onChangeText={setOffer} placeholder="50% OFF" placeholderTextColor={Colors.light.muted} style={controlStyles.input} />
-            </SettingGroup>
-            <SettingGroup title="Details">
-              <TextInput
-                value={details}
-                onChangeText={setDetails}
-                placeholder="On all sarees and kurtis"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-              />
-            </SettingGroup>
-            <SettingGroup title="Valid till" note="Optional, e.g. 31 Dec or Diwali.">
-              <TextInput value={validTill} onChangeText={setValidTill} placeholder="31 Dec" placeholderTextColor={Colors.light.muted} style={controlStyles.input} />
-            </SettingGroup>
-            <SettingGroup title="Shop name">
-              <TextInput value={shopName} onChangeText={setShopName} placeholder="Your shop" placeholderTextColor={Colors.light.muted} style={controlStyles.input} />
-            </SettingGroup>
-          </View>
+          <FormSection id="offer" title="The offer" hint="Tap a suggestion or type your own." icon="megaphone-outline">
+            <View style={styles.chips}>
+              {OFFER_TITLES.map((item) => (
+                <Chip key={item} label={item} selected={title === item} onPress={() => setTitle(item)} />
+              ))}
+            </View>
+            <FormField label="Title" value={title} onChangeText={setTitle} placeholder="SALE" autoCapitalize="characters" />
+            <View style={styles.chips}>
+              {OFFER_DEALS.map((item) => (
+                <Chip key={item} label={item} selected={offer === item} onPress={() => setOffer(item)} />
+              ))}
+            </View>
+            <FormField label="The deal" value={offer} onChangeText={setOffer} placeholder="50% OFF" autoCapitalize="characters" />
+            <FormField label="Details" value={details} onChangeText={setDetails} placeholder="On all sarees and kurtis" />
+          </FormSection>
+          <FormSection id="shop" title="Shop & dates" icon="storefront-outline">
+            <FormField label="Valid till" value={validTill} onChangeText={setValidTill} placeholder="31 Dec" hint="Optional, e.g. 31 Dec or Diwali." />
+            <FormField label="Shop name" value={shopName} onChangeText={setShopName} kind="name" placeholder="Your shop" />
+          </FormSection>
         </Animated.View>
       )}
 
-      <View style={controlStyles.card}>
+      <FormSection id="look" title="Look & page" icon="color-palette-outline">
         <SettingGroup title="Look">
           <Segmented options={STYLE_OPTIONS} value={style} onChange={setStyle} />
         </SettingGroup>
         <SettingGroup title="Page">
           <Segmented options={ORIENTATION_OPTIONS} value={orientation} onChange={setOrientation} />
         </SettingGroup>
-      </View>
+      </FormSection>
     </Screen>
   );
 }

@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 
 import { STORE_PRODUCTS, percentOff, rupees, type StoreProduct } from '@/constants/store';
 import { EASE, Reveal, SectionHead, Stagger, StaggerItem, TiltCard } from '~/components/motion';
-import { PairingArt, PrintingArt } from '~/pages/site/parts/Art';
+import { PrinterPhoto, PRINTER_PHOTO_INFO, type PrinterPhotoModel } from '~/components/PrinterPhoto';
+import { PairingArt } from '~/pages/site/parts/Art';
 import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
 import { StoreArt } from '~/pages/store/StoreArt';
 
@@ -14,8 +15,8 @@ const PRINTERS = STORE_PRODUCTS.filter((item) => item.category === 'printers');
 
 /** The printer families the app supports. These are the only specs the site states. */
 const FAMILIES = [
-  { name: 'A4 Lite / A80', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
-  { name: 'TEJ / Y50', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
+  { name: 'A4 Lite (A80)', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
+  { name: 'A4 HD (TEJ / Y50)', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
   { name: 'Label printers (TSPL)', paper: '100 mm labels', dots: 8, resolution: '8 dots/mm', link: 'Bluetooth' },
 ];
 
@@ -128,12 +129,48 @@ export function Printers() {
         title="Small printer. Real A4. No ink."
         accent={['No', 'ink.']}
         lead="Seznik printers use heat, not ink. The page comes out sharp and black, and there is never a cartridge to buy.">
-        <Reveal delay={0.35} y={24} className="pr-hero-art">
-          <PrintingArt />
+        <Reveal delay={0.35} y={24} className="pr-hero-art pr-hero-duo">
+          <PrinterPhoto model="a4-lite" float />
+          <PrinterPhoto model="a4-hd" float />
         </Reveal>
       </PageHero>
 
       <section className="band">
+        <div className="container">
+          <SectionHead
+            eyebrow="A4 printers"
+            title="A4 Lite and A4 HD"
+            accent={['A4', 'HD']}
+            lead="Both print full-width A4 pages from the app and from Chrome or Edge on a computer. The app tells them apart by their Bluetooth name."
+          />
+          <Stagger className="pr-family" gap={0.12}>
+            {(['a4-lite', 'a4-hd'] as PrinterPhotoModel[]).map((model, i) => (
+              <StaggerItem key={model}>
+                <TiltCard className={`panel pr-family-card ${i === 1 ? 'dark' : ''}`} max={5}>
+                  <div className="pr-family-art">
+                    <PrinterPhoto model={model} float />
+                  </div>
+                  <span className="chip chip-green">{PRINTER_PHOTO_INFO[model].family}</span>
+                  <h3 className="h-card">{PRINTER_PHOTO_INFO[model].name}</h3>
+                  <ul className="site-list">
+                    <li>
+                      <Check size={16} aria-hidden /> 216 mm thermal paper, full A4 pages
+                    </li>
+                    <li>
+                      <Check size={16} aria-hidden /> 8 dots per mm (about 200 dpi)
+                    </li>
+                    <li>
+                      <Check size={16} aria-hidden /> Bluetooth: phone app and Chrome or Edge on a computer
+                    </li>
+                  </ul>
+                </TiltCard>
+              </StaggerItem>
+            ))}
+          </Stagger>
+        </div>
+      </section>
+
+      <section className="band band-alt">
         <div className="container">
           <SectionHead eyebrow="The lineup" title="Pick your printer" accent={['printer']} lead="All of them print over Bluetooth and never need ink." />
           <Stagger className="grid-3 pr-grid" gap={0.12}>
@@ -144,7 +181,7 @@ export function Printers() {
         </div>
       </section>
 
-      <section className="band band-alt">
+      <section className="band">
         <div className="container">
           <SectionHead
             eyebrow="Specs"
@@ -166,7 +203,7 @@ export function Printers() {
         </div>
       </section>
 
-      <section className="band">
+      <section className="band band-alt">
         <div className="container">
           <SectionHead
             eyebrow="Paper"
@@ -211,7 +248,7 @@ export function Printers() {
         </div>
       </section>
 
-      <section className="band band-alt">
+      <section className="band">
         <div className="container site-two">
           <SectionHead
             align="left"

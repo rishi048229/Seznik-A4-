@@ -1,5 +1,5 @@
 import { base64ToBytes, bytesToBase64 } from '@/lib/sync/core/base64';
-import type { BlobPort, CryptoPort, FetchLike, KeyValue, ResponseLike, SecureStorage } from '@/lib/sync/core/ports';
+import type { BlobPort, CryptoPort, FetchLike, KeyValue, LockRunner, ResponseLike, SecureStorage, SocketFactory, SocketLike } from '@/lib/sync/core/ports';
 
 /** The sync engine's own bookkeeping (mode, cursor, change journal). Not secret. */
 export const webKv: KeyValue = {
@@ -143,6 +143,18 @@ export const webFetch: FetchLike = async (url, init) => {
   });
   return response as unknown as ResponseLike;
 };
+
+/** The browser's WebSocket. The controller refuses to open one outside Cloud mode. */
+export const webSocket: SocketFactory = (url) => new WebSocket(url) as unknown as SocketLike;
+
+/**
+ * One token refresh at a time across every open tab (Web Locks). Without Web Locks the single-tab case still
+ * works; the session also re-reads the saved token inside the lock.
+ */
+export const webLock: LockRunner | undefined =
+  typeof navigator !== 'undefined' && 'locks' in navigator
+    ? <T,>(name: string, fn: () => Promise<T>) => navigator.locks.request(name, fn) as Promise<T>
+    : undefined;
 
 /* ---------- pictures ---------- */
 

@@ -1,18 +1,15 @@
 import { Alert } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Field } from '@/components/bill-fields';
-import { SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { ClearFormButton, FieldRow, FormActionBar, FormField, FormSection } from '@/components/form';
+import { SettingGroup, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
-import { Motion } from '@/constants/motion';
 import { isValidUpiId } from '@/lib/bills/gst';
 import { loadBusiness } from '@/lib/bills/store';
 import { openPreview } from '@/lib/open-preview';
+import { anyFilled } from '@/lib/forms/fields';
 import { cardLayoutHasQr, visitingCardsHtml, type VisitingCardInput } from '@/lib/printables/office';
 import { CARD_OPTIONS } from '@/lib/printables/template-options';
 
@@ -90,7 +87,7 @@ export default function VisitingCardScreen() {
     });
   }
 
-  const footer = <PrimaryButton label="Preview & print 10 cards" icon="print" onPress={print} />;
+  const footer = <FormActionBar summary={{ label: 'On one sheet', value: '10 cards' }} primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />;
 
   return (
     <Screen
@@ -99,23 +96,28 @@ export default function VisitingCardScreen() {
       subtitle="10 standard cards (90 × 50 mm) on one A4 sheet, with cut lines. Print on thick paper and cut."
       tabBar={false}
       footer={footer}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
+      <FormSection id="you" title="You & your business" hint="Your name or your business name is enough." icon="person-outline">
+        <FieldRow>
+          <FormField label="Your name" value={card.name} onChangeText={set('name')} kind="name" placeholder="e.g. Ram Kumar" />
+          <FormField label="Title" value={card.title} onChangeText={set('title')} placeholder="Proprietor" />
+        </FieldRow>
+        <FormField label="Business name" value={card.business} onChangeText={set('business')} kind="name" placeholder="e.g. Ram Stores" />
+      </FormSection>
+
+      <FormSection id="contact" title="Contact" hint="Filled from your business details the first time." icon="call-outline">
+        <FormField label="Phone" value={card.phone} onChangeText={set('phone')} kind="phone" />
+        <FormField label="Email" value={card.email} onChangeText={set('email')} kind="email" />
+        <FormField label="Address" value={card.address} onChangeText={set('address')} kind="multiline" hint="Keep it short so it fits the card." />
+      </FormSection>
+
+      <FormSection id="web" title="Website" hint="Optional." icon="globe-outline" optional={{ addLabel: 'Add a website', filled: anyFilled(card.website) }}>
+        <FormField label="Website" value={card.website} onChangeText={set('website')} kind="url" />
+      </FormSection>
+
+      <FormSection id="design" title="Design & UPI QR" icon="color-palette-outline">
         <SettingGroup title="Design">
           <TemplatePicker options={CARD_OPTIONS} value={card.layout} onChange={(layout) => setCard((current) => ({ ...current, layout }))} />
         </SettingGroup>
-      </Animated.View>
-
-      <View style={controlStyles.card}>
-        <Field label="Your name" value={card.name} onChangeText={set('name')} autoCapitalize="words" />
-        <Field label="Title" value={card.title} onChangeText={set('title')} placeholder="Proprietor" />
-        <Field label="Business name" value={card.business} onChangeText={set('business')} />
-        <Field label="Phone" value={card.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
-        <Field label="Email" value={card.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" />
-        <Field label="Website" value={card.website} onChangeText={set('website')} autoCapitalize="none" hint="Optional." />
-        <Field label="Address" value={card.address} onChangeText={set('address')} multiline hint="Keep it short so it fits the card." />
-      </View>
-
-      <View style={controlStyles.card}>
         <ToggleRow
           title="UPI pay QR on the card"
           hint={cardLayoutHasQr(card.layout) ? 'Customers scan to pay you.' : 'This design has no room for a QR. Pick Classic, Bold, Header or Minimal.'}
@@ -124,18 +126,19 @@ export default function VisitingCardScreen() {
           onChange={(showQr) => setCard((current) => ({ ...current, showQr }))}
         />
         {card.showQr ? (
-          <Field
+          <FormField
             label="UPI ID"
             value={card.upiId}
             onChangeText={set('upiId')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
+            kind="upi"
+            required
             placeholder="ramstores@okaxis"
-            error={card.upiId.trim() && !upiOk ? 'This does not look like a UPI ID yet (name@bank).' : undefined}
+            validate={(value) => (isValidUpiId(value) ? undefined : 'This does not look like a UPI ID yet (name@bank).')}
           />
         ) : null}
-      </View>
+      </FormSection>
+
+      <ClearFormButton what="visiting card" onClear={() => setCard(EMPTY)} />
     </Screen>
   );
 }

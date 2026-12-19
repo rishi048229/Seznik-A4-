@@ -92,7 +92,7 @@ export type PrinterStatus = 'unsupported' | 'idle' | 'connecting' | 'connected' 
 export type PrinterDevice = {
   name: string;
   model: ModelId;
-  /** "A4 Lite", "TEJ" or "Label printer". */
+  /** "A4 Lite", "A4 HD" (TEJ / Y50) or "Label printer". */
   modelLabel: string;
   transport: TransportKind;
 };

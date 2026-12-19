@@ -1,15 +1,16 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { SyncController, type AuthNext, type ControllerSnapshot } from '@/lib/sync/core/controller';
 import { AuthError } from '@/lib/sync/core/errors';
+import { getGoogleIdToken } from '@/lib/sync/core/google';
 import { setSyncNotifier } from '@/lib/sync/hooks';
-import type { Collection, ConflictInfo, SyncSnapshot } from '@/lib/sync/core/types';
+import type { AuthCapabilities, Collection, ConflictInfo, SyncSnapshot } from '@/lib/sync/core/types';
 import { refreshCanvasLists } from '~/lib/canvas-store';
 import { onExternalWrite, onStorageWrite } from '~/lib/storageEvents';
-import { readCloudConfig } from './config';
+import { readCloudConfig, readGoogleHost } from './config';
 import { modeChanged } from './status';
 import { createWebAdapters, signaturesOf, WATCHED_KEYS, type ItemSignatures } from './webData';
-import { webBlobs, webCrypto, webFetch, webKv, webSecure } from './webPorts';
+import { webBlobs, webCrypto, webFetch, webKv, webLock, webSecure, webSocket } from './webPorts';
 
 /**
  * The website's cloud sync. It drives the same SyncController the phone uses, with browser ports.
@@ -18,23 +19,28 @@ import { webBlobs, webCrypto, webFetch, webKv, webSecure } from './webPorts';
  * the cloud. Other tabs forward their changes to it over a BroadcastChannel and show the leader's status.
  * Nothing here runs in Offline mode: the file is not even downloaded unless Cloud was chosen or the
  * sign-in / account pages are open.
+ *
+ * Changes made on the phone arrive within a second or two while the tab is visible (a WebSocket nudge, then a
+ * pull); while the socket is down the controller polls every 45 seconds.
  */
 
 const DEBOUNCE_MS = 4_000;
-const INTERVAL_MS = 5 * 60_000;
 
 export type SyncView = ControllerSnapshot & {
   ready: boolean;
   isLeader: boolean;
   conflicts: ConflictInfo[];
   devUser: string | null;
+  googleConfigured: boolean;
 };
 
 const config = readCloudConfig();
+const googleHost = readGoogleHost();
 let conflicts: ConflictInfo[] = [];
 let ready = false;
 let isLeader = true;
 let remoteSync: SyncSnapshot | null = null;
+let remoteLive = false;
 let view: SyncView | null = null;
 const listeners = new Set<() => void>();
 
@@ -46,7 +52,7 @@ type Message =
   | { t: 'reload' }
   | { t: 'syncnow' }
   | { t: 'designs' }
-  | { t: 'status'; sync: SyncSnapshot }
+  | { t: 'status'; sync: SyncSnapshot; live?: boolean }
   | { t: 'conflicts'; list: ConflictInfo[] }
   | { t: 'who' };
 
@@ -66,12 +72,24 @@ const controller = new SyncController({
   fetch: webFetch,
   adapters: createWebAdapters(),
   config,
+  platform: 'web',
+  deviceName: browserName,
+  socket: webSocket,
+  lock: webLock,
   onConflicts: (list) => {
     conflicts = [...conflicts, ...list];
     send({ t: 'conflicts', list });
     emit();
   },
 });
+
+/** "Chrome on Windows": what the device list shows for this browser. */
+function browserName(): string {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${browser} on ${os}` : browser;
+}
 
 function emit() {
   view = null;
@@ -81,10 +99,12 @@ function emit() {
 function current(): SyncView {
   const snap = controller.getSnapshot();
   const sync = !isLeader && remoteSync && snap.mode === 'cloud' ? remoteSync : snap.sync;
+  const live = !isLeader && snap.mode === 'cloud' ? remoteLive : snap.live;
   if (
     !view ||
     view.mode !== snap.mode ||
     view.sync !== sync ||
+    view.live !== live ||
     view.user !== snap.user ||
     view.chosen !== snap.chosen ||
     view.configured !== snap.configured ||
@@ -92,7 +112,7 @@ function current(): SyncView {
     view.isLeader !== isLeader ||
     view.conflicts !== conflicts
   ) {
-    view = { ...snap, sync, ready, isLeader, conflicts, devUser: config?.devUser ?? null };
+    view = { ...snap, sync, live, ready, isLeader, conflicts, devUser: config?.devUser ?? null, googleConfigured: googleHost !== null };
   }
   return view;
 }
@@ -158,7 +178,10 @@ function becomeLeaderWhenFree() {
       remoteSync = null;
       emit();
       // The previous leader may have left changes in the saved state: read it fresh, then sync.
-      void controller.load().then(() => trySync());
+      void controller.load().then(() => {
+        trySync();
+        applyRealtime();
+      });
       // Hold the lock until this tab closes.
       return new Promise<void>(() => undefined);
     })
@@ -197,6 +220,7 @@ if (channel) {
       case 'status':
         if (!isLeader) {
           remoteSync = message.sync;
+          remoteLive = message.live === true;
           emit();
         }
         break;
@@ -207,7 +231,7 @@ if (channel) {
         }
         break;
       case 'who':
-        if (isLeader) send({ t: 'status', sync: controller.getSnapshot().sync });
+        if (isLeader) send({ t: 'status', sync: controller.getSnapshot().sync, live: controller.getSnapshot().live });
         break;
     }
   };
@@ -242,7 +266,7 @@ function react() {
     }
   }
   if (isLeader && snap.mode === 'cloud') {
-    send({ t: 'status', sync: snap.sync });
+    send({ t: 'status', sync: snap.sync, live: snap.live });
     if (snap.sync.lastSyncAt !== lastSyncAt) {
       lastSyncAt = snap.sync.lastSyncAt;
       refreshCanvasLists();
@@ -250,7 +274,14 @@ function react() {
     }
   }
   scheduleRetry();
+  applyRealtime();
   emit();
+}
+
+/** The realtime channel runs only in the one leader tab, while that tab is visible, with Cloud on. */
+function applyRealtime() {
+  if (cloudOn() && isLeader && document.visibilityState === 'visible') controller.startRealtime();
+  else controller.stopRealtime();
 }
 
 // ---- noticing local edits ---------------------------------------------------------------
@@ -318,8 +349,8 @@ export async function startSync(): Promise<void> {
   window.addEventListener('focus', () => trySync());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') trySync();
+    applyRealtime();
   });
-  setInterval(() => trySync(), INTERVAL_MS);
   try {
     await controller.load();
   } finally {
@@ -358,7 +389,7 @@ export function syncNowEverywhere() {
   else send({ t: 'syncnow' });
 }
 
-// ---- Google (hosted sign-in page in a pop-up) -------------------------------------------
+// ---- Google (a pop-up that returns an ID token) ---------------------------------------------
 
 let cancelGoogle: (() => void) | null = null;
 
@@ -368,45 +399,68 @@ export function cancelGooglePopup() {
 }
 
 /**
- * Must be called straight from a click: the pop-up is opened first, before any waiting, or the
- * browser blocks it. The finished address comes back through `/auth/callback` over a BroadcastChannel.
+ * Must be called straight from a click: the pop-up is opened first, before any waiting, or the browser blocks
+ * it. Google returns to `/auth/google-return`, which hands the address back over a BroadcastChannel.
  */
 export function signInWithGooglePopup(): Promise<AuthNext> {
+  const host = googleHost;
+  if (!host) return Promise.reject(new AuthError('google_not_configured', 'Google sign-in is not available right now. Use your email instead.'));
   const popup = window.open('', 'a4-google', 'popup=yes,width=480,height=680');
   if (!popup) {
     return Promise.reject(new AuthError('other', 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'));
   }
-  return controller.signInWithGoogle(
-    (authorizeUrl) =>
-      new Promise<string | null>((resolve) => {
-        const callback = new BroadcastChannel('a4-auth');
-        let finished = false;
-        const finish = (url: string | null) => {
-          if (finished) return;
-          finished = true;
-          clearTimeout(timeout);
-          callback.close();
-          cancelGoogle = null;
-          try {
-            if (!popup.closed) popup.close();
-          } catch {
-            // Already gone.
-          }
-          resolve(url);
-        };
-        // Browsers hide whether a Google window is still open, so the person can also press Cancel.
-        const timeout = setTimeout(() => finish(null), 10 * 60_000);
-        cancelGoogle = () => finish(null);
-        callback.onmessage = (event: MessageEvent<{ url?: unknown }>) => {
-          if (typeof event.data?.url === 'string') finish(event.data.url);
-        };
-        popup.location.href = authorizeUrl;
-      })
+  return controller.signInWithGoogle(() =>
+    getGoogleIdToken(
+      host,
+      webCrypto,
+      'web',
+      (url) =>
+        new Promise<string | null>((resolve) => {
+          const callback = new BroadcastChannel('a4-auth');
+          let finished = false;
+          const finish = (result: string | null) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timeout);
+            callback.close();
+            cancelGoogle = null;
+            try {
+              if (!popup.closed) popup.close();
+            } catch {
+              // Already gone.
+            }
+            resolve(result);
+          };
+          // Browsers hide whether a Google window is still open, so the person can also press Cancel.
+          const timeout = setTimeout(() => finish(null), 10 * 60_000);
+          cancelGoogle = () => finish(null);
+          callback.onmessage = (event: MessageEvent<{ url?: unknown }>) => {
+            if (typeof event.data?.url === 'string') finish(event.data.url);
+          };
+          popup.location.href = url;
+        }),
+    ),
   );
 }
 
+/** What the server can do (Google, phone). Asks once when a sign-in page opens. */
+export function useCapabilities(): { caps: AuthCapabilities | null; google: boolean } {
+  const [caps, setCaps] = useState<AuthCapabilities | null>(null);
+  useEffect(() => {
+    let alive = true;
+    controller.capabilities().then(
+      (value) => alive && setCaps(value),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { caps, google: !!caps?.google && googleHost !== null };
+}
+
 /** One line for the sync chip. */
-export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured'>): string {
+export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured' | 'live'>): string {
   if (v.mode === 'offline') return v.configured ? 'This browser only' : 'This browser only · cloud not set up';
   if (v.mode === 'connecting') return 'Signing in…';
   switch (v.sync.status) {
@@ -414,12 +468,16 @@ export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured'>):
       return 'Syncing…';
     case 'signed-out':
       return 'Sign in again to sync';
+    case 'plan-required':
+      return 'Cloud sync is a Plus feature';
     case 'waiting':
       return 'Offline – will sync later';
     case 'error':
       return 'Sync problem – click to retry';
     default:
+      if (v.sync.readOnly) return 'Read-only · your plan has ended';
       if (v.sync.pending > 0) return 'Waiting to sync…';
+      if (v.live) return 'Live';
       return v.sync.lastSyncAt ? `Synced ${ago(v.sync.lastSyncAt)}` : 'Cloud on';
   }
 }

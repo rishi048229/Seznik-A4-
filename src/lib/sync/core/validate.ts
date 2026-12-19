@@ -3,8 +3,14 @@ import {
   BLOB_KEY_PATTERN,
   ID_PATTERN,
   isCollection,
+  type AuthCapabilities,
+  type AuthSessionTokens,
+  type AuthUser,
+  type DeviceInfo,
   type Item,
   type MeResponse,
+  type Plan,
+  type PlanStatus,
   type PullResponse,
   type PushResult,
   type UploadUrlResponse,
@@ -88,11 +94,17 @@ export function parsePush(value: unknown, expected: number): PushResult[] {
   });
 }
 
+const asPlan = (v: unknown): Plan => (v === 'plus' || v === 'business' ? v : 'free');
+
 export function parseMe(value: unknown): MeResponse {
   const o = obj(value) ?? bad('me');
   const usage = obj(o.usage) ?? {};
   if (typeof o.userId !== 'string') bad('userId');
+  const plan = asPlan(o.plan);
+  const planStatus: PlanStatus = o.planStatus === 'active' || o.planStatus === 'lapsed' ? o.planStatus : plan === 'free' ? 'free' : 'active';
   return {
+    plan,
+    planStatus,
     userId: o.userId,
     email: typeof o.email === 'string' ? o.email : undefined,
     phone: typeof o.phone === 'string' ? o.phone : undefined,
@@ -135,4 +147,53 @@ export function parseExport(value: unknown): PullResponse {
     }
   }
   return { items, cursor: typeof o.cursor === 'string' ? o.cursor : '', hasMore: o.hasMore === true };
+}
+
+function parseUser(value: unknown): AuthUser {
+  const u = obj(value) ?? bad('user');
+  if (typeof u.id !== 'string' || !u.id) bad('user id');
+  return {
+    sub: u.id,
+    email: typeof u.email === 'string' ? u.email : undefined,
+    phone: typeof u.phone === 'string' ? u.phone : undefined,
+    plan: asPlan(u.plan),
+    name: typeof u.displayName === 'string' ? u.displayName : undefined,
+  };
+}
+
+export function parseAuthSession(value: unknown): AuthSessionTokens {
+  const o = obj(value) ?? bad('session');
+  if (typeof o.accessToken !== 'string' || !o.accessToken) bad('accessToken');
+  if (typeof o.refreshToken !== 'string' || !o.refreshToken) bad('refreshToken');
+  const expiresInSec = Number(o.expiresIn);
+  return { accessToken: o.accessToken, refreshToken: o.refreshToken, expiresInSec: Number.isFinite(expiresInSec) && expiresInSec > 0 ? expiresInSec : 900, user: parseUser(o.user) };
+}
+
+export function parseDevices(value: unknown): DeviceInfo[] {
+  const o = obj(value) ?? bad('devices');
+  if (!Array.isArray(o.devices)) bad('devices list');
+  const out: DeviceInfo[] = [];
+  for (const raw of o.devices) {
+    const d = obj(raw);
+    if (!d || typeof d.deviceId !== 'string') continue;
+    out.push({
+      deviceId: d.deviceId,
+      platform: typeof d.platform === 'string' ? d.platform : 'web',
+      name: typeof d.name === 'string' ? d.name : undefined,
+      createdAt: d.createdAt ? Date.parse(String(d.createdAt)) || Number(d.createdAt) || undefined : undefined,
+      lastSeenAt: d.lastSeenAt ? Date.parse(String(d.lastSeenAt)) || Number(d.lastSeenAt) || undefined : undefined,
+    });
+  }
+  return out;
+}
+
+export function parseCapabilities(value: unknown): AuthCapabilities {
+  const o = obj(value) ?? bad('config');
+  return { email: o.email !== false, google: o.google === true, phone: o.phone === true };
+}
+
+export function parseTicket(value: unknown): string {
+  const o = obj(value) ?? bad('ticket');
+  if (typeof o.ticket !== 'string' || !o.ticket) bad('ticket');
+  return o.ticket;
 }

@@ -1,21 +1,24 @@
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
 import * as WebBrowser from 'expo-web-browser';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { createAdapters } from './adapters';
-import { SyncController, type ControllerSnapshot } from './core/controller';
-import type { ConflictInfo } from './core/types';
-import { GOOGLE_REDIRECT_URI, readCloudConfig } from './config';
+import { GOOGLE_CALLBACK, readCloudConfig, readGoogleHost } from './config';
+import { SyncController, type AuthNext, type ControllerSnapshot } from './core/controller';
+import { getGoogleIdToken } from './core/google';
+import type { AuthCapabilities, ConflictInfo } from './core/types';
 import { setSyncNotifier } from './hooks';
-import { phoneBlobs, phoneCrypto, phoneFetch, phoneKv, phoneSecure } from './phone-ports';
+import { phoneBlobs, phoneCrypto, phoneFetch, phoneKv, phoneSecure, phoneSocket } from './phone-ports';
 
 /** Wait this long after the last edit before sending (so typing does not send every key). */
 const DEBOUNCE_MS = 4_000;
-const INTERVAL_MS = 5 * 60_000;
 
-type View = ControllerSnapshot & { ready: boolean; conflicts: ConflictInfo[]; devUser: string | null; google: boolean };
+type View = ControllerSnapshot & { ready: boolean; conflicts: ConflictInfo[]; devUser: string | null; googleConfigured: boolean };
 
 const config = readCloudConfig();
+const googleHost = readGoogleHost();
 
 let conflicts: ConflictInfo[] = [];
 let ready = false;
@@ -30,6 +33,10 @@ const controller = new SyncController({
   fetch: phoneFetch,
   adapters: createAdapters(),
   config,
+  platform: 'android',
+  deviceName: () => Device.modelName ?? undefined,
+  appVersion: Constants.expoConfig?.version,
+  socket: phoneSocket,
   onConflicts: (list) => {
     conflicts = [...conflicts, ...list];
     emit();
@@ -43,8 +50,8 @@ function emit() {
 
 function current(): View {
   const snap = controller.getSnapshot();
-  if (!view || view.mode !== snap.mode || view.sync !== snap.sync || view.user !== snap.user || view.chosen !== snap.chosen || view.configured !== snap.configured || view.ready !== ready || view.conflicts !== conflicts) {
-    view = { ...snap, ready, conflicts, devUser: config?.devUser ?? null, google: !!config?.domain };
+  if (!view || view.mode !== snap.mode || view.sync !== snap.sync || view.user !== snap.user || view.chosen !== snap.chosen || view.configured !== snap.configured || view.live !== snap.live || view.ready !== ready || view.conflicts !== conflicts) {
+    view = { ...snap, ready, conflicts, devUser: config?.devUser ?? null, googleConfigured: googleHost !== null };
   }
   return view;
 }
@@ -89,10 +96,12 @@ export async function startSync(): Promise<void> {
     },
   });
   controller.subscribe(scheduleRetry);
+  controller.subscribe(applyForeground);
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') trySync();
+    foreground = state === 'active';
+    if (foreground) trySync();
+    applyForeground();
   });
-  setInterval(() => trySync(), INTERVAL_MS);
   try {
     await controller.load();
   } finally {
@@ -100,6 +109,15 @@ export async function startSync(): Promise<void> {
     emit();
   }
   trySync();
+  applyForeground();
+}
+
+let foreground = AppState.currentState === 'active';
+
+/** The realtime channel runs only while the app is on screen and Cloud is on. */
+function applyForeground() {
+  if (foreground && controller.getSnapshot().mode === 'cloud') controller.startRealtime();
+  else controller.stopRealtime();
 }
 
 export function syncController(): SyncController {
@@ -122,14 +140,36 @@ export function dismissConflicts() {
   emit();
 }
 
-/** Opens Google's sign-in page and returns where it sent the browser back to (null: closed). */
-export async function openGoogle(authorizeUrl: string, redirectUri: string = GOOGLE_REDIRECT_URI): Promise<string | null> {
-  const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, redirectUri);
-  return result.type === 'success' ? result.url : null;
+/** Google sign-in in the system browser; resolves like the other sign-in steps. Needs the Google env settings. */
+export function signInWithGoogle(): Promise<AuthNext> {
+  const host = googleHost;
+  return controller.signInWithGoogle(async () => {
+    if (!host) return null;
+    return getGoogleIdToken(host, phoneCrypto, 'app', async (url) => {
+      const result = await WebBrowser.openAuthSessionAsync(url, GOOGLE_CALLBACK);
+      return result.type === 'success' ? result.url : null;
+    });
+  });
+}
+
+/** What the server can do (Google, phone). Asks once when the sign-in screen opens. */
+export function useCapabilities(): { caps: AuthCapabilities | null; google: boolean } {
+  const [caps, setCaps] = useState<AuthCapabilities | null>(null);
+  useEffect(() => {
+    let live = true;
+    controller.capabilities().then(
+      (value) => live && setCaps(value),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return { caps, google: !!caps?.google && googleHost !== null };
 }
 
 /** One line for the sync indicator. */
-export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured'>): string {
+export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured' | 'live'>): string {
   if (v.mode === 'offline') return v.configured ? 'This phone only' : 'This phone only · cloud not set up';
   if (v.mode === 'connecting') return 'Signing in…';
   switch (v.sync.status) {
@@ -137,12 +177,16 @@ export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured'>): str
       return 'Syncing…';
     case 'signed-out':
       return 'Sign in again to sync';
+    case 'plan-required':
+      return 'Cloud sync is a Plus feature';
     case 'waiting':
       return 'Offline – will sync later';
     case 'error':
       return 'Sync problem – tap to retry';
     default:
+      if (v.sync.readOnly) return 'Read-only · your plan has ended';
       if (v.sync.pending > 0) return 'Waiting to sync…';
+      if (v.live) return 'Live';
       return v.sync.lastSyncAt ? `Synced ${ago(v.sync.lastSyncAt)}` : 'Cloud on';
   }
 }

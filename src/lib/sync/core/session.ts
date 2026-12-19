@@ -1,24 +1,35 @@
-import { jwtPayload } from './base64';
-import type { CognitoClient, RawTokens } from './cognito';
 import { AuthError, NetworkError } from './errors';
-import type { Clock, SecureStorage } from './ports';
-import type { AuthUser } from './types';
+import type { Clock, LockRunner, SecureStorage } from './ports';
+import type { AuthSessionTokens, AuthUser } from './types';
 
 const K_ACCESS = 'a4.sync.auth.access';
-const K_ID = 'a4.sync.auth.id';
 const K_REFRESH = 'a4.sync.auth.refresh';
 const K_EXPIRES = 'a4.sync.auth.expires';
+const K_USER = 'a4.sync.auth.user';
+/** Left behind by the old (Cognito) sign-in; removed on load. */
+const K_OLD_ID = 'a4.sync.auth.id';
 
 /** Refresh a little early so a request never leaves with a token about to expire. */
 const SKEW_MS = 60_000;
 
+/** The development server's fake token: never expires, never refreshed. */
+export const DEV_REFRESH = 'dev';
+
+export interface TokenRefresher {
+  refresh(refreshToken: string): Promise<AuthSessionTokens>;
+  logout(refreshToken: string): Promise<void>;
+}
+
 /**
- * Holds the sign-in. Tokens live only in the injected secure storage (the Android Keystore on the
- * phone); they are never logged and never put in the sync state.
+ * Holds the sign-in. Tokens live only in the injected secure storage (the Android Keystore on the phone);
+ * they are never logged and never put in the sync state.
+ *
+ * Refresh tokens are single use (backend/API.md): refreshes run one at a time, the new refresh token is saved
+ * before the new access token is handed out, and when several browser tabs share one login a lock plus a
+ * re-read of the stored token make sure they never spend the same token twice.
  */
 export class AuthSession {
   private access: string | null = null;
-  private id: string | null = null;
   private refreshToken: string | null = null;
   private expiresAt = 0;
   private current: AuthUser | null = null;
@@ -27,23 +38,30 @@ export class AuthSession {
 
   constructor(
     private readonly secure: SecureStorage,
-    private readonly cognito: CognitoClient,
-    private readonly now: Clock = Date.now
+    private readonly refresher: TokenRefresher,
+    private readonly now: Clock = Date.now,
+    private readonly lock?: LockRunner,
   ) {}
 
   async load(): Promise<void> {
-    const [access, id, refresh, expires] = await Promise.all([
+    await this.readStorage();
+    // A sign-in from the old version has no saved user: ask for a fresh sign-in rather than guess.
+    if (this.refreshToken && !this.current) await this.clear();
+    void this.secure.remove(K_OLD_ID).catch(() => undefined);
+    this.emit();
+  }
+
+  private async readStorage(): Promise<void> {
+    const [access, refresh, expires, user] = await Promise.all([
       this.secure.get(K_ACCESS),
-      this.secure.get(K_ID),
       this.secure.get(K_REFRESH),
       this.secure.get(K_EXPIRES),
+      this.secure.get(K_USER),
     ]);
     this.access = access;
-    this.id = id;
     this.refreshToken = refresh;
     this.expiresAt = Number(expires) || 0;
-    this.current = refresh && id ? userFromIdToken(id) : null;
-    this.emit();
+    this.current = refresh ? parseUser(user) : null;
   }
 
   user(): AuthUser | null {
@@ -61,19 +79,28 @@ export class AuthSession {
     };
   }
 
-  async setTokens(tokens: RawTokens): Promise<void> {
+  /** Saves a session. The refresh token goes to storage together with the access token, before anyone uses it. */
+  async setTokens(tokens: AuthSessionTokens): Promise<void> {
     this.access = tokens.accessToken;
-    this.id = tokens.idToken;
-    if (tokens.refreshToken) this.refreshToken = tokens.refreshToken;
+    this.refreshToken = tokens.refreshToken;
     this.expiresAt = this.now() + tokens.expiresInSec * 1000;
-    this.current = userFromIdToken(tokens.idToken);
+    this.current = tokens.user;
     await Promise.all([
-      this.secure.set(K_ACCESS, this.access),
-      this.secure.set(K_ID, this.id),
-      this.refreshToken ? this.secure.set(K_REFRESH, this.refreshToken) : Promise.resolve(),
+      this.secure.set(K_REFRESH, tokens.refreshToken),
+      this.secure.set(K_USER, JSON.stringify(tokens.user)),
       this.secure.set(K_EXPIRES, String(this.expiresAt)),
+      this.secure.set(K_ACCESS, tokens.accessToken),
     ]);
     this.emit();
+  }
+
+  /** The server told us something new about the account (e.g. the plan changed). */
+  async setUser(user: AuthUser): Promise<void> {
+    if (!this.refreshToken) return;
+    const same = this.current && JSON.stringify(this.current) === JSON.stringify(user);
+    this.current = user;
+    await this.secure.set(K_USER, JSON.stringify(user));
+    if (!same) this.emit();
   }
 
   /** A valid access token, refreshed when it is about to expire (one refresh at a time). */
@@ -81,18 +108,25 @@ export class AuthSession {
     if (!this.refreshToken) return Promise.reject(new AuthError('expired', 'Please sign in again'));
     if (!force && this.access && this.now() < this.expiresAt - SKEW_MS) return Promise.resolve(this.access);
     if (!this.inflight) {
-      this.inflight = this.doRefresh().finally(() => {
+      const stale = force ? this.access : null;
+      this.inflight = this.refreshOnce(stale).finally(() => {
         this.inflight = null;
       });
     }
     return this.inflight;
   }
 
-  async signOut(global: boolean): Promise<void> {
-    const access = this.access;
-    if (global && access) {
+  /** The refresh token, for ending the session on the server. */
+  refreshTokenValue(): string | null {
+    return this.refreshToken;
+  }
+
+  /** Ends this session on the server (best effort) and forgets it here. */
+  async signOut(): Promise<void> {
+    const refresh = this.refreshToken;
+    if (refresh && refresh !== DEV_REFRESH) {
       try {
-        await this.cognito.globalSignOut(access);
+        await this.refresher.logout(refresh);
       } catch {
         // Offline or already invalid: signing out on this device still works.
       }
@@ -102,25 +136,39 @@ export class AuthSession {
 
   async clear(): Promise<void> {
     this.access = null;
-    this.id = null;
     this.refreshToken = null;
     this.expiresAt = 0;
     this.current = null;
-    await Promise.all([this.secure.remove(K_ACCESS), this.secure.remove(K_ID), this.secure.remove(K_REFRESH), this.secure.remove(K_EXPIRES)]);
+    this.inflight = null;
+    await Promise.all([this.secure.remove(K_ACCESS), this.secure.remove(K_REFRESH), this.secure.remove(K_EXPIRES), this.secure.remove(K_USER)]);
     this.emit();
   }
 
-  private async doRefresh(): Promise<string> {
-    const refresh = this.refreshToken;
-    if (!refresh) throw new AuthError('expired', 'Please sign in again');
+  private refreshOnce(stale: string | null): Promise<string> {
+    const run = () => this.doRefresh(stale);
+    return this.lock ? this.lock('a4-auth-refresh', run) : run();
+  }
+
+  private async doRefresh(stale: string | null): Promise<string> {
+    // Another tab may have refreshed while this one waited for the lock: read what it saved first.
+    await this.readStorage();
+    if (!this.refreshToken) {
+      this.emit();
+      throw new AuthError('expired', 'Please sign in again');
+    }
+    if (this.access && this.access !== stale && this.now() < this.expiresAt - SKEW_MS) {
+      this.emit();
+      return this.access;
+    }
+    if (this.refreshToken === DEV_REFRESH) return this.access ?? '';
     try {
-      const tokens = await this.cognito.refresh(refresh);
+      const tokens = await this.refresher.refresh(this.refreshToken);
       await this.setTokens(tokens);
       return tokens.accessToken;
     } catch (error) {
       if (error instanceof NetworkError) throw error;
-      if (error instanceof AuthError && (error.code === 'invalid_credentials' || error.code === 'expired')) {
-        // The refresh token was revoked or expired: the person must sign in again.
+      if (error instanceof AuthError && (error.code === 'expired' || error.code === 'invalid_credentials')) {
+        // The refresh token was revoked, expired, or already used (the server then signs the whole chain out).
         await this.clear();
         throw new AuthError('expired', 'Your sign-in has expired. Please sign in again.');
       }
@@ -133,15 +181,19 @@ export class AuthSession {
   }
 }
 
-export function userFromIdToken(idToken: string): AuthUser | null {
-  const p = jwtPayload(idToken);
-  if (!p || typeof p.sub !== 'string') return null;
-  const identities = Array.isArray(p.identities) ? (p.identities as { providerName?: unknown }[]) : [];
-  const provider = typeof identities[0]?.providerName === 'string' ? (identities[0].providerName as string) : undefined;
-  return {
-    sub: p.sub,
-    email: typeof p.email === 'string' ? p.email : undefined,
-    phone: typeof p.phone_number === 'string' ? p.phone_number : undefined,
-    provider,
-  };
+function parseUser(raw: string | null): AuthUser | null {
+  if (!raw) return null;
+  try {
+    const u = JSON.parse(raw) as Partial<AuthUser>;
+    if (!u || typeof u.sub !== 'string' || !u.sub) return null;
+    return {
+      sub: u.sub,
+      email: typeof u.email === 'string' ? u.email : undefined,
+      phone: typeof u.phone === 'string' ? u.phone : undefined,
+      plan: u.plan === 'plus' || u.plan === 'business' ? u.plan : 'free',
+      name: typeof u.name === 'string' ? u.name : undefined,
+    };
+  } catch {
+    return null;
+  }
 }

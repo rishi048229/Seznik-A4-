@@ -1,12 +1,25 @@
 /**
  * Tests for the cloud-sync core, run with:  npx tsx scripts/sync/check.ts
- * They talk to an in-memory fake of backend/API.md and of Cognito, so no network is used.
+ * They talk to an in-memory fake of backend/API.md (sign-in, sync and the realtime channel), so no network is
+ * used. The real server is exercised by scripts/sync/e2e.ts.
  */
 import { createHash, randomBytes } from 'node:crypto';
 
 import {
   ApiClient,
+  ApiError,
   AuthError,
+  StreamClient,
+  authErrorFrom,
+  buildGoogleRequest,
+  getGoogleIdToken,
+  jwtPayload,
+  maskEmail,
+  parseGoogleReturn,
+  passwordProblem,
+  streamUrl,
+  type Scheduler,
+  type SocketLike,
   type BlobPort,
   type CollectionAdapter,
   type CloudConfig,
@@ -22,15 +35,12 @@ import {
   type SecureStorage,
   SyncController,
   base64ToBytes,
-  buildAuthorizeUrl,
   bytesToBase64,
   bytesToBase64Url,
-  createPkce,
   kvKeyToItem,
   itemIdToKvKey,
   normalizeEmail,
   normalizePhone,
-  parseCallback,
   utf8Bytes,
   utf8Decode,
 } from '../../src/lib/sync/core';
@@ -129,7 +139,7 @@ class MemAdapter implements CollectionAdapter {
   }
 }
 
-// ---- fake backend + Cognito -----------------------------------------------------------------
+// ---- fake backend (the /v1/auth/* sign-in and the sync API) ---------------------------------
 
 function jwt(payload: Record<string, unknown>) {
   const enc = (o: unknown) => bytesToBase64Url(utf8Bytes(JSON.stringify(o)));
@@ -137,23 +147,40 @@ function jwt(payload: Record<string, unknown>) {
 }
 
 type StoredItem = Item & { rev: number };
+type Plan = 'free' | 'plus' | 'business';
+type Account = { sub: string; email?: string; phone?: string; password?: string; verified: boolean; code: string };
+type RefreshRecord = { sub: string; deviceId: string; family: string; used: boolean; revoked: boolean };
 
 class FakeCloud {
   users = new Map<string, { items: Map<string, StoredItem>; seq: number; blobs: Map<string, Uint8Array> }>();
   tokens = new Map<string, { sub: string; exp: number }>();
-  refresh = new Map<string, string>();
-  accounts = new Map<string, { sub: string; password?: string; confirmed: boolean; code: string }>();
-  otp = new Map<string, string>();
+  refresh = new Map<string, RefreshRecord>();
+  accounts = new Map<string, Account>();
+  plans = new Map<string, Plan>();
+  lapsed = new Set<string>();
+  devices = new Map<string, Map<string, { platform: string; name?: string; lastPulledSeq?: number }>>();
   now = 1_000_000;
   accessTtlSec = 3600;
   failNext = 0;
   log: string[] = [];
+  bodies: { path: string; body: Record<string, unknown> }[] = [];
   refreshCalls = 0;
   uploads = 0;
   deleted: string[] = [];
   rejectOnce: string | null = null;
   poisonId: string | null = null;
   rateLimit = 0;
+  /** Retry-After seconds sent with the next 429s. */
+  retryAfter = 0;
+  googleOn = true;
+  smsOn = true;
+  /** Pull with a cursor older than this answers 409 resync_required once. */
+  resyncBelow = 0;
+  /** Sign-in calls that answer 429. */
+  authLimited = 0;
+  tickets = new Set<string>();
+  seq = 0;
+  refreshDelayFail = 0;
 
   fetch: FetchLike = async (url, init) => {
     if (this.failNext > 0) {
@@ -162,122 +189,158 @@ class FakeCloud {
     }
     const method = init?.method ?? 'GET';
     this.log.push(`${method} ${url}`);
-    if (url.startsWith('https://cognito-idp.')) return this.cognito(init);
-    if (url.includes('/oauth2/token')) return this.oauthToken(String(init?.body));
     if (url.startsWith('https://s3.fake/')) return this.s3(url, method, init?.body);
     return this.api(url, method, init);
   };
 
-  private res(status: number, body: unknown, bytes?: Uint8Array): ResponseLike {
+  private res(status: number, body: unknown, bytes?: Uint8Array, headers: Record<string, string> = {}): ResponseLike {
     return {
       ok: status >= 200 && status < 300,
       status,
+      headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
       json: async () => body,
       text: async () => JSON.stringify(body),
       arrayBuffer: async () => (bytes ?? new Uint8Array()).slice().buffer as ArrayBuffer,
     };
   }
 
-  private issue(sub: string, email?: string, phone?: string) {
-    const access = `acc_${sub}_${this.tokens.size}`;
-    this.tokens.set(access, { sub, exp: this.now + this.accessTtlSec * 1000 });
-    let refresh = [...this.refresh.entries()].find(([, s]) => s === sub)?.[0];
-    if (!refresh) {
-      refresh = `ref_${sub}`;
-      this.refresh.set(refresh, sub);
-    }
-    return {
-      AccessToken: access,
-      IdToken: jwt({ sub, email, phone_number: phone }),
-      RefreshToken: refresh,
-      ExpiresIn: this.accessTtlSec,
-    };
+  private err(status: number, code: string, message: string, headers?: Record<string, string>) {
+    return this.res(status, { error: { code, message } }, undefined, headers);
   }
 
-  addAccount(username: string, password: string | undefined, confirmed = true) {
+  addAccount(username: string, password: string | undefined, verified = true) {
     const sub = `sub-${this.accounts.size + 1}`;
-    this.accounts.set(username, { sub, password, confirmed, code: '123456' });
+    const isPhone = username.startsWith('+');
+    this.accounts.set(username, { sub, email: isPhone ? undefined : username, phone: isPhone ? username : undefined, password, verified, code: '123456' });
+    if (!this.plans.has(sub)) this.plans.set(sub, 'plus');
     return sub;
   }
 
-  private cognito(init: { headers?: Record<string, string>; body?: unknown } | undefined): ResponseLike {
-    const op = (init?.headers?.['X-Amz-Target'] ?? '').split('.').pop();
-    const b = JSON.parse(String(init?.body)) as Record<string, unknown> & {
-      AuthParameters?: Record<string, string>;
-      ChallengeResponses?: Record<string, string>;
-    };
-    const fail = (type: string, status = 400) => this.res(status, { __type: type, message: 'x' });
-    const username = (b.Username as string) ?? b.AuthParameters?.USERNAME ?? b.ChallengeResponses?.USERNAME ?? '';
-    const acct = this.accounts.get(username);
-    const idFor = (u: string) => (u.startsWith('+') ? { phone: u } : { email: u });
-    switch (op) {
-      case 'SignUp': {
-        if (acct) return fail('UsernameExistsException');
-        const sub = this.addAccount(username, b.Password as string | undefined, false);
-        void sub;
-        return this.res(200, { UserConfirmed: false, CodeDeliveryDetails: { Destination: 'x***@y.com', DeliveryMedium: 'EMAIL' } });
-      }
-      case 'ConfirmSignUp': {
-        if (!acct) return fail('UserNotFoundException');
-        if (b.ConfirmationCode !== acct.code) return fail('CodeMismatchException');
-        acct.confirmed = true;
-        return this.res(200, username.startsWith('+') ? { Session: `sess_su_${username}` } : {});
-      }
-      case 'ResendConfirmationCode':
-        return this.res(200, { CodeDeliveryDetails: { Destination: 'x***' } });
-      case 'InitiateAuth': {
-        const flow = b.AuthFlow as string;
-        if (flow === 'USER_PASSWORD_AUTH') {
-          if (!acct || acct.password !== b.AuthParameters?.PASSWORD) return fail('NotAuthorizedException');
-          if (!acct.confirmed) return fail('UserNotConfirmedException');
-          return this.res(200, { AuthenticationResult: this.issue(acct.sub, ...(Object.values(idFor(username)) as [string])) });
-        }
-        if (flow === 'REFRESH_TOKEN_AUTH') {
-          this.refreshCalls += 1;
-          const sub = this.refresh.get(b.AuthParameters?.REFRESH_TOKEN ?? '');
-          if (!sub) return fail('NotAuthorizedException');
-          const r = this.issue(sub);
-          return this.res(200, { AuthenticationResult: { ...r, RefreshToken: undefined } });
-        }
-        if (flow === 'USER_AUTH') {
-          if (b.Session) {
-            if (!acct) return fail('UserNotFoundException');
-            return this.res(200, { AuthenticationResult: this.issue(acct.sub, undefined, username) });
-          }
-          if (!acct) return fail('UserNotFoundException');
-          this.otp.set(username, '654321');
-          return this.res(200, { ChallengeName: 'SMS_OTP', Session: `sess_otp_${username}`, ChallengeParameters: { USERNAME: username } });
-        }
-        return fail('InvalidParameterException');
-      }
-      case 'RespondToAuthChallenge': {
-        if (b.ChallengeName === 'SMS_OTP') {
-          if (this.otp.get(username) !== b.ChallengeResponses?.SMS_OTP_CODE) return fail('CodeMismatchException');
-          return this.res(200, { AuthenticationResult: this.issue(acct!.sub, undefined, username) });
-        }
-        return fail('InvalidParameterException');
-      }
-      case 'ForgotPassword':
-        if (!acct) return fail('UserNotFoundException');
-        return this.res(200, { CodeDeliveryDetails: { Destination: 'x***' } });
-      case 'ConfirmForgotPassword':
-        if (!acct) return fail('UserNotFoundException');
-        if (b.ConfirmationCode !== acct.code) return fail('CodeMismatchException');
-        acct.password = b.Password as string;
-        return this.res(200, {});
-      case 'GlobalSignOut':
-        return this.res(200, {});
-      default:
-        return fail('InvalidParameterException');
-    }
+  /** The plan of the (first) account with this email. */
+  setPlan(email: string, plan: Plan) {
+    this.plans.set(this.accounts.get(email)!.sub, plan);
   }
 
-  private oauthToken(body: string) {
-    const p = Object.fromEntries(body.split('&').map((kv) => kv.split('=').map(decodeURIComponent)));
-    if (p.grant_type !== 'authorization_code' || p.code !== 'goodcode' || !p.code_verifier) return this.res(400, { error: 'invalid_grant' });
-    const sub = this.addAccount('google:user', undefined);
-    const t = this.issue(sub, 'g@example.com');
-    return this.res(200, { access_token: t.AccessToken, id_token: t.IdToken, refresh_token: t.RefreshToken, expires_in: 3600 });
+  private session(acct: Account, deviceId: string, family?: string) {
+    const access = `acc_${acct.sub}_${this.tokens.size}`;
+    this.tokens.set(access, { sub: acct.sub, exp: this.now + this.accessTtlSec * 1000 });
+    const refresh = `ref_${acct.sub}_${this.refresh.size}`;
+    this.refresh.set(refresh, { sub: acct.sub, deviceId, family: family ?? refresh, used: false, revoked: false });
+    let list = this.devices.get(acct.sub);
+    if (!list) this.devices.set(acct.sub, (list = new Map()));
+    if (!list.has(deviceId)) list.set(deviceId, { platform: 'android' });
+    return { accessToken: access, refreshToken: refresh, expiresIn: this.accessTtlSec, user: { id: acct.sub, email: acct.email ?? null, phone: acct.phone ?? null, plan: this.plans.get(acct.sub) ?? 'free', displayName: null } };
+  }
+
+  private auth(path: string, method: string, body: Record<string, unknown>, init: { headers?: Record<string, string> } | undefined): ResponseLike | null {
+    if (!path.startsWith('/v1/auth/')) return null;
+    if (this.authLimited > 0 && path !== '/v1/auth/config') {
+      this.authLimited -= 1;
+      return this.err(429, 'rate_limited', 'Too many requests, slow down', { 'retry-after': '120' });
+    }
+    const deviceId = String(body.deviceId ?? '');
+    const bad = (message = 'Invalid request') => this.err(400, 'bad_request', message);
+    switch (path) {
+      case '/v1/auth/config':
+        return this.res(200, { email: true, google: this.googleOn, phone: this.smsOn });
+      case '/v1/auth/signup': {
+        const email = String(body.email);
+        if (String(body.password).length < 8) return bad('Use at least 8 characters for the password');
+        if (!this.accounts.has(email)) this.addAccount(email, String(body.password), false);
+        return this.res(202, { status: 'verify_required' });
+      }
+      case '/v1/auth/resend-verification':
+        return this.res(202, { status: 'sent' });
+      case '/v1/auth/verify-email': {
+        const a = this.accounts.get(String(body.email));
+        if (!a || a.code !== body.code || a.password !== body.password) return bad('That code is not right or has expired');
+        a.verified = true;
+        return this.res(200, this.session(a, deviceId));
+      }
+      case '/v1/auth/login': {
+        const a = this.accounts.get(String(body.identifier));
+        if (!a || a.password !== body.password) return this.err(401, 'unauthorized', 'Wrong email, phone number or password');
+        if (!a.verified) return this.err(403, 'email_not_verified', 'Verify your email first. We can send the code again.');
+        return this.res(200, this.session(a, deviceId));
+      }
+      case '/v1/auth/forgot-password':
+        return this.res(202, { status: 'sent' });
+      case '/v1/auth/reset-password': {
+        const a = this.accounts.get(String(body.email));
+        if (!a || a.code !== body.code) return bad('That code is not right or has expired');
+        if (String(body.newPassword).length < 8) return bad('Use at least 8 characters for the password');
+        a.password = String(body.newPassword);
+        for (const r of this.refresh.values()) if (r.sub === a.sub) r.revoked = true;
+        return this.res(204, null);
+      }
+      case '/v1/auth/google': {
+        if (!this.googleOn) return this.err(503, 'google_not_configured', 'Google sign-in is not set up');
+        const payload = jwtPayload(String(body.idToken));
+        if (!payload || typeof payload.email !== 'string') return this.err(401, 'unauthorized', 'Google sign-in failed');
+        const a = this.accounts.get(payload.email) ?? this.accounts.get((this.addAccount(payload.email, undefined), payload.email))!;
+        return this.res(200, this.session(a, deviceId));
+      }
+      case '/v1/auth/phone/start':
+        if (!this.smsOn) return this.err(503, 'sms_not_configured', 'Phone sign-in is not available right now');
+        return this.res(202, { status: 'sent' });
+      case '/v1/auth/phone/verify': {
+        if (body.code !== '123456') return bad('That code is not right or has expired');
+        const phone = String(body.phone);
+        const a = this.accounts.get(phone) ?? this.accounts.get((this.addAccount(phone, undefined), phone))!;
+        return this.res(200, this.session(a, deviceId));
+      }
+      case '/v1/auth/refresh': {
+        this.refreshCalls += 1;
+        if (this.refreshDelayFail > 0) {
+          this.refreshDelayFail -= 1;
+          return this.err(503, 'server', 'down');
+        }
+        const r = this.refresh.get(String(body.refreshToken));
+        if (!r || r.revoked) return this.err(401, 'unauthorized', 'Your session ended. Sign in again.');
+        if (r.used || r.deviceId !== deviceId) {
+          // A used token coming back means a copy leaked: the whole chain is signed out.
+          for (const x of this.refresh.values()) if (x.family === r.family) x.revoked = true;
+          return this.err(401, 'unauthorized', 'Your session ended. Sign in again.');
+        }
+        r.used = true;
+        const acct = [...this.accounts.values()].find((x) => x.sub === r.sub)!;
+        return this.res(200, this.session(acct, r.deviceId, r.family));
+      }
+      case '/v1/auth/logout': {
+        const r = this.refresh.get(String(body.refreshToken));
+        if (r) r.revoked = true;
+        return this.res(204, null);
+      }
+      default:
+        break;
+    }
+    // Bearer routes
+    const token = this.tokens.get((init?.headers?.Authorization ?? '').replace('Bearer ', ''));
+    if (!token || token.exp < this.now) return this.err(401, 'unauthorized', 'no');
+    if (path === '/v1/auth/logout-all') {
+      for (const r of this.refresh.values()) if (r.sub === token.sub) r.revoked = true;
+      for (const [k, t] of this.tokens) if (t.sub === token.sub) this.tokens.delete(k);
+      return this.res(204, null);
+    }
+    if (path === '/v1/auth/change-password') {
+      const a = [...this.accounts.values()].find((x) => x.sub === token.sub)!;
+      if (a.password && a.password !== body.currentPassword) return this.err(403, 'wrong_password', 'Your current password is not right');
+      a.password = String(body.newPassword);
+      for (const r of this.refresh.values()) if (r.sub === a.sub) r.revoked = true;
+      return this.res(200, this.session(a, deviceId));
+    }
+    if (path === '/v1/auth/devices' && method === 'GET') {
+      const list = [...(this.devices.get(token.sub) ?? new Map()).entries()].map(([id, d]) => ({ deviceId: id, platform: d.platform, name: d.name ?? null, createdAt: 1, lastSeenAt: 2 }));
+      return this.res(200, { devices: list });
+    }
+    const del = /^\/v1\/auth\/devices\/(.+)$/.exec(path);
+    if (del && method === 'DELETE') {
+      const id = decodeURIComponent(del[1]);
+      this.devices.get(token.sub)?.delete(id);
+      for (const r of this.refresh.values()) if (r.sub === token.sub && r.deviceId === id) r.revoked = true;
+      return this.res(204, null);
+    }
+    return this.err(404, 'not_found', 'no');
   }
 
   private user(sub: string) {
@@ -303,14 +366,31 @@ class FakeCloud {
   }
 
   private api(url: string, method: string, init: { headers?: Record<string, string>; body?: unknown } | undefined): ResponseLike {
-    const auth = init?.headers?.Authorization ?? '';
-    const token = this.tokens.get(auth.replace('Bearer ', ''));
-    if (!token || token.exp < this.now) return this.res(401, { error: { code: 'unauthorized', message: 'no' } });
-    const u = this.user(token.sub);
     const path = url.replace('https://api.fake', '').split('?')[0];
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    this.bodies.push({ path, body });
+    const authed = this.auth(path, method, body, init);
+    if (authed) return authed;
+    const auth = init?.headers?.Authorization ?? '';
+    const token = this.tokens.get(auth.replace('Bearer ', ''));
+    if (!token || token.exp < this.now) return this.err(401, 'unauthorized', 'no');
+    const u = this.user(token.sub);
+    const plan = this.plans.get(token.sub) ?? 'free';
+    const open = path === '/v1/me' || path === '/v1/export';
+    if (!open && plan === 'free') return this.err(402, 'plan_required', 'Cloud sync needs a paid plan');
+    if (this.lapsed.has(token.sub) && (path === '/v1/sync/push' || path === '/v1/blobs/upload-url')) return this.err(402, 'plan_required', 'Your plan has ended');
+    if (path === '/v1/stream-ticket') {
+      const ticket = `tk_${this.tickets.size + 1}`;
+      this.tickets.add(ticket);
+      return this.res(200, { ticket, expiresIn: 60 });
+    }
+    if (path === '/v1/devices/me' && method === 'PUT') {
+      const d = this.devices.get(token.sub)?.get(String(body.deviceId));
+      if (d) d.lastPulledSeq = Number(body.lastPulledSeq);
+      return this.res(200, { ok: true });
+    }
     if (path === '/v1/me' && method === 'GET') {
-      return this.res(200, { userId: token.sub, usage: { items: u.items.size, bytes: 10, quotaBytes: 1000 } });
+      return this.res(200, { userId: token.sub, plan, planStatus: plan === 'free' ? 'free' : this.lapsed.has(token.sub) ? 'lapsed' : 'active', usage: { items: u.items.size, bytes: 10, quotaBytes: 1000 } });
     }
     if (path === '/v1/me' && method === 'DELETE') {
       this.users.delete(token.sub);
@@ -325,6 +405,10 @@ class FakeCloud {
     }
     if (path === '/v1/sync/pull') {
       const after = body.cursor ? Number(body.cursor) : 0;
+      if (this.resyncBelow > 0 && body.cursor && after < this.resyncBelow) {
+        this.resyncBelow = 0;
+        return this.err(409, 'resync_required', 'Your copy is too old; pull everything again');
+      }
       const limit = Math.min(200, Number(body.limit ?? 100));
       const all = [...u.items.values()].filter((i) => i.seq > after).sort((a, b) => a.seq - b.seq);
       const page = all.slice(0, limit);
@@ -333,7 +417,7 @@ class FakeCloud {
     if (path === '/v1/sync/push') {
       if (this.rateLimit > 0) {
         this.rateLimit -= 1;
-        return this.res(429, { error: { code: 'rate_limited', message: 'slow down' } });
+        return this.err(429, 'rate_limited', 'slow down', this.retryAfter ? { 'retry-after': String(this.retryAfter) } : undefined);
       }
       if (this.rejectOnce) {
         const reason = this.rejectOnce;
@@ -381,19 +465,83 @@ class FakeCloud {
     if (path === '/v1/blobs/download-url') {
       return this.res(200, { url: `https://s3.fake/get/${token.sub}/${encodeURIComponent(String(body.key))}` });
     }
-    return this.res(404, { error: { code: 'not_found', message: 'no' } });
+    return this.err(404, 'not_found', 'no');
   }
 }
 
 // ---- a "device": storage, adapters and a controller ----------------------------------------
 
-const CONFIG: CloudConfig = {
-  apiUrl: 'https://api.fake',
-  region: 'ap-south-1',
-  clientId: 'client',
-  domain: 'auth.fake',
-  redirectUri: 'a4app://auth/callback',
+const CONFIG: CloudConfig = { apiUrl: 'https://api.fake' };
+
+/** A manual clock for timers: nothing runs until the test advances it. */
+class FakeTimers {
+  now = 0;
+  private list: { at: number; fn: () => void; id: number }[] = [];
+  private next = 1;
+  schedule: Scheduler = (ms, fn) => {
+    const id = this.next++;
+    this.list.push({ at: this.now + ms, fn, id });
+    return () => {
+      this.list = this.list.filter((t) => t.id !== id);
+    };
+  };
+  pending() {
+    return this.list.length;
+  }
+  /** Runs every timer due within `ms` (and ones they schedule), in order. */
+  async advance(ms: number) {
+    const until = this.now + ms;
+    for (;;) {
+      this.list.sort((a, b) => a.at - b.at);
+      const first = this.list[0];
+      if (!first || first.at > until) break;
+      this.list.shift();
+      this.now = first.at;
+      first.fn();
+      await settle();
+    }
+    this.now = until;
+    await settle();
+  }
+}
+
+/** A mutex like navigator.locks: callers run one at a time, in order. */
+let lockChain: Promise<unknown> = Promise.resolve();
+const sharedLock = <T,>(_name: string, fn: () => Promise<T>): Promise<T> => {
+  const run = lockChain.then(fn, fn);
+  lockChain = run.catch(() => undefined);
+  return run;
 };
+
+async function settle() {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  await new Promise((r) => setTimeout(r, 0));
+}
+
+class FakeSocket implements SocketLike {
+  onopen: SocketLike['onopen'] = null;
+  onmessage: SocketLike['onmessage'] = null;
+  onclose: SocketLike['onclose'] = null;
+  onerror: SocketLike['onerror'] = null;
+  sent: string[] = [];
+  closed = false;
+  constructor(readonly url: string) {}
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close() {
+    this.closed = true;
+  }
+  open() {
+    this.onopen?.();
+  }
+  say(message: unknown) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  drop(code = 1006) {
+    this.onclose?.({ code });
+  }
+}
 
 type Device = {
   controller: SyncController;
@@ -404,9 +552,11 @@ type Device = {
   kv: MemKv;
   secure: MemKv;
   conflicts: ConflictInfo[][];
+  timers: FakeTimers;
+  sockets: FakeSocket[];
 };
 
-async function device(cloud: FakeCloud, opts: { kv?: MemKv; secure?: MemKv; docs?: MemAdapter; designs?: MemAdapter; settings?: MemAdapter; blobs?: MemBlobs; config?: CloudConfig | null } = {}): Promise<Device> {
+async function device(cloud: FakeCloud, opts: { kv?: MemKv; secure?: MemKv; docs?: MemAdapter; designs?: MemAdapter; settings?: MemAdapter; blobs?: MemBlobs; config?: CloudConfig | null; lock?: boolean } = {}): Promise<Device> {
   const kv = opts.kv ?? new MemKv();
   const secure = opts.secure ?? new MemKv();
   const docs = opts.docs ?? new MemAdapter('documents', true);
@@ -414,6 +564,8 @@ async function device(cloud: FakeCloud, opts: { kv?: MemKv; secure?: MemKv; docs
   const settings = opts.settings ?? new MemAdapter('settings');
   const blobs = opts.blobs ?? new MemBlobs();
   const conflicts: ConflictInfo[][] = [];
+  const timers = new FakeTimers();
+  const sockets: FakeSocket[] = [];
   const controller = new SyncController({
     kv,
     secure,
@@ -422,13 +574,22 @@ async function device(cloud: FakeCloud, opts: { kv?: MemKv; secure?: MemKv; docs
     fetch: cloud.fetch,
     adapters: [docs, designs, settings],
     config: opts.config === undefined ? CONFIG : opts.config,
+    platform: 'android',
+    deviceName: () => 'Test phone',
+    lock: opts.lock ? sharedLock : undefined,
+    socket: (url) => {
+      const socket = new FakeSocket(url);
+      sockets.push(socket);
+      return socket;
+    },
+    schedule: timers.schedule,
     now: () => cloud.now,
     random: () => 0.5,
     sleep: async () => undefined,
     onConflicts: (c) => conflicts.push(c),
   });
   await controller.load();
-  return { controller, docs, designs, settings, blobs, kv, secure, conflicts };
+  return { controller, docs, designs, settings, blobs, kv, secure, conflicts, timers, sockets };
 }
 
 async function signedIn(cloud: FakeCloud, opts: Parameters<typeof device>[1] = {}, email = 'a@example.com') {
@@ -454,6 +615,14 @@ test('offline mode: zero network requests, whatever the app does', async () => {
   await d.controller.engine.sync({ manual: true });
   await rejects(d.controller.me(), OfflineModeError, 'api call is blocked');
   await rejects(d.controller.exportAll(), OfflineModeError, 'export is blocked');
+  await rejects(d.controller.devices(), OfflineModeError, 'device list is blocked');
+  await rejects(d.controller.signOutEverywhere(), OfflineModeError, 'sign out everywhere is blocked');
+  d.controller.startRealtime();
+  await settle();
+  await d.timers.advance(10 * 60_000);
+  eq(d.sockets.length, 0, 'no socket is opened');
+  eq(d.timers.pending(), 0, 'no polling timers are running');
+  eq(d.controller.isLive(), false, 'not live');
   eq(cloud.log.length, 0, 'nothing reached the network');
   eq(d.controller.requestStats().sent, 0, 'gate let nothing through');
   eq(d.controller.getSnapshot().sync.status, 'off', 'status off');
@@ -473,7 +642,7 @@ test('sign-in only reaches the auth service, not the backend, until signed in', 
   cloud.addAccount('a@example.com', 'Passw0rd!');
   const d = await device(cloud);
   await d.controller.signIn('a@example.com', 'Passw0rd!');
-  ok(cloud.log.every((l) => l.includes('cognito-idp')), 'only cognito calls during sign-in');
+  ok(cloud.log.every((l) => l.includes('/v1/auth/')), 'only sign-in calls during sign-in');
   eq(d.controller.getSnapshot().mode, 'cloud', 'cloud after sign-in');
   eq(d.controller.getSnapshot().user?.email, 'a@example.com', 'email shown');
 });
@@ -794,71 +963,139 @@ test('switching accounts starts clean (no stale cursor)', async () => {
   ok(cloud.users.get(subs[1])!.items.has('documents/bill:1'), 'local data offered to the new account');
 });
 
-test('email sign-up with a confirmation code', async () => {
+test('email sign-up: a code is emailed, then the code and the same password finish it', async () => {
   const cloud = new FakeCloud();
   const d = await device(cloud);
   const first = await d.controller.signUpEmail('New@Example.com', 'Passw0rd!');
   eq(first.next, 'confirm', 'asks for the code');
+  eq(d.controller.verifyNeedsPassword(), false, 'the password from sign-up is still remembered');
   await rejects(d.controller.confirmCode('000000'), AuthError, 'wrong code rejected');
   const done = await d.controller.confirmCode('123456');
   eq(done.next, 'done', 'signed in after confirming');
   eq(d.controller.getSnapshot().user?.email, 'new@example.com', 'email normalised');
+  eq(d.controller.verifyNeedsPassword(), true, 'the password is forgotten once signed in');
 });
 
-test('forgot password', async () => {
+test('email code screen asks for the password only when the flow lost it', async () => {
+  const cloud = new FakeCloud();
+  cloud.addAccount('late@example.com', 'Passw0rd!', false);
+  const d = await device(cloud);
+  await d.controller.beginVerify('late@example.com');
+  eq(d.controller.verifyNeedsPassword(), true, 'asks for the password');
+  await rejects(d.controller.confirmCode('123456'), AuthError, 'cannot finish without it');
+  const done = await d.controller.confirmCode('123456', 'Passw0rd!');
+  eq(done.next, 'done', 'finished with the password typed again');
+});
+
+test('signing in to a never-verified account sends a code and continues on the code screen', async () => {
+  const cloud = new FakeCloud();
+  cloud.addAccount('un@example.com', 'Passw0rd!', false);
+  const d = await device(cloud);
+  const out = await d.controller.signIn('un@example.com', 'Passw0rd!');
+  eq(out.next, 'confirm', 'goes to the code screen');
+  eq(d.controller.verifyNeedsPassword(), false, 'password kept for the code step');
+  eq((await d.controller.confirmCode('123456')).next, 'done', 'signed in');
+});
+
+test('forgot password: emailed code, new password, signed in, other sessions ended', async () => {
   const cloud = new FakeCloud();
   cloud.addAccount('a@example.com', 'Passw0rd!');
+  const other = await signedIn(cloud, {}, 'a@example.com');
   const d = await device(cloud);
   const step = await d.controller.forgotPassword('a@example.com');
   eq(step.next, 'code', 'code sent');
+  await rejects(d.controller.confirmReset('999999', 'NewPassw0rd!'), AuthError, 'wrong code');
   const done = await d.controller.confirmReset('123456', 'NewPassw0rd!');
   eq(done.next, 'done', 'signed in with the new password');
   eq(cloud.accounts.get('a@example.com')!.password, 'NewPassw0rd!', 'password changed');
+  other.docs.data.set('bill:1', { title: 'x' });
+  other.controller.localChanged('documents', 'bill:1');
+  for (const t of cloud.tokens.values()) t.exp = 0;
+  await other.controller.syncNow();
+  eq(other.controller.getSnapshot().sync.status, 'signed-out', 'the old device was signed out by the reset');
 });
 
-test('phone number: existing account signs in with an SMS code', async () => {
+test('phone number: a code by SMS signs in, creating the account on first use', async () => {
   const cloud = new FakeCloud();
-  cloud.addAccount('+919876543210', undefined);
   const d = await device(cloud);
   const start = await d.controller.startPhone('98765 43210');
   eq(start.next, 'code', 'code sent');
   await rejects(d.controller.verifyPhoneCode('111111'), AuthError, 'wrong code');
-  const done = await d.controller.verifyPhoneCode('654321');
+  const done = await d.controller.verifyPhoneCode('123456');
   eq(done.next, 'done', 'signed in');
   eq(d.controller.getSnapshot().user?.phone, '+919876543210', 'phone shown');
+  ok(cloud.accounts.has('+919876543210'), 'account created');
 });
 
-test('phone number: a new number creates the account', async () => {
+test('phone sign-in when the server has no SMS: friendly error, and the capability says so', async () => {
   const cloud = new FakeCloud();
+  cloud.smsOn = false;
   const d = await device(cloud);
-  const start = await d.controller.startPhone('+91 90000 11111');
-  eq(start.next, 'code', 'code sent for sign-up');
-  const done = await d.controller.verifyPhoneCode('123456');
-  eq(done.next, 'done', 'signed in after confirming');
-  ok(cloud.accounts.has('+919000011111'), 'account created');
+  eq((await d.controller.capabilities()).phone, false, 'phone hidden');
+  try {
+    await d.controller.startPhone('9876543210');
+    ok(false, 'should throw');
+  } catch (e) {
+    ok(e instanceof AuthError && e.code === 'sms_not_configured', 'sms_not_configured');
+    ok(/not available/i.test((e as Error).message), 'plain words');
+  }
 });
 
-test('Google: PKCE authorize URL, state check and code exchange', async () => {
+test('capabilities: Google and phone shown only when the server has them; falls back to email only', async () => {
   const cloud = new FakeCloud();
   const d = await device(cloud);
-  let authorizeUrl = '';
-  const done = await d.controller.signInWithGoogle(async (url, redirect) => {
-    authorizeUrl = url;
-    const state = /[?&]state=([^&]+)/.exec(url)![1];
-    return `${redirect}?code=goodcode&state=${state}`;
-  });
-  eq(done.next, 'done', 'signed in');
-  ok(authorizeUrl.startsWith('https://auth.fake/oauth2/authorize?'), 'hosted UI url');
-  ok(authorizeUrl.includes('identity_provider=Google') && authorizeUrl.includes('code_challenge_method=S256'), 'google + S256');
-  ok(!authorizeUrl.includes('client_secret'), 'no secret in the url');
-  // A reply with the wrong state is refused.
-  const d2 = await device(cloud);
-  await rejects(
-    d2.controller.signInWithGoogle(async (_url, redirect) => `${redirect}?code=goodcode&state=forged`),
-    AuthError,
-    'forged state refused'
+  eq(await d.controller.capabilities(), { email: true, google: true, phone: true }, 'server says both');
+  const off = new FakeCloud();
+  off.googleOn = false;
+  const d2 = await device(off);
+  eq(await d2.controller.capabilities(), { email: true, google: false, phone: true }, 'google hidden');
+  const dead = new FakeCloud();
+  dead.failNext = 5;
+  const d3 = await device(dead);
+  eq(await d3.controller.capabilities(), { email: true, google: false, phone: false }, 'unreachable: email only');
+});
+
+test('Google: URL, state and nonce are checked, the ID token is sent to the backend', async () => {
+  const cloud = new FakeCloud();
+  const d = await device(cloud);
+  let seen = '';
+  const done = await d.controller.signInWithGoogle(() =>
+    getGoogleIdToken({ clientId: 'web-client', returnUrl: 'https://site.example/auth/google-return' }, crypto, 'app', async (url) => {
+      seen = url;
+      const state = decodeURIComponent(/[?&]state=([^&]+)/.exec(url)![1]);
+      const nonce = decodeURIComponent(/[?&]nonce=([^&]+)/.exec(url)![1]);
+      return `a4app://auth/callback?id_token=${jwt({ sub: 'g1', email: 'g@example.com', nonce })}&state=${encodeURIComponent(state)}`;
+    })
   );
-  await rejects(d2.controller.signInWithGoogle(async () => null), AuthError, 'cancel handled');
+  eq(done.next, 'done', 'signed in');
+  ok(seen.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'), 'google url');
+  ok(seen.includes('response_type=id_token') && seen.includes('scope=openid%20email%20profile'), 'id_token + openid');
+  ok(!seen.includes('secret'), 'no secret in the url');
+  ok(/state=app\./.test(seen), 'state says where the result goes');
+  eq(d.controller.getSnapshot().user?.email, 'g@example.com', 'account from the token');
+  // A forged state, a wrong nonce, a cancel and a refusal.
+  const host = { clientId: 'c', returnUrl: 'https://site.example/auth/google-return' };
+  await rejects(getGoogleIdToken(host, crypto, 'web', async () => `https://x/?id_token=${jwt({ nonce: 'n' })}&state=forged`), AuthError, 'forged state refused');
+  await rejects(
+    getGoogleIdToken(host, crypto, 'web', async (url) => `https://x/#id_token=${jwt({ nonce: 'wrong' })}&state=${encodeURIComponent(/[?&]state=([^&]+)/.exec(url)![1])}`),
+    AuthError,
+    'wrong nonce refused'
+  );
+  eq(await getGoogleIdToken(host, crypto, 'web', async () => null), null, 'closing the window is a cancel');
+  eq(await getGoogleIdToken(host, crypto, 'web', async () => 'https://x/#error=access_denied'), null, 'declining is a cancel');
+  await rejects(d.controller.signInWithGoogle(async () => null), AuthError, 'cancel handled');
+});
+
+test('Google: when the server says it is not set up the error is friendly', async () => {
+  const cloud = new FakeCloud();
+  cloud.googleOn = false;
+  const d = await device(cloud);
+  try {
+    await d.controller.signInWithGoogle(async () => jwt({ email: 'g@example.com' }));
+    ok(false, 'should throw');
+  } catch (e) {
+    ok(e instanceof AuthError && e.code === 'google_not_configured', 'google_not_configured');
+  }
 });
 
 test('tokens are only ever kept in secure storage', async () => {
@@ -905,21 +1142,24 @@ test('key map: only the right local keys are synced', async () => {
   eq(itemIdToKvKey('k:a4.print.jobs'), null, 'device-only keys do not come back');
 });
 
-test('helpers: phone and email normalisation, base64, pkce', async () => {
+test('helpers: phone and email normalisation, base64, google return parsing', async () => {
   eq(normalizePhone('98765 43210'), '+919876543210', '10 digit');
   eq(normalizePhone('09876543210'), '+919876543210', 'leading zero');
   eq(normalizePhone('+1 (415) 555-0100'), '+14155550100', 'international');
   eq(normalizePhone('12345'), null, 'too short');
   eq(normalizeEmail(' A@B.com '), 'a@b.com', 'email');
   eq(normalizeEmail('nope'), null, 'bad email');
+  eq(maskEmail('rohan@example.com'), 'r••••@example.com', 'masked');
+  eq(passwordProblem('short'), 'Use at least 8 characters.', 'password length');
+  eq(passwordProblem('long enough'), null, 'password ok');
   eq(utf8Decode(utf8Bytes('नमस्ते 😀')), 'नमस्ते 😀', 'utf8 round trip');
   eq(Array.from(base64ToBytes(bytesToBase64(new Uint8Array([0, 1, 2, 250, 251])))), [0, 1, 2, 250, 251], 'base64');
-  const p = await createPkce(crypto);
-  const expected = bytesToBase64Url(new Uint8Array(createHash('sha256').update(p.verifier).digest()));
-  eq(p.challenge, expected, 'S256 challenge');
-  ok(p.verifier.length >= 43, 'verifier length');
-  eq(parseCallback('a4app://auth/callback?code=abc&state=x%20y').state, 'x y', 'callback state decoded');
-  ok(buildAuthorizeUrl({ domain: 'd.example', clientId: 'c', redirectUri: 'r://x' }, p).includes('response_type=code'), 'authorize url');
+  eq(parseGoogleReturn('a4app://auth/callback?id_token=abc&state=x%20y').state, 'x y', 'query state decoded');
+  eq(parseGoogleReturn('https://s/auth/google-return#id_token=tok&state=web.1').idToken, 'tok', 'fragment token');
+  const r = buildGoogleRequest({ clientId: 'c', returnUrl: 'https://s/r' }, crypto, 'web');
+  ok(r.state.startsWith('web.') && r.nonce.length >= 20, 'state and nonce');
+  eq(streamUrl('https://api.example.com/'), 'wss://api.example.com/v1/stream', 'wss');
+  eq(streamUrl('http://127.0.0.1:8787'), 'ws://127.0.0.1:8787/v1/stream', 'ws for the dev server');
 });
 
 test('offline-only user is never prompted into the cloud: chosen flag and mode persist', async () => {
@@ -1011,6 +1251,7 @@ test('development sign-in (local dev server only)', async () => {
   const out = await d.controller.signInDevelopment();
   eq(out.next, 'done', 'signed in');
   eq(d.controller.getSnapshot().user?.sub, 'dev-alice', 'dev user');
+  eq(d.controller.getSnapshot().user?.plan, 'plus', 'dev users are on Plus');
   const plain = await device(cloud);
   await rejects(plain.controller.signInDevelopment(), AuthError, 'disabled without devUser');
 });
@@ -1123,6 +1364,491 @@ test('an item that cannot be read is skipped, the rest still sync', async () => 
   await a.controller.syncNow();
   eq(a.controller.getSnapshot().sync.rejected, 1, 'broken one listed');
   eq([...cloud.users.values()][0].items.has('documents/bill:ok'), true, 'good one uploaded');
+});
+
+// ---- sign-in sessions: rotation, reuse, errors -------------------------------------------------
+
+test('refresh tokens rotate: the new one is saved before it is used, and one refresh serves concurrent requests', async () => {
+  const cloud = new FakeCloud();
+  cloud.accessTtlSec = 120;
+  const a = await signedIn(cloud);
+  const first = a.secure.map.get('a4.sync.auth.refresh');
+  cloud.now += 10 * 60_000;
+  const [t1, t2, t3] = await Promise.all([a.controller.session.accessToken(), a.controller.session.accessToken(), a.controller.session.accessToken()]);
+  eq(cloud.refreshCalls, 1, 'three requests, one refresh');
+  ok(t1 === t2 && t2 === t3, 'same token for everyone');
+  const second = a.secure.map.get('a4.sync.auth.refresh');
+  ok(first && second && first !== second, 'refresh token rotated in secure storage');
+  eq(a.secure.map.get('a4.sync.auth.access'), t1, 'new access token saved');
+  const used = [...cloud.refresh.values()].filter((r) => r.used).length;
+  eq(used, 1, 'the old token is spent');
+});
+
+test('a spent refresh token coming back signs the whole chain out (reuse detected)', async () => {
+  const cloud = new FakeCloud();
+  cloud.accessTtlSec = 120;
+  const a = await signedIn(cloud);
+  const leaked = a.secure.map.get('a4.sync.auth.refresh')!;
+  cloud.now += 10 * 60_000;
+  await a.controller.session.accessToken(); // the real app rotates it
+  // Someone replays the old token.
+  const thief = new ApiClient({ baseUrl: 'https://api.fake', fetch: cloud.fetch, getToken: async () => 'x' });
+  void thief;
+  const res = await cloud.fetch('https://api.fake/v1/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken: leaked, deviceId: a.controller.deviceId() }) });
+  eq(res.status, 401, 'replay refused');
+  // The device's own (newer) token is now dead too: it must ask for a new sign-in, never loop.
+  cloud.now += 10 * 60_000;
+  a.docs.data.set('bill:1', { title: 'x' });
+  a.controller.localChanged('documents', 'bill:1');
+  await a.controller.syncNow();
+  eq(a.controller.getSnapshot().sync.status, 'signed-out', 'signed out');
+  eq(a.controller.needsSignIn(), true, 'sign-in prompt');
+  eq(a.secure.map.size, 0, 'tokens removed');
+  ok(a.docs.data.has('bill:1'), 'local data kept');
+  const before = cloud.refreshCalls;
+  await a.controller.syncNow({ manual: true });
+  eq(cloud.refreshCalls, before, 'does not hammer the server with a dead token');
+});
+
+test('a refresh that fails because the server is busy or unreachable does not sign anyone out', async () => {
+  const cloud = new FakeCloud();
+  cloud.accessTtlSec = 120;
+  const a = await signedIn(cloud);
+  a.docs.data.set('bill:1', { title: 'x' });
+  a.controller.localChanged('documents', 'bill:1');
+  cloud.now += 10 * 60_000;
+  cloud.refreshDelayFail = 1;
+  await a.controller.syncNow();
+  ok(a.controller.getSnapshot().sync.status !== 'signed-out', 'not signed out by a 503');
+  eq(a.controller.needsSignIn(), false, 'still signed in');
+  eq(a.controller.getSnapshot().sync.pending, 1, 'change still queued');
+  await a.controller.syncNow({ manual: true });
+  eq(a.controller.getSnapshot().sync.pending, 0, 'synced once the server answered');
+});
+
+test('two browser tabs sharing one login spend a refresh token once (lock + re-read)', async () => {
+  const cloud = new FakeCloud();
+  cloud.accessTtlSec = 120;
+  const a = await signedIn(cloud, { lock: true });
+  const b = await device(cloud, { secure: a.secure, kv: new MemKv(), lock: true });
+  cloud.now += 10 * 60_000;
+  const [x, y] = await Promise.all([a.controller.session.accessToken(), b.controller.session.accessToken()]);
+  eq(cloud.refreshCalls, 1, 'exactly one refresh across both tabs');
+  eq(x, y, 'both tabs got the same access token');
+  eq(b.controller.session.isSignedIn(), true, 'neither tab was signed out');
+});
+
+test('a sign-in left by the old (Cognito) version is dropped, not trusted', async () => {
+  const cloud = new FakeCloud();
+  const secure = new MemKv();
+  secure.map.set('a4.sync.auth.refresh', 'old-cognito-refresh');
+  secure.map.set('a4.sync.auth.id', 'old.id.token');
+  const kv = new MemKv();
+  kv.map.set('a4.sync.mode.v1', JSON.stringify({ mode: 'cloud', chosen: true }));
+  const d = await device(cloud, { secure, kv });
+  eq(d.controller.needsSignIn(), true, 'asks to sign in again');
+  eq(d.controller.session.isSignedIn(), false, 'old session not used');
+  ok(!secure.map.has('a4.sync.auth.refresh'), 'old token removed');
+  eq(cloud.log.length, 0, 'nothing was sent');
+});
+
+test('error mapping: every server answer becomes plain words', async () => {
+  const wait = authErrorFrom(429, 'rate_limited', 'Too many requests, slow down', 120);
+  ok(wait.code === 'rate_limited' && wait.retryAfterSec === 120 && /2 minutes/.test(wait.message), 'rate limit says how long');
+  ok(/40 seconds/.test(authErrorFrom(429, 'rate_limited', undefined, 40).message), 'seconds');
+  eq(authErrorFrom(403, 'email_not_verified', 'x').code, 'not_confirmed', 'unverified email');
+  eq(authErrorFrom(403, 'wrong_password', 'x').code, 'wrong_password', 'wrong current password');
+  eq(authErrorFrom(401, 'unauthorized', 'Wrong email, phone number or password').code, 'invalid_credentials', 'bad login');
+  eq(authErrorFrom(400, 'bad_request', 'That code is not right or has expired').code, 'bad_code', 'bad code');
+  ok(/new one/i.test(authErrorFrom(400, 'bad_request', 'That code is not right or has expired').message), 'tells you to ask for a new code');
+  eq(authErrorFrom(400, 'bad_request', 'That password is too common. Pick another one.').code, 'password_policy', 'weak password');
+  eq(authErrorFrom(400, 'bad_request', 'That password is too common. Pick another one.').message, 'That password is too common. Pick another one.', 'server wording kept');
+  eq(authErrorFrom(402, 'plan_required', 'x').code, 'plan_required', 'plan');
+  eq(authErrorFrom(503, 'sms_not_configured', 'x').code, 'sms_not_configured', 'sms');
+  eq(authErrorFrom(503, 'google_not_configured', 'x').code, 'google_not_configured', 'google');
+  ok(/try again/i.test(authErrorFrom(500, 'server', 'boom').message), 'server problem');
+  ok(!authErrorFrom(500, 'server', 'SELECT * FROM users').message.includes('SELECT'), 'server text is not leaked for 5xx');
+});
+
+test('sign-in endpoints: a rate limit is shown with the wait, a weak password with the reason', async () => {
+  const cloud = new FakeCloud();
+  cloud.addAccount('a@example.com', 'Passw0rd!');
+  const d = await device(cloud);
+  cloud.authLimited = 1;
+  try {
+    await d.controller.signIn('a@example.com', 'Passw0rd!');
+    ok(false, 'should throw');
+  } catch (e) {
+    ok(e instanceof AuthError && e.code === 'rate_limited' && /2 minutes/.test(e.message), 'rate limited with wait');
+  }
+  try {
+    await d.controller.signUpEmail('weak@example.com', 'abc');
+    ok(false, 'should throw');
+  } catch (e) {
+    ok(e instanceof AuthError && e.code === 'password_policy', 'weak password');
+  }
+  cloud.addAccount('lock@example.com', 'Passw0rd!');
+  try {
+    await d.controller.signIn('lock@example.com', 'nope-nope-1');
+  } catch (e) {
+    ok(e instanceof AuthError && e.code === 'invalid_credentials', 'wrong password is generic');
+  }
+});
+
+test('change password, device list, revoking a device, signing out everywhere', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  const b = await signedIn(cloud);
+  const list = await a.controller.devices();
+  eq(list.length, 2, 'both devices listed');
+  ok(list.some((x) => x.deviceId === a.controller.deviceId()), 'this device is in the list');
+  await a.controller.revokeDevice(b.controller.deviceId());
+  eq((await a.controller.devices()).length, 1, 'device removed');
+  await rejects(a.controller.changePassword('wrong-one-1', 'BrandNew-pass1'), AuthError, 'wrong current password refused');
+  await a.controller.changePassword('Passw0rd!', 'BrandNew-pass1');
+  eq(cloud.accounts.get('a@example.com')!.password, 'BrandNew-pass1', 'password changed');
+  eq(a.controller.session.isSignedIn(), true, 'this device stays signed in with the new session');
+  a.docs.data.set('bill:1', { title: 'x' });
+  a.controller.localChanged('documents', 'bill:1');
+  await a.controller.syncNow();
+  eq(a.controller.getSnapshot().sync.status, 'idle', 'syncs with the new session');
+  await a.controller.signOutEverywhere();
+  eq(a.controller.getSnapshot().mode, 'offline', 'offline after signing out everywhere');
+  eq(a.secure.map.size, 0, 'tokens removed');
+  ok(a.docs.data.has('bill:1'), 'local data kept');
+  eq([...cloud.tokens.values()].length, 0, 'every access token ended on the server');
+});
+
+// ---- plans, resync, rate limits --------------------------------------------------------------
+
+test('free plan: sign-in works, sync says "Plus feature" (not an error), local data and queue stay', async () => {
+  const cloud = new FakeCloud();
+  cloud.addAccount('free@example.com', 'Passw0rd!');
+  cloud.setPlan('free@example.com', 'free');
+  const d = await device(cloud);
+  d.docs.data.set('bill:1', { title: 'mine' });
+  const out = await d.controller.signIn('free@example.com', 'Passw0rd!');
+  ok(out.next === 'done' && out.localCount === 0, 'no upload prompt for a free account');
+  eq(d.controller.getSnapshot().sync.status, 'plan-required', 'the plan card shows right after sign-in');
+  eq(cloud.log.filter((l) => l.includes('/v1/sync/')).length, 0, 'without a refused sync request first');
+  d.controller.localChanged('documents', 'bill:1');
+  await d.controller.syncNow();
+  const snap = d.controller.getSnapshot();
+  eq(snap.sync.status, 'plan-required', 'plan-required status');
+  eq(snap.sync.error, null, 'not shown as an error');
+  ok(snap.sync.nextRetryAt !== null && snap.sync.nextRetryAt > cloud.now + 30 * 60_000, 'does not hammer the server');
+  eq(snap.sync.pending, 1, 'the change is kept');
+  ok(d.docs.data.has('bill:1'), 'local data untouched');
+  const pulls = cloud.log.filter((l) => l.includes('/v1/sync/')).length;
+  await d.controller.syncNow({ manual: false }); // automatic run is skipped while waiting
+  eq(cloud.log.filter((l) => l.includes('/v1/sync/')).length, pulls, 'automatic syncs stay quiet');
+  d.controller.startRealtime();
+  await settle();
+  eq(d.sockets.length, 0, 'no socket for a free account');
+  // The person upgrades: "check my plan again" notices and syncs right away.
+  cloud.setPlan('free@example.com', 'plus');
+  const me = await d.controller.me();
+  eq(me.plan, 'plus', 'plan refreshed');
+  await settle();
+  eq(d.controller.getSnapshot().user?.plan, 'plus', 'saved plan updated');
+  eq(d.controller.getSnapshot().sync.status, 'idle', 'syncing works now');
+  eq(d.controller.getSnapshot().sync.pending, 0, 'queued change sent');
+});
+
+test('lapsed plan: reading still works, sending waits, a banner flag is set, renewal sends the queue', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  const b = await signedIn(cloud);
+  a.docs.data.set('bill:1', { title: 'from A' });
+  await a.controller.uploadLocalAndSync();
+  const sub = [...cloud.users.keys()][0];
+  cloud.lapsed.add(sub);
+  b.docs.data.set('bill:2', { title: 'local on B' });
+  b.controller.localChanged('documents', 'bill:2');
+  await b.controller.syncNow();
+  eq(b.docs.data.get('bill:1'), { title: 'from A' }, 'pull still worked');
+  eq(b.controller.getSnapshot().sync.readOnly, true, 'read-only flag');
+  eq(b.controller.getSnapshot().sync.status, 'idle', 'not an error');
+  eq(b.controller.getSnapshot().sync.pending, 1, 'edit kept for later');
+  eq(b.controller.getSnapshot().sync.error, null, 'no error text');
+  cloud.lapsed.delete(sub);
+  await b.controller.syncNow({ manual: true });
+  eq(b.controller.getSnapshot().sync.readOnly, false, 'writable again');
+  eq(b.controller.getSnapshot().sync.pending, 0, 'queue sent');
+  ok([...cloud.users.get(sub)!.items.keys()].includes('documents/bill:2'), 'on the server');
+});
+
+test('409 resync_required: starts from scratch and removes what the server no longer has', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  a.docs.data.set('bill:1', { title: 'keep' });
+  a.docs.data.set('bill:2', { title: 'gone elsewhere' });
+  await a.controller.uploadLocalAndSync();
+  const b = await signedIn(cloud);
+  await b.controller.syncNow();
+  eq(b.docs.data.size, 2, 'B has both');
+  // The server forgot bill:2's tombstone, and B has been away too long.
+  const user = cloud.users.get([...cloud.users.keys()][0])!;
+  user.items.delete('documents/bill:2');
+  cloud.resyncBelow = 100_000;
+  const before = cloud.bodies.filter((x) => x.path === '/v1/sync/pull').length;
+  await b.controller.syncNow({ manual: true });
+  const pulls = cloud.bodies.filter((x) => x.path === '/v1/sync/pull').slice(before);
+  ok(pulls.length >= 2, 'tried the old cursor, then pulled again');
+  eq(pulls[pulls.length - 1].body.cursor ?? null, null, 'the second pull starts from the beginning');
+  eq([...b.docs.data.keys()], ['bill:1'], 'the missing record was removed locally');
+  eq(b.controller.getSnapshot().sync.status, 'idle', 'no error shown');
+  eq(b.controller.getSnapshot().sync.error, null, 'no error text');
+});
+
+test('429 with Retry-After: waits as long as asked, tries once, keeps the queue', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  a.docs.data.set('bill:1', { title: 'x' });
+  a.controller.localChanged('documents', 'bill:1');
+  cloud.rateLimit = 99;
+  cloud.retryAfter = 120;
+  await a.controller.syncNow();
+  const pushes = cloud.log.filter((l) => l.includes('/v1/sync/push')).length;
+  eq(pushes, 1, 'one attempt, not four');
+  eq(a.controller.getSnapshot().sync.status, 'waiting', 'waiting');
+  ok((a.controller.getSnapshot().sync.nextRetryAt ?? 0) >= cloud.now + 120_000, 'retry no sooner than the server said');
+  eq(a.controller.getSnapshot().sync.pending, 1, 'still queued');
+});
+
+test('pull sends this device id and the device is registered with how far it has read', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  a.docs.data.set('bill:1', { title: 'x' });
+  await a.controller.uploadLocalAndSync();
+  const b = await signedIn(cloud);
+  await b.controller.syncNow();
+  const pull = cloud.bodies.filter((x) => x.path === '/v1/sync/pull').pop()!;
+  eq(pull.body.deviceId, b.controller.deviceId(), 'deviceId on pull');
+  await settle();
+  const put = cloud.bodies.filter((x) => x.path === '/v1/devices/me').pop();
+  ok(put && put.body.deviceId === b.controller.deviceId() && Number(put.body.lastPulledSeq) >= 1, 'PUT /v1/devices/me with lastPulledSeq');
+  eq(put!.body.platform, 'android', 'platform sent');
+});
+
+// ---- realtime ------------------------------------------------------------------------------
+
+function streamHarness(over: Partial<ConstructorParameters<typeof StreamClient>[0]> = {}) {
+  const timers = new FakeTimers();
+  const sockets: FakeSocket[] = [];
+  const events: string[] = [];
+  let tickets = 0;
+  const client = new StreamClient({
+    getTicket: async () => `t${++tickets}`,
+    url: 'wss://api.fake/v1/stream',
+    socket: (url) => {
+      const socket = new FakeSocket(url);
+      sockets.push(socket);
+      return socket;
+    },
+    deviceId: () => 'me',
+    onChanged: () => events.push('changed'),
+    onLive: (live) => events.push(live ? 'live' : 'down'),
+    schedule: timers.schedule,
+    random: () => 1,
+    ...over,
+  });
+  return { client, timers, sockets, events, tickets: () => tickets };
+}
+
+test('stream: ticket, first-message auth, ready, nudges from other devices only, coalesced', async () => {
+  const h = streamHarness();
+  h.client.start();
+  await settle();
+  eq(h.sockets.length, 1, 'socket opened');
+  eq(h.sockets[0].url, 'wss://api.fake/v1/stream', 'url');
+  ok(!h.sockets[0].url.includes('t1'), 'the ticket is never in the URL');
+  h.sockets[0].open();
+  eq(JSON.parse(h.sockets[0].sent[0]), { t: 'auth', ticket: 't1' }, 'first message is the ticket');
+  eq(h.client.isLive(), false, 'not live before ready');
+  h.sockets[0].say({ t: 'ready' });
+  eq(h.client.isLive(), true, 'live after ready');
+  await h.timers.advance(300);
+  eq(h.events.filter((e) => e === 'changed').length, 1, 'one catch-up pull when it connects');
+  h.sockets[0].say({ t: 'changed', seq: 5, deviceId: 'me' });
+  await h.timers.advance(1000);
+  eq(h.events.filter((e) => e === 'changed').length, 1, 'own nudge ignored');
+  h.sockets[0].say({ t: 'changed', seq: 6, deviceId: 'other' });
+  h.sockets[0].say({ t: 'changed', seq: 7, deviceId: 'other' });
+  h.sockets[0].say({ t: 'changed', seq: 8, deviceId: 'other2' });
+  await h.timers.advance(1000);
+  eq(h.events.filter((e) => e === 'changed').length, 2, 'three nudges, one pull');
+  h.sockets[0].onmessage?.({ data: 'not json' });
+  h.sockets[0].onmessage?.({ data: 12 });
+  h.sockets[0].say({ t: 'surprise' });
+  eq(h.client.isLive(), true, 'junk messages are ignored');
+});
+
+test('stream: reconnects with exponential backoff and a new ticket each time, resets after ready', async () => {
+  const h = streamHarness();
+  h.client.start();
+  await settle();
+  const waits: number[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const sock = h.sockets[h.sockets.length - 1];
+    sock.open();
+    const before = h.sockets.length;
+    sock.drop();
+    // Find how long until the next socket appears.
+    let waited = 0;
+    while (h.sockets.length === before && waited < 40_000) {
+      await h.timers.advance(250);
+      waited += 250;
+    }
+    waits.push(waited);
+  }
+  eq(waits, [1000, 2000, 4000, 8000, 16_000, 30_000, 30_000], 'backoff 1s, 2s, 4s ... capped at 30s');
+  ok(h.tickets() >= 8, 'a new ticket every time');
+  // After a good connection the delay starts over.
+  const sock = h.sockets[h.sockets.length - 1];
+  sock.open();
+  sock.say({ t: 'ready' });
+  eq(h.client.isLive(), true, 'live again');
+  const n = h.sockets.length;
+  sock.drop(4401);
+  await h.timers.advance(1000);
+  eq(h.sockets.length, n + 1, 'back to a 1 s delay after success');
+  eq(h.client.backoffMs(1), 1000, 'formula');
+  const jittered = streamHarness({ random: () => 0 }).client.backoffMs(3);
+  eq(jittered, 2000, 'jitter takes it down to half');
+});
+
+test('stream: no retry loop for a free plan or a signed-out user; busy and network errors do retry', async () => {
+  const noPlan = streamHarness({ getTicket: async () => { throw new ApiError(402, 'plan_required', 'x'); } });
+  noPlan.client.start();
+  await settle();
+  await noPlan.timers.advance(120_000);
+  eq(noPlan.sockets.length, 0, 'no socket');
+  eq(noPlan.client.isRunning(), false, 'gave up (the owner restarts it after sign-in or upgrade)');
+  const out = streamHarness({ getTicket: async () => { throw new AuthError('expired', 'x'); } });
+  out.client.start();
+  await settle();
+  eq(out.client.isRunning(), false, 'signed out: stopped');
+  let calls = 0;
+  const flaky = streamHarness({ getTicket: async () => { calls += 1; if (calls < 3) throw new NetworkError(); return 't'; } });
+  flaky.client.start();
+  await settle();
+  await flaky.timers.advance(5000);
+  eq(flaky.sockets.length, 1, 'network errors are retried until it works');
+  const full = streamHarness();
+  full.client.start();
+  await settle();
+  full.sockets[0].open();
+  full.sockets[0].drop(4429);
+  await full.timers.advance(20_000);
+  eq(full.sockets.length, 1, 'too many connections: waits a long time');
+  await full.timers.advance(20_000);
+  eq(full.sockets.length, 2, 'then tries again');
+});
+
+test('stream: stop() closes the socket and cancels every timer', async () => {
+  const h = streamHarness();
+  h.client.start();
+  await settle();
+  h.sockets[0].open();
+  h.sockets[0].say({ t: 'ready' });
+  h.sockets[0].say({ t: 'changed', deviceId: 'other' });
+  h.client.stop();
+  eq(h.sockets[0].closed, true, 'socket closed');
+  await h.timers.advance(60_000);
+  eq(h.events.filter((e) => e === 'changed').length, 0, 'the pending nudge was cancelled');
+  eq(h.timers.pending(), 0, 'no timers left');
+  eq(h.client.isRunning(), false, 'stopped');
+  const silent = streamHarness();
+  silent.client.start();
+  await settle();
+  silent.client.stop();
+  await silent.timers.advance(60_000);
+  eq(silent.sockets.length, 1, 'a stopped client does not reconnect');
+});
+
+test('stream: a socket that never answers is dropped and retried', async () => {
+  const h = streamHarness();
+  h.client.start();
+  await settle();
+  h.sockets[0].open();
+  await h.timers.advance(11_000);
+  eq(h.sockets[0].closed, true, 'closed after 10 s without "ready"');
+  await h.timers.advance(5_000);
+  ok(h.sockets.length >= 2, 'tried again');
+});
+
+test('realtime in the app: a nudge from another device pulls its change; our own does not; Live shows', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  const b = await signedIn(cloud);
+  a.controller.startRealtime();
+  await settle();
+  eq(a.sockets.length, 1, 'socket opened');
+  eq(a.sockets[0].url, 'wss://api.fake/v1/stream', 'wss url from the API url');
+  a.sockets[0].open();
+  a.sockets[0].say({ t: 'ready' });
+  eq(a.controller.getSnapshot().live, true, 'Live');
+  eq(a.controller.isLive(), true, 'isLive');
+  await a.timers.advance(300);
+  b.docs.data.set('bill:7', { title: 'from B' });
+  await b.controller.uploadLocalAndSync();
+  const pulls = () => cloud.bodies.filter((x) => x.path === '/v1/sync/pull').length;
+  const before = pulls();
+  a.sockets[0].say({ t: 'changed', seq: 1, deviceId: a.controller.deviceId() });
+  await a.timers.advance(1000);
+  eq(pulls(), before, 'own nudge does not pull');
+  a.sockets[0].say({ t: 'changed', seq: 2, deviceId: b.controller.deviceId() });
+  await a.timers.advance(1000);
+  eq(a.docs.data.get('bill:7'), { title: 'from B' }, 'the change arrived without waiting for a timer');
+  // Socket drops: Live goes away and polling covers it.
+  a.sockets[0].drop();
+  eq(a.controller.getSnapshot().live, false, 'not live after a drop');
+  b.docs.data.set('bill:8', { title: 'while down' });
+  await b.controller.uploadLocalAndSync();
+  await a.timers.advance(45_000);
+  eq(a.docs.data.get('bill:8'), { title: 'while down' }, 'the 45 s poll caught it');
+  // Going to the background closes everything.
+  const open = a.sockets[a.sockets.length - 1];
+  a.controller.stopRealtime();
+  eq(a.controller.getSnapshot().live, false, 'not live in the background');
+  ok(open.closed || a.sockets.every((s) => s.closed), 'sockets closed');
+  eq(a.timers.pending(), 0, 'no timers in the background');
+  // Signing out also stops it, and nothing is sent afterwards.
+  a.controller.startRealtime();
+  await settle();
+  await a.controller.signOut();
+  const sent = a.controller.requestStats().sent;
+  await a.timers.advance(5 * 60_000);
+  eq(a.controller.requestStats().sent, sent, 'no requests after sign out');
+  eq(a.timers.pending(), 0, 'no timers after sign out');
+});
+
+test('realtime fallback: while the socket is down it polls every 45 s, and slowly (5 min) while it is up', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  a.controller.startRealtime();
+  await settle();
+  const pulls = () => cloud.bodies.filter((x) => x.path === '/v1/sync/pull').length;
+  const start = pulls();
+  await a.timers.advance(44_000);
+  eq(pulls(), start, 'not yet');
+  await a.timers.advance(2_000);
+  ok(pulls() > start, 'polled after 45 s with no socket');
+  // A connection attempt that nobody answers is closed after 10 s; wait for the next one.
+  let sock = a.sockets[a.sockets.length - 1];
+  for (let i = 0; i < 400 && sock.closed; i += 1) {
+    await a.timers.advance(250);
+    sock = a.sockets[a.sockets.length - 1];
+  }
+  sock.open();
+  sock.say({ t: 'ready' });
+  await a.timers.advance(1_000);
+  const live = pulls();
+  await a.timers.advance(60_000);
+  eq(pulls(), live, 'a live socket polls only rarely');
+  await a.timers.advance(5 * 60_000);
+  ok(pulls() > live, 'but still every 5 minutes as a safety net');
 });
 
 // ---- run ---------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { type Href, router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 
 import { Alert, confirm } from '@/lib/dialog';
 import { ErrorText, useAction } from '@/components/auth-ui';
@@ -12,6 +13,7 @@ import { SyncBanner } from '@/components/sync-banner';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, themedStyles } from '@/constants/theme';
 import { saveToPhone } from '@/lib/extract/save';
+import { cloudHost, LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
 import type { MeResponse } from '@/lib/sync/core/types';
 import { describeSync, syncController, useSync } from '@/lib/sync/manager';
 
@@ -25,6 +27,8 @@ export default function AccountScreen() {
   const { busy, error, run } = useAction();
   const [me, setMe] = useState<MeResponse | null>(null);
   const cloud = sync.mode === 'cloud';
+  const host = cloudHost();
+  const site = websiteUrl();
 
   useFocusEffect(
     useCallback(() => {
@@ -56,6 +60,19 @@ export default function AccountScreen() {
         onPress: () => void run(() => controller.signOut({ deleteCloud: true })),
       },
     ]);
+  }
+
+  function signOutEverywhere() {
+    void (async () => {
+      const ok = await confirm({
+        title: 'Sign out everywhere?',
+        message: 'Every phone, tablet and browser signed in to this account is signed out, including this one. Your data stays in your account and on this phone.',
+        confirmLabel: 'Sign out everywhere',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (ok) void run(() => controller.signOutEverywhere());
+    })();
   }
 
   function deleteAccount() {
@@ -103,12 +120,36 @@ export default function AccountScreen() {
             ) : null}
             {me ? (
               <ThemedText type="caption" themeColor="textSecondary">
-                {me.usage.items} items · {megabytes(me.usage.bytes)} of {megabytes(me.usage.quotaBytes)} used
+                {me.plan === 'free' ? 'Free plan' : `${me.plan[0].toUpperCase()}${me.plan.slice(1)} plan`}
+                {me.planStatus !== 'free' ? ` · ${me.usage.items} items · ${megabytes(me.usage.bytes)} of ${megabytes(me.usage.quotaBytes)} used` : ''}
+              </ThemedText>
+            ) : null}
+            {host ? (
+              <ThemedText type="caption" themeColor="textSecondary">
+                Cloud: connected to {host}
               </ThemedText>
             ) : null}
           </>
         ) : null}
       </GlassCard>
+
+      {cloud && sync.sync.status === 'plan-required' ? (
+        <GlassCard radius={22} style={styles.card}>
+          <ThemedText type="subheading">Cloud sync is a Plus feature</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Your account is on the free plan. Everything keeps working on this phone, and nothing is lost. Plus saves your data to your account and shows it on the website and your other devices.
+          </ThemedText>
+          <PrimaryButton label="Check my plan again" variant="secondary" disabled={busy} onPress={() => void run(async () => void (await controller.me()))} />
+        </GlassCard>
+      ) : null}
+      {cloud && sync.sync.readOnly ? (
+        <GlassCard radius={22} style={styles.card}>
+          <ThemedText type="smallBold">Your plan has ended</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            You can still see and export everything. New changes stay on this phone until the plan is renewed.
+          </ThemedText>
+        </GlassCard>
+      ) : null}
 
       <ErrorText message={error ?? (cloud ? sync.sync.error : null)} />
 
@@ -129,8 +170,26 @@ export default function AccountScreen() {
       {cloud ? (
         <View style={styles.stack}>
           <PrimaryButton label="Export my data" icon="download" variant="secondary" disabled={busy} onPress={() => void run(exportData)} />
+          <PrimaryButton label="My devices" icon="phone-portrait" variant="secondary" disabled={busy} onPress={() => router.push('/auth/devices' as Href)} />
+          <PrimaryButton label="Change password" icon="lock-closed" variant="secondary" disabled={busy} onPress={() => router.push('/auth/change-password' as Href)} />
+          <PrimaryButton label="Sign out everywhere" icon="log-out" variant="secondary" disabled={busy} onPress={signOutEverywhere} />
           <PrimaryButton label="Use this phone only" icon="phone-portrait" variant="secondary" disabled={busy} onPress={goOffline} />
           <PrimaryButton label="Delete my account" variant="danger" disabled={busy} onPress={deleteAccount} />
+        </View>
+      ) : null}
+
+      {site ? (
+        <View style={styles.legal}>
+          {LEGAL_PAGES.map((page) => (
+            <ThemedText
+              key={page.path}
+              type="small"
+              themeColor="textSecondary"
+              accessibilityRole="link"
+              onPress={() => void openBrowserAsync(`${site}${page.path}`, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC })}>
+              {page.label}
+            </ThemedText>
+          ))}
         </View>
       ) : null}
     </Screen>
@@ -141,5 +200,6 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     card: { padding: Spacing.three, gap: Spacing.one },
     stack: { gap: Spacing.two },
+    legal: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three, rowGap: Spacing.one, paddingTop: Spacing.two },
   }),
 );

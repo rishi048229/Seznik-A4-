@@ -6,8 +6,8 @@ import { SvgXml } from 'react-native-svg';
 import { A4Sheet } from '@/components/a4-sheet';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
+import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
@@ -92,6 +92,9 @@ export function ToolScreen({ tool, eyebrow }: Props) {
   }
 
   const visible = tool.fields.filter((field) => !field.when || field.when(values));
+  // Typed-in text (names, titles, word lists) first, then the layout choices.
+  const words = visible.filter((field) => field.type === 'text');
+  const options = visible.filter((field) => field.type !== 'text');
 
   return (
     <Screen
@@ -100,7 +103,12 @@ export function ToolScreen({ tool, eyebrow }: Props) {
       subtitle={tool.hint}
       tabBar={false}
       backdrop="quiet"
-      footer={<PrimaryButton label={pages.length > 1 ? `Print ${pages.length} pages` : 'Print'} icon="print" onPress={print} />}>
+      footer={
+        <FormActionBar
+          summary={{ label: 'A4, true to size', value: `${pages.length} page${pages.length === 1 ? '' : 's'}` }}
+          primary={{ label: 'Preview & print', icon: 'print', onPress: print }}
+        />
+      }>
       <View style={styles.previewWrap}>
         <A4Sheet>
           <Animated.View key={`${tool.id}-${shown}`} entering={FadeIn.duration(Motion.enterMs)} style={StyleSheet.absoluteFill}>
@@ -132,12 +140,19 @@ export function ToolScreen({ tool, eyebrow }: Props) {
         </AnimatedPressable>
       ) : null}
 
-      {visible.length > 0 ? (
-        <View style={controlStyles.card}>
-          {visible.map((field) => (
+      {words.length > 0 ? (
+        <FormSection id="words" title="Your words" hint="What prints on the sheet." icon="create-outline">
+          {words.map((field) => (
             <FieldControl key={field.key} field={field} value={values[field.key]} onChange={(value) => set(field.key, value)} />
           ))}
-        </View>
+        </FormSection>
+      ) : null}
+      {options.length > 0 ? (
+        <FormSection id="options" title="Options" hint="Change any of these; the preview follows." icon="options-outline">
+          {options.map((field) => (
+            <FieldControl key={field.key} field={field} value={values[field.key]} onChange={(value) => set(field.key, value)} />
+          ))}
+        </FormSection>
       ) : null}
     </Screen>
   );
@@ -167,19 +182,15 @@ function FieldControl({ field, value, onChange }: { field: Field; value: string 
       );
     default:
       return (
-        <SettingGroup title={field.label} note={field.note}>
-          <TextInput
-            value={String(value ?? '')}
-            onChangeText={onChange}
-            placeholder={field.placeholder}
-            placeholderTextColor={Colors.light.muted}
-            multiline={field.multiline}
-            autoCapitalize={field.multiline ? 'sentences' : 'words'}
-            textAlignVertical={field.multiline ? 'top' : 'center'}
-            accessibilityLabel={field.label}
-            style={[controlStyles.input, field.multiline && styles.multiline]}
-          />
-        </SettingGroup>
+        <FormField
+          label={field.label}
+          value={String(value ?? '')}
+          onChangeText={onChange}
+          placeholder={field.placeholder}
+          hint={field.note}
+          kind={field.multiline ? 'multiline' : 'text'}
+          autoCapitalize={field.multiline ? 'sentences' : 'words'}
+        />
       );
   }
 }

@@ -17,7 +17,7 @@ export default function CloudChip({ compact }: { compact?: boolean }) {
       <span className="sync-chip-text">
         <b>{name}</b>
         <span>
-          <i className={`sync-dot is-${sync.sync.status}`} aria-hidden />
+          <i className={`sync-dot is-${sync.live && sync.sync.status === 'idle' ? 'live' : sync.sync.status}`} aria-hidden />
           {line}
         </span>
       </span>

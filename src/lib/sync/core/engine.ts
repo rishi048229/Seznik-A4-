@@ -62,6 +62,8 @@ type State = {
   lastError: string | null;
   failures: number;
   nextRetryAt: number | null;
+  /** Highest change number seen from the server (reported to it as "how far I have read"). */
+  lastSeq: number;
 };
 
 export type EngineDeps = {
@@ -80,6 +82,8 @@ export type EngineDeps = {
 const STATE_KEY = 'a4.sync.state.v1';
 const MAX_BLOB_KEYS = 600;
 const MAX_ROUNDS = 3;
+const PLAN_RETRY_MS = 60 * 60_000;
+const READ_ONLY_RETRY_MS = 30 * 60_000;
 
 const keyOf = (collection: Collection, id: string) => `${collection}/${id}`;
 const splitKey = (key: string): { collection: Collection; id: string } => {
@@ -103,6 +107,10 @@ export class SyncEngine {
   private readonly random: () => number;
   private newConflicts: ConflictInfo[] = [];
   private retryAfterBlobReset = false;
+  /** Free plan: the cloud refuses sync entirely (not an error; nothing is lost). */
+  private planBlocked = false;
+  /** Lapsed plan: reading works, sending is refused until it is renewed. */
+  private readOnly = false;
 
   constructor(private readonly deps: EngineDeps) {
     this.now = deps.now ?? Date.now;
@@ -145,6 +153,37 @@ export class SyncEngine {
     return this.state.deviceId;
   }
 
+  /** Highest change number read from the cloud so far (for the device list). */
+  lastSeq(): number {
+    return this.state.lastSeq;
+  }
+
+  /** The account is now on a paid plan (or we are about to find out): allow syncing again right away. */
+  clearPlanBlock(): void {
+    this.planBlocked = false;
+    this.readOnly = false;
+    if (this.status === 'plan-required') this.status = 'idle';
+    this.state.nextRetryAt = null;
+    this.refresh();
+  }
+
+  /**
+   * The server already told us the account is on the free plan (sign-in response or /v1/me): show the plan card
+   * now instead of after the first refused sync, and do not try to sync until the next periodic plan check.
+   */
+  markPlanRequired(): void {
+    if (this.planBlocked) return;
+    this.planBlocked = true;
+    this.status = 'plan-required';
+    this.state.lastError = null;
+    this.state.nextRetryAt = this.now() + PLAN_RETRY_MS;
+    this.refresh();
+  }
+
+  planBlock(): 'none' | 'required' | 'read-only' {
+    return this.planBlocked ? 'required' : this.readOnly ? 'read-only' : 'none';
+  }
+
   getSnapshot(): SyncSnapshot {
     return this.snapshot;
   }
@@ -160,6 +199,8 @@ export class SyncEngine {
   async reset(): Promise<void> {
     this.state = { ...this.freshState(), deviceId: this.state.deviceId };
     this.status = 'off';
+    this.planBlocked = false;
+    this.readOnly = false;
     await this.save();
     this.refresh();
   }
@@ -222,7 +263,10 @@ export class SyncEngine {
 
   /** Whether an automatic (non-manual) run is allowed yet, after failures. */
   canAutoSync(): boolean {
-    return this.deps.getMode() === 'cloud' && (this.state.nextRetryAt === null || this.now() >= this.state.nextRetryAt);
+    if (this.deps.getMode() !== 'cloud') return false;
+    // A lapsed plan only waits to be renewed: reading (and noticing other devices) must keep working meanwhile.
+    if (this.readOnly && this.state.failures === 0) return true;
+    return this.state.nextRetryAt === null || this.now() >= this.state.nextRetryAt;
   }
 
   /** Pull then push. One run at a time; changes made during a run trigger another round. */
@@ -251,13 +295,22 @@ export class SyncEngine {
         this.again = false;
         this.retryAfterBlobReset = false;
         await this.pullAll();
-        await this.pushAll();
+        this.planBlocked = false;
+        try {
+          await this.pushAll();
+          this.readOnly = false;
+        } catch (error) {
+          // A lapsed plan still lets us read: keep what we pulled and wait for it to be renewed.
+          if (!(error instanceof ApiError && error.code === 'plan_required')) throw error;
+          this.readOnly = true;
+          break;
+        }
         if (!this.again && !this.retryAfterBlobReset && !this.hasDirty()) break;
       }
       this.state.lastSyncAt = this.now();
       this.state.lastError = null;
       this.state.failures = 0;
-      this.state.nextRetryAt = null;
+      this.state.nextRetryAt = this.readOnly ? this.now() + READ_ONLY_RETRY_MS : null;
       this.status = 'idle';
     } catch (error) {
       this.fail(error);
@@ -281,11 +334,20 @@ export class SyncEngine {
       this.state.lastError = 'Please sign in again to keep syncing.';
       return;
     }
+    if (error instanceof ApiError && error.code === 'plan_required') {
+      // The free plan has no cloud sync. This is a fact about the account, not a failure: say so and stop trying.
+      this.planBlocked = true;
+      this.status = 'plan-required';
+      this.state.lastError = null;
+      this.state.nextRetryAt = this.now() + PLAN_RETRY_MS;
+      return;
+    }
     if (error instanceof ApiError && error.code === 'rate_limited') {
-      // The per-minute write limit: wait a minute, nothing is lost.
+      // Slow down as the server asked (default: a minute). Nothing is lost.
       this.status = 'waiting';
       this.state.lastError = null;
-      this.state.nextRetryAt = this.now() + 60_000;
+      const wait = Math.min(15 * 60_000, Math.max(5_000, (error.retryAfterSec ?? 60) * 1000));
+      this.state.nextRetryAt = this.now() + wait;
       return;
     }
     this.state.failures += 1;
@@ -309,21 +371,58 @@ export class SyncEngine {
   // ---- pull -----------------------------------------------------------------------------
 
   private async pullAll(): Promise<void> {
+    try {
+      await this.pullPages(false);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === 'resync_required')) throw error;
+      // The cloud forgot deletes older than our cursor: start over and treat what it no longer lists as deleted.
+      this.state.cursor = null;
+      await this.save();
+      await this.pullPages(true);
+    }
+  }
+
+  private async pullPages(reconcile: boolean): Promise<void> {
+    const seen = new Set<string>();
     for (;;) {
       const before = this.state.cursor;
-      const page = await this.deps.api.pull({ cursor: before, limit: 100 });
-      for (const item of page.items) await this.applyRemote(item, false);
+      const page = await this.deps.api.pull({ cursor: before, limit: 100, deviceId: this.state.deviceId });
+      for (const item of page.items) {
+        const key = await this.applyRemote(item, false);
+        if (key) seen.add(key);
+        if (item.seq > this.state.lastSeq) this.state.lastSeq = item.seq;
+      }
       this.state.cursor = page.cursor;
       await this.save();
-      if (!page.hasMore || page.cursor === before) return;
+      if (!page.hasMore || page.cursor === before) break;
     }
+    if (reconcile) await this.dropMissing(seen);
+  }
+
+  /** After a full re-pull: records we think are synced but the cloud no longer has were deleted elsewhere. */
+  private async dropMissing(seen: Set<string>): Promise<void> {
+    for (const [key, meta] of Object.entries(this.state.meta)) {
+      if (meta.dirty || meta.deleted || meta.rev === 0 || seen.has(key)) continue;
+      const { collection, id } = splitKey(key);
+      const adapter = this.adapterFor(collection, id);
+      if (adapter) {
+        this.applying.add(key);
+        try {
+          await adapter.remove(id);
+        } finally {
+          this.applying.delete(key);
+        }
+      }
+      delete this.state.meta[key];
+    }
+    await this.save();
   }
 
   private adapterFor(collection: Collection, id: string): CollectionAdapter | undefined {
     return this.deps.adapters.find((a) => a.collection === collection && a.handles(id));
   }
 
-  private async applyRemote(item: Item, force: boolean): Promise<void> {
+  private async applyRemote(item: Item, force: boolean): Promise<string | null> {
     let local = fromCloudId(item.id);
     let data: unknown = item.data;
     if (!item.deleted) {
@@ -333,15 +432,15 @@ export class SyncEngine {
       local ??= extracted.local;
     }
     local ??= this.state.ids[item.id] ?? null;
-    if (local === null) return; // a hashed id this device has never seen: nothing to delete or apply
+    if (local === null) return null; // a hashed id this device has never seen: nothing to delete or apply
     if (item.id.startsWith('h_')) this.state.ids[item.id] = local;
     const adapter = this.adapterFor(item.collection, local);
-    if (!adapter) return;
+    if (!adapter) return null;
     const k = keyOf(item.collection, local);
     const meta = this.state.meta[k];
     if (!force && meta) {
-      if (meta.dirty) return; // an unsent local edit wins until the push decides
-      if (meta.rev >= item.rev) return; // already have it (our own write coming back)
+      if (meta.dirty) return k; // an unsent local edit wins until the push decides
+      if (meta.rev >= item.rev) return k; // already have it (our own write coming back)
     }
     this.applying.add(k);
     try {
@@ -355,6 +454,7 @@ export class SyncEngine {
       this.applying.delete(k);
     }
     this.state.meta[k] = { rev: item.rev, updatedAt: item.updatedAt, dirty: false, deleted: item.deleted };
+    return k;
   }
 
   // ---- push -----------------------------------------------------------------------------
@@ -555,6 +655,7 @@ export class SyncEngine {
       lastError: null,
       failures: 0,
       nextRetryAt: null,
+      lastSeq: 0,
     };
   }
 
@@ -563,6 +664,7 @@ export class SyncEngine {
     const mode = this.deps.getMode();
     return {
       status: mode === 'offline' ? 'off' : this.status === 'off' ? 'idle' : this.status,
+      readOnly: mode !== 'offline' && this.readOnly,
       lastSyncAt: this.state.lastSyncAt,
       pending: metas.filter((m) => m.dirty && !m.rejected).length,
       rejected: metas.filter((m) => m.rejected).length,
@@ -588,7 +690,8 @@ export class SyncEngine {
       next.pending !== prev.pending ||
       next.rejected !== prev.rejected ||
       next.error !== prev.error ||
-      next.nextRetryAt !== prev.nextRetryAt
+      next.nextRetryAt !== prev.nextRetryAt ||
+      next.readOnly !== prev.readOnly
     ) {
       this.snapshot = next;
       for (const listener of this.listeners) listener();

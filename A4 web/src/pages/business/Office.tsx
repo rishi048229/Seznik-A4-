@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react';
+import { Award, Building2, CalendarDays, Contact, CreditCard, FileText, Globe, Palette, User, Users, Wallet } from 'lucide-react';
 
 import { formatDate, isValidUpiId, rupees, today } from '@/lib/bills/gst';
 import {
@@ -20,10 +20,12 @@ import {
   type VisitingCardInput,
 } from '@/lib/printables/office';
 import { CARD_OPTIONS, CERTIFICATE_OPTIONS, RENT_OPTIONS, SLIP_OPTIONS } from '@/lib/printables/template-options';
+import { ClearFormButton, Field, FieldRow, RepeatRows } from '~/components/form';
 import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
+import { anyFilled } from '@/lib/forms/fields';
 
 import './business.css';
-import { FieldError, num, readBusiness } from './shared';
+import { num, readBusiness } from './shared';
 
 /** The phone's template pickers carry drawn thumbnails; the web shows name and hint. */
 function designOptions<T extends string>(options: readonly { value: T; label: string; hint?: string; tag?: string }[]) {
@@ -66,34 +68,42 @@ export function VisitingCard() {
       fileName={`${card.name.trim() || card.business.trim() || 'Visiting'} cards`}
       kind="card"
       canPrint={Boolean(card.name.trim() || card.business.trim())}>
-      <Group title="Design">
+      <Group title="You & your business" icon={<User />} hint="Your name or your business name is enough." done={anyFilled(card.name, card.business)}>
+        <FieldRow>
+          <Field label="Your name" value={card.name} onChange={set('name')} kind="name" placeholder="Rahul Sharma" />
+          <Field label="Title" value={card.title} onChange={set('title')} placeholder="Proprietor" />
+        </FieldRow>
+        <Field label="Business name" value={card.business} onChange={set('business')} kind="name" placeholder="Sharma Electronics" />
+      </Group>
+      <Group title="Contact" icon={<Contact />} hint="Filled from your business details the first time." done={anyFilled(card.phone, card.email)}>
+        <FieldRow>
+          <Field label="Phone" kind="phone" value={card.phone} onChange={set('phone')} />
+          <Field label="Email" kind="email" value={card.email} onChange={set('email')} placeholder="rahul@sharmaelectronics.in" />
+        </FieldRow>
+        <Field label="Address" value={card.address} onChange={set('address')} kind="multiline" rows={2} placeholder="Shop 4, MG Road, Pune 411001" hint="Keep it short so it fits the card." />
+      </Group>
+      <Group title="Website" icon={<Globe />} hint="Optional." optional={{ addLabel: 'Add a website', filled: anyFilled(card.website) }}>
+        <Field label="Website" kind="url" value={card.website} onChange={set('website')} />
+      </Group>
+      <Group title="Design & UPI QR" icon={<Palette />} done>
         <ChoiceGrid value={card.layout} onChange={(layout) => setCard((current) => ({ ...current, layout }))} options={designOptions(CARD_OPTIONS)} />
-      </Group>
-      <Group title="On the card">
-        <div className="row">
-          <TextField label="Your name" value={card.name} onChange={set('name')} placeholder="Rahul Sharma" />
-          <TextField label="Title" value={card.title} onChange={set('title')} placeholder="Proprietor" />
-        </div>
-        <TextField label="Business name" value={card.business} onChange={set('business')} placeholder="Sharma Electronics" />
-        <div className="row">
-          <TextField label="Phone" type="tel" value={card.phone} onChange={set('phone')} placeholder="+91 98xxx xxxxx" />
-          <TextField label="Email" type="email" value={card.email} onChange={set('email')} placeholder="rahul@sharmaelectronics.in" />
-        </div>
-        <TextField label="Website" value={card.website} onChange={set('website')} placeholder="Optional" />
-        <TextField label="Address" value={card.address} onChange={set('address')} multiline rows={2} placeholder="Shop 4, MG Road, Pune 411001" hint="keep it short so it fits" />
-      </Group>
-      <Group title="UPI pay QR">
         <Toggle label="UPI pay QR on the card" checked={card.showQr} onChange={(showQr) => setCard((current) => ({ ...current, showQr }))} />
         {card.showQr ? (
           <>
             {hasQr ? null : <p className="caption">This design has no room for a QR. Pick Classic, Bold, Header or Minimal.</p>}
-            <div className="field">
-              <TextField label="UPI ID" value={card.upiId} onChange={(v) => setCard((current) => ({ ...current, upiId: v.trim() }))} placeholder="ramstores@okaxis" />
-              <FieldError>{card.upiId && !upiOk ? 'A UPI ID looks like name@bank' : undefined}</FieldError>
-            </div>
+            <Field
+              label="UPI ID"
+              kind="upi"
+              required
+              value={card.upiId}
+              onChange={(v) => setCard((current) => ({ ...current, upiId: v }))}
+              placeholder="ramstores@okaxis"
+              validate={(value) => (isValidUpiId(value) ? undefined : 'A UPI ID looks like name@bank.')}
+            />
           </>
         ) : null}
       </Group>
+      <ClearFormButton what="visiting card" onClear={() => setCard(cardDefaults())} />
     </EditorPage>
   );
 }
@@ -156,32 +166,31 @@ export function RentReceipt() {
       fileName={`Rent receipts ${form.tenant.trim()}`.trim()}
       kind="receipt"
       canPrint={amount > 0}>
-      <Group title="Design">
-        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(RENT_OPTIONS)} />
-      </Group>
-      <Group title="Tenant and landlord">
-        <div className="row">
-          <TextField label="Tenant name" value={form.tenant} onChange={(tenant) => set({ tenant })} placeholder="Amit Verma" />
-          <TextField label="Landlord name" value={form.landlord} onChange={(landlord) => set({ landlord })} placeholder="Suresh Patil" />
-        </div>
-        <TextField
+      <Group title="Tenant & landlord" icon={<Users />} hint="Names exactly as on your HRA claim." done={anyFilled(form.tenant) && anyFilled(form.landlord)}>
+        <FieldRow>
+          <Field label="Tenant name" kind="name" required value={form.tenant} onChange={(tenant) => set({ tenant })} placeholder="Amit Verma" />
+          <Field label="Landlord name" kind="name" required value={form.landlord} onChange={(landlord) => set({ landlord })} placeholder="Suresh Patil" />
+        </FieldRow>
+        <Field
           label="Landlord PAN"
+          kind="pan"
+          required={yearly > 100000}
           value={form.landlordPan}
-          onChange={(v) => set({ landlordPan: v.toUpperCase().slice(0, 10) })}
-          placeholder="ABCDE1234F"
-          hint={yearly > 100000 ? 'needed for HRA when yearly rent is above ₹1 lakh' : 'optional'}
+          onChange={(landlordPan) => set({ landlordPan })}
+          hint={yearly > 100000 ? 'Needed for HRA when yearly rent is above ₹1 lakh.' : 'Optional below ₹1 lakh a year.'}
         />
-        <TextField label="Rented house address" value={form.address} onChange={(address) => set({ address })} multiline rows={2} placeholder="Flat 302, Green Park Society, Baner, Pune 411045" />
-        <TextField
-          label="Monthly rent (₹)"
-          type="number"
+        <Field label="Rented house address" kind="multiline" rows={2} value={form.address} onChange={(address) => set({ address })} placeholder="Flat 302, Green Park Society, Baner, Pune 411045" />
+      </Group>
+      <Group title="Rent & months" icon={<CalendarDays />} hint="One receipt is made for every month in the range." done={amount > 0}>
+        <Field
+          label="Monthly rent"
+          kind="currency"
+          required
           value={form.rent}
           onChange={(rent) => set({ rent })}
           placeholder="15000"
           hint={amount ? `${rupees(amount)} a month · ${rupees(yearly)} a year` : undefined}
         />
-      </Group>
-      <Group title="Months">
         <div className="row">
           <TextField label="From month" type="month" value={start} onChange={changeStart} />
           <TextField label="To month" type="month" value={end} onChange={changeEnd} />
@@ -196,7 +205,8 @@ export function RentReceipt() {
           options={(['Cash', 'UPI', 'Bank transfer', 'Cheque'] as RentMode[]).map((value) => ({ value, label: value === 'Bank transfer' ? 'Bank' : value }))}
         />
       </Group>
-      <Group title="Page">
+      <Group title="Page & design" icon={<Palette />} done>
+        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(RENT_OPTIONS)} />
         <Segmented<'2' | '3'>
           label="Receipts per page"
           value={form.perPage}
@@ -208,6 +218,7 @@ export function RentReceipt() {
         />
         <Toggle label="Revenue stamp box (cash rent above ₹5,000 a month)" checked={form.stampBox} onChange={(stampBox) => set({ stampBox })} />
       </Group>
+      <ClearFormButton what="rent receipt" onClear={() => set({ tenant: '', landlord: '', landlordPan: '', address: '', rent: '' })} />
     </EditorPage>
   );
 }
@@ -261,91 +272,105 @@ export function SalarySlip() {
       fileName={`Salary slip ${person.employee.trim()} ${month}`.replace(/\s+/g, ' ').trim()}
       kind="payslip"
       canPrint={Boolean(person.employee.trim()) && gross > 0 && net >= 0}>
-      <Group title="Design">
+      <Group title="Company & month" icon={<Building2 />} hint="Filled from your bill book business details." done={anyFilled(company.company)}>
         <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(SLIP_OPTIONS)} />
         {template === 'twin' ? <p className="caption">Two half-page slips on one sheet: one for the employee, one for your file.</p> : null}
-      </Group>
-      <Group title="Company">
         <TextField label="Month" type="month" value={month} onChange={(value) => value && setMonth(value)} />
-        <TextField label="Company name" value={company.company} onChange={(value) => setCompany((current) => ({ ...current, company: value }))} placeholder="Sharma Traders Pvt Ltd" />
-        <TextField
+        <Field label="Company name" kind="name" required value={company.company} onChange={(value) => setCompany((current) => ({ ...current, company: value }))} placeholder="Sharma Traders Pvt Ltd" />
+        <Field
           label="Company address"
+          kind="multiline"
+          rows={2}
           value={company.companyAddress}
           onChange={(value) => setCompany((current) => ({ ...current, companyAddress: value }))}
-          multiline
-          rows={2}
           placeholder="Plot 12, MIDC, Andheri East, Mumbai 400093"
         />
       </Group>
-      <Group title="Employee">
-        <TextField label="Name" value={person.employee} onChange={(employee) => setP({ employee })} placeholder="Neha Gupta" />
-        <div className="row">
-          <TextField label="Employee ID" value={person.employeeId} onChange={(employeeId) => setP({ employeeId })} placeholder="EMP-014" />
-          <TextField label="Days paid" type="number" value={person.daysPaid} onChange={(daysPaid) => setP({ daysPaid })} placeholder="30" />
-        </div>
-        <div className="row">
-          <TextField label="Designation" value={person.designation} onChange={(designation) => setP({ designation })} placeholder="Accountant" />
-          <TextField label="Department" value={person.department} onChange={(department) => setP({ department })} placeholder="Accounts" />
-        </div>
-        <div className="row">
-          <TextField label="PAN" value={person.pan} onChange={(v) => setP({ pan: v.toUpperCase().slice(0, 10) })} placeholder="Optional" />
-          <TextField label="Bank account" value={person.bank} onChange={(bank) => setP({ bank })} placeholder="SBI ••••4521" hint="optional" />
-        </div>
+      <Group title="Employee" icon={<User />} hint="Who this slip is for." done={anyFilled(person.employee)}>
+        <Field label="Name" kind="name" required value={person.employee} onChange={(employee) => setP({ employee })} placeholder="Neha Gupta" />
+        <FieldRow>
+          <Field label="Employee ID" value={person.employeeId} onChange={(employeeId) => setP({ employeeId })} placeholder="EMP-014" />
+          <Field
+            label="Days paid"
+            kind="number"
+            maxLength={2}
+            value={person.daysPaid}
+            onChange={(daysPaid) => setP({ daysPaid })}
+            placeholder="30"
+            validate={(value) => (Number(value) > 31 ? 'A month has at most 31 days.' : undefined)}
+          />
+        </FieldRow>
+        <FieldRow>
+          <Field label="Designation" value={person.designation} onChange={(designation) => setP({ designation })} placeholder="Accountant" />
+          <Field label="Department" value={person.department} onChange={(department) => setP({ department })} placeholder="Accounts" />
+        </FieldRow>
       </Group>
-      <MoneyRows title="Earnings" rows={earnings} onChange={setEarnings} total={gross} totalLabel="Gross" />
-      <MoneyRows title="Deductions" rows={deductions} onChange={setDeductions} total={totalDeductions} totalLabel="Total deductions" />
-      <Group>
+      <Group title="PAN & bank" icon={<CreditCard />} hint="Optional. Printed under the employee details." optional={{ addLabel: 'Add PAN and bank account', filled: anyFilled(person.pan, person.bank) }}>
+        <FieldRow>
+          <Field label="PAN" kind="pan" value={person.pan} onChange={(pan) => setP({ pan })} />
+          <Field label="Bank account" value={person.bank} onChange={(bank) => setP({ bank })} placeholder="SBI ••••4521" />
+        </FieldRow>
+      </Group>
+      <MoneyRows title="Earnings" noun="earning" rows={earnings} onChange={setEarnings} total={gross} totalLabel="Gross" />
+      <MoneyRows title="Deductions" noun="deduction" rows={deductions} onChange={setDeductions} total={totalDeductions} totalLabel="Total deductions" />
+      <Group title="Net pay" icon={<Wallet />} badge={rupees(net)} done={gross > 0 && net >= 0}>
         <div className="biz-sum">
           <div className="biz-total" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
             Net pay <b>{rupees(net)}</b>
           </div>
         </div>
-        {net < 0 ? <p className="biz-error">Deductions are more than the earnings.</p> : null}
+        {net < 0 ? (
+          <p className="form-error" role="alert">
+            Deductions are more than the earnings.
+          </p>
+        ) : null}
       </Group>
+      <ClearFormButton
+        what="salary slip"
+        detail="The employee details and amounts will be emptied. The company stays."
+        onClear={() => {
+          setPerson({ employee: '', employeeId: '', designation: '', department: '', pan: '', bank: '', daysPaid: '' });
+          setEarnings(toRows(DEFAULT_EARNINGS));
+          setDeductions(toRows(DEFAULT_DEDUCTIONS));
+        }}
+      />
     </EditorPage>
   );
 }
 
 function MoneyRows({
   title,
+  noun,
   rows,
   onChange,
   total,
   totalLabel,
 }: {
   title: string;
+  noun: string;
   rows: MoneyRow[];
   onChange: (rows: MoneyRow[]) => void;
   total: number;
   totalLabel: string;
 }) {
-  const update = (index: number, patch: Partial<MoneyRow>) => onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   return (
-    <Group title={title}>
-      {rows.map((row, index) => (
-        <div className="biz-money-row" key={index}>
-          <input className="input" value={row.label} placeholder="Name" aria-label={`${title} name`} onChange={(event) => update(index, { label: event.target.value })} />
-          <input
-            className="input"
-            inputMode="decimal"
-            value={row.amount}
-            placeholder="₹ 0"
-            aria-label={`${row.label || title} amount`}
-            onChange={(event) => update(index, { amount: event.target.value })}
-          />
-          <button type="button" className="biz-remove" aria-label={`Remove ${row.label || 'row'}`} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
-            <X size={18} />
-          </button>
-        </div>
-      ))}
-      <button type="button" className="btn btn-ghost btn-sm" style={{ justifySelf: 'start' }} onClick={() => onChange([...rows, { label: '', amount: '' }])}>
-        <Plus size={16} /> Add {title.toLowerCase().replace(/s$/, '')}
-      </button>
-      <div className="biz-sum">
-        <div>
-          {totalLabel} <b>{rupees(total)}</b>
-        </div>
-      </div>
+    <Group title={title} icon={<FileText />} hint="Leave an amount empty to skip that line." badge={`${totalLabel} ${rupees(total)}`} done={total > 0}>
+      <RepeatRows
+        items={rows}
+        onChange={onChange}
+        keyOf={(_, index) => `${title}-${index}`}
+        make={() => ({ label: '', amount: '' })}
+        addLabel={`Add ${noun}`}
+        noun={noun}
+        max={10}
+        compact
+        renderRow={(row, index, update) => (
+          <div className="biz-money-row">
+            <Field label={`${title.replace(/s$/, '')} ${index + 1}`} value={row.label} onChange={(label) => update({ label })} placeholder="Name" />
+            <Field label="Amount" kind="currency" value={row.amount} onChange={(amount) => update({ amount })} />
+          </div>
+        )}
+      />
     </Group>
   );
 }
@@ -395,10 +420,7 @@ export function Certificate() {
       html={html}
       fileName={`Certificate ${form.recipient.trim()}`.trim()}
       kind="certificate">
-      <Group title="Design">
-        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(CERTIFICATE_OPTIONS)} />
-      </Group>
-      <Group title="Certificate">
+      <Group title="Certificate" icon={<Award />} hint="Pick the kind; the wording below follows it." done>
         <div className="field">
           <span>Certificate of</span>
           <div className="biz-chips">
@@ -409,24 +431,32 @@ export function Certificate() {
             ))}
           </div>
         </div>
-        <TextField label="Presented to" value={form.recipient} onChange={(recipient) => set({ recipient })} placeholder="Priya Sharma" />
-        <TextField
+        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(CERTIFICATE_OPTIONS)} />
+      </Group>
+      <Group title="Recipient" icon={<User />} hint="Who it is for, and why." done={anyFilled(form.recipient)}>
+        <Field label="Presented to" kind="name" required value={form.recipient} onChange={(recipient) => set({ recipient })} placeholder="Priya Sharma" />
+        <Field
           label="For"
+          kind="multiline"
+          rows={2}
           value={form.forText}
           onChange={(forText) => set({ forText })}
-          multiline
-          rows={2}
-          hint="finish the sentence, e.g. for successfully completing the Tally course"
+          hint="Finish the sentence, e.g. for successfully completing the Tally course."
         />
-        <TextField label="Date" value={form.date} onChange={(date) => set({ date })} placeholder="15 Aug 2026" />
+        <Field label="Date" kind="date" value={form.date} onChange={(date) => set({ date })} placeholder="15 Aug 2026" action={{ label: 'Today', onClick: () => set({ date: formatDate(today()) }) }} />
       </Group>
-      <Group title="Issued by">
-        <TextField label="Issued by" value={form.issuer} onChange={(issuer) => set({ issuer })} placeholder="Sunrise Public School" hint="printed on top" />
-        <div className="row">
-          <TextField label="Left signature line" value={form.leftSigner} onChange={(leftSigner) => set({ leftSigner })} placeholder="Date" hint="e.g. Principal" />
-          <TextField label="Right signature line" value={form.rightSigner} onChange={(rightSigner) => set({ rightSigner })} placeholder="Signature" hint="e.g. Director" />
-        </div>
+      <Group title="Issued by & signatures" icon={<Building2 />} hint="Printed on top and under the signature lines." done={anyFilled(form.issuer)}>
+        <Field label="Issued by" kind="name" value={form.issuer} onChange={(issuer) => set({ issuer })} placeholder="Sunrise Public School" />
+        <FieldRow>
+          <Field label="Left signature line" value={form.leftSigner} onChange={(leftSigner) => set({ leftSigner })} placeholder="Date" hint="Empty shows the date." />
+          <Field label="Right signature line" value={form.rightSigner} onChange={(rightSigner) => set({ rightSigner })} placeholder="Signature" hint="e.g. Director" />
+        </FieldRow>
       </Group>
+      <ClearFormButton
+        what="certificate"
+        detail="The recipient and wording will be emptied. The issuer stays."
+        onClear={() => set({ recipient: '', forText: FOR_TEXT[form.title] ?? '', date: formatDate(today()), leftSigner: '', rightSigner: '' })}
+      />
     </EditorPage>
   );
 }

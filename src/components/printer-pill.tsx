@@ -13,15 +13,24 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Glass, themedStyles } from '@/constants/theme';
+import { PrinterPhoto } from '@/components/printer-photo';
+import { printerFamily, printerPhoto } from '@/lib/printer/models';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
+import type { PrinterModel } from 'thermal-printer';
 
 /** Printer status chip: a breathing green dot when connected, tap to open Connect. */
 export function PrinterPill() {
   const status = usePrinterStatus();
   const battery = batteryLabel(status.info);
+  const family = status.connected ? printerFamily(status.model as PrinterModel | null, status.name) : null;
+  const photo = printerPhoto(family);
   return (
     <AnimatedPressable onPress={() => router.push('/connect' as Href)} style={styles.pill}>
-      <AppIcon name="print" size={20} color={Colors.light.text} />
+      {photo ? (
+        <PrinterPhoto family={family} width={44} />
+      ) : (
+        <AppIcon name="print" size={20} color={Colors.light.text} />
+      )}
       <View>
         <ThemedText type="smallBold" numberOfLines={1} style={styles.name}>
           {status.connected ? status.name ?? 'Printer' : 'Connect printer'}

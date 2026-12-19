@@ -59,17 +59,22 @@ export type PushResult = {
 
 export type PullResponse = { items: Item[]; cursor: string; hasMore: boolean };
 
+export type Plan = 'free' | 'plus' | 'business';
+export type PlanStatus = 'free' | 'active' | 'lapsed';
+
 export type MeResponse = {
   userId: string;
   email?: string;
   phone?: string;
   createdAt?: number;
+  plan: Plan;
+  planStatus: PlanStatus;
   usage: { items: number; bytes: number; quotaBytes: number };
 };
 
 export type UploadUrlResponse = { key: string; exists: boolean; url?: string; headers?: Record<string, string> };
 
-export type SyncStatus = 'off' | 'idle' | 'syncing' | 'waiting' | 'error' | 'signed-out';
+export type SyncStatus = 'off' | 'idle' | 'syncing' | 'waiting' | 'error' | 'signed-out' | 'plan-required';
 
 export type SyncSnapshot = {
   status: SyncStatus;
@@ -81,12 +86,22 @@ export type SyncSnapshot = {
   rejected: number;
   error: string | null;
   nextRetryAt: number | null;
+  /** The plan lapsed: pulling works, sending changes is refused until it is renewed. */
+  readOnly: boolean;
 };
 
 export type ConflictInfo = { collection: Collection; id: string; title?: string; copyId?: string };
 
-/** A person who is signed in. Read from the ID token; never trusted for access decisions. */
-export type AuthUser = { sub: string; email?: string; phone?: string; provider?: string };
+/** A person who is signed in (as the server last said). Never trusted for access decisions. */
+export type AuthUser = { sub: string; email?: string; phone?: string; plan: Plan; name?: string };
+
+/** What every sign-in and refresh returns (backend/API.md). */
+export type AuthSessionTokens = { accessToken: string; refreshToken: string; expiresInSec: number; user: AuthUser };
+
+export type DeviceInfo = { deviceId: string; platform: string; name?: string; createdAt?: number; lastSeenAt?: number };
+
+/** What the server says it can do (GET /v1/auth/config). */
+export type AuthCapabilities = { email: boolean; google: boolean; phone: boolean };
 
 /** A local record the cloud refused or that could not be read. Not retried until it is edited. */
 export type SyncFailure = { collection: Collection; id: string; title?: string; reason: string };

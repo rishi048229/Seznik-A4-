@@ -1,0 +1,53 @@
+/* PrinterPhoto: product photo of the printer bar (components/PrinterPhoto.tsx). */
+.pp { position: relative; margin: 0; width: 100%; display: grid; place-items: center; isolation: isolate; }
+.pp-stage { position: relative; width: 100%; }
+.pp-frame { position: relative; width: 100%; }
+.pp-img { display: block; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.45s ease; position: relative; z-index: 1; }
+.pp-img.on { opacity: 1; }
+.pp-drawing { display: block; width: 100%; height: auto; }
+
+/* Contact shadow on the surface the printer stands on. */
+.pp-shadow {
+  position: absolute; left: 3%; right: 3%; bottom: -9%; height: 22%; border-radius: 50%; z-index: 0;
+  background: radial-gradient(closest-side, rgba(0, 40, 18, 0.3), rgba(0, 40, 18, 0));
+}
+
+/* Tinted stage behind the printer: a soft ellipse so each model stands out on its page background. */
+.pp-stage-on::before {
+  content: ''; position: absolute; left: -4%; right: -4%; top: -30%; bottom: -34%; z-index: -1; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--mint-strong), var(--mint) 55%, transparent);
+}
+/* White A4 HD on light pages: a greener stage and a defined outline so the edges show. */
+.pp[data-model='a4-hd'] .pp-img.on { filter: drop-shadow(0 1px 0 rgba(0, 40, 18, 0.18)) drop-shadow(0 10px 16px rgba(0, 40, 18, 0.2)); }
+.pp-stage-on[data-model='a4-hd']::before { background: radial-gradient(closest-side, #a7dcbd, var(--mint-strong) 50%, transparent); }
+/* Black A4 Lite: a normal shadow on light pages. */
+.pp[data-model='a4-lite'] .pp-img.on { filter: drop-shadow(0 10px 16px rgba(0, 40, 18, 0.24)); }
+
+/* Dark theme: the black A4 Lite gets a light rim and a brighter stage; the HD keeps a soft glow. */
+:root[data-theme='dark'] .pp-shadow { background: radial-gradient(closest-side, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0)); }
+:root[data-theme='dark'] .pp[data-model='a4-lite'] .pp-img.on {
+  filter: drop-shadow(0 0 1px rgba(214, 240, 225, 0.55)) drop-shadow(0 0 14px rgba(91, 222, 147, 0.18)) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.6));
+}
+:root[data-theme='dark'] .pp-stage-on[data-model='a4-lite']::before { background: radial-gradient(closest-side, rgba(91, 222, 147, 0.26), rgba(91, 222, 147, 0.08) 55%, transparent); }
+:root[data-theme='dark'] .pp-stage-on[data-model='a4-hd']::before { background: radial-gradient(closest-side, rgba(91, 222, 147, 0.2), transparent 70%); }
+:root[data-theme='dark'] .pp[data-model='a4-hd'] .pp-img.on { filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55)); }
+
+/* Paper coming out of the slot: clipped at the slot line, drawn in front of the printer. */
+.pp-feed { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; }
+.pp-feed::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; z-index: 1;
+  background: linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0));
+}
+
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Printer setup page: photo of the connected or chosen model */
+.printer-setup-photo {
+  display: grid; grid-template-columns: minmax(150px, 260px) minmax(0, 1fr); gap: 18px; align-items: center; padding: 18px 18px 20px;
+  border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); transition: border-color 0.3s;
+}
+.printer-setup-photo.is-on { border-color: var(--green); }
+.printer-setup-photo-text { display: grid; gap: 2px; }
+@media (max-width: 460px) { .printer-setup-photo { grid-template-columns: minmax(0, 1fr); } }

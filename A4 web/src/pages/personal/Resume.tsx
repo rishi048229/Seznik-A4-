@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Briefcase, GraduationCap, ImageIcon, Palette, Sparkles, User } from 'lucide-react';
 
 import {
   EMPTY_JOB,
@@ -11,10 +11,13 @@ import {
   type ResumeSchool,
   type ResumeTemplate,
 } from '@/lib/printables/resume';
-import { ChoiceGrid, EditorPage, Group, TextField, useStoredState } from '~/components/ui';
+import { ClearFormButton, Field, FieldRow, RepeatRows } from '~/components/form';
+import { ChoiceGrid, EditorPage, Group, useStoredState } from '~/components/ui';
 import { fileToDataUri } from '~/lib/print';
 
-import { ClearButton, PhotoPicker } from './shared';
+import { anyFilled } from '@/lib/forms/fields';
+
+import { PhotoPicker } from './shared';
 
 const MAX_ROWS = 6;
 
@@ -38,10 +41,8 @@ export function Resume() {
   const education = data.education?.length ? data.education : [{ ...EMPTY_SCHOOL }];
 
   const set = (key: TextKey) => (value: string) => setData((current) => ({ ...current, [key]: value }));
-  const setJob = (index: number, key: keyof ResumeJob) => (value: string) =>
-    setData((current) => ({ ...current, experience: current.experience.map((job, i) => (i === index ? { ...job, [key]: value } : job)) }));
-  const setSchool = (index: number, key: keyof ResumeSchool) => (value: string) =>
-    setData((current) => ({ ...current, education: current.education.map((school, i) => (i === index ? { ...school, [key]: value } : school)) }));
+  const setJobs = (next: ResumeJob[]) => setData((current) => ({ ...current, experience: next }));
+  const setSchools = (next: ResumeSchool[]) => setData((current) => ({ ...current, education: next }));
 
   const html = resumeHtml({ ...data, experience, education }, { template, photo: photo ?? undefined });
   const name = data.name.trim();
@@ -52,92 +53,85 @@ export function Resume() {
       caption="A clean one-page resume in black and white. Empty parts are left out."
       html={html}
       fileName={name ? `Resume · ${name}` : 'Resume'}>
-      <Group title="Design">
+      <Group title="Design" icon={<Palette />} hint="Pick a layout. Everything prints in black and white." done>
         <ChoiceGrid value={template} onChange={setTemplate} options={DESIGNS} />
       </Group>
 
-      <Group title="Photo">
-        <p className="caption">Optional. Many jobs do not need one. The photo is not saved when you leave.</p>
+      <Group title="Photo" icon={<ImageIcon />} hint="Optional. Many jobs do not need one. The photo is not saved when you leave." optional={{ addLabel: 'Add a photo', filled: Boolean(photo) }}>
         <PhotoPicker photo={photo} onPick={(file) => void fileToDataUri(file).then(setPhoto)} onRemove={() => setPhoto(null)} />
       </Group>
 
-      <Group title="About you">
-        <TextField label="Full name" value={data.name} onChange={set('name')} />
-        <TextField label="Job title" value={data.title} onChange={set('title')} placeholder="Accounts executive" />
-        <div className="row">
-          <TextField label="Phone" type="tel" value={data.phone} onChange={set('phone')} placeholder="98765 43210" />
-          <TextField label="Email" type="email" value={data.email} onChange={set('email')} />
-        </div>
-        <TextField label="City" value={data.city} onChange={set('city')} placeholder="Pune" />
-        <TextField label="Profile" value={data.summary} onChange={set('summary')} multiline rows={3} placeholder="Two or three lines about what you do best." />
+      <Group title="About you" icon={<User />} hint="Your name and how to reach you." done={anyFilled(data.name) && anyFilled(data.phone, data.email)}>
+        <Field label="Full name" value={data.name} onChange={set('name')} kind="name" required placeholder="e.g. Priya Sharma" />
+        <Field label="Job title" value={data.title} onChange={set('title')} placeholder="e.g. Accounts executive" />
+        <FieldRow>
+          <Field label="Phone" kind="phone" value={data.phone} onChange={set('phone')} />
+          <Field label="Email" kind="email" value={data.email} onChange={set('email')} />
+        </FieldRow>
+        <Field label="City" value={data.city} onChange={set('city')} kind="name" placeholder="e.g. Pune" />
+        <Field label="Profile" value={data.summary} onChange={set('summary')} kind="multiline" rows={3} hint="Two or three lines about what you do best." />
       </Group>
 
-      <Group title="Experience">
-        {experience.map((job, index) => (
-          <div key={index} className="ps-block">
-            <TextField label="Role" value={job.role} onChange={setJob(index, 'role')} />
-            <TextField label="Company" value={job.company} onChange={setJob(index, 'company')} />
-            <div className="row">
-              <TextField label="From" value={job.from} onChange={setJob(index, 'from')} placeholder="2021" />
-              <TextField label="To" value={job.to} onChange={setJob(index, 'to')} placeholder="Present" />
-            </div>
-            <TextField label="What you did" hint="one point per line" value={job.points} onChange={setJob(index, 'points')} multiline rows={3} />
-            {experience.length > 1 ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setData((current) => ({ ...current, experience: current.experience.filter((_, i) => i !== index) }))}>
-                <Trash2 size={16} /> Remove this job
-              </button>
-            ) : null}
-          </div>
-        ))}
-        {experience.length < MAX_ROWS ? (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setData((current) => ({ ...current, experience: [...experience, { ...EMPTY_JOB }] }))}>
-            <Plus size={18} /> Add a job
-          </button>
-        ) : null}
+      <Group title="Experience" icon={<Briefcase />} hint="Latest job first. Use the arrows to reorder." badge={`${experience.length} of ${MAX_ROWS}`} done={experience.some((job) => anyFilled(job.role, job.company))}>
+        <RepeatRows
+          items={experience}
+          onChange={setJobs}
+          keyOf={(_, index) => `job-${index}`}
+          make={() => ({ ...EMPTY_JOB })}
+          duplicate={(job) => ({ ...job })}
+          addLabel="Add a job"
+          noun="job"
+          max={MAX_ROWS}
+          min={1}
+          renderRow={(job, _index, update) => (
+            <>
+              <FieldRow>
+                <Field label="Role" value={job.role} onChange={(role) => update({ role })} placeholder="e.g. Cashier" />
+                <Field label="Company" value={job.company} onChange={(company) => update({ company })} kind="name" />
+              </FieldRow>
+              <FieldRow>
+                <Field label="From" value={job.from} onChange={(from) => update({ from })} placeholder="2021" />
+                <Field label="To" value={job.to} onChange={(to) => update({ to })} placeholder="Present" />
+              </FieldRow>
+              <Field label="What you did" hint="One point per line." value={job.points} onChange={(points) => update({ points })} kind="multiline" rows={3} />
+            </>
+          )}
+        />
       </Group>
 
-      <Group title="Education">
-        {education.map((school, index) => (
-          <div key={index} className="ps-block">
-            <TextField label="Course" value={school.course} onChange={setSchool(index, 'course')} placeholder="B.Com" />
-            <TextField label="College / school" value={school.school} onChange={setSchool(index, 'school')} />
-            <div className="row">
-              <TextField label="Year" value={school.year} onChange={setSchool(index, 'year')} placeholder="2020" />
-              <TextField label="Marks" value={school.score} onChange={setSchool(index, 'score')} placeholder="72%" />
-            </div>
-            {education.length > 1 ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setData((current) => ({ ...current, education: current.education.filter((_, i) => i !== index) }))}>
-                <Trash2 size={16} /> Remove this course
-              </button>
-            ) : null}
-          </div>
-        ))}
-        {education.length < MAX_ROWS ? (
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setData((current) => ({ ...current, education: [...education, { ...EMPTY_SCHOOL }] }))}>
-            <Plus size={18} /> Add a course
-          </button>
-        ) : null}
+      <Group title="Education" icon={<GraduationCap />} hint="Highest first." badge={`${education.length} of ${MAX_ROWS}`} done={education.some((school) => anyFilled(school.course, school.school))}>
+        <RepeatRows
+          items={education}
+          onChange={setSchools}
+          keyOf={(_, index) => `school-${index}`}
+          make={() => ({ ...EMPTY_SCHOOL })}
+          addLabel="Add a course"
+          noun="course"
+          max={MAX_ROWS}
+          min={1}
+          renderRow={(school, _index, update) => (
+            <>
+              <FieldRow>
+                <Field label="Course" value={school.course} onChange={(course) => update({ course })} placeholder="e.g. B.Com" />
+                <Field label="College / school" value={school.school} onChange={(name) => update({ school: name })} kind="name" />
+              </FieldRow>
+              <FieldRow>
+                <Field label="Year" value={school.year} onChange={(year) => update({ year })} kind="number" maxLength={4} placeholder="2020" />
+                <Field label="Marks" value={school.score} onChange={(score) => update({ score })} placeholder="72%" />
+              </FieldRow>
+            </>
+          )}
+        />
       </Group>
 
-      <Group title="Skills & languages">
-        <TextField label="Skills" hint="separate with commas" value={data.skills} onChange={set('skills')} multiline rows={3} placeholder="Tally, Excel, GST filing" />
-        <TextField label="Languages" value={data.languages} onChange={set('languages')} placeholder="Hindi, English, Marathi" />
+      <Group title="Skills & languages" icon={<Sparkles />} done={anyFilled(data.skills)}>
+        <Field label="Skills" hint="Separate with commas." value={data.skills} onChange={set('skills')} kind="multiline" rows={3} placeholder="Tally, Excel, GST filing" />
+        <Field label="Languages" value={data.languages} onChange={set('languages')} placeholder="Hindi, English, Marathi" />
       </Group>
 
-      <ClearButton
-        question="Clear the resume? Every field and the photo will be emptied."
+      <ClearFormButton
+        what="resume"
+        detail="Every field and the photo will be emptied."
         onClear={() => {
           setData(EMPTY_RESUME);
           setPhoto(null);

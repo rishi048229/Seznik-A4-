@@ -1,0 +1,50 @@
+import type { WebSocket } from 'ws';
+import type { Ctx } from './context';
+
+interface Conn { ws: WebSocket; deviceId: string; unsubscribe: () => void }
+
+/** Open websockets per user. Messages are tiny "something changed" nudges; the pull cursor stays the source of truth. */
+export class StreamRegistry {
+  private conns = new Map<string, Set<Conn>>();
+  constructor(private ctx: Ctx) {}
+
+  count(userId: string) {
+    return this.conns.get(userId)?.size ?? 0;
+  }
+
+  add(userId: string, ws: WebSocket, deviceId: string): boolean {
+    let set = this.conns.get(userId);
+    if (!set) this.conns.set(userId, (set = new Set()));
+    if (set.size >= this.ctx.cfg.limits.maxStreamsPerUser) return false;
+    const conn: Conn = { ws, deviceId, unsubscribe: () => {} };
+    conn.unsubscribe = this.ctx.d.hub.subscribe(userId, (note) => {
+      if (note.deviceId === deviceId) return; // the writer already knows
+      if (ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > 64 * 1024) return; // slow reader: drop the nudge, its next pull catches up
+      if (note.kind === 'print-job') ws.send(JSON.stringify({ t: 'print-job', id: note.jobId, status: note.status, deviceId: note.deviceId }));
+      else ws.send(JSON.stringify({ t: 'changed', seq: note.seq, deviceId: note.deviceId }));
+    });
+    set.add(conn);
+    const drop = () => {
+      conn.unsubscribe();
+      set!.delete(conn);
+      if (!set!.size) this.conns.delete(userId);
+    };
+    ws.on('close', drop);
+    ws.on('error', drop);
+    // ping every 25 s; a client that missed the previous ping is dead
+    let alive = true;
+    ws.on('pong', () => (alive = true));
+    const timer = setInterval(() => {
+      if (!alive) return void ws.terminate();
+      alive = false;
+      ws.ping();
+    }, 25_000);
+    ws.on('close', () => clearInterval(timer));
+    return true;
+  }
+
+  closeUser(userId: string) {
+    for (const c of [...(this.conns.get(userId) ?? [])]) c.ws.close(4401, 'signed out');
+  }
+}

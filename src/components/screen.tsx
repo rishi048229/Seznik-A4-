@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Dimensions, Keyboard, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance, type ViewProps } from 'react-native';
+import { type ReactNode, createContext, use, useEffect, useRef, useState } from 'react';
+import { Dimensions, Keyboard, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance, type ViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -10,6 +10,13 @@ import { FadeIn } from '@/components/fade-in';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Colors, Glass, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
+
+/** Lets a part of the page (the form section jump bar) bring another part into view. */
+type ScreenScroll = { scrollToView: (view: ViewInstance | null) => void };
+const ScreenScrollContext = createContext<ScreenScroll>({ scrollToView: () => undefined });
+export function useScreenScroll() {
+  return use(ScreenScrollContext);
+}
 
 type ScreenProps = ViewProps & {
   title?: string;
@@ -67,6 +74,14 @@ export function Screen({
     };
   }, []);
 
+  /** Scroll so the view's top sits just under the status bar. */
+  function scrollToView(view: ViewInstance | null) {
+    if (!view || !scrollRef.current) return;
+    view.measureInWindow((_x, y) => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + y - insets.top - Spacing.three), animated: true });
+    });
+  }
+
   const content = (
     <FadeIn style={[styles.inner, scroll ? styles.innerScroll : styles.innerFill, style]}>
       {title ? (
@@ -97,7 +112,9 @@ export function Screen({
           {headerRight}
         </View>
       ) : null}
-      <ScreenErrorBoundary>{children}</ScreenErrorBoundary>
+      <ScreenErrorBoundary>
+        <ScreenScrollContext value={{ scrollToView }}>{children}</ScreenScrollContext>
+      </ScreenErrorBoundary>
     </FadeIn>
   );
 

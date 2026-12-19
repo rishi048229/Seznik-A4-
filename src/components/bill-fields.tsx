@@ -6,34 +6,62 @@ import { AppIcon } from '@/components/app-icon';
 import { controlStyles } from '@/components/print-controls';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, themedStyles, byScheme } from '@/constants/theme';
+import { FormField } from '@/components/form/form-field';
 import { STATES, stateName } from '@/lib/bills/gst';
+import type { FieldKind } from '@/lib/forms/fields';
 
-/** A labelled text box in the bill book's style. */
+/**
+ * A labelled text box. Kept for the screens that use it; it is the shared FormField
+ * (src/components/form) with the kind worked out from the keyboard type.
+ */
 export function Field({
   label,
   hint,
   error,
   style,
+  kind,
+  required,
+  validate,
+  action,
+  value,
+  onChangeText,
   ...rest
-}: { label: string; hint?: string; error?: string } & ComponentProps<typeof TextInput>) {
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  kind?: FieldKind;
+  required?: boolean;
+  validate?: (value: string) => string | undefined;
+  action?: { label: string; onPress: () => void };
+} & ComponentProps<typeof TextInput>) {
+  const guessed: FieldKind =
+    kind ??
+    (rest.keyboardType === 'phone-pad'
+      ? 'phone'
+      : rest.keyboardType === 'email-address'
+        ? 'email'
+        : rest.keyboardType === 'decimal-pad'
+          ? 'decimal'
+          : rest.keyboardType === 'number-pad'
+            ? 'number'
+            : rest.multiline
+              ? 'multiline'
+              : 'text');
   return (
-    <View style={styles.field}>
-      <ThemedText type="smallBold">{label}</ThemedText>
-      <TextInput
-        placeholderTextColor={Colors.light.muted}
-        style={[controlStyles.input, rest.multiline && styles.multiline, error ? styles.inputError : null, style]}
-        {...rest}
-      />
-      {error ? (
-        <ThemedText type="caption" style={styles.error}>
-          {error}
-        </ThemedText>
-      ) : hint ? (
-        <ThemedText type="caption" themeColor="textSecondary">
-          {hint}
-        </ThemedText>
-      ) : null}
-    </View>
+    <FormField
+      label={label}
+      hint={hint}
+      error={error}
+      kind={guessed}
+      required={required}
+      validate={validate}
+      action={action}
+      value={value ?? ''}
+      onChangeText={onChangeText ?? (() => undefined)}
+      inputStyle={style}
+      {...rest}
+    />
   );
 }
 

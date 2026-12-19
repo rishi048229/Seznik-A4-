@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
-import { Field } from '@/components/bill-fields';
-import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { ClearFormButton, FieldRow, FormActionBar, FormField, FormSection } from '@/components/form';
+import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
 import { ThemedText } from '@/components/themed-text';
-import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { rupees } from '@/lib/bills/gst';
 import { loadBusiness } from '@/lib/bills/store';
@@ -94,37 +91,39 @@ export default function RentReceiptScreen() {
   }
 
   const footer = (
-    <PrimaryButton
-      label={`Preview & print · ${months.length} receipt${months.length === 1 ? '' : 's'}`}
-      icon="print"
-      onPress={print}
+    <FormActionBar
+      summary={{ label: `${months.length} receipt${months.length === 1 ? '' : 's'}`, value: rupees(amount * months.length) }}
+      primary={{ label: 'Preview & print', icon: 'print', onPress: print }}
     />
   );
 
   return (
     <Screen title="Rent receipts" eyebrow="Office forms" subtitle="One receipt for each month, ready for the landlord to sign. Useful for HRA claims." tabBar={false} footer={footer}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
-        <SettingGroup title="Design">
-          <TemplatePicker options={RENT_OPTIONS} value={template} onChange={setTemplate} />
-        </SettingGroup>
-      </Animated.View>
-
-      <View style={controlStyles.card}>
-        <Field label="Tenant name" value={tenant} onChangeText={setTenant} autoCapitalize="words" />
-        <Field label="Landlord name" value={landlord} onChangeText={setLandlord} autoCapitalize="words" />
-        <Field
+      <FormSection id="people" title="Tenant & landlord" hint="Names exactly as on your HRA claim." icon="people-outline">
+        <FieldRow>
+          <FormField label="Tenant name" value={tenant} onChangeText={setTenant} kind="name" required />
+          <FormField label="Landlord name" value={landlord} onChangeText={setLandlord} kind="name" required />
+        </FieldRow>
+        <FormField
           label="Landlord PAN"
           value={landlordPan}
-          onChangeText={(value) => setLandlordPan(value.toUpperCase())}
-          autoCapitalize="characters"
-          maxLength={10}
-          hint={yearly > 100000 ? 'Needed for HRA when yearly rent is above ₹1 lakh.' : 'Optional.'}
+          onChangeText={setLandlordPan}
+          kind="pan"
+          required={yearly > 100000}
+          hint={yearly > 100000 ? 'Needed for HRA when yearly rent is above ₹1 lakh.' : 'Optional below ₹1 lakh a year.'}
         />
-        <Field label="Rented house address" value={address} onChangeText={setAddress} multiline />
-        <Field label="Monthly rent (₹)" value={rent} onChangeText={setRent} keyboardType="decimal-pad" hint={amount ? `${rupees(amount)} a month · ${rupees(yearly)} a year` : undefined} />
-      </View>
+        <FormField label="Rented house address" value={address} onChangeText={setAddress} kind="multiline" placeholder="Flat, building, area, city" />
+      </FormSection>
 
-      <View style={controlStyles.card}>
+      <FormSection id="rent" title="Rent & months" hint="One receipt is made for every month in the range." icon="calendar-outline">
+        <FormField
+          label="Monthly rent"
+          value={rent}
+          onChangeText={setRent}
+          kind="currency"
+          required
+          hint={amount ? `${rupees(amount)} a month · ${rupees(yearly)} a year` : undefined}
+        />
         <SettingGroup title="From month">
           <MonthPicker value={start} onMove={moveStart} />
         </SettingGroup>
@@ -138,9 +137,12 @@ export default function RentReceiptScreen() {
             onChange={setMode}
           />
         </SettingGroup>
-      </View>
+      </FormSection>
 
-      <View style={controlStyles.card}>
+      <FormSection id="page" title="Page & design" icon="color-palette-outline">
+        <SettingGroup title="Design">
+          <TemplatePicker options={RENT_OPTIONS} value={template} onChange={setTemplate} />
+        </SettingGroup>
         <SettingGroup title="Receipts per page">
           <Segmented
             options={[
@@ -155,7 +157,18 @@ export default function RentReceiptScreen() {
         {signature.length ? (
           <ToggleRow title="Print my saved signature" hint="From your bill book business details." icon="create" value={useSignature} onChange={setUseSignature} />
         ) : null}
-      </View>
+      </FormSection>
+
+      <ClearFormButton
+        what="rent receipt"
+        onClear={() => {
+          setTenant('');
+          setLandlord('');
+          setLandlordPan('');
+          setAddress('');
+          setRent('');
+        }}
+      />
     </Screen>
   );
 }

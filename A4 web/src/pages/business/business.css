@@ -43,3 +43,4 @@
 .biz-note-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); }
 .biz-note-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .biz-note-item svg.code { flex: none; }
+.repeat .biz-money-row { grid-template-columns: minmax(0, 1fr) 150px; align-items: end; }

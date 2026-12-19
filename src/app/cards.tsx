@@ -3,17 +3,17 @@ import AsyncStorage from '@/lib/sync/synced-storage';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Chip } from '@/components/chip';
-import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
+import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
+import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { TemplatePicker, type TemplateOption, type ThumbSpec } from '@/components/template-picker';
-import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
@@ -191,42 +191,41 @@ export default function CardsScreen() {
       subtitle="Festival greetings and invitations in Hindi and English, with line-art borders that print sharp in black."
       tabBar={false}
       backdrop="quiet"
-      footer={<PrimaryButton label="Print card" icon="print" onPress={print} disabled={busy} />}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
-        <View style={controlStyles.card}>
-          <SettingGroup title="Occasion">
-            <View style={styles.chips}>
-              {CARD_OCCASIONS.map((item) => (
-                <Chip
-                  key={item.id}
-                  label={item.label}
-                  icon={OCCASION_ICONS[item.id]}
-                  selected={item.id === occasionId}
-                  onPress={() => pickOccasion(item.id)}
-                />
-              ))}
-            </View>
-          </SettingGroup>
-        </View>
+      footer={<FormActionBar summary={{ label: 'Card', value: occasion.en }} primary={{ label: 'Preview & print', icon: 'print', busy, onPress: print }} />}>
+      <FormSections>
+        <FormJumpBar
+          items={[
+            { id: 'occasion', title: 'Occasion', done: true },
+            { id: 'design', title: 'Design', done: true },
+            { id: 'words', title: 'Words', done: Boolean(message.trim()) },
+            { id: 'invite', title: 'Event', done: withInvite && Boolean(invite.names.trim() || invite.date.trim()) },
+            { id: 'photo', title: 'Photo', done: Boolean(photo) },
+          ]}
+        />
 
-        <View style={controlStyles.card}>
-          <SettingGroup title="Design" note="Every design works for every occasion and card size.">
+        <FormSection id="occasion" title="Occasion" hint="Sets the heading, message and drawing." icon="gift-outline">
+          <View style={styles.chips}>
+            {CARD_OCCASIONS.map((item) => (
+              <Chip key={item.id} label={item.label} icon={OCCASION_ICONS[item.id]} selected={item.id === occasionId} onPress={() => pickOccasion(item.id)} />
+            ))}
+          </View>
+        </FormSection>
+
+        <FormSection id="design" title="Design & size" hint="Every design works for every occasion and card size." icon="color-palette-outline">
+          <SettingGroup title="Design">
             <TemplatePicker options={styleOptions(format)} value={style} onChange={pickStyle} />
           </SettingGroup>
-        </View>
-
-        <View style={controlStyles.card}>
           <SettingGroup title="Language">
             <Segmented options={LANGUAGE_OPTIONS} value={language} onChange={pickLanguage} />
           </SettingGroup>
           <SettingGroup title="Card size" note={FORMAT_NOTES[format]}>
             <Segmented options={FORMAT_OPTIONS} value={format} onChange={setFormat} />
           </SettingGroup>
-        </View>
+        </FormSection>
 
-        <View style={controlStyles.card}>
-          <SettingGroup title="Heading">
-            {occasion.variants ? (
+        <FormSection id="words" title="Words" hint="Heading, your message and who it is from." icon="create-outline">
+          {occasion.variants ? (
+            <SettingGroup title="Heading ideas">
               <View style={styles.chips}>
                 {[{ en: occasion.en, hi: occasion.hi }, ...occasion.variants].map((variant) => (
                   <Chip
@@ -237,153 +236,68 @@ export default function CardsScreen() {
                   />
                 ))}
               </View>
-            ) : null}
-            {language !== 'hi' ? (
-              <TextInput
-                value={heading}
-                onChangeText={setHeading}
-                placeholder="Happy Diwali"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-                accessibilityLabel="Heading in English"
-              />
-            ) : null}
-            {language !== 'en' ? (
-              <TextInput
-                value={headingHi}
-                onChangeText={setHeadingHi}
-                placeholder="शुभ दीपावली"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-                accessibilityLabel="Heading in Hindi"
-              />
-            ) : null}
-          </SettingGroup>
-          <SettingGroup title="Message" note="Each line prints as its own line.">
-            <TextInput
-              value={message}
-              onChangeText={setMessage}
-              multiline
-              placeholder="Your wishes"
-              placeholderTextColor={Colors.light.muted}
-              style={[controlStyles.input, styles.multiline]}
-              accessibilityLabel="Message"
-            />
-          </SettingGroup>
-          <SettingGroup title={withInvite ? 'Invited by' : 'From'}>
-            <TextInput
-              value={from}
-              onChangeText={setFrom}
-              placeholder="Sharma family"
-              placeholderTextColor={Colors.light.muted}
-              style={controlStyles.input}
-              accessibilityLabel="From"
-            />
-          </SettingGroup>
-        </View>
+            </SettingGroup>
+          ) : null}
+          {language !== 'hi' ? <FormField label="Heading (English)" value={heading} onChangeText={setHeading} placeholder="Happy Diwali" autoCapitalize="words" /> : null}
+          {language !== 'en' ? <FormField label="Heading (Hindi)" value={headingHi} onChangeText={setHeadingHi} placeholder="शुभ दीपावली" /> : null}
+          <FormField label="Message" value={message} onChangeText={setMessage} kind="multiline" placeholder="Your wishes" hint="Each line prints as its own line." />
+          <FormField label={withInvite ? 'Invited by' : 'From'} value={from} onChangeText={setFrom} kind="name" placeholder="Sharma family" />
+        </FormSection>
 
-        <View style={controlStyles.card}>
-          <ToggleRow
-            title="Event details"
-            hint="Names, date, time, venue and RSVP, for an invitation"
-            icon="calendar"
-            value={withInvite}
-            onChange={setWithInvite}
-          />
+        <FormSection id="invite" title="Invitation" hint="Names, date, time, venue and RSVP." icon="calendar-outline">
+          <ToggleRow title="Add event details" hint="Turns the card into an invitation." icon="calendar" value={withInvite} onChange={setWithInvite} />
           {withInvite ? (
             <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.fields}>
-              <Field label={occasionId === 'wedding' ? 'Bride and groom' : 'Names'} value={invite.names} onChange={setField('names')} placeholder={occasionId === 'wedding' ? 'Rahul & Priya' : 'Aarav turns 5'} />
-              <View style={styles.row}>
-                <Field label="Date" value={invite.date} onChange={setField('date')} placeholder="Sun, 14 Feb 2027" flex />
-                <Field label="Time" value={invite.time} onChange={setField('time')} placeholder="7 pm onwards" flex />
-              </View>
-              <Field label="Venue" value={invite.venue} onChange={setField('venue')} placeholder="Hall name, area, city" multiline />
-              <Field label="RSVP / contact" value={invite.rsvp} onChange={setField('rsvp')} placeholder="98765 43210" />
+              <FormField
+                label={occasionId === 'wedding' ? 'Bride and groom' : 'Names'}
+                value={invite.names}
+                onChangeText={setField('names')}
+                kind="name"
+                placeholder={occasionId === 'wedding' ? 'Rahul & Priya' : 'Aarav turns 5'}
+              />
+              <FieldRow>
+                <FormField label="Date" value={invite.date} onChangeText={setField('date')} placeholder="Sun, 14 Feb 2027" />
+                <FormField label="Time" value={invite.time} onChangeText={setField('time')} placeholder="7 pm onwards" />
+              </FieldRow>
+              <FormField label="Venue" value={invite.venue} onChangeText={setField('venue')} kind="multiline" placeholder="Hall name, area, city" />
+              <FormField label="RSVP / contact" value={invite.rsvp} onChangeText={setField('rsvp')} placeholder="98765 43210" />
             </Animated.View>
           ) : null}
-        </View>
+        </FormSection>
 
-        <View style={controlStyles.card}>
-          <SettingGroup title="Photo on the front" note="Optional. Prints in black and white in place of the drawing.">
-            {photo ? (
-              <View style={styles.photoRow}>
-                <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" />
-                <View style={styles.flex}>
-                  <PrimaryButton label="Change" icon="images" variant="secondary" onPress={() => void addPhoto()} />
-                </View>
-                <AnimatedPressable accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} style={styles.remove}>
-                  <AppIcon name="close" size={20} color={Colors.light.text} />
-                </AnimatedPressable>
+        <FormSection
+          id="photo"
+          title="Photo on the front"
+          hint="Prints in black and white in place of the drawing."
+          icon="image-outline"
+          optional={{ addLabel: 'Add a photo to the front', filled: Boolean(photo) }}>
+          {photo ? (
+            <View style={styles.photoRow}>
+              <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" />
+              <View style={styles.flex}>
+                <PrimaryButton label="Change" icon="images" variant="secondary" onPress={() => void addPhoto()} />
               </View>
-            ) : (
-              <PrimaryButton label="Add a photo" icon="image" variant="secondary" onPress={() => void addPhoto()} disabled={busy} />
-            )}
-          </SettingGroup>
-        </View>
-      </Animated.View>
+              <AnimatedPressable accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} style={styles.remove}>
+                <AppIcon name="close" size={20} color={Colors.light.text} />
+              </AnimatedPressable>
+            </View>
+          ) : (
+            <PrimaryButton label="Choose a photo" icon="image" variant="secondary" onPress={() => void addPhoto()} disabled={busy} />
+          )}
+        </FormSection>
+      </FormSections>
     </Screen>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-  multiline,
-  flex,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  multiline?: boolean;
-  flex?: boolean;
-}) {
-  return (
-    <View style={[styles.field, flex && styles.flex]}>
-      <ThemedText type="caption" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor={Colors.light.muted}
-        multiline={multiline}
-        style={[controlStyles.input, multiline && styles.multilineSmall]}
-        accessibilityLabel={label}
-      />
-    </View>
   );
 }
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-  stack: {
-    gap: Spacing.three,
-  },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
-  multiline: {
-    minHeight: 110,
-    textAlignVertical: 'top',
-  },
-  multilineSmall: {
-    minHeight: 64,
-    textAlignVertical: 'top',
-  },
   fields: {
-    gap: Spacing.two,
-  },
-  field: {
-    gap: 4,
-  },
-  row: {
-    flexDirection: 'row',
     gap: Spacing.two,
   },
   flex: {

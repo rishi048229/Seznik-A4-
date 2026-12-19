@@ -3,18 +3,16 @@ import AsyncStorage from '@/lib/sync/synced-storage';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Field } from '@/components/bill-fields';
-import { SettingGroup, controlStyles } from '@/components/print-controls';
+import { ClearFormButton, FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections, RepeatRows } from '@/components/form';
+import { SettingGroup } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { TemplatePicker, type TemplateOption } from '@/components/template-picker';
-import { ThemedText } from '@/components/themed-text';
-import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import { pickPhotos, toDataUri } from '@/lib/printables/image-data';
+import { anyFilled } from '@/lib/forms/fields';
 import {
   EMPTY_JOB,
   EMPTY_RESUME,
@@ -74,10 +72,8 @@ export default function ResumeScreen() {
   }, [loaded, data, template, photo]);
 
   const set = (key: TextKey) => (value: string) => setData((current) => ({ ...current, [key]: value }));
-  const setJob = (index: number, key: keyof ResumeJob) => (value: string) =>
-    setData((current) => ({ ...current, experience: current.experience.map((job, i) => (i === index ? { ...job, [key]: value } : job)) }));
-  const setSchool = (index: number, key: keyof ResumeSchool) => (value: string) =>
-    setData((current) => ({ ...current, education: current.education.map((school, i) => (i === index ? { ...school, [key]: value } : school)) }));
+  const setJobs = (experience: ResumeJob[]) => setData((current) => ({ ...current, experience }));
+  const setSchools = (education: ResumeSchool[]) => setData((current) => ({ ...current, education }));
 
   async function choosePhoto() {
     const [picked] = await pickPhotos();
@@ -85,6 +81,10 @@ export default function ResumeScreen() {
   }
 
   async function print() {
+    if (!data.name.trim()) {
+      Alert.alert('Add your name first', 'A resume needs your name at the top.');
+      return;
+    }
     setBusy(true);
     try {
       let photoData: string | undefined;
@@ -107,127 +107,113 @@ export default function ResumeScreen() {
     }
   }
 
-  const footer = <PrimaryButton label={busy ? 'Preparing…' : 'Preview & print'} icon="print" disabled={busy} onPress={() => void print()} />;
+  const footer = <FormActionBar primary={{ label: 'Preview & print', icon: 'print', busy, onPress: () => void print() }} />;
+  const jobsFilled = data.experience.some((job) => anyFilled(job.role, job.company, job.points));
+  const schoolsFilled = data.education.some((school) => anyFilled(school.course, school.school));
 
   return (
     <Screen title="Resume" eyebrow="Documents" subtitle="A clean one-page resume in black and white. Empty parts are left out." tabBar={false} footer={footer}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
-        <SettingGroup title="Design">
-          <TemplatePicker options={RESUME_DESIGNS} value={template} onChange={setTemplate} />
-        </SettingGroup>
-        <SettingGroup title="Photo" note="Optional. Many jobs do not need one.">
+      <FormSections>
+        <FormJumpBar
+          items={[
+            { id: 'design', title: 'Design', done: true },
+            { id: 'you', title: 'About you', done: anyFilled(data.name) && anyFilled(data.phone, data.email) },
+            { id: 'work', title: 'Experience', done: jobsFilled },
+            { id: 'study', title: 'Education', done: schoolsFilled },
+            { id: 'skills', title: 'Skills', done: anyFilled(data.skills) },
+          ]}
+        />
+
+        <FormSection id="design" title="Design" hint="Pick a layout. Everything prints in black and white." icon="color-palette-outline">
+          <SettingGroup title="Layout">
+            <TemplatePicker options={RESUME_DESIGNS} value={template} onChange={setTemplate} />
+          </SettingGroup>
+        </FormSection>
+
+        <FormSection id="photo" title="Photo" hint="Optional. Many jobs do not need one." icon="image-outline" optional={{ addLabel: 'Add a photo', filled: Boolean(photo) }}>
           <View style={styles.photoRow}>
             {photo ? <Image source={{ uri: photo.uri }} style={styles.photo} contentFit="cover" /> : null}
             <View style={styles.photoButtons}>
-              <PrimaryButton label={photo ? 'Change photo' : 'Add photo'} icon="image" variant="secondary" onPress={() => void choosePhoto()} />
+              <PrimaryButton label={photo ? 'Change photo' : 'Choose photo'} icon="image" variant="secondary" onPress={() => void choosePhoto()} />
               {photo ? <PrimaryButton label="Remove" icon="trash" variant="ghost" onPress={() => setPhoto(null)} /> : null}
             </View>
           </View>
-        </SettingGroup>
-      </Animated.View>
+        </FormSection>
 
-      <View style={controlStyles.card}>
-        <ThemedText type="subheading">About you</ThemedText>
-        <Field label="Full name" value={data.name} onChangeText={set('name')} autoCapitalize="words" />
-        <Field label="Job title" value={data.title} onChangeText={set('title')} placeholder="Accounts executive" />
-        <Field label="Phone" value={data.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
-        <Field label="Email" value={data.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none" />
-        <Field label="City" value={data.city} onChangeText={set('city')} />
-        <Field label="Profile" value={data.summary} onChangeText={set('summary')} multiline hint="Two or three lines about what you do best." />
-      </View>
+        <FormSection id="you" title="About you" hint="Your name and how to reach you." icon="person-outline">
+          <FormField label="Full name" value={data.name} onChangeText={set('name')} kind="name" required placeholder="e.g. Priya Sharma" />
+          <FormField label="Job title" value={data.title} onChangeText={set('title')} placeholder="e.g. Accounts executive" />
+          <FieldRow>
+            <FormField label="Phone" value={data.phone} onChangeText={set('phone')} kind="phone" />
+            <FormField label="City" value={data.city} onChangeText={set('city')} kind="name" placeholder="e.g. Pune" />
+          </FieldRow>
+          <FormField label="Email" value={data.email} onChangeText={set('email')} kind="email" />
+          <FormField label="Profile" value={data.summary} onChangeText={set('summary')} kind="multiline" hint="Two or three lines about what you do best." />
+        </FormSection>
 
-      <View style={controlStyles.card}>
-        <ThemedText type="subheading">Experience</ThemedText>
-        {data.experience.map((job, index) => (
-          <View key={index} style={[styles.block, index > 0 && styles.blockLine]}>
-            <Field label="Role" value={job.role} onChangeText={setJob(index, 'role')} />
-            <Field label="Company" value={job.company} onChangeText={setJob(index, 'company')} />
-            <View style={styles.pair}>
-              <View style={styles.flex}>
-                <Field label="From" value={job.from} onChangeText={setJob(index, 'from')} placeholder="2021" />
+        <FormSection id="work" title="Experience" hint="Latest job first. Use the arrows to reorder." icon="briefcase-outline" badge={`${data.experience.length} of ${MAX_ROWS}`}>
+          <RepeatRows
+            items={data.experience}
+            onChange={setJobs}
+            keyOf={(_, index) => `job-${index}`}
+            make={() => ({ ...EMPTY_JOB })}
+            duplicate={(job) => ({ ...job })}
+            addLabel="Add a job"
+            noun="job"
+            max={MAX_ROWS}
+            min={1}
+            renderRow={(job, _index, update) => (
+              <View style={styles.block}>
+                <FieldRow>
+                  <FormField label="Role" value={job.role} onChangeText={(role) => update({ role })} placeholder="e.g. Cashier" />
+                  <FormField label="Company" value={job.company} onChangeText={(company) => update({ company })} kind="name" />
+                </FieldRow>
+                <FieldRow>
+                  <FormField label="From" value={job.from} onChangeText={(from) => update({ from })} placeholder="2021" />
+                  <FormField label="To" value={job.to} onChangeText={(to) => update({ to })} placeholder="Present" />
+                </FieldRow>
+                <FormField label="What you did" value={job.points} onChangeText={(points) => update({ points })} kind="multiline" hint="One point per line." />
               </View>
-              <View style={styles.flex}>
-                <Field label="To" value={job.to} onChangeText={setJob(index, 'to')} placeholder="Present" />
-              </View>
-            </View>
-            <Field label="What you did" value={job.points} onChangeText={setJob(index, 'points')} multiline hint="One point per line." />
-            {data.experience.length > 1 ? (
-              <PrimaryButton
-                label="Remove this job"
-                icon="trash"
-                variant="ghost"
-                onPress={() => setData((current) => ({ ...current, experience: current.experience.filter((_, i) => i !== index) }))}
-              />
-            ) : null}
-          </View>
-        ))}
-        {data.experience.length < MAX_ROWS ? (
-          <PrimaryButton
-            label="Add a job"
-            icon="add"
-            variant="secondary"
-            onPress={() => setData((current) => ({ ...current, experience: [...current.experience, { ...EMPTY_JOB }] }))}
+            )}
           />
-        ) : null}
-      </View>
+        </FormSection>
 
-      <View style={controlStyles.card}>
-        <ThemedText type="subheading">Education</ThemedText>
-        {data.education.map((school, index) => (
-          <View key={index} style={[styles.block, index > 0 && styles.blockLine]}>
-            <Field label="Course" value={school.course} onChangeText={setSchool(index, 'course')} placeholder="B.Com" />
-            <Field label="College / school" value={school.school} onChangeText={setSchool(index, 'school')} />
-            <View style={styles.pair}>
-              <View style={styles.flex}>
-                <Field label="Year" value={school.year} onChangeText={setSchool(index, 'year')} placeholder="2020" />
+        <FormSection id="study" title="Education" hint="Highest first." icon="school-outline" badge={`${data.education.length} of ${MAX_ROWS}`}>
+          <RepeatRows
+            items={data.education}
+            onChange={setSchools}
+            keyOf={(_, index) => `school-${index}`}
+            make={() => ({ ...EMPTY_SCHOOL })}
+            addLabel="Add a course"
+            noun="course"
+            max={MAX_ROWS}
+            min={1}
+            renderRow={(school, _index, update) => (
+              <View style={styles.block}>
+                <FormField label="Course" value={school.course} onChangeText={(course) => update({ course })} placeholder="e.g. B.Com" />
+                <FormField label="College / school" value={school.school} onChangeText={(name) => update({ school: name })} kind="name" />
+                <FieldRow>
+                  <FormField label="Year" value={school.year} onChangeText={(year) => update({ year })} kind="number" placeholder="2020" maxLength={4} />
+                  <FormField label="Marks" value={school.score} onChangeText={(score) => update({ score })} placeholder="72%" />
+                </FieldRow>
               </View>
-              <View style={styles.flex}>
-                <Field label="Marks" value={school.score} onChangeText={setSchool(index, 'score')} placeholder="72%" />
-              </View>
-            </View>
-            {data.education.length > 1 ? (
-              <PrimaryButton
-                label="Remove this course"
-                icon="trash"
-                variant="ghost"
-                onPress={() => setData((current) => ({ ...current, education: current.education.filter((_, i) => i !== index) }))}
-              />
-            ) : null}
-          </View>
-        ))}
-        {data.education.length < MAX_ROWS ? (
-          <PrimaryButton
-            label="Add a course"
-            icon="add"
-            variant="secondary"
-            onPress={() => setData((current) => ({ ...current, education: [...current.education, { ...EMPTY_SCHOOL }] }))}
+            )}
           />
-        ) : null}
-      </View>
+        </FormSection>
 
-      <View style={controlStyles.card}>
-        <ThemedText type="subheading">Skills & languages</ThemedText>
-        <Field label="Skills" value={data.skills} onChangeText={set('skills')} multiline hint="Separate with commas: Tally, Excel, GST filing" />
-        <Field label="Languages" value={data.languages} onChangeText={set('languages')} hint="Hindi, English, Marathi" />
-      </View>
+        <FormSection id="skills" title="Skills & languages" icon="sparkles-outline">
+          <FormField label="Skills" value={data.skills} onChangeText={set('skills')} kind="multiline" hint="Separate with commas: Tally, Excel, GST filing" />
+          <FormField label="Languages" value={data.languages} onChangeText={set('languages')} placeholder="Hindi, English, Marathi" />
+        </FormSection>
+      </FormSections>
 
-      <PrimaryButton
-        label="Clear everything"
-        icon="trash"
-        variant="ghost"
-        onPress={() =>
-          Alert.alert('Clear the resume?', 'Every field and the photo will be emptied.', [
-            { text: 'Keep', style: 'cancel' },
-            {
-              text: 'Clear',
-              style: 'destructive',
-              onPress: () => {
-                setData(EMPTY_RESUME);
-                setPhoto(null);
-              },
-            },
-          ])
-        }
+      <ClearFormButton
+        what="resume"
+        detail="Every field and the photo will be emptied."
+        onClear={() => {
+          setData(EMPTY_RESUME);
+          setPhoto(null);
+        }}
       />
     </Screen>
   );
@@ -239,8 +225,5 @@ const styles = themedStyles(() =>
   photo: { width: 72, height: 90, borderRadius: 8, borderWidth: 1, borderColor: Colors.light.text },
   photoButtons: { flex: 1, gap: Spacing.two },
   block: { gap: Spacing.two },
-  blockLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.light.text, paddingTop: Spacing.three },
-  pair: { flexDirection: 'row', gap: Spacing.two },
-  flex: { flex: 1 },
 })
 );

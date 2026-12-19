@@ -1,10 +1,12 @@
 import { CloudOff, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, type NavigateFunction } from 'react-router';
+import { type NavigateFunction } from 'react-router';
+import { useReducedMotion } from 'motion/react';
 
 import type { AuthNext } from '@/lib/sync/core/controller';
-import { AuthError, NetworkError } from '@/lib/sync/core/errors';
-import { PageHead } from '~/components/ui';
+import { ApiError, AuthError, authErrorFrom, NetworkError, OfflineModeError } from '@/lib/sync/core/errors';
+import { AuthScene, SCENE_TIMING, type SceneDone } from '~/components/auth-scene/AuthScene';
+import { GhostButton, SceneError } from '~/components/auth-scene/fields';
 import { cloudConfigured } from '~/lib/sync/config';
 import { startSync, syncController } from '~/lib/sync/manager';
 import './account.css';
@@ -12,6 +14,8 @@ import './account.css';
 /** Plain words for whatever went wrong while signing in. */
 export function authMessage(error: unknown): string {
   if (error instanceof AuthError) return error.message;
+  if (error instanceof ApiError) return authErrorFrom(error.status, error.code, error.message, error.retryAfterSec).message;
+  if (error instanceof OfflineModeError) return 'Cloud sync is off. Sign in to turn it on.';
   if (error instanceof NetworkError) return 'No internet connection. Try again when you are online.';
   return 'Something went wrong. Please try again.';
 }
@@ -43,13 +47,9 @@ export function useAction() {
   return { busy, error, run };
 }
 
+/** The step's error, read out; the scene stamps REJECTED at the same time. */
 export function ErrorText({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <p className="auth-error" role="alert">
-      {message}
-    </p>
-  );
+  return <SceneError message={message} />;
 }
 
 /** After a step succeeds: more input needed, or signed in. */
@@ -60,8 +60,52 @@ export function goNext(navigate: NavigateFunction, next: AuthNext) {
   else navigate('/account', { replace: true });
 }
 
-/** The centred card every sign-in step sits in. */
-export function AuthCard({ title, caption, back = '/auth', children }: { title: string; caption?: string; back?: string; children: ReactNode }) {
+/** How long to let the scene's finish play before moving on. */
+function finishMs(kind: 'signed' | 'sent', reduced: boolean) {
+  if (reduced) return kind === 'signed' ? SCENE_TIMING.reducedSigned : SCENE_TIMING.reducedSent;
+  return kind === 'signed' ? SCENE_TIMING.signed : SCENE_TIMING.sent;
+}
+
+/** The scene's stamp for where a step leads: signed in, or a code went out. */
+export function nextKind(next: AuthNext): 'signed' | 'sent' {
+  return next.next === 'done' ? 'signed' : 'sent';
+}
+
+/**
+ * Plays the scene's finish (SIGNED IN + paper plane, or a SENT stamp), then runs `then`.
+ * Call it inside action.run so the button stays busy and nothing can be pressed twice meanwhile.
+ */
+export function useFinish() {
+  const [done, setDone] = useState<SceneDone>(null);
+  const reduced = !!useReducedMotion();
+  const finish = useCallback(
+    async (kind: 'signed' | 'sent', then: () => void) => {
+      setDone(kind);
+      await new Promise((resolve) => setTimeout(resolve, finishMs(kind, reduced)));
+      then();
+      setDone(null);
+    },
+    [reduced],
+  );
+  return { done, finish };
+}
+
+type AuthCardProps = {
+  title: string;
+  caption?: ReactNode;
+  back?: string | null;
+  /** Changing it turns the sheet over (a new step on the same page). Defaults to the title. */
+  screenKey?: string;
+  busy?: boolean;
+  error?: string | null;
+  done?: SceneDone;
+  doneTitle?: string;
+  doneSub?: string;
+  children: ReactNode;
+};
+
+/** Every sign-in step: the Stamped Stack scene with the step on its front sheet. */
+export function AuthCard({ title, caption, back = '/auth', screenKey, busy, error, done, doneTitle, doneSub, children }: AuthCardProps) {
   useEffect(() => {
     void startSync();
     return () => {
@@ -72,11 +116,12 @@ export function AuthCard({ title, caption, back = '/auth', children }: { title: 
     };
   }, []);
   return (
-    <div className="auth-page">
-      <PageHead title={title} caption={caption} back={back} eyebrow="Account" />
-      <div className="glass-card auth-card fade-in">{cloudConfigured ? children : <NotSetUp />}</div>
+    <div className="auth-scene-page fade-in">
+      <AuthScene screenKey={screenKey ?? title} title={cloudConfigured ? title : 'Cloud sync'} sub={cloudConfigured ? caption : undefined} back={back} busy={busy} error={error} done={done} doneTitle={doneTitle} doneSub={doneSub}>
+        {cloudConfigured ? children : <NotSetUp />}
+      </AuthScene>
       {cloudConfigured ? (
-        <p className="caption auth-foot">
+        <p className="as-trust">
           <ShieldCheck size={14} /> Your files are sent over an encrypted connection and only you can open them.
         </p>
       ) : null}
@@ -91,9 +136,7 @@ export function NotSetUp() {
       <CloudOff size={30} />
       <b>Cloud sync is not set up yet</b>
       <p className="small muted">Everything you make stays in this browser, as before. Nothing is sent anywhere.</p>
-      <Link to="/studio" className="btn btn-primary btn-sm">
-        Back to Studio
-      </Link>
+      <GhostButton to="/studio">Back to Studio</GhostButton>
     </div>
   );
 }

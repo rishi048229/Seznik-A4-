@@ -24,7 +24,7 @@ export const MODELS: Record<ModelId, PrinterModel> = {
   // A4 Lite / A80 / C80: (216 - 8) mm × 8 dots/mm. 200 dpi, as in the PrintSDK 70.1 vendor demo (YXSDK.dpi = 8). 12 dots/mm printed pages 1.5x too big.
   A80: { id: 'A80', label: 'A4 Lite', key: 'G0Z211', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
   // TEJ / Y50. (216 - 8) mm × 8 dots/mm. The phone app uses the same rule; not checked on a printer.
-  Y50: { id: 'Y50', label: 'TEJ', key: 'Z212', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
+  Y50: { id: 'Y50', label: 'A4 HD', key: 'Z212', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
   // TSPL label printers: 100 mm labels at 8 dots/mm.
   TSPL: { id: 'TSPL', label: 'Label printer', key: 'TP3Z431', paperWidthMm: 100, dotsPerMm: 8, pageWidthDots: 800, language: 'tspl' },
 };
@@ -37,7 +37,8 @@ export function baseName(name: string) {
 /** Same rule as A80Printer.modelFor in the phone app (and the vendor demo's YXSDK.newInstance). */
 export function modelFor(btName: string | null | undefined): PrinterModel {
   const name = baseName(btName ?? '').toUpperCase();
-  if (name.startsWith('SEZNIK-TEJ') || name.startsWith('Y50') || name.includes('TEJ')) return MODELS.Y50;
+  // A4 HD is the TEJ / Y50 family; checked before the A4 rule below because an "A4HD" name also contains "A4".
+  if (name.startsWith('SEZNIK-TEJ') || name.startsWith('Y50') || name.includes('TEJ') || name.includes('HD')) return MODELS.Y50;
   if (
     name.startsWith('SEZNIK_A4LITE') ||
     name.startsWith('A80') ||

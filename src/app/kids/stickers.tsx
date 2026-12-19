@@ -1,16 +1,16 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Chip } from '@/components/chip';
-import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
+import { FieldRow, FormActionBar, FormField, FormSection } from '@/components/form';
+import { Segmented, SettingGroup } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
-import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
@@ -77,80 +77,57 @@ export default function StickersScreen() {
       subtitle="Labels for notebooks and books. Print on sticker paper or plain paper and stick with tape."
       tabBar={false}
       backdrop="quiet"
-      footer={<PrimaryButton label={`Print ${count} stickers`} icon="print" onPress={print} disabled={busy} />}>
+      footer={<FormActionBar summary={{ label: 'On one sheet', value: `${count} stickers` }} primary={{ label: 'Preview & print', icon: 'print', busy, onPress: print }} />}>
       <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
-        <View style={controlStyles.card}>
-          <SettingGroup title="Name">
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="Aarav Sharma"
-              placeholderTextColor={Colors.light.muted}
-              style={controlStyles.input}
-              accessibilityLabel="Name"
-            />
-          </SettingGroup>
-          <View style={styles.row}>
-            <Field label="Class" value={className} onChange={setClassName} placeholder="3" />
-            <Field label="Section" value={section} onChange={setSection} placeholder="B" />
-            <Field label="Roll no." value={rollNo} onChange={setRollNo} placeholder="14" />
+        <FormSection id="child" title="Child" hint="Printed on every sticker." icon="person-outline">
+          <FormField label="Name" value={name} onChangeText={setName} kind="name" required placeholder="Aarav Sharma" />
+          <FieldRow>
+            <FormField label="Class" value={className} onChangeText={setClassName} placeholder="3" />
+            <FormField label="Section" value={section} onChangeText={setSection} placeholder="B" autoCapitalize="characters" />
+            <FormField label="Roll no." value={rollNo} onChangeText={setRollNo} kind="number" placeholder="14" />
+          </FieldRow>
+          <FormField label="School" value={school} onChangeText={setSchool} kind="name" placeholder="School name" />
+        </FormSection>
+
+        <FormSection
+          id="subjects"
+          title="Subjects"
+          hint={subjects.length ? 'Each sticker gets the next subject in turn.' : 'None picked: every sticker gets a blank subject line to write on.'}
+          icon="book-outline"
+          badge={subjects.length ? `${subjects.length} picked` : undefined}>
+          <View style={styles.chips}>
+            {SUBJECTS.map((subject) => (
+              <Chip key={subject} label={subject} selected={subjects.includes(subject)} onPress={() => toggleSubject(subject)} />
+            ))}
           </View>
-          <Field label="School" value={school} onChange={setSchool} placeholder="School name" />
-        </View>
+        </FormSection>
 
-        <View style={controlStyles.card}>
-          <SettingGroup title="Subjects" note={subjects.length ? 'Each sticker gets the next subject in turn.' : 'None picked: every sticker gets a blank subject line to write on.'}>
-            <View style={styles.chips}>
-              {SUBJECTS.map((subject) => (
-                <Chip key={subject} label={subject} selected={subjects.includes(subject)} onPress={() => toggleSubject(subject)} />
-              ))}
-            </View>
-          </SettingGroup>
-        </View>
-
-        <View style={controlStyles.card}>
+        <FormSection id="look" title="Sheet & frame" icon="grid-outline">
           <SettingGroup title="Stickers per page">
             <Segmented options={COUNT_OPTIONS} value={`${count}`} onChange={(value) => setCount(Number(value) as StickerCount)} />
           </SettingGroup>
           <SettingGroup title="Frame">
             <Segmented options={FRAME_OPTIONS} value={frame} onChange={setFrame} />
           </SettingGroup>
-          <SettingGroup title="Photo" note="Optional. A small round photo on each sticker, in black and white.">
-            {photo ? (
-              <View style={styles.photoRow}>
-                <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" />
-                <View style={styles.flex}>
-                  <PrimaryButton label="Change" icon="images" variant="secondary" onPress={() => void addPhoto()} />
-                </View>
-                <AnimatedPressable accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} style={styles.remove}>
-                  <AppIcon name="close" size={20} color={Colors.light.text} />
-                </AnimatedPressable>
+        </FormSection>
+
+        <FormSection id="photo" title="Photo" hint="A small round photo on each sticker, in black and white." icon="image-outline" optional={{ addLabel: 'Add a photo', filled: Boolean(photo) }}>
+          {photo ? (
+            <View style={styles.photoRow}>
+              <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" />
+              <View style={styles.flex}>
+                <PrimaryButton label="Change" icon="images" variant="secondary" onPress={() => void addPhoto()} />
               </View>
-            ) : (
-              <PrimaryButton label="Add a photo" icon="image" variant="secondary" onPress={() => void addPhoto()} disabled={busy} />
-            )}
-          </SettingGroup>
-        </View>
+              <AnimatedPressable accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} style={styles.remove}>
+                <AppIcon name="close" size={20} color={Colors.light.text} />
+              </AnimatedPressable>
+            </View>
+          ) : (
+            <PrimaryButton label="Choose a photo" icon="image" variant="secondary" onPress={() => void addPhoto()} disabled={busy} />
+          )}
+        </FormSection>
       </Animated.View>
     </Screen>
-  );
-}
-
-function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
-  return (
-    <View style={styles.field}>
-      <ThemedText type="caption" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor={Colors.light.muted}
-        style={controlStyles.input}
-        accessibilityLabel={label}
-      />
-    </View>
   );
 }
 

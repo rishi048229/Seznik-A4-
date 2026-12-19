@@ -1,0 +1,29 @@
+# OPTIONAL: host the website on DigitalOcean App Platform as a static site (free tier for static sites).
+# A separate app from the API, so a website build problem never blocks an API deploy.
+#   doctl apps create --spec backend/.do/website.yaml
+# Any static host works instead (Netlify, Cloudflare Pages, Vercel): build command and output folder are the same,
+# and the host must serve index.html for unknown paths (the site is a single-page app).
+# Never submitted to an account: check it in the console on first create (see backend/DEPLOY.md, step 9).
+name: seznik-a4-web
+region: sgp
+
+domains:
+  - domain: CHANGE_ME.in
+    type: PRIMARY
+  - domain: www.CHANGE_ME.in
+    type: ALIAS
+
+static_sites:
+  - name: website
+    github:
+      repo: rishi048229/Seznik-A4-
+      branch: master
+      deploy_on_push: true
+    # The website imports shared code from ../src (phone app), so it installs both package trees.
+    source_dir: /
+    build_command: npm ci --no-audit --no-fund && npm --prefix "A4 web" ci --no-audit --no-fund && npm --prefix "A4 web" run build
+    output_dir: A4 web/dist
+    catchall_document: index.html     # client-side routes (/privacy, /studio, /account, ...)
+    envs:
+      - { key: VITE_SYNC_API_URL, value: "https://api.CHANGE_ME.in", scope: BUILD_TIME }
+      # - { key: VITE_GOOGLE_CLIENT_ID, value: "xxxx.apps.googleusercontent.com", scope: BUILD_TIME }

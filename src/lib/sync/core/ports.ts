@@ -3,6 +3,8 @@
 export type ResponseLike = {
   ok: boolean;
   status: number;
+  /** Optional: used for Retry-After. */
+  headers?: { get(name: string): string | null };
   json(): Promise<unknown>;
   text(): Promise<string>;
   arrayBuffer(): Promise<ArrayBuffer>;
@@ -48,3 +50,17 @@ export interface BlobPort {
 
 export type Clock = () => number;
 export type Sleep = (ms: number) => Promise<void>;
+
+/** A WebSocket as the stream client needs it (the phone's and the browser's both fit). */
+export interface SocketLike {
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  onopen: ((event?: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: { code?: number }) => void) | null;
+  onerror: ((event?: unknown) => void) | null;
+}
+export type SocketFactory = (url: string) => SocketLike;
+
+/** Run `fn` while holding a named lock (Web Locks across browser tabs). Optional everywhere. */
+export type LockRunner = <T>(name: string, fn: () => Promise<T>) => Promise<T>;

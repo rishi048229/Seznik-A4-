@@ -3,10 +3,13 @@ import { ArrowLeft, Bluetooth, ExternalLink, Printer } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { A4Preview } from '~/components/A4Preview';
+import { SendToPhone } from '~/components/SendToPhone';
 import { openHtmlInTab, printHtml } from '~/lib/print';
 import { addJob } from '~/lib/jobs';
 import { emitStorageWrite, onExternalWrite } from '~/lib/storageEvents';
 import { cancelPrint, connectPrinter, printHtmlToPrinter, printerSupport, PrinterError, usePrinter } from '~/lib/printer';
+import { Field, FormJumpBar, FormSection, FormSections } from '~/components/form';
+import type { FieldKind } from '@/lib/forms/fields';
 
 /* ---------- Form controls ---------- */
 
@@ -20,28 +23,38 @@ type TextProps = {
   autoComplete?: string;
   multiline?: boolean;
   rows?: number;
+  /** Overrides the kind worked out from `type` (gstin, pan, currency, pincode…). */
+  kind?: FieldKind;
+  required?: boolean;
+  error?: string;
+  validate?: (value: string) => string | undefined;
+  action?: { label: string; onClick: () => void };
+  maxLength?: number;
 };
 
-export function TextField({ label, value, onChange, placeholder, hint, type = 'text', multiline, rows, autoComplete }: TextProps) {
+/** A labelled text box. It is the shared form Field (components/form) with the kind taken from `type`. */
+export function TextField({ label, value, onChange, placeholder, hint, type = 'text', multiline, rows, autoComplete, kind, required, error, validate, action, maxLength }: TextProps) {
+  const guessed: FieldKind =
+    kind ??
+    (multiline ? 'multiline' : type === 'tel' ? 'phone' : type === 'email' ? 'email' : type === 'number' ? 'decimal' : type === 'url' ? 'url' : 'text');
+  const htmlType = type === 'date' || type === 'month' || type === 'password' ? type : undefined;
   return (
-    <label className="field">
-      <span>
-        {label} {hint ? <em className="hint">· {hint}</em> : null}
-      </span>
-      {multiline ? (
-        <textarea className="input" value={value} rows={rows ?? 4} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-      ) : (
-        <input
-          className="input"
-          type={type}
-          autoComplete={autoComplete}
-          inputMode={type === 'number' ? 'decimal' : undefined}
-          value={value}
-          placeholder={placeholder}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-    </label>
+    <Field
+      label={label}
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      hint={hint}
+      kind={guessed}
+      rows={rows}
+      autoComplete={autoComplete}
+      htmlType={htmlType}
+      required={required}
+      error={error}
+      validate={validate}
+      action={action}
+      maxLength={maxLength}
+    />
   );
 }
 
@@ -109,17 +122,30 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
-export function Group({ title, icon, children }: { title?: string; icon?: ReactNode; children: ReactNode }) {
+/** A titled card of fields. It is the shared FormSection, so it shows up in the form's jump bar. */
+export function Group({
+  title,
+  icon,
+  children,
+  hint,
+  badge,
+  done,
+  optional,
+  id,
+}: {
+  title?: string;
+  icon?: ReactNode;
+  children: ReactNode;
+  hint?: string;
+  badge?: string;
+  done?: boolean;
+  optional?: { addLabel: string; filled: boolean };
+  id?: string;
+}) {
   return (
-    <section className="card group">
-      {title ? (
-        <h3 className="group-title">
-          {icon}
-          {title}
-        </h3>
-      ) : null}
+    <FormSection title={title} icon={icon} hint={hint} badge={badge} done={done} optional={optional} id={id}>
       {children}
-    </section>
+    </FormSection>
   );
 }
 
@@ -217,7 +243,12 @@ export function EditorPage({
     <>
       <PageHead title={title} caption={caption} back={back} eyebrow={eyebrow} />
       <div className="editor">
-        <div className="editor-form fade-in">{children}</div>
+        <FormSections>
+          <div className="editor-form fade-in">
+            <FormJumpBar />
+            {children}
+          </div>
+        </FormSections>
         <div className="editor-preview fade-in" id="preview">
           <div className="preview-head">
             <span className="preview-dot" aria-hidden />
@@ -315,6 +346,7 @@ export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string
         }}>
         Save PDF
       </button>
+      <SendToPhone html={html} name={name} disabled={disabled} />
       <span className="spacer" />
       <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
         <ExternalLink size={16} /> Open

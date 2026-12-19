@@ -1,0 +1,118 @@
+export type Env = Record<string, string | undefined>;
+
+export interface Config {
+  nodeEnv: 'development' | 'test' | 'production';
+  host: string;
+  port: number;
+  databaseUrl?: string; // pooled (PgBouncer) connection: the API
+  databaseUrlDirect?: string; // direct connection: migrations, LISTEN/NOTIFY, the worker's advisory locks
+  jwtKeys: { kid: string; secret: string }[]; // first key signs, all keys verify (rotation)
+  otpPepper: string;
+  spaces?: { endpoint: string; region: string; bucket: string; key: string; secret: string };
+  googleClientIds: string[];
+  resendApiKey?: string;
+  emailFrom: string;
+  /** Optional Reply-To for transactional mail (e.g. your support inbox). */
+  emailReplyTo?: string;
+  /** Email the account owner when a new device signs in (default: on in production). */
+  newDeviceAlerts: boolean;
+  smsProvider: 'console' | 'msg91';
+  msg91AuthKey?: string;
+  msg91TemplateId?: string;
+  corsOrigins: string[];
+  publicApiUrl: string;
+  /** Number of proxies in front of the app whose X-Forwarded-For entry is trusted (0 = none). */
+  trustProxy: number;
+  hubMode: 'memory' | 'pg';
+  devAuth: boolean;
+  accountDeleteGraceHours: number;
+  workerIntervalSeconds: number;
+  argon2: { memoryCost: number; timeCost: number };
+  limits: {
+    accessTtlSec: number;
+    refreshTtlSec: number;
+    otpTtlSec: number;
+    ticketTtlSec: number;
+    maxStreamsPerUser: number;
+  };
+}
+
+const list = (v?: string): string[] => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const bool = (v?: string): boolean => v === '1' || v === 'true';
+const int = (v: string | undefined, d: number): number => {
+  const n = Number(v);
+  return v !== undefined && v !== '' && Number.isFinite(n) ? Math.trunc(n) : d;
+};
+
+/** Reads and validates the environment once at boot. In production a missing or weak value stops the server. */
+export function loadConfig(env: Env = process.env): Config {
+  const nodeEnv = (['development', 'test', 'production'].includes(env.NODE_ENV ?? '') ? env.NODE_ENV : 'development') as Config['nodeEnv'];
+  const prod = nodeEnv === 'production';
+  const problems: string[] = [];
+
+  // JWT_KEYS="kid1:secret1,kid2:secret2" (first signs). JWT_SECRET is a one-key shorthand.
+  let jwtKeys = list(env.JWT_KEYS).map((p) => {
+    const i = p.indexOf(':');
+    return { kid: p.slice(0, i), secret: p.slice(i + 1) };
+  });
+  if (!jwtKeys.length && env.JWT_SECRET) jwtKeys = [{ kid: 'k1', secret: env.JWT_SECRET }];
+  if (!jwtKeys.length && !prod) jwtKeys = [{ kid: 'dev', secret: 'dev-only-secret-dev-only-secret-dev-only!' }];
+  for (const k of jwtKeys) if (!k.kid || k.secret.length < 32) problems.push('JWT_KEYS entries must be "kid:secret" with a secret of at least 32 characters');
+  if (!jwtKeys.length) problems.push('JWT_KEYS (or JWT_SECRET) is required');
+
+  const spaces =
+    env.SPACES_ENDPOINT && env.SPACES_BUCKET && env.SPACES_KEY && env.SPACES_SECRET
+      ? { endpoint: env.SPACES_ENDPOINT, region: env.SPACES_REGION || 'blr1', bucket: env.SPACES_BUCKET, key: env.SPACES_KEY, secret: env.SPACES_SECRET }
+      : undefined;
+
+  const cfg: Config = {
+    nodeEnv,
+    host: env.HOST || (prod ? '0.0.0.0' : '127.0.0.1'),
+    port: int(env.PORT, 8080),
+    databaseUrl: env.DATABASE_URL || undefined,
+    databaseUrlDirect: env.DATABASE_URL_DIRECT || env.DATABASE_URL || undefined,
+    jwtKeys,
+    otpPepper: env.OTP_PEPPER || jwtKeys[0]?.secret || '',
+    spaces,
+    googleClientIds: list(env.GOOGLE_CLIENT_IDS || env.GOOGLE_CLIENT_ID),
+    resendApiKey: env.RESEND_API_KEY || undefined,
+    emailFrom: env.EMAIL_FROM || 'Seznik A4 <no-reply@example.com>',
+    emailReplyTo: env.EMAIL_REPLY_TO || undefined,
+    newDeviceAlerts: env.NEW_DEVICE_ALERTS !== undefined ? bool(env.NEW_DEVICE_ALERTS) : prod,
+    smsProvider: env.SMS_PROVIDER === 'msg91' ? 'msg91' : 'console',
+    msg91AuthKey: env.MSG91_AUTH_KEY || undefined,
+    msg91TemplateId: env.MSG91_TEMPLATE_ID || undefined,
+    corsOrigins: list(env.CORS_ORIGINS),
+    publicApiUrl: (env.PUBLIC_API_URL || `http://127.0.0.1:${int(env.PORT, 8080)}`).replace(/\/+$/, ''),
+    trustProxy: env.TRUST_PROXY === 'true' ? 1 : Math.max(0, int(env.TRUST_PROXY, 0)),
+    hubMode: env.HUB_MODE === 'pg' ? 'pg' : 'memory',
+    devAuth: bool(env.DEV_AUTH),
+    accountDeleteGraceHours: Math.max(0, int(env.ACCOUNT_DELETE_GRACE_HOURS, 0)),
+    workerIntervalSeconds: Math.max(30, int(env.WORKER_INTERVAL_SECONDS, 900)),
+    argon2: { memoryCost: int(env.ARGON2_MEMORY_KIB, 19456), timeCost: int(env.ARGON2_TIME_COST, 2) },
+    limits: { accessTtlSec: 900, refreshTtlSec: 60 * 24 * 3600, otpTtlSec: 600, ticketTtlSec: 60, maxStreamsPerUser: 8 },
+  };
+
+  if (cfg.devAuth && nodeEnv !== 'development') problems.push('DEV_AUTH is only allowed when NODE_ENV=development');
+  if (prod) {
+    if (!cfg.databaseUrl) problems.push('DATABASE_URL (pooled Neon connection) is required');
+    if (!cfg.spaces) problems.push('SPACES_ENDPOINT, SPACES_BUCKET, SPACES_KEY and SPACES_SECRET are required');
+    if (!cfg.corsOrigins.length) problems.push('CORS_ORIGINS is required (comma-separated website origins)');
+    if (!cfg.resendApiKey) problems.push('RESEND_API_KEY is required (email codes)');
+    if (cfg.hubMode === 'pg' && !cfg.databaseUrlDirect) problems.push('HUB_MODE=pg needs DATABASE_URL_DIRECT');
+    if (!env.PUBLIC_API_URL) problems.push('PUBLIC_API_URL is required');
+    if (cfg.argon2.memoryCost < 19456) problems.push('ARGON2_MEMORY_KIB must be at least 19456 in production');
+    if (env.PUBLIC_API_URL && !/^https:\/\/[^/]+$/.test(cfg.publicApiUrl)) problems.push('PUBLIC_API_URL must be an https origin with no path, e.g. https://api.yourdomain.in');
+    for (const o of cfg.corsOrigins) {
+      if (!/^https?:\/\/[^/\s]+$/.test(o)) problems.push(`CORS_ORIGINS entry "${o}" must be an origin like https://yourdomain.in (no path, no trailing slash)`);
+    }
+    if (/@example\.com/i.test(cfg.emailFrom)) problems.push('EMAIL_FROM must use your own verified sending domain, e.g. "Seznik A4 <no-reply@yourdomain.in>"');
+    if (/CHANGE_ME/.test([env.DATABASE_URL, env.DATABASE_URL_DIRECT, env.JWT_KEYS, env.SPACES_KEY, env.SPACES_SECRET, env.RESEND_API_KEY].join(' '))) {
+      problems.push('A secret still contains the CHANGE_ME placeholder');
+    }
+    if (cfg.databaseUrl && /neondb_owner/.test(cfg.databaseUrl)) problems.push('DATABASE_URL must use the seznik_app role, not the owner (owners bypass row level security)');
+  }
+  if (cfg.smsProvider === 'msg91' && (!cfg.msg91AuthKey || !cfg.msg91TemplateId)) problems.push('SMS_PROVIDER=msg91 needs MSG91_AUTH_KEY and MSG91_TEMPLATE_ID');
+  if (problems.length) throw new Error('Invalid configuration:\n - ' + [...new Set(problems)].join('\n - '));
+  return cfg;
+}

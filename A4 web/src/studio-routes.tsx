@@ -67,7 +67,7 @@ const Verify = page(() => import('~/pages/account/AuthPages'), 'Verify');
 const PhoneSignIn = page(() => import('~/pages/account/AuthPages'), 'PhoneSignIn');
 const Forgot = page(() => import('~/pages/account/AuthPages'), 'Forgot');
 const Upload = page(() => import('~/pages/account/AuthPages'), 'Upload');
-const AuthCallback = page(() => import('~/pages/account/AuthPages'), 'AuthCallback');
+const GoogleReturn = page(() => import('~/pages/account/AuthPages'), 'GoogleReturn');
 const Account = page(() => import('~/pages/account/Account'), 'Account');
 const NotFound = page(() => import('~/pages/NotFound'), 'NotFound');
 
@@ -87,7 +87,7 @@ export const studioRoutes: RouteObject[] = [
   { path: '/auth/phone', element: <PhoneSignIn /> },
   { path: '/auth/forgot', element: <Forgot /> },
   { path: '/auth/upload', element: <Upload /> },
-  { path: '/auth/callback', element: <AuthCallback /> },
+  { path: '/auth/google-return', element: <GoogleReturn /> },
 
   // App screens new to the web
   { path: '/create', element: <Create /> },

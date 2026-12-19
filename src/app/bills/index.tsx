@@ -221,14 +221,13 @@ function Customers({ list, onChange }: { list: Customer[]; onChange: () => void 
     const gstinBad = Boolean(editing.gstin) && !isValidGstin(editing.gstin);
     return (
       <View style={controlStyles.card}>
-        <Field label="Name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
-        <Field label="Phone" value={editing.phone} onChangeText={(phone) => setEditing({ ...editing, phone })} keyboardType="phone-pad" />
+        <Field label="Name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} kind="name" required />
+        <Field label="Phone" value={editing.phone} onChangeText={(phone) => setEditing({ ...editing, phone })} kind="phone" />
         <Field
           label="GSTIN"
           value={editing.gstin}
-          onChangeText={(gstin) => setEditing({ ...editing, gstin: gstin.toUpperCase() })}
-          autoCapitalize="characters"
-          maxLength={15}
+          onChangeText={(gstin) => setEditing({ ...editing, gstin })}
+          kind="gstin"
           error={gstinBad ? 'Check this GSTIN' : undefined}
         />
         <Field label="Address" value={editing.address} onChangeText={(address) => setEditing({ ...editing, address })} multiline />
@@ -304,13 +303,13 @@ function Items({ list, onChange }: { list: Product[]; onChange: () => void }) {
   if (editing) {
     return (
       <View style={controlStyles.card}>
-        <Field label="Item name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} />
+        <Field label="Item name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} required />
         <View style={styles.footer}>
           <View style={styles.flex}>
-            <Field label="Price (₹)" value={priceText} onChangeText={setPriceText} keyboardType="decimal-pad" />
+            <Field label="Price" value={priceText} onChangeText={setPriceText} kind="currency" />
           </View>
           <View style={styles.flex}>
-            <Field label="MRP (₹)" value={mrpText} onChangeText={setMrpText} keyboardType="decimal-pad" hint="For price tags" />
+            <Field label="MRP" value={mrpText} onChangeText={setMrpText} kind="currency" hint="For price tags" />
           </View>
         </View>
         <View style={styles.footer}>

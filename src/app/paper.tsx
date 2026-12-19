@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SvgXml } from 'react-native-svg';
 
@@ -8,8 +8,9 @@ import { A4Sheet } from '@/components/a4-sheet';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Chip } from '@/components/chip';
+import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { PrimaryButton } from '@/components/primary-button';
-import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
+import { Segmented, SettingGroup, Stepper, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
@@ -123,7 +124,7 @@ export default function PaperScreen() {
       subtitle="Ruled, grid, practice and planner pages, true to size on A4."
       tabBar={false}
       backdrop="quiet"
-      footer={<PrimaryButton label="Print" icon="print" onPress={print} />}>
+      footer={<FormActionBar summary={{ label: 'A4, true to size', value: `${opts.pages} page${opts.pages === 1 ? '' : 's'}` }} primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {PAPER_SECTIONS.map((item) => (
           <Chip key={item.id} label={item.title} selected={item.id === section} onPress={() => setSection(item.id)} />
@@ -161,18 +162,16 @@ export default function PaperScreen() {
         ) : null}
       </View>
 
-      <View style={controlStyles.card}>
+      <FormSection id="options" title="Options" hint="Change any of these; the preview follows." icon="options-outline">
         {type === 'letter-tracing' ? (
-          <SettingGroup title="Text to trace" note="Each word or letter gets its own rows. Example: A B C, or cat dog.">
-            <TextInput
-              value={opts.traceText}
-              onChangeText={(traceText) => update({ traceText })}
-              placeholder="A B C"
-              placeholderTextColor={Colors.light.muted}
-              autoCapitalize="none"
-              style={controlStyles.input}
-            />
-          </SettingGroup>
+          <FormField
+            label="Text to trace"
+            value={opts.traceText}
+            onChangeText={(traceText) => update({ traceText })}
+            placeholder="A B C"
+            autoCapitalize="none"
+            hint="Each word or letter gets its own rows. Example: A B C, or cat dog."
+          />
         ) : null}
 
         {type === 'maths-worksheet' ? (
@@ -236,16 +235,14 @@ export default function PaperScreen() {
 
         {type === 'habit-tracker' ? (
           <>
-            <SettingGroup title="Habits" note="One per line. Leave empty to write them by hand.">
-              <TextInput
-                value={opts.habits}
-                onChangeText={(habits) => update({ habits })}
-                placeholder={'Drink water\nRead 20 minutes\nWalk'}
-                placeholderTextColor={Colors.light.muted}
-                multiline
-                style={[controlStyles.input, styles.multiline]}
-              />
-            </SettingGroup>
+            <FormField
+              label="Habits"
+              value={opts.habits}
+              onChangeText={(habits) => update({ habits })}
+              kind="multiline"
+              placeholder={'Drink water\nRead 20 minutes\nWalk'}
+              hint="One per line. Leave empty to write them by hand."
+            />
             <SettingGroup title="Rows">
               <Stepper label="Rows" value={opts.habitRows} min={3} max={20} onChange={(habitRows) => update({ habitRows })} />
             </SettingGroup>
@@ -298,16 +295,14 @@ export default function PaperScreen() {
           <Segmented options={WEIGHT_OPTIONS} value={opts.weight} onChange={(weight) => update({ weight })} />
         </SettingGroup>
 
-        <SettingGroup title={type === 'monthly-calendar' ? 'Heading (optional)' : 'Title (optional)'}>
-          <TextInput
-            value={opts.title}
-            onChangeText={(title) => update({ title })}
-            placeholder={type === 'monthly-calendar' ? 'Shown above the month' : 'Printed at the top'}
-            placeholderTextColor={Colors.light.muted}
-            maxLength={60}
-            style={controlStyles.input}
-          />
-        </SettingGroup>
+        <FormField
+          label={type === 'monthly-calendar' ? 'Heading' : 'Title'}
+          value={opts.title}
+          onChangeText={(title) => update({ title })}
+          placeholder={type === 'monthly-calendar' ? 'Shown above the month' : 'Printed at the top'}
+          maxLength={60}
+          hint="Optional."
+        />
 
         {info.header ? (
           <ToggleRow
@@ -322,7 +317,7 @@ export default function PaperScreen() {
         <SettingGroup title={type === 'maths-worksheet' ? 'Sheets' : 'Pages'} note={pagesNote}>
           <Stepper label="Pages" value={opts.pages} min={1} max={10} onChange={(pages) => update({ pages })} />
         </SettingGroup>
-      </View>
+      </FormSection>
     </Screen>
   );
 }

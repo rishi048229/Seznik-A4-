@@ -56,9 +56,12 @@ export const FOOTER_COLUMNS: { title: string; links: NavItem[] }[] = [
       { to: '/use-cases', label: 'Use cases' },
       { to: '/store', label: 'Shop' },
       { to: '/support', label: 'Support & FAQ' },
+      { to: '/privacy', label: 'Privacy policy' },
+      { to: '/terms', label: 'Terms of use' },
+      { to: '/delete-account', label: 'Delete your account' },
     ],
   },
 ];
 
 /** Routes that use the full-width marketing frame (everything else is the Studio frame). */
-export const MARKETING_PATHS = ['/', '/features', '/printers', '/use-cases', '/how-it-works', '/download', '/support', '/about'];
+export const MARKETING_PATHS = ['/', '/features', '/printers', '/use-cases', '/how-it-works', '/download', '/support', '/about', '/privacy', '/terms', '/delete-account'];

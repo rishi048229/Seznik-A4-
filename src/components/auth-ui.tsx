@@ -1,16 +1,18 @@
 import { type Href, router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Colors, Spacing, themedStyles } from '@/constants/theme';
+import { SCENE_TIMING, type SceneDone } from '@/components/auth-scene/auth-shell';
+import { SceneError } from '@/components/auth-scene/scene-fields';
 import type { AuthNext } from '@/lib/sync/core/controller';
-import { AuthError, NetworkError } from '@/lib/sync/core/errors';
+import { ApiError, AuthError, authErrorFrom, NetworkError, OfflineModeError } from '@/lib/sync/core/errors';
+import { useUiPrefs } from '@/lib/ui-prefs';
 
 /** Plain words for whatever went wrong while signing in. */
 export function authMessage(error: unknown): string {
   if (error instanceof AuthError) return error.message;
+  if (error instanceof ApiError) return authErrorFrom(error.status, error.code, error.message, error.retryAfterSec).message;
   if (error instanceof NetworkError) return 'No internet connection. Try again when you are online.';
+  if (error instanceof OfflineModeError) return 'Cloud sync is off. Sign in to turn it on.';
   return 'Something went wrong. Please try again.';
 }
 
@@ -39,20 +41,35 @@ export function useAction() {
   return { busy, error, run, clear: () => setError(null) };
 }
 
+/** The step's error, read out; the scene stamps REJECTED at the same time. */
 export function ErrorText({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <ThemedText type="small" style={styles.error} accessibilityRole="alert">
-      {message}
-    </ThemedText>
-  );
+  return <SceneError message={message} />;
 }
 
-const styles = themedStyles(() =>
-  StyleSheet.create({
-    error: { color: Colors.light.danger, marginBottom: Spacing.two },
-  }),
-);
+/** The scene's stamp for where a step leads: signed in, or a code went out. */
+export function nextKind(next: AuthNext): 'signed' | 'sent' {
+  return next.next === 'done' ? 'signed' : 'sent';
+}
+
+/**
+ * Plays the scene's finish (SIGNED IN + paper plane, or a SENT stamp), then runs `then`.
+ * Call it inside run() so the button stays busy and nothing can be pressed twice meanwhile.
+ */
+export function useFinish() {
+  const [done, setDone] = useState<SceneDone>(null);
+  const { reduceMotion } = useUiPrefs();
+  const finish = useCallback(
+    async (kind: 'signed' | 'sent', then: () => void) => {
+      setDone(kind);
+      const ms = reduceMotion ? (kind === 'signed' ? SCENE_TIMING.stillSigned : SCENE_TIMING.stillSent) : SCENE_TIMING[kind];
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      then();
+      setDone(null);
+    },
+    [reduceMotion],
+  );
+  return { done, finish };
+}
 
 /** After a step succeeds: more input needed, or signed in. */
 export function goNext(next: AuthNext) {

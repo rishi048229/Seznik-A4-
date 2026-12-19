@@ -1,0 +1,48 @@
+/* "Send to my phone" (print from anywhere): the button sits in .preview-bar; the status line wraps below it. */
+.send-phone-status {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.35;
+  background: color-mix(in srgb, var(--green, #00b451) 10%, transparent);
+  color: inherit;
+}
+.send-phone-status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: #f59e0b;
+}
+.send-phone-status.is-received .dot,
+.send-phone-status.is-printing .dot {
+  background: #3b82f6;
+  animation: send-phone-pulse 1.2s ease-in-out infinite;
+}
+.send-phone-status.is-done .dot { background: var(--green, #00b451); }
+.send-phone-status.is-failed,
+.send-phone-status.is-error { background: color-mix(in srgb, #ef4444 10%, transparent); }
+.send-phone-status.is-failed .dot,
+.send-phone-status.is-error .dot { background: #ef4444; }
+.send-phone-status.is-cancelled .dot { background: #9ca3af; }
+.send-phone-status a,
+.send-phone-status .linkish {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.send-phone-status .linkish:last-child { margin-left: auto; text-decoration: none; }
+@keyframes send-phone-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .send-phone-status .dot { animation: none !important; }
+}

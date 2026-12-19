@@ -1,0 +1,11 @@
+node_modules
+dist
+cdk.out
+lib
+bin
+src
+test
+.env
+.env.*
+*.md
+.do

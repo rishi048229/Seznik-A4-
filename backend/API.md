@@ -1,39 +1,98 @@
 # Seznik A4 cloud sync: API contract (v1)
 
-This file is the contract between the AWS backend (`backend/`) and the clients (phone app, website).
-Both sides are built against it. If something here must change, change it here first.
+This file is the contract between the backend (`backend/server/`) and the clients (phone app, website).
+If something here must change, change it here first.
+
+The backend is Node.js (Fastify) on DigitalOcean App Platform, Postgres on Neon, files on DigitalOcean Spaces.
+The older AWS version (Cognito + Lambda + DynamoDB) is kept in `backend/lib` and `backend/src` as legacy and is no
+longer the target; `backend/README.aws.md` describes it.
 
 ## Two storage modes (client behaviour)
 
-- **Offline (this device only)**: default. Nothing ever leaves the device, no network calls to the
-  backend, no account. Works exactly as the app does today.
-- **Cloud**: the user signs in. Data stays local-first (the app works with no network) and syncs in the
-  background to the cloud, so the website and other devices see the same data.
-- Switching Offline -> Cloud uploads existing local data after sign-in (user confirms).
-  Switching Cloud -> Offline signs out, keeps the local copy, stops syncing (cloud copy stays until the
-  user deletes the account).
-
-## AWS services
-
-- **Cognito User Pool** (email + password with email verification, Google federation, phone number
-  SMS OTP). One public app client (no secret) with PKCE for the hosted UI (Google) and
-  `USER_PASSWORD_AUTH` + `USER_AUTH` (SMS_OTP, PASSWORD) flows for the in-app screens.
-- **API Gateway HTTP API** + **Lambda** (Node.js 22, TypeScript) with a Cognito JWT authorizer.
-- **DynamoDB** (single table, on-demand, point-in-time recovery) for items.
-- **S3** (private, block public access, SSE) for photos/images and oversized item bodies, via
-  presigned URLs.
-- Infrastructure as code: **AWS CDK (TypeScript)** in `backend/`.
+- **Offline (this device only)**: default. Nothing ever leaves the device, no network calls, no account.
+- **Cloud**: the user signs in. Data stays local-first and syncs in the background so the website and other devices
+  see the same data. Cloud needs a plan with sync (see "Plans").
+- Offline -> Cloud uploads the existing local data after sign-in (the user confirms). Cloud -> Offline signs out and
+  keeps the local copy; the cloud copy stays until the user deletes the account.
 
 ## Auth
 
-`Authorization: Bearer <Cognito access token>` on every request. The user id is the token's `sub`.
-No other identifier is ever accepted from the client for scoping: every query is keyed by `sub`.
+`Authorization: Bearer <access token>` on every request except the `/v1/auth/*` sign-in calls and `/healthz`.
+The access token is a short-lived (15 minutes) signed token; the user id is its `sub` (a UUID). No other identifier
+is ever accepted from the client for scoping. Refresh tokens last 60 days, are single use, and rotate on every refresh.
+
+A session response (every sign-in and refresh):
+
+```json
+{ "accessToken": "...", "refreshToken": "...", "expiresIn": 900,
+  "user": { "id": "uuid", "email": "a@b.com|null", "phone": "+91...|null", "plan": "free|plus|business", "displayName": "string|null" } }
+```
+
+Every sign-in call takes a `deviceId` (`[A-Za-z0-9_-]{1,64}`, stable per install) and `platform`
+(`android | ios | web`, default `web`); `deviceName` (<= 60 chars) is optional.
+
+### Email + password
+
+| Call | Body | Result |
+|---|---|---|
+| `POST /v1/auth/signup` | `{ email, password, name? }` | `202 { status: "verify_required" }`. Always the same answer, whether or not the email is registered. A 6-digit code is emailed (valid 10 min). |
+| `POST /v1/auth/resend-verification` | `{ email }` | `202`, same answer for every email. |
+| `POST /v1/auth/verify-email` | `{ email, code, password, deviceId, platform }` | Session. `password` must be the one given at signup (the client still has it on the code screen). |
+| `POST /v1/auth/login` | `{ identifier, password, deviceId, platform }` | Session. `identifier` is an email or a phone number. `403 email_not_verified` after a correct password if the email was never verified. |
+| `POST /v1/auth/forgot-password` | `{ email }` | `202`, same answer for every email. Emails a 6-digit code. |
+| `POST /v1/auth/reset-password` | `{ email, code, newPassword }` | `204`. Signs the account out everywhere; the user then logs in with the new password. |
+| `POST /v1/auth/change-password` (bearer) | `{ currentPassword?, newPassword, deviceId, platform }` | New session for this device; every other session is signed out. `currentPassword` is required when the account has a password. |
+
+Password rules: 8 to 128 characters, not a very common password, must not contain the email name.
+A wrong code is counted; the 5th wrong attempt burns the code (ask for a new one).
+
+### Google
+
+`POST /v1/auth/google { idToken, deviceId, platform }` -> Session. `idToken` is the Google ID token the app or site
+got from Google Sign-In. The server checks its signature, issuer, audience (`GOOGLE_CLIENT_IDS`) and expiry, and
+needs `email_verified`. The first sign-in creates the account (or links to an existing account with the same
+verified email).
+
+### Phone OTP (sign-in without a password)
+
+- `POST /v1/auth/phone/start { phone }` -> `202`. Indian numbers may be sent as 10 digits (`+91` is added);
+  anything else must be E.164 (`+<country><number>`). `400 bad_request` for an invalid number.
+  **`503 sms_not_configured`** until an SMS provider is set up on the server (clients should hide or disable phone
+  sign-in when they see it).
+- `POST /v1/auth/phone/verify { phone, code, deviceId, platform }` -> Session. Creates the account on first use.
+
+### Sessions
+
+- `POST /v1/auth/refresh { refreshToken, deviceId }` -> new Session (the old refresh token stops working).
+  Presenting an already-used refresh token, or a token with the wrong `deviceId`, signs out that whole chain:
+  clients must never retry a refresh whose response they did not receive with the same token more than once, and
+  must serialise refreshes (one in flight at a time).
+- `POST /v1/auth/logout { refreshToken }` -> `204`. Ends that session.
+- `POST /v1/auth/logout-all` (bearer) -> `204`. Ends every session and invalidates all access tokens at once.
+- `GET /v1/auth/devices` (bearer) -> `{ devices: [{ deviceId, platform, name, createdAt, lastSeenAt }] }`.
+- `DELETE /v1/auth/devices/:deviceId` (bearer) -> `204`. Revokes that device's refresh tokens (its access token
+  keeps working until it expires, at most 15 minutes).
+
+## Plans
+
+| plan | cloud sync | storage | items | notes |
+|---|---|---|---|---|
+| `free` | no | 0 | 0 | Offline mode is free forever. |
+| `plus` | yes | 200 MB | 20 000 | |
+| `business` | yes | 10 GB | 100 000 | |
+
+(Prices are not set yet; the numbers above are the limits in the `plans` table.)
+
+- A free account calling a sync route gets **`402 { "error": { "code": "plan_required" } }`**. Clients show "Cloud sync
+  is part of Plus" and stay in Offline mode. `GET /v1/me`, `GET /v1/export`, `DELETE /v1/me` and the `/v1/auth/*`
+  calls always work.
+- A plan that **lapsed** (paid plan past its end date) is read-only: `pull`, `download-url`, `export` and the stream
+  still work so people can get their data out; `push` and `upload-url` answer `402 plan_required`.
+- The plan is read from the database on every request, so a plan change applies immediately.
 
 ## Data model
 
 Items are generic JSON documents in named collections.
-
-Collections (the client may only use these):
 
 | collection  | meaning                                                                 |
 |-------------|-------------------------------------------------------------------------|
@@ -54,29 +113,34 @@ Item (server shape):
   "deleted": false,           // tombstone; data omitted
   "deviceId": "ph_ab12",      // device that wrote it
   "data": { },                // arbitrary JSON, <= 256 KB serialized
-  "blobs": ["b/ab12...ef"]    // blob keys this item references (for cleanup/quota)
+  "blobs": ["b/ab12...ef"]    // blob keys this item references
 }
 ```
 
-Larger bodies: the client uploads the JSON as a blob and stores `{ "$blob": "<key>" }` in `data`.
+Larger bodies: upload the JSON as a blob and store `{ "$blob": "b/<sha256>" }` as `data`.
+The server derives a small searchable summary of each item itself; clients cannot set it.
+Text in `data` must be storable by Postgres: a NUL character (`\u0000`) or an unpaired surrogate gets the item rejected.
 
-## Endpoints (base URL = `SYNC_API_URL`, all JSON, all authenticated)
+## Endpoints (all JSON, all authenticated unless noted)
 
 ### `GET /v1/me`
--> `{ "userId", "email"?, "phone"?, "createdAt", "usage": { "items": n, "bytes": n, "quotaBytes": n } }`
+-> `{ userId, email?, phone?, createdAt, plan, planStatus: "free"|"active"|"lapsed", limits, usage: { items, bytes, quotaBytes } }`
 
 ### `POST /v1/sync/pull`
-Request: `{ "cursor": string | null, "collections"?: string[], "limit"?: number (<=200, default 100) }`
-Response: `{ "items": Item[], "cursor": string, "hasMore": boolean }`
-Returns items with `seq` greater than the cursor, ordered by `seq`. `cursor: null` = from the start
-(includes tombstones). Cursors are opaque strings (today `"s<seq>"`; do not parse them).
-A page is also cut short when its body would exceed about 4 MB (Lambda's response limit), so a page
-may hold fewer than `limit` items even if more exist: **always keep pulling while `hasMore` is true**.
-Always store the returned `cursor`, also when `items` is empty. Use the same `collections` filter every
-time you reuse a cursor. Re-applying an item you already have is harmless (compare `rev`).
+Request: `{ cursor: string | null, collections?: string[], limit?: number (<=200, default 100), deviceId?: string }`
+Response: `{ items: Item[], cursor: string, hasMore: boolean }`
+Returns items with `seq` greater than the cursor, ordered by `seq`. `cursor: null` = from the start (includes
+tombstones). Cursors are opaque (`"s<seq>"`; do not parse them). A page is also cut when its body would pass about
+4 MB, so **always keep pulling while `hasMore` is true** and always store the returned `cursor`, also when `items` is
+empty. Use the same `collections` filter every time you reuse a cursor. Re-applying an item you already have is
+harmless (compare `rev`). Send `deviceId` so the server knows how far this device has read (it keeps deletes long
+enough for devices that pull regularly).
+
+**`409 resync_required`**: the cursor is older than what the server still remembers (deletes were cleaned up). Throw
+the cursor away, pull from `null`, and treat any local synced item that is missing from the full result as deleted.
 
 ### `POST /v1/sync/push`
-Request: `{ "deviceId": string, "items": PushItem[] }` (<= 50 items, body <= 1 MB)
+Request: `{ deviceId: string, items: PushItem[] }` (<= 50 items, body <= 1 MB)
 
 ```json
 PushItem = {
@@ -89,86 +153,176 @@ PushItem = {
 }
 ```
 
-Response: `{ "results": Result[] }` in the same order:
+Response: `{ results: Result[] }` in the same order:
 
 ```json
 Result = { "collection", "id", "status": "ok" | "conflict" | "rejected",
            "rev": 7, "seq": 1043,
            "serverItem": Item,     // present on "conflict"
-           "reason": "string" }    // present on "rejected" (validation, size, quota)
+           "reason": "string" }    // present on "rejected"
 ```
 
-Conflict rule: if `baseRev` equals the server rev the write is accepted. If not, the server accepts
-the write only when the client `updatedAt` is newer than the server item's `updatedAt`
-(last-writer-wins); otherwise it returns `conflict` with the server item and does not write. The client
-keeps the server version and saves its own as a copy (`"<title> (copy from this device)"`) for
-`documents` and `designs`; for `settings` the server version wins silently.
-Pushes are idempotent: re-sending the same `(collection, id, updatedAt, deviceId)` returns `ok` with the
-current rev.
+Conflict rule: if `baseRev` equals the server rev the write is accepted. If not, the server accepts the write only
+when the client `updatedAt` is newer than the server item's `updatedAt` (last-writer-wins); otherwise it returns
+`conflict` with the server item and does not write. The client keeps the server version and saves its own as a copy
+(`"<title> (copy from this device)"`) for `documents` and `designs`; for `settings` the server version wins silently.
+Pushes are idempotent: re-sending the same `(collection, id, updatedAt, deviceId)` returns `ok` with the current rev.
+The whole batch is atomic per item list: either every non-rejected item is applied in order or none is.
 
-### `POST /v1/blobs/upload-url`
-Request: `{ "sha256": hex, "size": number, "contentType": "image/png"|"image/jpeg"|"image/webp"|"application/json" }`
-Response: `{ "key": "b/<sha256>", "exists": boolean, "url"?: string, "headers"?: { } }`
-Content-addressed per user (`<sub>/b/<sha256>` in S3). If `exists`, no upload needed. Otherwise the client
-`PUT`s the bytes to `url`, sending **exactly** the returned `headers` (`Content-Type` and
-`x-amz-checksum-sha256`) and a `Content-Length` equal to `size`: the signature covers them, and S3 rejects
-a body whose SHA-256 differs from `sha256`. The URL is valid for 15 minutes. A blob must be uploaded
-before an item can list it in `blobs` (push answers `rejected: unknown blob` for a key that was never
-registered through this endpoint). Asking again for a hash that was registered but never uploaded
-returns a fresh URL (`exists: false`). The same hash with a different size or type is `bad_request`.
-Max 8 MB per blob; per-user quota 500 MB (items + blobs).
+Reasons a push item can be `rejected`: `data is required unless deleted`, `a deleted item carries no data`,
+`updatedAt is too far in the future` (more than 24 h ahead), `item is larger than 256 KB; store the body as a blob`,
+`data contains characters that cannot be stored`, `unknown blob; upload it first`, `storage quota exceeded`,
+`too many items` (the plan's item limit). Malformed requests as a whole (bad JSON, unknown fields, invalid ids, more
+than 50 items) are HTTP 400, and a body over 1 MB is 413.
 
-### `POST /v1/blobs/download-url`
-Request: `{ "key": "b/<sha256>" }` -> `{ "url": string }` (presigned GET, 10 min).
+### Files (photos and big bodies)
 
-### `GET /v1/export`
-Query: `?cursor=<cursor>` (optional). -> `{ "items": Item[], "cursor": string, "hasMore": boolean }`.
-Same paging as `pull` (all collections, tombstones included, oldest change first); repeat with the
-returned cursor while `hasMore` is true. Each item lists its `blobs` keys; download those with
-`blobs/download-url`. For privacy / data portability. *(Additive change: the first draft returned only
-`items`.)*
+- `POST /v1/blobs/upload-url { sha256: hex, size, contentType: "image/png"|"image/jpeg"|"image/webp"|"application/json"|"application/pdf" }`
+  -> `{ key: "b/<sha256>", exists: boolean, url?, headers? }`. Content addressed per user. If `exists`, nothing to
+  upload. Otherwise `PUT` the bytes to `url`, sending exactly the returned `headers` (a `Content-Type`) and a body of
+  exactly `size` bytes; the URL is valid 15 minutes. Max 8 MB per file (16 MB for `application/pdf`, used by print jobs). The server checks the stored size and SHA-256
+  before it accepts the file, so a wrong body is refused later (at confirm or at the push that uses it).
+  Asking again for a hash that was registered but never uploaded returns a fresh URL. The same hash with a different
+  size or type is `400`.
+- `POST /v1/blobs/confirm { key }` -> `{ key, exists: true }`, or `409 not_uploaded`. Optional: a push that
+  lists the key confirms it anyway. Calling it right after the `PUT` gives the client an early error.
+- A blob must be uploaded before an item can list it in `blobs` (`rejected: unknown blob; upload it first`).
+- `POST /v1/blobs/download-url { key }` -> `{ url }` (presigned GET, 10 minutes). Only the owner's blobs.
+- Quota: items + files together count against the plan's storage (`413 quota`).
+
+### Print jobs (print from anywhere)
+
+A signed-in device (the website, or another phone) sends a rendered A4 PDF to the user's phones; a phone that is
+open and connected to a Seznik printer takes it, prints it and reports back. Same plan gate as sync (`402
+plan_required` on Free). Jobs live **24 hours**, then a worker job deletes them (their PDF is collected a day later).
+
+1. Render the PDF exactly as Print does, upload it with `POST /v1/blobs/upload-url` (`contentType:
+   "application/pdf"`) and `PUT`.
+2. `POST /v1/print-jobs { id?: uuid, deviceId, deviceName?, targetDevice?, title, pageCount, copies?: 1-20, pdf: "b/<sha256>" }`
+   -> `201` job. `id` is optional and makes retries safe (the same id returns the first job). `targetDevice`
+   (a registered device id) sends it to one phone; without it any of the user's phones may take it.
+   `409 not_uploaded` if the PDF is not uploaded, `400` if the blob is not a PDF, `413 quota` past 50 open jobs.
+3. Phones: on a `print-job` socket message, at start, on foreground and at each poll, call
+   `GET /v1/print-jobs?status=open&forDevice=<myDeviceId>`: jobs from other devices, for any phone or this one, not
+   taken by another phone. Download the PDF with `POST /v1/blobs/download-url { key: job.pdf }`.
+4. `PATCH /v1/print-jobs/:id { deviceId, status, error? }` -> job. Allowed moves:
+
+   | from | to | who |
+   |---|---|---|
+   | `queued` | `received` (take it), `cancelled` | anyone (a targeted job: only that phone may take it) |
+   | `received` | `printing`, `failed`, `cancelled` (dismissed), `queued` (hand back) | the phone that took it |
+   | `printing` | `done`, `failed` | the phone that took it |
+   | `failed` | `queued` (send again), `cancelled` | anyone |
+
+   Anything else is `409 bad_transition`; another phone's job is `409 taken`; an expired job `409 expired`.
+   Repeating the current status is accepted (safe retries).
+5. Senders show live status from `GET /v1/print-jobs/:id` or `GET /v1/print-jobs?status=recent` (last 50, all
+   statuses) on every `print-job` message.
+
+Job: `{ id, title, pageCount, copies, pdf, pdfSize, status, error, sourceDevice, sourceName, targetDevice, claimedBy,
+createdAt, updatedAt, expiresAt }` (times in ms).
+
+### `GET /v1/export?cursor=<cursor>`
+-> `{ items, cursor, hasMore }`. Same paging as `pull` (all collections, tombstones included, oldest change first);
+repeat while `hasMore`. Works on every plan, including lapsed and free. Download the listed `blobs` with
+`download-url`.
+
+### `PUT /v1/devices/me`
+`{ deviceId, platform, name?, appVersion?, pushToken?: string|null, lastPulledSeq?: number }` -> `{ ok: true }`.
+Registers or refreshes this install. Signing in already registers the device, so this is only needed to set
+`pushToken` or `appVersion`.
 
 ### `DELETE /v1/me`
-Deletes all items, all blobs and the Cognito user. Irreversible. Response `204`.
+Signs the user out everywhere immediately (their tokens stop working), then a background job removes all rows and
+stored files. Irreversible. `204`.
+
+## Realtime nudges
+
+Sockets carry **no data**: only "something changed". The pull cursor stays the source of truth, so a missed or
+repeated message can never lose a change.
+
+1. `POST /v1/stream-ticket { deviceId }` (bearer) -> `{ ticket, expiresIn: 60 }`. Single use, 60 seconds.
+2. Open `wss://<api>/v1/stream`. **First message** must be `{ "t": "auth", "ticket": "<ticket>" }` within 5 seconds
+   (the ticket never goes in the URL). The server answers `{ "t": "ready" }`.
+3. After another device pushes, you get `{ "t": "changed", "seq": 1042, "deviceId": "ph_ab12" }`. The writer's own
+   socket is not nudged. On a nudge, run the normal pull loop.
+   Print jobs send `{ "t": "print-job", "id": "<job id>", "status": "queued", "deviceId": "<who changed it>" }` to
+   the user's other devices (see "Print jobs"); this does not need a sync pull.
+4. The server pings every 25 seconds (WebSocket ping frames; browsers and `ws` answer automatically).
+5. Close codes: `4401` unauthorized / bad or used / expired ticket / signed out, `4429` too many connections
+   (8 per user).
+6. If the socket is down, **poll every 30-60 seconds** while the app is open, and pull on app start, foreground and
+   sign-in. Reconnect with exponential backoff (1 s up to 30 s) and a new ticket each time.
 
 ## Errors
 
-`{ "error": { "code": "bad_request|unauthorized|forbidden|not_found|too_large|quota|rate_limited|server", "message": "..." } }`
-with the matching HTTP status (400, 401, 403, 404, 413, 413, 429, 500).
+`{ "error": { "code": "...", "message": "..." } }` with the matching status. Messages are plain language and safe to
+show; they never contain other people's data.
 
-### Reasons a push item can be `rejected`
+| status | code | meaning |
+|---|---|---|
+| 400 | `bad_request` | invalid input (also a wrong or expired code) |
+| 401 | `unauthorized` | missing/expired/invalid token, wrong password |
+| 402 | `plan_required` | the plan does not include this |
+| 403 | `forbidden`, `email_not_verified`, `wrong_password` | not allowed |
+| 404 | `not_found` | |
+| 409 | `conflict`, `resync_required`, `not_uploaded`, `bad_transition`, `taken`, `expired` | |
+| 413 | `too_large`, `quota` | body over 1 MB / storage quota |
+| 429 | `rate_limited` | slow down; honour `Retry-After` |
+| 503 | `sms_not_configured`, `google_not_configured` | feature not set up on the server |
+| 500 | `server` | |
 
-`data is required unless deleted`, `a deleted item carries no data`, `updatedAt is too far in the future`
-(more than 24 h ahead), `item is larger than 256 KB; store the body as a blob`, `unknown blob; upload it
-first`, `storage quota exceeded`, `too many items` (20 000 per user), `server busy, retry` (another
-write for the same user raced this one; safe to retry the item as is). Malformed requests as a whole
-(bad JSON, unknown fields, invalid ids, more than 50 items, body over 1 MB) are HTTP 400/413 errors
-instead.
+Every response has an `X-Request-Id` header (quote it when reporting a problem).
 
 ## Limits and safety
 
-- Per-user rate limit: 120 writes per minute across `sync/push` and `blobs/upload-url` (HTTP 429
-  `rate_limited`; back off and retry), plus API-wide throttling (50 req/s, burst 100); request
-  validation with a schema library (unknown fields are rejected); unknown collections rejected; ids and
-  keys validated against the patterns above.
-- `GET /v1/me` takes `email`/`phone` from Cognito using the caller's own access token, so they are
-  absent for tokens that cannot call Cognito's GetUser.
-- Items are never readable across users; there is no admin endpoint.
-- Never log tokens, item bodies, emails or phone numbers.
-- No secrets in the clients. The Cognito app client is public (PKCE). Google client secret lives only in
-  the CDK context / Secrets Manager.
+- Per user: 120 writes per minute across `sync/push`, `blobs/upload-url`, `blobs/confirm`; 300 pulls per minute.
+- Sign-in endpoints are limited per IP, per email/phone and per account (10 wrong passwords lock an account for 15
+  minutes; 5 code requests per hour per email/number). A `429` carries `Retry-After` (seconds) and
+  `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
+- Request validation rejects unknown fields; ids and keys are checked against the patterns above.
+- Items are never readable across users (enforced in the API and again by Postgres row level security).
+- Never log tokens, item bodies, emails, phone numbers or codes (the server does not; clients should not either).
+- No secrets in the clients. Google needs only the public client id.
 
 ## Client config (build-time, none of it secret)
 
-`EXPO_PUBLIC_SYNC_API_URL`, `EXPO_PUBLIC_COGNITO_REGION`, `EXPO_PUBLIC_COGNITO_USER_POOL_ID`,
-`EXPO_PUBLIC_COGNITO_CLIENT_ID`, `EXPO_PUBLIC_COGNITO_DOMAIN` (hosted UI domain, for Google).
-The website reads the same values as `VITE_*`. When they are unset the Cloud option shows
-"Cloud sync is not set up yet" and the app stays Offline only.
+`EXPO_PUBLIC_SYNC_API_URL` (website: `VITE_SYNC_API_URL`) and, for Google sign-in, the Google client id. When the URL is
+unset the Cloud option shows "Cloud sync is not set up yet" and the app stays Offline only.
 
-## Local dev server (no AWS needed)
+## Client migration (from the AWS/Cognito version)
 
-`cd backend && npm install && npm run dev:server` starts the same API in memory on
-`http://127.0.0.1:8787` (restart = empty). Fake login: any token `dev-<name>` is user `<name>`, e.g.
-`Authorization: Bearer dev-alice`. Blob "presigned" URLs point back at the dev server and check the
-SHA-256 like S3 does. Android emulator: `http://10.0.2.2:8787`; real phone over USB:
-`adb reverse tcp:8787 tcp:8787` then `http://127.0.0.1:8787`. Dev only; it refuses to run in AWS.
+Only the auth layer and token handling change. Item shapes, push/pull, conflict handling, blob flow and error shape
+are the same.
+
+1. **Replace the Cognito client** (`src/lib/sync/core/cognito.ts`, `pkce.ts`, and the Cognito calls in `session.ts`
+   and `controller.ts`, plus the website's equivalent) with calls to the `/v1/auth/*` endpoints above:
+   - sign up -> `signup`, then `verify-email` (send the same password again) which returns the session;
+   - sign in -> `login`; phone -> `phone/start` + `phone/verify` (no password, no Cognito challenge/session objects);
+   - forgot password -> `forgot-password` + `reset-password` (a code, not Cognito's flow);
+   - Google -> get a Google ID token (Google Sign-In on Android, Google Identity Services on the web) and `POST
+     /v1/auth/google`. The Cognito hosted-UI redirect and the `/auth/callback` page are no longer needed;
+   - sign out -> `logout`; "sign out everywhere" -> `logout-all`; refresh -> `refresh` with `deviceId`.
+2. **Token handling**: store `{ accessToken, refreshToken }` as before. The access token lasts 15 minutes. Refresh
+   tokens are single use: save the new one before using the new access token, and never run two refreshes at once.
+   On `401` from a sync call, refresh once and retry; if the refresh fails, show the sign-in screen.
+3. **Env**: drop the `*_COGNITO_*` variables; keep `*_SYNC_API_URL`; add the Google client id.
+4. **New responses to handle**: `402 plan_required` (show the upgrade message, stay Offline), `409 resync_required` on
+   pull (full re-pull as described), `503 sms_not_configured` (hide phone sign-in).
+5. **Optional**: send `deviceId` on pull, open the websocket (ticket flow above) and pull on `changed`, keeping the
+   30-60 second poll as a fallback.
+
+## Local dev server (no accounts, no network)
+
+`cd backend && npm install && npm run dev:server` starts the real server on `http://127.0.0.1:8787` with an in-process
+Postgres (restart = empty database). Dev conveniences, refused outside `NODE_ENV=development`:
+
+- `Authorization: Bearer dev-<name>` is user `<name>` with the Plus plan (the old dev server's shortcut; the phone
+  dev build uses it).
+- Codes are printed in the terminal and listed at `GET /dev/outbox?to=<email or phone>`.
+- `POST /dev/plan { email, plan }` changes a plan.
+- A Google token of the form `dev-google:<email>:<sub>` signs in.
+- Blob "presigned" URLs point back at the dev server and check the SHA-256 like Spaces does.
+
+Android emulator: `http://10.0.2.2:8787`; real phone over USB: `adb reverse tcp:8787 tcp:8787` then
+`http://127.0.0.1:8787`. `npm run smoke` runs an end-to-end check against it.

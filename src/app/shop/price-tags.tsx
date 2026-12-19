@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
+import { FieldRow, FormActionBar, FormField, FormSection, RepeatRows } from '@/components/form';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -63,10 +64,6 @@ export default function PriceTagsScreen() {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   }
 
-  function remove(key: string) {
-    setRows((current) => (current.length > 1 ? current.filter((row) => row.key !== key) : [newRow()]));
-  }
-
   async function openPicker() {
     setLoading(true);
     try {
@@ -122,12 +119,10 @@ export default function PriceTagsScreen() {
   }
 
   const footer = (
-    <>
-      <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-        {tagCount} tags · {sheets} {sheets === 1 ? 'sheet' : 'sheets'} · cut along the dashed lines
-      </ThemedText>
-      <PrimaryButton label="Preview & print" icon="print" onPress={print} />
-    </>
+    <FormActionBar
+      summary={{ label: `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`, value: `${tagCount} tags` }}
+      primary={{ label: 'Preview & print', icon: 'print', onPress: print }}
+    />
   );
 
   return (
@@ -167,48 +162,41 @@ export default function PriceTagsScreen() {
         </Animated.View>
       ) : (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
-          {rows.map((row, index) => {
-            const off = percentOff(toNumber(row.price), toNumber(row.mrp) || undefined);
-            return (
-              <View key={row.key} style={controlStyles.card}>
-                <View style={styles.rowHead}>
-                  <ThemedText type="label" themeColor="textSecondary">
-                    Item {index + 1}
-                    {off > 0 ? `  ·  ${off}% off` : ''}
-                  </ThemedText>
-                  <AnimatedPressable accessibilityLabel={`Remove item ${index + 1}`} onPress={() => remove(row.key)} style={styles.remove}>
-                    <AppIcon name="close" size={20} color={Colors.light.textSecondary} />
-                  </AnimatedPressable>
-                </View>
-                <TextInput
-                  value={row.name}
-                  onChangeText={(name) => update(row.key, { name })}
-                  placeholder="Item name, e.g. Basmati rice"
-                  placeholderTextColor={Colors.light.muted}
-                  style={controlStyles.input}
-                />
-                <View style={styles.row}>
-                  <Field label="Price ₹" value={row.price} onChange={(price) => update(row.key, { price })} numeric />
-                  <Field label="MRP ₹" value={row.mrp} onChange={(mrp) => update(row.key, { mrp })} numeric />
-                  <Field label="Per" value={row.unit} onChange={(unit) => update(row.key, { unit })} placeholder="kg" />
-                </View>
-              </View>
-            );
-          })}
-          <View style={styles.row}>
-            <PrimaryButton label="Add item" icon="add" variant="secondary" onPress={() => setRows((current) => [...current, newRow()])} style={styles.flex} />
-            <PrimaryButton
-              label="From my items"
-              icon="list"
-              variant="secondary"
-              disabled={loading}
-              onPress={() => void openPicker()}
-              style={styles.flex}
+          <FormSection id="items" title="Items" hint="Name, your price, and MRP if you want the % off shown." icon="pricetags-outline" badge={`${rows.length} item${rows.length === 1 ? '' : 's'}`}>
+            <RepeatRows
+              items={rows}
+              onChange={setRows}
+              keyOf={(row) => row.key}
+              make={() => newRow()}
+              duplicate={(row) => newRow({ name: row.name, price: row.price, mrp: row.mrp, unit: row.unit })}
+              addLabel="Add item"
+              noun="item"
+              min={1}
+              renderRow={(row) => {
+                const off = percentOff(toNumber(row.price), toNumber(row.mrp) || undefined);
+                return (
+                  <View style={styles.stackSmall}>
+                    <FormField
+                      label="Item name"
+                      value={row.name}
+                      onChangeText={(name) => update(row.key, { name })}
+                      placeholder="e.g. Basmati rice"
+                      hint={off > 0 ? `${off}% off the MRP` : undefined}
+                    />
+                    <FieldRow>
+                      <FormField label="Price" value={row.price} onChangeText={(price) => update(row.key, { price })} kind="currency" />
+                      <FormField label="MRP" value={row.mrp} onChangeText={(mrp) => update(row.key, { mrp })} kind="currency" />
+                      <FormField label="Per" value={row.unit} onChangeText={(unit) => update(row.key, { unit })} placeholder="kg" style={styles.unit} />
+                    </FieldRow>
+                  </View>
+                );
+              }}
             />
-          </View>
-          {loading ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
+            <PrimaryButton label="Add from my saved items" icon="list" variant="ghost" disabled={loading} onPress={() => void openPicker()} />
+            {loading ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
+          </FormSection>
 
-          <View style={controlStyles.card}>
+          <FormSection id="tags" title="Tag size & extras" icon="options-outline">
             <SettingGroup title="Tag size">
               <Segmented
                 options={(Object.keys(PRICE_TAG_SIZES) as PriceTagSize[]).map((key) => ({
@@ -220,52 +208,14 @@ export default function PriceTagsScreen() {
                 onChange={setSize}
               />
             </SettingGroup>
-            <SettingGroup title="Shop name on tags" note="Shown on medium and large tags. Leave empty to hide.">
-              <TextInput
-                value={shopName}
-                onChangeText={setShopName}
-                placeholder="Your shop name"
-                placeholderTextColor={Colors.light.muted}
-                style={controlStyles.input}
-              />
-            </SettingGroup>
+            <FormField label="Shop name on tags" value={shopName} onChangeText={setShopName} kind="name" placeholder="Your shop name" hint="Shown on medium and large tags. Leave empty to hide." />
             <ToggleRow title="MRP and % off" hint="Strikes out the MRP when your price is lower" icon="pricetag" value={showMrp} onChange={setShowMrp} />
             <ToggleRow title="Barcode" hint="Made from the item name" icon="barcode" value={showBarcode} onChange={setShowBarcode} />
             <ToggleRow title="Fill the sheet" hint="Repeat items so no paper is wasted" icon="grid" value={fill} onChange={setFill} />
-          </View>
+          </FormSection>
         </Animated.View>
       )}
     </Screen>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  numeric,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  numeric?: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <View style={styles.field}>
-      <ThemedText type="caption" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        keyboardType={numeric ? 'decimal-pad' : 'default'}
-        placeholder={placeholder ?? '0'}
-        placeholderTextColor={Colors.light.muted}
-        style={controlStyles.input}
-      />
-    </View>
   );
 }
 
@@ -273,6 +223,13 @@ const styles = themedStyles(() =>
   StyleSheet.create({
   stack: {
     gap: Spacing.three,
+  },
+  stackSmall: {
+    gap: Spacing.two,
+  },
+  unit: {
+    flex: 0,
+    width: 84,
   },
   row: {
     flexDirection: 'row',

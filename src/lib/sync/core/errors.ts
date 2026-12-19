@@ -6,6 +6,17 @@ export type ApiErrorCode =
   | 'too_large'
   | 'quota'
   | 'rate_limited'
+  | 'plan_required'
+  | 'resync_required'
+  | 'email_not_verified'
+  | 'wrong_password'
+  | 'conflict'
+  | 'not_uploaded'
+  | 'bad_transition'
+  | 'taken'
+  | 'expired'
+  | 'sms_not_configured'
+  | 'google_not_configured'
   | 'server'
   | 'invalid_response';
 
@@ -13,11 +24,14 @@ export type ApiErrorCode =
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
-  constructor(status: number, code: ApiErrorCode, message: string) {
+  /** Seconds the server asked us to wait (Retry-After), when it sent one. */
+  readonly retryAfterSec?: number;
+  constructor(status: number, code: ApiErrorCode, message: string, retryAfterSec?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.retryAfterSec = retryAfterSec;
   }
 }
 
@@ -39,27 +53,64 @@ export class OfflineModeError extends Error {
 
 export type AuthErrorCode =
   | 'invalid_credentials'
-  | 'user_not_found'
-  | 'user_exists'
   | 'not_confirmed'
-  | 'code_mismatch'
-  | 'code_expired'
+  | 'bad_code'
   | 'password_policy'
-  | 'limit'
+  | 'wrong_password'
+  | 'rate_limited'
+  | 'plan_required'
+  | 'sms_not_configured'
+  | 'google_not_configured'
   | 'expired'
   | 'cancelled'
   | 'not_configured'
-  | 'unsupported'
   | 'other';
 
 /** Sign-in or sign-up problem, with wording a person can act on. */
 export class AuthError extends Error {
   readonly code: AuthErrorCode;
-  constructor(code: AuthErrorCode, message: string) {
+  /** For rate_limited: seconds until trying again makes sense. */
+  readonly retryAfterSec?: number;
+  constructor(code: AuthErrorCode, message: string, retryAfterSec?: number) {
     super(message);
     this.name = 'AuthError';
     this.code = code;
+    this.retryAfterSec = retryAfterSec;
   }
+}
+
+/** "in 2 minutes" / "in 40 seconds" for a Retry-After value. */
+export function waitText(seconds: number | undefined): string {
+  const s = Math.max(1, Math.round(seconds ?? 60));
+  if (s < 90) return `${s} seconds`;
+  const m = Math.round(s / 60);
+  return m < 90 ? `${m} minutes` : `${Math.round(m / 60)} hours`;
+}
+
+/**
+ * Turns an error from a /v1/auth/* call into words a person can act on. The server's own messages are
+ * plain language by contract, so they are shown for codes where the exact reason matters (a weak
+ * password, a wrong code); everything else gets fixed wording here.
+ */
+export function authErrorFrom(status: number, code: string, serverMessage: string | undefined, retryAfterSec?: number): AuthError {
+  const msg = serverMessage && serverMessage.length > 0 && serverMessage.length < 200 ? serverMessage : undefined;
+  if (status === 429 || code === 'rate_limited') {
+    return new AuthError('rate_limited', `Too many attempts. Try again in ${waitText(retryAfterSec)}.`, retryAfterSec);
+  }
+  if (code === 'email_not_verified') return new AuthError('not_confirmed', 'Verify your email first. We can send the code again.');
+  if (code === 'wrong_password') return new AuthError('wrong_password', 'Your current password is not right.');
+  if (code === 'plan_required' || status === 402) return new AuthError('plan_required', 'Cloud sync is part of the Plus plan.');
+  if (code === 'sms_not_configured') return new AuthError('sms_not_configured', 'Phone sign-in is not available right now. Use your email instead.');
+  if (code === 'google_not_configured') return new AuthError('google_not_configured', 'Google sign-in is not available right now. Use your email instead.');
+  if (status === 401) return new AuthError('invalid_credentials', msg ?? 'Wrong email, phone number or password.');
+  if (status === 400) {
+    if (/code/i.test(msg ?? '')) return new AuthError('bad_code', 'That code is not right or has expired. Ask for a new one.');
+    if (/password/i.test(msg ?? '')) return new AuthError('password_policy', msg ?? 'Choose a stronger password.');
+    return new AuthError('other', msg ?? 'Please check what you typed and try again.');
+  }
+  if (status === 403) return new AuthError('other', msg ?? 'This is not allowed.');
+  if (status >= 500) return new AuthError('other', 'The server had a problem. Please try again in a moment.');
+  return new AuthError('other', msg ?? 'Something went wrong. Please try again.');
 }
 
 /** Plain words for a backend error. The backend's own text (field paths, codes) is never shown. */
@@ -77,6 +128,8 @@ export function friendlyApiError(error: ApiError): string {
       return 'The cloud had a problem. We will try again soon.';
     case 'quota':
       return 'Your cloud storage is full. Free some space or remove large photos.';
+    case 'plan_required':
+      return 'Cloud sync is part of the Plus plan.';
     default:
       return 'Sync stopped because of an unexpected problem.';
   }

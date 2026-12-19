@@ -165,8 +165,8 @@ export default function CartScreen() {
 
       <View style={controlStyles.card}>
         <ThemedText type="subheading">Deliver to</ThemedText>
-        <Field label="Full name" value={delivery.name} onChangeText={set('name')} autoCapitalize="words" error={errors.name} />
-        <Field label="Mobile number" value={delivery.phone} onChangeText={set('phone')} keyboardType="phone-pad" error={errors.phone} />
+        <Field label="Full name" value={delivery.name} onChangeText={set('name')} kind="name" required error={errors.name} />
+        <Field label="Mobile number" value={delivery.phone} onChangeText={set('phone')} kind="phone" required error={errors.phone} />
         <Field
           label="Address"
           value={delivery.address}
@@ -177,10 +177,10 @@ export default function CartScreen() {
         />
         <View style={styles.pair}>
           <View style={styles.flex}>
-            <Field label="City" value={delivery.city} onChangeText={set('city')} autoCapitalize="words" error={errors.city} />
+            <Field label="City" value={delivery.city} onChangeText={set('city')} kind="name" required error={errors.city} />
           </View>
           <View style={styles.flex}>
-            <Field label="PIN code" value={delivery.pincode} onChangeText={set('pincode')} keyboardType="number-pad" maxLength={6} error={errors.pincode} />
+            <Field label="PIN code" value={delivery.pincode} onChangeText={set('pincode')} kind="pincode" required error={errors.pincode} />
           </View>
         </View>
         <SettingGroup title="Pay by" note="No payment in the app. We confirm on WhatsApp first.">

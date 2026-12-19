@@ -2,19 +2,12 @@ import { Alert } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Field } from '@/components/bill-fields';
-import { Chip } from '@/components/chip';
+import { ClearFormButton, FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
 import { EmptyState } from '@/components/empty-state';
-import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
-import { ThemedText } from '@/components/themed-text';
-import { Motion } from '@/constants/motion';
-import { Spacing, themedStyles } from '@/constants/theme';
 import { loadBusiness } from '@/lib/bills/store';
 import { openPreview } from '@/lib/open-preview';
 import {
@@ -28,6 +21,7 @@ import {
   type Values,
 } from '@/lib/printables/agreements';
 import { signatureSvg } from '@/lib/signature-svg';
+import { filledCount } from '@/lib/forms/fields';
 
 type Saved = { values: Values; style: AgreementStyle; stamp: boolean; useSignature: boolean };
 
@@ -124,68 +118,76 @@ function AgreementForm({ doc }: { doc: AgreementDoc }) {
     open();
   }
 
-  const footer = <PrimaryButton label="Preview & print" icon="print" onPress={print} />;
+  const required = doc.fields.filter((field) => field.required);
+  const requiredLeft = required.filter((field) => !(values[field.key] ?? '').trim()).length;
+  const footer = (
+    <FormActionBar
+      summary={required.length ? { label: 'Required', value: requiredLeft ? `${requiredLeft} left` : 'All filled' } : undefined}
+      primary={{ label: 'Preview & print', icon: 'print', onPress: print }}
+    />
+  );
+  const sectionId = (title: string) => `s-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
   return (
     <Screen title={doc.title} eyebrow="Agreements & letters" subtitle={doc.hint} tabBar={false} footer={footer}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
-        <SettingGroup title="Design" note="Black and white, ready for A4.">
-          <TemplatePicker
-            options={AGREEMENT_STYLES.map((s) => ({ value: s.value, label: s.label, hint: s.hint, thumb: doc.letter ? s.letterThumb : s.thumb }))}
-            value={style}
-            onChange={setStyle}
-          />
-        </SettingGroup>
-        {doc.stamp ? (
-          <ToggleRow
-            title="Leave space for stamp paper"
-            hint="Keeps the top 9 cm of page 1 blank for the e-stamp or stamp paper heading."
-            icon="document-text"
-            value={stamp}
-            onChange={setStamp}
-          />
-        ) : null}
-        {doc.selfSign && signature.length ? (
-          <ToggleRow
-            title="Print my saved signature"
-            hint="From your bill book business details."
-            icon="create"
-            value={useSignature}
-            onChange={setUseSignature}
-          />
-        ) : null}
-      </Animated.View>
+      <FormSections>
+        <FormJumpBar
+          items={[
+            ...sections.map((section) => ({
+              id: sectionId(section.title),
+              title: section.title,
+              done:
+                section.fields.filter((field) => field.required).every((field) => (values[field.key] ?? '').trim() !== '') &&
+                section.fields.some((field) => (values[field.key] ?? '').trim() !== ''),
+            })),
+            { id: 'design', title: 'Design', done: true },
+          ]}
+        />
 
-      {sections.map((section) => (
-        <View key={section.title} style={controlStyles.card}>
-          <ThemedText type="subheading">{section.title}</ThemedText>
-          {section.fields.map((field) => (
-            <FieldInput key={field.key} field={field} value={values[field.key] ?? ''} onChange={set(field.key)} />
-          ))}
-        </View>
-      ))}
+        {sections.map((section) => {
+          const count = filledCount(section.fields.map((field) => values[field.key]));
+          return (
+            <FormSection key={section.title} id={sectionId(section.title)} title={section.title} badge={`${count.filled} of ${count.total}`}>
+              {section.fields.map((field) => (
+                <FieldInput key={field.key} field={field} value={values[field.key] ?? ''} onChange={set(field.key)} />
+              ))}
+            </FormSection>
+          );
+        })}
 
-      <PrimaryButton
-        label="Clear this form"
-        icon="trash"
-        variant="ghost"
-        onPress={() =>
-          Alert.alert('Clear the form?', 'Every field of this document will be emptied.', [
-            { text: 'Keep', style: 'cancel' },
-            { text: 'Clear', style: 'destructive', onPress: () => setValues({}) },
-          ])
-        }
-      />
+        <FormSection id="design" title="Design" hint="Black and white, ready for A4." icon="color-palette-outline">
+          <SettingGroup title="Layout">
+            <TemplatePicker
+              options={AGREEMENT_STYLES.map((s) => ({ value: s.value, label: s.label, hint: s.hint, thumb: doc.letter ? s.letterThumb : s.thumb }))}
+              value={style}
+              onChange={setStyle}
+            />
+          </SettingGroup>
+          {doc.stamp ? (
+            <ToggleRow
+              title="Leave space for stamp paper"
+              hint="Keeps the top 9 cm of page 1 blank for the e-stamp or stamp paper heading."
+              icon="document-text"
+              value={stamp}
+              onChange={setStamp}
+            />
+          ) : null}
+          {doc.selfSign && signature.length ? (
+            <ToggleRow title="Print my saved signature" hint="From your bill book business details." icon="create" value={useSignature} onChange={setUseSignature} />
+          ) : null}
+        </FormSection>
+      </FormSections>
+
+      <ClearFormButton what="form" detail="Every field of this document will be emptied." onClear={() => setValues({})} />
     </Screen>
   );
 }
 
 function FieldInput({ field, value, onChange }: { field: DocField; value: string; onChange: (value: string) => void }) {
-  const label = field.required ? `${field.label} *` : field.label;
   if (field.type === 'choice' && field.options) {
     const long = field.options.join('').length > 28;
     return (
-      <SettingGroup title={label} note={field.hint ?? 'Tap again to clear.'}>
+      <SettingGroup title={field.required ? `${field.label} *` : field.label} note={field.hint ?? 'Tap again to clear.'}>
         <Segmented
           options={field.options.map((option) => ({ value: option, label: option }))}
           value={value}
@@ -197,40 +199,30 @@ function FieldInput({ field, value, onChange }: { field: DocField; value: string
   }
   if (field.type === 'date') {
     return (
-      <View style={styles.dateField}>
-        <Field
-          label={label}
-          value={value}
-          onChangeText={onChange}
-          placeholder={`dd/mm/yyyy, e.g. ${TODAY}`}
-          keyboardType="numbers-and-punctuation"
-          hint={field.hint ?? 'Leave empty to write by hand.'}
-        />
-        {value.trim() !== TODAY ? (
-          <View style={styles.today}>
-            <Chip label="Today" icon="calendar" onPress={() => onChange(TODAY)} />
-          </View>
-        ) : null}
-      </View>
+      <FormField
+        label={field.label}
+        required={field.required}
+        value={value}
+        onChangeText={onChange}
+        kind="date"
+        placeholder={`dd/mm/yyyy, e.g. ${TODAY}`}
+        keyboardType="numbers-and-punctuation"
+        hint={field.hint ?? 'Leave empty to write by hand.'}
+        action={value.trim() !== TODAY ? { label: 'Today', onPress: () => onChange(TODAY) } : undefined}
+      />
     );
   }
+  const isName = field.type !== 'multiline' && field.key.toLowerCase().includes('name');
   return (
-    <Field
-      label={label}
+    <FormField
+      label={field.label}
+      required={field.required}
       value={value}
       onChangeText={onChange}
       placeholder={field.placeholder}
       hint={field.hint}
-      multiline={field.type === 'multiline'}
-      keyboardType={field.type === 'number' ? 'decimal-pad' : field.type === 'phone' ? 'phone-pad' : 'default'}
-      autoCapitalize={field.type === 'multiline' ? 'sentences' : field.key.toLowerCase().includes('name') ? 'words' : 'sentences'}
+      kind={field.type === 'multiline' ? 'multiline' : field.type === 'phone' ? 'phone' : isName ? 'name' : 'text'}
+      keyboardType={field.type === 'number' ? 'decimal-pad' : undefined}
     />
   );
 }
-
-const styles = themedStyles(() =>
-  StyleSheet.create({
-  dateField: { gap: Spacing.one },
-  today: { flexDirection: 'row' },
-})
-);

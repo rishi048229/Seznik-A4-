@@ -7,6 +7,8 @@ export type PrinterStatus = {
   connected: boolean;
   name: string | null;
   address: string | null;
+  /** SDK printer family ('A4 Lite', 'TEJ', 'Label printer') when the native module reports it. */
+  model: string | null;
   info: PrinterInfo | null;
 };
 
@@ -14,7 +16,7 @@ export type PrinterStatus = {
 export function usePrinterStatus(): PrinterStatus {
   const [status, setStatus] = useState<PrinterStatus>(() => {
     const current = thermalPrinter.getConnectedPrinter();
-    return { connected: Boolean(current), name: current?.name ?? null, address: current?.address ?? null, info: null };
+    return { connected: Boolean(current), name: current?.name ?? null, address: current?.address ?? null, model: current?.model ?? null, info: null };
   });
 
   const refreshInfo = useCallback(() => {
@@ -32,6 +34,7 @@ export function usePrinterStatus(): PrinterStatus {
         connected: Boolean(current),
         name: current?.name ?? null,
         address: current?.address ?? null,
+        model: current?.model ?? null,
         info: current ? previous.info : null,
       }));
       if (current) refreshInfo();
@@ -44,6 +47,7 @@ export function usePrinterStatus(): PrinterStatus {
         connected: change.connected,
         name: change.name,
         address: change.address,
+        model: change.connected ? (thermalPrinter.getConnectedPrinter()?.model ?? null) : null,
         info: null,
       });
       if (change.connected) refreshInfo();

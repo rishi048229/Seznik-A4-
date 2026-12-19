@@ -1,9 +1,10 @@
-import { ArrowRight, Bluetooth, Cpu, FileText, Flame, Gauge, Printer, RotateCcw, Sun, Thermometer } from 'lucide-react';
+import { ArrowRight, Bluetooth, Cloud, CloudOff, RefreshCw, Send, Cpu, FileText, Flame, Gauge, Printer, RotateCcw, Sun, Thermometer } from 'lucide-react';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { Magnetic, Reveal, SectionHead, SplitWords, Stagger, StaggerItem, TiltCard } from '~/components/motion';
+import { AnywhereScene } from '~/components/scenes/AnywhereScene';
 import { PrinterScene } from '~/components/scenes/PrinterScene';
 import { ConnectScene, PickScene } from '~/components/scenes/StepScenes';
 import { ThermalDots } from '~/components/scenes/ThermalDots';
@@ -43,6 +44,7 @@ export function HowItWorks() {
       <PinnedSteps />
       <ThermalScience />
       <Pipeline />
+      <CloudAndAnywhere />
       <Tips />
       <section className="band">
         <div className="container">
@@ -241,6 +243,48 @@ function Tips() {
           <Link to="/support" className="btn btn-ghost btn-lg">
             More help <ArrowRight size={18} className="arrow" />
           </Link>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+const CLOUD_STEPS = [
+  { icon: Cloud, title: 'Sign in, if you want to', body: 'Cloud sync and printing from anywhere use your Seznik account (part of Seznik Plus). Without it, the app works fully on your phone.' },
+  { icon: RefreshCw, title: 'Changes sync live', body: 'Bills, documents, Canvas designs, photos, settings and recent prints sync between your phone and the website while they are open, usually within moments.' },
+  { icon: Send, title: 'Send a page to your phone', body: 'On the website, tap Send to phone. The Seznik A4 app on your phone receives the print job and prints it on the printer it is connected to.' },
+  { icon: CloudOff, title: 'Offline stays offline', body: 'In "This phone only" mode the app sends nothing anywhere. Everything you make stays on the phone.' },
+];
+
+/** Cloud sync and print-from-anywhere, with the same scene as the landing hero. */
+function CloudAndAnywhere() {
+  return (
+    <section className="band band-alt" id="cloud">
+      <div className="container lp-split">
+        <div>
+          <SectionHead
+            align="left"
+            eyebrow="Cloud and print from anywhere"
+            title="Make it on one screen. Print it from your phone."
+            accent={['anywhere', 'phone.']}
+            lead="Your phone is the bridge to the printer. The cloud carries your pages to it."
+          />
+          <Stagger className="lp-noink-list" gap={0.1}>
+            {CLOUD_STEPS.map((step) => (
+              <StaggerItem key={step.title} className="lp-noink-item">
+                <span className="icon-badge tone-mint">
+                  <step.icon size={22} />
+                </span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </div>
+              </StaggerItem>
+            ))}
+          </Stagger>
+        </div>
+        <Reveal scale={0.95} y={30}>
+          <AnywhereScene />
         </Reveal>
       </div>
     </section>

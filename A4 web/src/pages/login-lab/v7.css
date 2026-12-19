@@ -1,0 +1,223 @@
+/* V7 Stamped Stack: V2's depth scene + V5's stamp-and-pen interaction language. Prefix v7-. It only
+   re-skins V2 from the outside (through .v7-root .v2-...), never edits v2.css. */
+
+.v7-root {
+  --v5-green-ink: #007a36;
+  --v5-stamp-green: #0a8a40;
+  --v5-stamp-red: #cc3b2a;
+  --v7-trail: rgba(0, 122, 54, 0.55);
+  --v7-seal: #0a8a40;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.v7-root[data-dark='true'] {
+  --v5-green-ink: #4fd98b;
+  --v5-stamp-green: #3fd283;
+  --v5-stamp-red: #ff7a64;
+  --v7-trail: rgba(120, 255, 180, 0.6);
+  --v7-seal: #3fd283;
+}
+
+/* ---------- a bolder, cleaner stage than plain V2 ---------- */
+.v7-root .v2-root {
+  --v2-bg1: #cfeedd;
+  --v2-bg2: #f9f2e7;
+  --v2-paper: #fffdf8;
+  --v2-paper-2: #f3f6f1;
+  --v2-blob-a: rgba(0, 180, 81, 0.34);
+  --v2-blob-b: rgba(255, 183, 164, 0.42);
+  --v2-dot: rgba(0, 84, 38, 0.1);
+  background:
+    radial-gradient(120% 90% at 50% 8%, rgba(255, 255, 255, 0.55), transparent 58%),
+    linear-gradient(158deg, var(--v2-bg1), var(--v2-bg2));
+}
+.v7-root .v2-root[data-dark='true'] {
+  --v2-bg1: #04100a;
+  --v2-bg2: #0e251a;
+  --v2-paper: #17211c;
+  --v2-paper-2: #1d2a23;
+  --v2-blob-a: rgba(0, 180, 81, 0.32);
+  --v2-dot: rgba(120, 255, 180, 0.06);
+  background:
+    radial-gradient(110% 80% at 50% 6%, rgba(0, 180, 81, 0.16), transparent 60%),
+    linear-gradient(158deg, var(--v2-bg1), var(--v2-bg2));
+}
+.v7-root .v2-paper {
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 54, 0.1), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
+}
+.v7-root .v2-root[data-dark='true'] .v2-paper {
+  box-shadow: inset 0 0 0 1px rgba(120, 255, 180, 0.09), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+/* ---------- pen underline: a quick hand-drawn stroke with a little overshoot ---------- */
+.v7-root .v2-line {
+  height: 3px;
+  bottom: -2px;
+  border-radius: 3px;
+  transform: scaleX(0) rotate(-0.35deg);
+  transition: transform 0.55s cubic-bezier(0.3, 1.35, 0.4, 1), background 0.2s;
+}
+.v7-root .v2-field:focus-within .v2-line {
+  transform: scaleX(1) rotate(-0.35deg);
+}
+.v7-root .v2-field[data-invalid='true'] .v2-line {
+  transform: scaleX(1) rotate(-0.35deg);
+}
+.v7-root .v2-field:focus-within .v2-input-row {
+  border-bottom-color: transparent;
+}
+
+/* ---------- loading: a signature is written across the button ---------- */
+.v7-root .v2-stacker {
+  display: none;
+}
+.v7-root .v2-btn[data-loading='true']::after {
+  content: '';
+  position: absolute;
+  inset: 8px 22px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 40' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 29C12 6 26 3 24 19C23 31 13 35 18 23C24 9 35 15 33 26C41 13 47 13 47 24C53 11 63 11 61 24C71 13 79 13 79 26C87 11 97 11 95 24L103 11L105 28C113 20 121 18 125 26C142 31 172 31 214 17'/%3E%3C/svg%3E") center / contain no-repeat;
+  clip-path: inset(0 100% 0 0);
+  animation: v7-sign 1.15s cubic-bezier(0.5, 0.1, 0.4, 1) forwards;
+}
+@keyframes v7-sign {
+  to { clip-path: inset(0 0 0 0); }
+}
+.v7-root .v2-root[data-reduced='true'] .v2-btn[data-loading='true']::after {
+  animation: none;
+  clip-path: none;
+}
+
+/* ---------- success panel: the stamp replaces V2's drawn check ---------- */
+.v7-root .v2-done-svg {
+  visibility: hidden;
+}
+
+/* ---------- overlay (portalled into the sheet wrapper, so it tilts with the sheet) ---------- */
+.v7-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.v7-seal-slot {
+  position: absolute;
+  right: -52px;
+  top: -46px;
+  width: 86px;
+  height: 86px;
+}
+.v7-seal {
+  position: absolute;
+  inset: 0;
+  color: var(--v7-seal);
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
+}
+.v7-seal-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -13px 0 0 -13px;
+  line-height: 0;
+  transform: rotate(14deg);
+}
+.v7-seal-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 86px;
+  height: 86px;
+  margin: -43px 0 0 -43px;
+  border: 3px solid var(--v7-seal);
+  border-radius: 50%;
+}
+.v2-root[data-narrow='true'] .v2-chip {
+  display: none;
+}
+.v2-root[data-narrow='true'] .v7-seal-slot {
+  right: 10px;
+  top: -30px;
+  width: 64px;
+  height: 64px;
+}
+.v2-root[data-narrow='true'] .v7-seal-ring {
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+}
+.v2-root[data-narrow='true'] .v7-seal-mark {
+  transform: rotate(14deg) scale(0.85);
+}
+
+/* stamps */
+.v7-stamp-layer {
+  position: absolute;
+  inset: 0;
+}
+.v7-overlay .v5-stamp-signed {
+  top: 41%;
+  margin: -52px 0 0 -125px;
+}
+.v7-overlay .v5-stamp-sent {
+  top: 41%;
+}
+.v7-overlay .v5-stamp-rejected {
+  right: -14px;
+  top: 64px;
+}
+.v2-root[data-narrow='true'] .v7-overlay .v5-stamp-rejected {
+  right: 6px;
+  top: 40px;
+}
+
+/* ---------- celebration: the sheet folds away while the plane leaves ---------- */
+.v7-root[data-fly='true'] .v2-paper {
+  transform-origin: 50% 58%;
+  animation: v7-fold 2.8s linear forwards;
+}
+.v7-root[data-fly='true'] .v7-ok-signed {
+  animation: v7-stamp-away 2.8s linear forwards;
+  transform-origin: 50% 41%;
+}
+@keyframes v7-fold {
+  0%, 48% { transform: none; opacity: 1; animation-timing-function: ease-in; }
+  56% { transform: perspective(1000px) rotateX(16deg) scale(0.84, 0.9) rotate(-3deg); opacity: 1; animation-timing-function: ease-in; }
+  64% { transform: perspective(1000px) rotateX(58deg) scale(0.4, 0.36) rotate(-14deg) translate(14px, -24px); opacity: 0.9; animation-timing-function: ease-in; }
+  71% { transform: perspective(1000px) rotateX(70deg) scale(0.1) rotate(-24deg) translate(30px, -60px); opacity: 0; }
+  76%, 93% { transform: none; opacity: 0; animation-timing-function: ease-out; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes v7-stamp-away {
+  0%, 48% { transform: none; opacity: 1; animation-timing-function: ease-in; }
+  62% { transform: scale(0.45) rotate(-12deg); opacity: 0; }
+  100% { transform: scale(0.45); opacity: 0; }
+}
+
+/* the plane */
+.v7-plane-slot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+.v7-trail {
+  position: absolute;
+  left: 0;
+  top: -400px;
+  width: 600px;
+  height: 420px;
+  overflow: visible;
+}
+.v7-plane {
+  position: absolute;
+  left: -59px;
+  top: -37px;
+  line-height: 0;
+  filter: drop-shadow(0 10px 10px rgba(0, 40, 20, 0.25));
+}
+.v7-root .v2-root[data-narrow='true'] .v7-plane-slot {
+  transform: scale(0.8);
+}

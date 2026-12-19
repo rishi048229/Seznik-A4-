@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ImageIcon, MessageCircle, Palette } from 'lucide-react';
 
 import {
   BIODATA_LABELS,
@@ -9,10 +10,12 @@ import {
   type BiodataLanguage,
   type BiodataTemplate,
 } from '@/lib/printables/biodata';
-import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
+import { ClearFormButton, Field, FieldRow } from '~/components/form';
+import { ChoiceGrid, EditorPage, Group, Segmented, Toggle, useStoredState } from '~/components/ui';
+import { type FieldKind, anyFilled, filledCount } from '@/lib/forms/fields';
 import { fileToDataUri } from '~/lib/print';
 
-import { ClearButton, PhotoPicker } from './shared';
+import { PhotoPicker } from './shared';
 
 const DEFAULT_HEADER = EMPTY_BIODATA.header;
 
@@ -40,8 +43,41 @@ const HINTS: Partial<Record<keyof BiodataData, string>> = {
   about: 'A few lines about yourself and the partner you hope for.',
 };
 
-const MULTILINE = new Set<keyof BiodataData>(['address', 'about']);
-const TYPES: Partial<Record<keyof BiodataData, 'tel' | 'email'>> = { phone: 'tel', email: 'email' };
+type BiodataField = (typeof BIODATA_SECTIONS)[number]['fields'][number];
+
+const KINDS: Partial<Record<BiodataField, FieldKind>> = { phone: 'phone', email: 'email', address: 'multiline', name: 'name', fatherName: 'name', motherName: 'name' };
+
+/** Horoscope details are split out of "Personal details" so people who do not need them can skip them. */
+const HOROSCOPE: BiodataField[] = ['birthTime', 'birthPlace', 'gotra', 'rashi', 'nakshatra', 'manglik'];
+const PAIRS: [BiodataField, BiodataField][] = [
+  ['dob', 'height'],
+  ['complexion', 'religion'],
+  ['birthTime', 'birthPlace'],
+  ['gotra', 'rashi'],
+  ['nakshatra', 'manglik'],
+  ['education', 'occupation'],
+  ['company', 'income'],
+  ['fatherName', 'fatherOccupation'],
+  ['motherName', 'motherOccupation'],
+  ['brothers', 'sisters'],
+];
+const SECOND = new Set(PAIRS.map(([, b]) => b));
+const PARTNER = new Map(PAIRS);
+
+type Part = { id: string; title: string; hint: string; fields: BiodataField[]; optional?: string };
+const HINTS_BY_SECTION: Record<string, string> = {
+  work: 'Studies, job and income.',
+  family: 'Parents, brothers and sisters, native place.',
+  contact: 'How families can reach you.',
+};
+const PARTS: Part[] = BIODATA_SECTIONS.flatMap((section): Part[] =>
+  section.key === 'personal'
+    ? [
+        { id: 'personal', title: section.en, hint: 'Name, date of birth and the basics.', fields: section.fields.filter((f) => !HOROSCOPE.includes(f)) },
+        { id: 'horoscope', title: 'Horoscope details', hint: 'Birth time and place, gotra, rashi, nakshatra, manglik.', fields: HOROSCOPE, optional: 'Add horoscope details' },
+      ]
+    : [{ id: section.key, title: section.en, hint: HINTS_BY_SECTION[section.key] ?? '', fields: section.fields }]
+);
 
 export function Biodata() {
   const [data, setData] = useStoredState<BiodataData>('biodata.data', EMPTY_BIODATA);
@@ -60,43 +96,63 @@ export function Biodata() {
       caption="Fill what you want to show. Empty fields are left out, and it always fits on one A4 page."
       html={html}
       fileName={name ? `Biodata · ${name}` : 'Biodata'}>
-      <Group title="Design">
+      <Group title="Design" icon={<Palette />} hint="How the page looks. You can change it any time." done>
         <ChoiceGrid value={template} onChange={setTemplate} options={DESIGNS} />
         <Segmented label="Language" value={language} options={LANGUAGES} onChange={setLanguage} />
         <Toggle label="Blessing line on top" checked={Boolean(data.header.trim())} onChange={(on) => set('header')(on ? DEFAULT_HEADER : '')} />
-        {data.header.trim() ? (
-          <TextField label="Blessing line" value={data.header} onChange={set('header')} hint="change it to your own, e.g. || ॐ ||" />
-        ) : null}
+        {data.header.trim() ? <Field label="Blessing line" value={data.header} onChange={set('header')} hint="Change it to your own, e.g. || ॐ ||" /> : null}
       </Group>
 
-      <Group title="Photo">
-        <p className="caption">Optional. A clear passport-style photo prints best. The photo is not saved when you leave.</p>
+      <Group title="Photo" icon={<ImageIcon />} hint="A clear passport-style photo prints best. It is not saved when you leave." optional={{ addLabel: 'Add a photo', filled: Boolean(photo) }}>
         <PhotoPicker photo={photo} onPick={(file) => void fileToDataUri(file).then(setPhoto)} onRemove={() => setPhoto(null)} />
       </Group>
 
-      {BIODATA_SECTIONS.map((section) => (
-        <Group key={section.key} title={section.en}>
-          {section.fields.map((field) => (
-            <TextField
-              key={field}
-              label={BIODATA_LABELS[field].en}
-              value={data[field]}
-              onChange={set(field)}
-              placeholder={HINTS[field]}
-              type={TYPES[field]}
-              multiline={MULTILINE.has(field)}
-              rows={3}
-            />
-          ))}
-        </Group>
-      ))}
+      {PARTS.map((part) => {
+        const count = filledCount(part.fields.map((field) => data[field]));
+        const one = (field: BiodataField) => (
+          <Field
+            key={field}
+            label={BIODATA_LABELS[field].en}
+            value={data[field]}
+            onChange={set(field)}
+            placeholder={HINTS[field]}
+            kind={KINDS[field] ?? 'name'}
+            required={field === 'name'}
+            rows={3}
+          />
+        );
+        return (
+          <Group
+            key={part.id}
+            id={`sec-${part.id}`}
+            title={part.title}
+            hint={part.hint}
+            badge={count.filled ? `${count.filled} of ${count.total}` : undefined}
+            done={part.id === 'personal' ? anyFilled(data.name) && anyFilled(data.dob) : count.filled === count.total}
+            optional={part.optional ? { addLabel: part.optional, filled: anyFilled(...part.fields.map((field) => data[field])) } : undefined}>
+            {part.fields.map((field) => {
+              if (SECOND.has(field) && part.fields.some((f) => PARTNER.get(f) === field)) return null;
+              const partner = PARTNER.get(field);
+              return partner && part.fields.includes(partner) ? (
+                <FieldRow key={field}>
+                  {one(field)}
+                  {one(partner)}
+                </FieldRow>
+              ) : (
+                one(field)
+              );
+            })}
+          </Group>
+        );
+      })}
 
-      <Group title={BIODATA_LABELS.about.en}>
-        <TextField label="In a few lines" value={data.about} onChange={set('about')} placeholder={HINTS.about} multiline rows={4} />
+      <Group title={BIODATA_LABELS.about.en} icon={<MessageCircle />} hint="Optional, prints at the bottom." done={anyFilled(data.about)}>
+        <Field label="In a few lines" value={data.about} onChange={set('about')} placeholder={HINTS.about} kind="multiline" rows={4} />
       </Group>
 
-      <ClearButton
-        question="Clear the biodata? Every field and the photo will be emptied."
+      <ClearFormButton
+        what="biodata"
+        detail="Every field and the photo will be emptied."
         onClear={() => {
           setData(EMPTY_BIODATA);
           setPhoto(null);

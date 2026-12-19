@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Chip } from '@/components/chip';
-import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { Segmented, Stepper, ToggleRow } from '@/components/print-controls';
+import { FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
@@ -161,8 +161,25 @@ export default function LabelsScreen() {
       subtitle="Pick a label size, fill it in, print on A4."
       tabBar={false}
       backdrop="flat"
-      footer={<PrimaryButton label={`Preview ${counts.labels} label${counts.labels === 1 ? '' : 's'}`} icon="pricetag" onPress={openLabels} />}>
-      <SettingGroup title="What to print">
+      footer={
+        <FormActionBar
+          summary={{ label: `${counts.pages} sheet${counts.pages === 1 ? '' : 's'}`, value: `${counts.labels} label${counts.labels === 1 ? '' : 's'}` }}
+          primary={{ label: 'Preview & print', icon: 'pricetag', onPress: openLabels }}
+        />
+      }>
+      <FormSections>
+      <FormJumpBar
+        items={[
+          { id: 'what', title: 'What', done: true },
+          { id: 'size', title: 'Size', done: true },
+          { id: 'content', title: 'Content', done: values.some((value) => (value ?? '').trim() !== '') },
+          { id: 'many', title: 'How many', done: true },
+          { id: 'placement', title: 'Placement', done: true },
+          { id: 'look', title: 'Look', done: true },
+          { id: 'sheet', title: 'Sheet', done: true },
+        ]}
+      />
+      <FormSection id="what" title="What to print" icon="pricetag-outline">
         <View style={styles.wrap}>
           {KINDS.map((item) => (
             <Chip key={item} label={KIND_INFO[item].label} selected={item === kind} onPress={() => pickKind(item)} />
@@ -171,9 +188,9 @@ export default function LabelsScreen() {
         <ThemedText type="caption" themeColor="textSecondary">
           {info.hint}
         </ThemedText>
-      </SettingGroup>
+      </FormSection>
 
-      <SettingGroup title="Label size">
+      <FormSection id="size" title="Label size" hint="Pick a sticker sheet size, or your own." icon="resize-outline">
         <View style={styles.wrap}>
           {[...LABEL_GROUPS, 'Custom' as const].map((item) => (
             <Chip
@@ -232,26 +249,22 @@ export default function LabelsScreen() {
             This sheet is labelled right up to the paper edge. The print head cannot reach the outer 1 mm, so the edge labels may print slightly cut. Use the shift controls below, or cut your own labels from plain paper.
           </ThemedText>
         ) : null}
-      </SettingGroup>
+      </FormSection>
 
-      <SettingGroup title="Label content">
+      <FormSection id="content" title="Label content" hint="What goes on each label." icon="create-outline">
         {slots.map((slot, index) => (
-          <View key={`${kind}-${slot.key}`} style={styles.field}>
-            <ThemedText type="smallBold">{slot.label}</ThemedText>
-            <TextInput
-              value={values[index] ?? ''}
-              onChangeText={(text) => setField(index, text)}
-              placeholder={slot.placeholder}
-              placeholderTextColor={Colors.light.muted}
-              multiline={slot.multiline}
-              style={[controlStyles.input, slot.multiline && styles.multiline]}
-              keyboardType={slot.key.toLowerCase().includes('phone') ? 'phone-pad' : 'default'}
-            />
-          </View>
+          <FormField
+            key={`${kind}-${slot.key}`}
+            label={slot.label}
+            value={values[index] ?? ''}
+            onChangeText={(text) => setField(index, text)}
+            placeholder={slot.placeholder}
+            kind={slot.multiline ? 'multiline' : slot.key.toLowerCase().includes('phone') ? 'phone' : 'text'}
+          />
         ))}
-      </SettingGroup>
+      </FormSection>
 
-      <SettingGroup title="How many" note={manyNote(effectiveSource, kind)}>
+      <FormSection id="many" title="How many" hint={manyNote(effectiveSource, kind)} icon="copy-outline">
         <Segmented<Source>
           value={effectiveSource}
           onChange={setSource}
@@ -262,14 +275,14 @@ export default function LabelsScreen() {
           ]}
         />
         {effectiveSource === 'list' ? (
-          <TextInput
+          <FormField
+            label="One label per line"
             value={bulk}
             onChangeText={setBulk}
-            multiline
+            kind="multiline"
             placeholder={slots.map((s) => s.label).join(' | ')}
-            placeholderTextColor={Colors.light.muted}
-            style={[controlStyles.input, styles.bulk]}
             autoCapitalize="none"
+            inputStyle={styles.bulk}
           />
         ) : null}
         {effectiveSource === 'serial' ? (
@@ -288,9 +301,9 @@ export default function LabelsScreen() {
             <Stepper value={copies} min={1} max={effectiveSource === 'list' ? 50 : 500} onChange={setCopies} label="Copies" />
           </View>
         ) : null}
-      </SettingGroup>
+      </FormSection>
 
-      <SettingGroup title="Placement">
+      <FormSection id="placement" title="Placement" hint="Reuse part-used sheets and fix small offsets." icon="move-outline">
         <ToggleRow
           title="One label per sheet"
           hint="Centre a single label on each A4 page"
@@ -326,9 +339,9 @@ export default function LabelsScreen() {
           </ThemedText>
           <Stepper value={offset.y} min={-10} max={10} onChange={(y) => setOffset({ ...offset, y })} label="Vertical shift" />
         </View>
-      </SettingGroup>
+      </FormSection>
 
-      <SettingGroup title="Look">
+      <FormSection id="look" title="Look" icon="color-palette-outline">
         <Segmented<LabelStyle['border']>
           value={style.border}
           onChange={(border) => setStyle({ ...style, border })}
@@ -375,11 +388,13 @@ export default function LabelsScreen() {
           </View>
           <Stepper value={style.fontPt} min={0} max={60} onChange={(fontPt) => setStyle({ ...style, fontPt })} label="Text size" />
         </View>
-      </SettingGroup>
+      </FormSection>
 
-      <SettingGroup
+      <FormSection
+        id="sheet"
         title="Sheet preview"
-        note={`${counts.labels} label${counts.labels === 1 ? '' : 's'} · ${counts.pages} sheet${counts.pages === 1 ? '' : 's'}${
+        icon="grid-outline"
+        hint={`${counts.labels} label${counts.labels === 1 ? '' : 's'} · ${counts.pages} sheet${counts.pages === 1 ? '' : 's'}${
           counts.truncated ? ` (limited to ${MAX_PAGES} sheets)` : ''
         }`}>
         <SheetPreview
@@ -418,7 +433,8 @@ export default function LabelsScreen() {
           The A4 printer prints on plain paper. For sticky labels, use a sticker sheet of the same size. The page here is A4,{' '}
           {LABEL_PAGE.width} × 297 mm, and the print head leaves the outer 1 mm blank.
         </ThemedText>
-      </SettingGroup>
+      </FormSection>
+      </FormSections>
     </Screen>
   );
 }
@@ -477,48 +493,11 @@ function SheetPreview({
 }
 
 function NumField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <View style={styles.gridItem}>
-      <ThemedText type="caption" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        placeholderTextColor={Colors.light.muted}
-        style={[controlStyles.input, styles.numInput]}
-      />
-    </View>
-  );
+  return <FormField label={label} value={value} onChangeText={onChange} kind="decimal" style={styles.gridItem} />;
 }
 
-function TextField({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <View style={styles.gridItem}>
-      <ThemedText type="caption" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        autoCapitalize="characters"
-        placeholderTextColor={Colors.light.muted}
-        style={[controlStyles.input, styles.numInput]}
-      />
-    </View>
-  );
+function TextField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) {
+  return <FormField label={label} value={value} onChangeText={onChange} placeholder={placeholder} autoCapitalize="characters" style={styles.gridItem} />;
 }
 
 function emptyFields(): Record<LabelKind, string[]> {

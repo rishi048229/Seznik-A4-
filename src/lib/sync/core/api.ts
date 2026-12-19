@@ -1,7 +1,9 @@
+import { errorParts, retryAfter } from './auth-client';
 import { ApiError, type ApiErrorCode, NetworkError, OfflineModeError } from './errors';
 import type { Clock, FetchLike, ResponseLike, Sleep } from './ports';
-import type { Item, MeResponse, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
-import { parseDownload, parseExport, parseMe, parsePull, parsePush, parseUpload } from './validate';
+import type { AuthSessionTokens, DeviceInfo, Item, MeResponse, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
+import { parsePrintJob, parsePrintJobs, type PrintJob, type PrintJobStatus } from './print-jobs';
+import { parseAuthSession, parseDevices, parseDownload, parseExport, parseMe, parsePull, parsePush, parseTicket, parseUpload } from './validate';
 
 export type ApiConfig = {
   baseUrl: string;
@@ -16,7 +18,30 @@ export type ApiConfig = {
   timeoutMs?: number;
 };
 
-const CODES: ApiErrorCode[] = ['bad_request', 'unauthorized', 'forbidden', 'not_found', 'too_large', 'quota', 'rate_limited', 'server'];
+const CODES: ApiErrorCode[] = [
+  'bad_request',
+  'unauthorized',
+  'forbidden',
+  'not_found',
+  'too_large',
+  'quota',
+  'rate_limited',
+  'plan_required',
+  'resync_required',
+  'email_not_verified',
+  'wrong_password',
+  'conflict',
+  'not_uploaded',
+  'bad_transition',
+  'taken',
+  'expired',
+  'sms_not_configured',
+  'google_not_configured',
+  'server',
+];
+
+/** A Retry-After up to this long is waited out inside one call; a longer one is handed to the caller. */
+const SHORT_WAIT_SEC = 5;
 
 const defaultSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -38,7 +63,7 @@ export class ApiClient {
     return this.call('GET', '/v1/me').then(parseMe);
   }
 
-  pull(body: { cursor: string | null; collections?: string[]; limit?: number }): Promise<PullResponse> {
+  pull(body: { cursor: string | null; collections?: string[]; limit?: number; deviceId?: string }): Promise<PullResponse> {
     return this.call('POST', '/v1/sync/pull', body).then(parsePull);
   }
 
@@ -52,6 +77,39 @@ export class ApiClient {
 
   downloadUrl(key: string): Promise<string> {
     return this.call('POST', '/v1/blobs/download-url', { key }).then(parseDownload);
+  }
+
+  // ---- print from anywhere (API.md "Print jobs") -----------------------------------------
+
+  async confirmBlob(key: string): Promise<void> {
+    await this.call('POST', '/v1/blobs/confirm', { key });
+  }
+
+  createPrintJob(body: { id?: string; deviceId: string; deviceName?: string; targetDevice?: string; title: string; pageCount: number; copies?: number; pdf: string }): Promise<PrintJob> {
+    return this.call('POST', '/v1/print-jobs', body).then(parsePrintJob);
+  }
+
+  listPrintJobs(query: { status?: 'open' | 'recent'; forDevice?: string } = {}): Promise<PrintJob[]> {
+    // Built by hand: React Native's URLSearchParams is incomplete.
+    const tail = [query.status ? `status=${query.status}` : '', query.forDevice ? `forDevice=${encodeURIComponent(query.forDevice)}` : ''].filter(Boolean).join('&');
+    return this.call('GET', `/v1/print-jobs${tail ? `?${tail}` : ''}`).then(parsePrintJobs);
+  }
+
+  getPrintJob(id: string): Promise<PrintJob> {
+    return this.call('GET', `/v1/print-jobs/${encodeURIComponent(id)}`).then(parsePrintJob);
+  }
+
+  updatePrintJob(id: string, body: { deviceId: string; status: PrintJobStatus; error?: string }): Promise<PrintJob> {
+    return this.call('PATCH', `/v1/print-jobs/${encodeURIComponent(id)}`, body).then(parsePrintJob);
+  }
+
+  /** A download URL for a print job's PDF. The local dev server hands out http URLs on its own host. */
+  async printPdfUrl(key: string): Promise<string> {
+    const value = (await this.call('POST', '/v1/blobs/download-url', { key })) as { url?: unknown };
+    const url = typeof value?.url === 'string' ? value.url : '';
+    const devHttp = /^http:\/\//i.test(this.base) && url.startsWith(this.base.replace(/\/v1.*$/, ''));
+    if (!/^https:\/\//i.test(url) && !devHttp) throw new ApiError(502, 'invalid_response', 'Unexpected reply from the server (url)');
+    return url;
   }
 
   /** Everything the account holds, oldest change first (follows the export cursor to the end). */
@@ -70,6 +128,36 @@ export class ApiClient {
 
   async deleteAccount(): Promise<void> {
     await this.call('DELETE', '/v1/me');
+  }
+
+  // ---- signed-in account calls ----------------------------------------------------------
+
+  /** A short-lived, single-use ticket for the realtime socket. */
+  streamTicket(deviceId: string): Promise<string> {
+    return this.call('POST', '/v1/stream-ticket', { deviceId }).then(parseTicket);
+  }
+
+  /** Tells the server this install exists and how far it has read. Failures never matter to the caller. */
+  async registerDevice(body: { deviceId: string; platform: string; name?: string; appVersion?: string; lastPulledSeq?: number }): Promise<void> {
+    await this.call('PUT', '/v1/devices/me', body);
+  }
+
+  devices(): Promise<DeviceInfo[]> {
+    return this.call('GET', '/v1/auth/devices').then(parseDevices);
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    await this.call('DELETE', `/v1/auth/devices/${encodeURIComponent(deviceId)}`);
+  }
+
+  /** Ends every session of this account at once (this device too). */
+  async logoutAll(): Promise<void> {
+    await this.call('POST', '/v1/auth/logout-all');
+  }
+
+  /** The server signs every other device out and returns a fresh session for this one. */
+  changePassword(body: { currentPassword?: string; newPassword: string; deviceId: string; platform: string }): Promise<AuthSessionTokens> {
+    return this.call('POST', '/v1/auth/change-password', body).then(parseAuthSession);
   }
 
   /** PUT to a presigned storage URL (no Authorization header: the URL is the credential). */
@@ -91,11 +179,20 @@ export class ApiClient {
     for (let attempt = 1; attempt <= this.attempts; attempt += 1) {
       try {
         const res = await this.withTimeout(url, init);
-        if (res.status >= 500 || res.status === 429) {
-          last = new ApiError(res.status, res.status === 429 ? 'rate_limited' : 'server', 'The server is busy');
+        if (res.status === 429) {
+          const wait = retryAfter(res);
+          last = new ApiError(429, 'rate_limited', 'The server is busy', wait);
+          // A long wait is the caller's to schedule (the sync engine backs off); only a short one is worth sleeping through.
+          if (wait !== undefined && wait > SHORT_WAIT_SEC) throw last;
+          if (attempt < this.attempts && wait !== undefined) {
+            await this.sleep(wait * 1000);
+            continue;
+          }
+        } else if (res.status >= 500) {
+          last = new ApiError(res.status, 'server', 'The server is busy');
         } else return res;
       } catch (error) {
-        if (error instanceof OfflineModeError) throw error;
+        if (error instanceof OfflineModeError || error === last) throw error;
         last = error instanceof NetworkError ? error : new NetworkError();
       }
       if (attempt < this.attempts) await this.sleep(this.backoff(attempt));
@@ -150,19 +247,22 @@ export class ApiClient {
 }
 
 function toApiError(res: ResponseLike, payload: unknown): ApiError {
-  const err = payload && typeof payload === 'object' ? (payload as { error?: { code?: unknown; message?: unknown } }).error : undefined;
-  const code = typeof err?.code === 'string' && (CODES as string[]).includes(err.code) ? (err.code as ApiErrorCode) : statusToCode(res.status);
-  const message = typeof err?.message === 'string' && err.message.length < 200 ? err.message : defaultMessage(code);
-  return new ApiError(res.status, code, message);
+  const err = errorParts(payload);
+  const code = (CODES as string[]).includes(err.code) ? (err.code as ApiErrorCode) : statusToCode(res.status);
+  const message = err.message && err.message.length < 200 ? err.message : defaultMessage(code);
+  return new ApiError(res.status, code, message, retryAfter(res));
 }
 
 function statusToCode(status: number): ApiErrorCode {
   if (status === 400) return 'bad_request';
   if (status === 401) return 'unauthorized';
+  if (status === 402) return 'plan_required';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'not_found';
+  if (status === 409) return 'conflict';
   if (status === 413) return 'too_large';
   if (status === 429) return 'rate_limited';
+  if (status === 503) return 'server';
   return 'server';
 }
 

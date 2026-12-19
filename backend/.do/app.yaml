@@ -1,0 +1,107 @@
+# DigitalOcean App Platform spec for the Seznik A4 API (see backend/DEPLOY.md, step 4).
+#   doctl apps create --spec backend/.do/app.yaml          (first time)
+#   doctl apps update <app-id> --spec backend/.do/app.yaml (later changes)
+# Written against docs.digitalocean.com/products/app-platform/reference/app-spec (checked 2026-12-19) but never
+# submitted to an account: if DigitalOcean rejects a value (slug, region), fix it in the console and copy it back here.
+#
+# Every value marked CHANGE_ME must be replaced. Secrets (type: SECRET) are encrypted by DigitalOcean on first
+# submit; prefer pasting them in the console (Settings > App-Level Environment Variables) over committing them here.
+name: seznik-a4-api
+region: sgp            # Singapore, next to the Neon project (aws-ap-southeast-1) and the Spaces bucket (sgp1).
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+
+# No custom domain yet: the API answers on DigitalOcean's https://<app>.ondigitalocean.app address.
+# When the domain exists, uncomment, add the CNAME DigitalOcean shows, and set PUBLIC_API_URL to it.
+# domains:
+#   - domain: api.CHANGE_ME.in
+#     type: PRIMARY
+
+# App-level variables: every component (api, worker, migrate job) gets them.
+envs:
+  - { key: NODE_ENV, value: production, scope: RUN_TIME }
+  - { key: PUBLIC_API_URL, value: "${APP_URL}", scope: RUN_TIME }   # App Platform fills in the app's own https URL
+  - { key: CORS_ORIGINS, value: "https://seznik-a4-web.vercel.app,http://localhost:5180", scope: RUN_TIME }   # add the real domain later
+  - { key: TRUST_PROXY, value: "1", scope: RUN_TIME }   # App Platform's edge is one hop; verify with DEPLOY.md step 7
+  - { key: HUB_MODE, value: memory, scope: RUN_TIME }   # one api instance. 2+ instances: set pg (see README)
+  - { key: SPACES_ENDPOINT, value: "https://sgp1.digitaloceanspaces.com", scope: RUN_TIME }
+  - { key: SPACES_REGION, value: sgp1, scope: RUN_TIME }
+  - { key: SPACES_BUCKET, value: seznik-a4-blobs, scope: RUN_TIME }
+  # Until a domain is verified in Resend, Resend only delivers from onboarding@resend.dev to the Resend account's own
+  # email address. Switch to no-reply@<your domain> after verifying it.
+  - { key: EMAIL_FROM, value: "Seznik A4 <onboarding@resend.dev>", scope: RUN_TIME }
+  # Optional (uncomment when ready):
+  # - { key: GOOGLE_CLIENT_IDS, value: "", scope: RUN_TIME }   # web client id(s), comma separated; empty hides Google sign-in
+  # - { key: SMS_PROVIDER, value: "", scope: RUN_TIME }        # "msg91" once DLT + template are approved; empty hides phone sign-in
+  - { key: WORKER_INTERVAL_SECONDS, value: "900", scope: RUN_TIME }
+  - { key: ACCOUNT_DELETE_GRACE_HOURS, value: "0", scope: RUN_TIME }
+  - { key: DATABASE_URL, type: SECRET, value: "CHANGE_ME (pooled, role seznik_app)", scope: RUN_TIME }
+  - { key: DATABASE_URL_DIRECT, type: SECRET, value: "CHANGE_ME (direct, owner role)", scope: RUN_TIME }
+  - { key: JWT_KEYS, type: SECRET, value: "CHANGE_ME (k1:<64 random chars>)", scope: RUN_TIME }
+  - { key: SPACES_KEY, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
+  - { key: SPACES_SECRET, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
+  - { key: RESEND_API_KEY, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
+  # - { key: MSG91_AUTH_KEY, type: SECRET, value: "", scope: RUN_TIME }
+  # - { key: MSG91_TEMPLATE_ID, value: "", scope: RUN_TIME }
+
+services:
+  - name: api
+    github:
+      repo: rishi048229/Seznik-A4-
+      branch: master
+      deploy_on_push: true
+    source_dir: backend                  # Docker build context
+    dockerfile_path: backend/Dockerfile  # relative to the repo root
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    # Readiness: traffic goes only to instances whose database answers.
+    health_check:
+      http_path: /readyz
+      initial_delay_seconds: 10
+      period_seconds: 15
+      timeout_seconds: 5
+      failure_threshold: 3
+    # Liveness: restart only if the process itself stops answering (a database outage does not restart it).
+    liveness_health_check:
+      http_path: /healthz
+      initial_delay_seconds: 20
+      period_seconds: 20
+      timeout_seconds: 5
+      failure_threshold: 5
+
+ingress:
+  rules:
+    - component:
+        name: api
+      match:
+        path:
+          prefix: /
+
+jobs:
+  # Applies db/*.sql (direct Neon connection), sets the seznik_app password, checks row level security.
+  # A failure stops the deploy before the new version takes traffic.
+  - name: migrate
+    kind: PRE_DEPLOY
+    github:
+      repo: rishi048229/Seznik-A4-
+      branch: master
+    source_dir: backend
+    dockerfile_path: backend/Dockerfile
+    run_command: node dist/server/migrate.js
+    instance_size_slug: apps-s-1vcpu-0.5gb
+
+workers:
+  # Tombstone purge, unused photos, expired tokens/codes, account deletions. Advisory locks make it safe to overlap.
+  - name: worker
+    github:
+      repo: rishi048229/Seznik-A4-
+      branch: master
+      deploy_on_push: true
+    source_dir: backend
+    dockerfile_path: backend/Dockerfile
+    run_command: node dist/server/worker.js
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb

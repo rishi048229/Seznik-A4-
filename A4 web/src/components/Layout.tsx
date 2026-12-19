@@ -38,7 +38,7 @@ export function Layout() {
   const printer = usePrinter();
   const cart = useCart();
   const count = priceCart(cart.lines).count;
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const marketing = MARKETING_PATHS.includes(pathname);
   const reduce = useReducedMotion();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -51,7 +51,26 @@ export function Layout() {
     setMenuOpen(false);
     if (lenis.current) lenis.current.scrollTo(0, { immediate: true });
     else window.scrollTo({ top: 0 });
-  }, [pathname, lenis]);
+    if (!hash) return;
+    // A link like /how-it-works#cloud: the page is lazy and animates in, so wait for the section to exist.
+    let frame = 0;
+    const started = performance.now();
+    const seek = () => {
+      const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+      if (target) {
+        // Lenis measured the page before the lazy page grew; re-measure, then scroll.
+        if (lenis.current) {
+          lenis.current.resize();
+          lenis.current.scrollTo(target, { offset: -80, force: true });
+        }
+        else target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (performance.now() - started < 2500) {
+        frame = requestAnimationFrame(seek);
+      }
+    };
+    frame = requestAnimationFrame(seek);
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, hash, lenis]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('menu-open', menuOpen);

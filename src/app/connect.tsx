@@ -17,6 +17,9 @@ import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { nativePrintOptions, loadPrintSettings } from '@/lib/printer/settings';
 import { createA4TestPdf } from '@/lib/printer/test-page';
 import { batteryLabel } from '@/lib/printer/use-printer';
+import { familyLabel, printerFamily, printerPhoto } from '@/lib/printer/models';
+import { PrinterPhoto } from '@/components/printer-photo';
+import { setAutoPrint, useRemotePrintInbox } from '@/lib/remote-print/inbox';
 import {
   addConnectionListener,
   addPrinterDeviceListener,
@@ -130,7 +133,7 @@ export default function ConnectScreen() {
 
   useEffect(() => {
     const subscription = addConnectionListener((change) => {
-      const next = change.connected && change.address ? { name: change.name, address: change.address } : null;
+      const next = change.connected && change.address ? (thermalPrinter.getConnectedPrinter() ?? { name: change.name, address: change.address }) : null;
       setConnected(next);
       if (!next) {
         setInfo(null);
@@ -154,7 +157,7 @@ export default function ConnectScreen() {
     setState('connecting');
     try {
       const name = await thermalPrinter.connect(device.address);
-      setConnected({ name: name || device.name, address: device.address });
+      setConnected({ name: name || device.name, address: device.address, model: device.model });
       setState('connected');
       Vibration.vibrate(30);
     } catch (error) {
@@ -228,6 +231,9 @@ export default function ConnectScreen() {
   const subline =
     state === 'connected' ? (battery ? `Ready to print · Battery ${battery}` : 'Ready to print.') : state === 'searching' || state === 'connecting' ? null : hint;
   const sceneHeight = Math.round(Math.min(420, Math.max(260, windowHeight * 0.42)));
+  const connectedDevice = connected ? byAddress.get(connected.address) : undefined;
+  const family = connected ? printerFamily(connected.model ?? connectedDevice?.model, connectedDevice?.btName ?? connected.name) : null;
+  const photo = printerPhoto(family);
 
   return (
     <Screen title="Connect printer" eyebrow="Bluetooth" tabBar={false} backdrop="quiet">
@@ -277,6 +283,20 @@ export default function ConnectScreen() {
 
       {connected ? (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} layout={LinearTransition.duration(Motion.change.duration)} style={controlStyles.card}>
+          {photo ? (
+            <View style={styles.photoRow}>
+              <PrinterPhoto family={family} width={150} label={`${familyLabel(family)} printer`} />
+              <View style={styles.flex}>
+                <ThemedText type="caption" themeColor="textSecondary">
+                  Seznik
+                </ThemedText>
+                <ThemedText type="subheading">{familyLabel(family)}</ThemedText>
+                <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+                  {connected.name ?? connected.address}
+                </ThemedText>
+              </View>
+            </View>
+          ) : null}
           <View style={styles.infoRow}>
             <InfoTile label="Battery" value={battery ?? '—'} icon="battery-half" />
             <InfoTile label="Firmware" value={info?.version ?? '—'} icon="layers" />
@@ -335,6 +355,8 @@ export default function ConnectScreen() {
           <PrimaryButton label="Open Bluetooth settings" icon="settings" variant="ghost" onPress={() => void openBluetoothSettings()} />
         </>
       ) : null}
+
+      <RemotePrintSettings />
     </Screen>
   );
 }
@@ -365,9 +387,11 @@ function DeviceSection({
       {devices.map((device, index) => {
         const isConnected = connected?.address === device.address;
         const isConnecting = connectingTo === device.address;
+        const family = device.likelyPrinter ? printerFamily(device.model, device.btName) : null;
+        const photo = printerPhoto(family);
         const detail = [
-          // Printer family (A4 Lite, TEJ, label printer), only for devices that look like printers.
-          device.likelyPrinter ? device.model : null,
+          // Printer family (A4 Lite, A4 HD, label printer), only for devices that look like printers.
+          familyLabel(family),
           device.btName && device.btName !== device.name ? device.btName : null,
           device.address,
         ]
@@ -385,14 +409,18 @@ function DeviceSection({
               onPress={() => onConnect(device)}
               disabled={Boolean(connectingTo) || isConnected}
               style={[styles.device, isConnected && styles.deviceConnected, device.likelyPrinter && !isConnected && styles.deviceLikely]}>
-              <View style={[styles.deviceIcon, isConnected && styles.deviceIconOn]}>
-                <AppIcon
-                  name="print"
-                  size={22}
-                  color={isConnected ? Colors.light.white : Colors.light.text}
-                  accent={isConnected ? Colors.light.white : Colors.light.primaryInk}
-                />
-              </View>
+              {photo ? (
+                <PrinterPhoto family={family} width={64} style={isConnected ? styles.devicePhotoOn : undefined} />
+              ) : (
+                <View style={[styles.deviceIcon, isConnected && styles.deviceIconOn]}>
+                  <AppIcon
+                    name="print"
+                    size={22}
+                    color={isConnected ? Colors.light.white : Colors.light.text}
+                    accent={isConnected ? Colors.light.white : Colors.light.primaryInk}
+                  />
+                </View>
+              )}
               <View style={styles.flex}>
                 <ThemedText type="smallBold" numberOfLines={1}>
                   {device.name}
@@ -422,6 +450,43 @@ function DeviceSection({
         );
       })}
     </View>
+  );
+}
+
+/** Print from anywhere: shown only when Cloud is on and the plan includes it. */
+function RemotePrintSettings() {
+  const inbox = useRemotePrintInbox();
+  if (!inbox.available) return null;
+  const waiting = inbox.jobs.length;
+  return (
+    <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
+      <View style={styles.remoteHead}>
+        <AppIcon name="cloud" size={22} color={Colors.light.text} accent={Colors.light.primaryInk} />
+        <View style={styles.flex}>
+          <ThemedText type="smallBold">Print from anywhere</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            Send a page from the website or another phone with “Send to my phone”. It prints here while the app is open.
+          </ThemedText>
+        </View>
+      </View>
+      <SettingGroup
+        title="Auto-print jobs from my devices"
+        note={inbox.autoPrint ? 'Jobs print as soon as they arrive, if the printer is connected.' : 'You tap Print on each job first.'}>
+        <Segmented
+          options={[
+            { value: 'off', label: 'Ask first' },
+            { value: 'on', label: 'Auto-print' },
+          ]}
+          value={inbox.autoPrint ? 'on' : 'off'}
+          onChange={(value) => void setAutoPrint(value === 'on')}
+        />
+      </SettingGroup>
+      {waiting ? (
+        <ThemedText type="caption" themeColor="primaryDark">
+          {waiting === 1 ? '1 job is waiting.' : `${waiting} jobs are waiting.`}
+        </ThemedText>
+      ) : null}
+    </Animated.View>
   );
 }
 
@@ -559,6 +624,20 @@ const styles = themedStyles(() =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  devicePhotoOn: {
+    borderWidth: 2,
+    borderColor: Colors.light.primaryInk,
+  },
+  remoteHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
   },
   infoRow: {
     flexDirection: 'row',

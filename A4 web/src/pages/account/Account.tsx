@@ -1,11 +1,13 @@
-import { Cloud, CloudOff, Download, HardDrive, LogOut, RefreshCw, Trash2 } from 'lucide-react';
+import { Cloud, CloudOff, Download, HardDrive, KeyRound, LogOut, MonitorSmartphone, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import type { MeResponse } from '@/lib/sync/core/types';
+import { passwordProblem } from '@/lib/sync/core/identity';
+import type { DeviceInfo, MeResponse } from '@/lib/sync/core/types';
 import { Rise } from '~/components/studio/SectionCard';
-import { PageHead } from '~/components/ui';
-import { cloudConfigured } from '~/lib/sync/config';
+import { PageHead, TextField } from '~/components/ui';
+import { confirm, toast } from '~/lib/dialog';
+import { cloudConfigured, cloudHost } from '~/lib/sync/config';
 import { describeSync, dismissConflicts, startSync, syncController, syncNowEverywhere, useSync } from '~/lib/sync/manager';
 import { ErrorText, NotSetUp, useAction } from './authUi';
 import './account.css';
@@ -24,6 +26,10 @@ export function Account() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [understood, setUnderstood] = useState(false);
+  const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const cloud = sync.mode === 'cloud' && sync.user !== null;
   const lastSyncAt = sync.sync.lastSyncAt;
 
@@ -43,6 +49,44 @@ export function Account() {
       alive = false;
     };
   }, [cloud, lastSyncAt]);
+
+  const loadDevices = () =>
+    void action.run(async () => {
+      setDevices(await syncController().devices());
+    });
+
+  const revoke = async (device: DeviceInfo) => {
+    const yes = await confirm({
+      title: 'Sign out this device?',
+      message: `${device.name || 'This device'} will be signed out. It can sign in again any time. This can take up to 15 minutes to reach a device that is online.`,
+      confirmLabel: 'Sign it out',
+      cancelLabel: 'Keep it',
+      tone: 'danger',
+    });
+    if (!yes) return;
+    await action.run(async () => {
+      await syncController().revokeDevice(device.deviceId);
+      setDevices(await syncController().devices());
+    });
+  };
+
+  const signOutEverywhere = async () => {
+    const yes = await confirm({
+      title: 'Sign out everywhere?',
+      message: 'Every phone, tablet and browser signed in to this account is signed out, including this one. Your data stays in your account and in this browser.',
+      confirmLabel: 'Sign out everywhere',
+      cancelLabel: 'Cancel',
+      tone: 'danger',
+    });
+    if (!yes) return;
+    await action.run(async () => {
+      await syncController().signOutEverywhere();
+      navigate('/account', { replace: true });
+    });
+  };
+
+  const planProblem = sync.sync.status === 'plan-required';
+  const newProblem = newPassword ? passwordProblem(newPassword) : null;
 
   return (
     <div className="account-page">
@@ -93,6 +137,46 @@ export function Account() {
 
       {cloud ? (
         <>
+          {planProblem ? (
+            <Rise>
+              <div className="glass-card account-card is-notice">
+                <span className="account-icon is-cloud">
+                  <Sparkles size={22} />
+                </span>
+                <div className="grow">
+                  <b>Cloud sync is a Plus feature</b>
+                  <p className="small muted">
+                    Your account is on the free plan. Everything keeps working in this browser and nothing is lost. Plus saves your data to your account and shows it on your phone and every browser you sign in on.
+                  </p>
+                  <div className="account-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={action.busy}
+                      onClick={() =>
+                        void action.run(async () => {
+                          setMe(await syncController().me());
+                        })
+                      }>
+                      <RefreshCw size={16} /> Check my plan again
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </Rise>
+          ) : null}
+
+          {sync.sync.readOnly ? (
+            <Rise>
+              <div className="glass-card account-card is-notice">
+                <div className="grow">
+                  <b>Your plan has ended</b>
+                  <p className="small muted">You can still see and download everything. New changes stay in this browser until the plan is renewed.</p>
+                </div>
+              </div>
+            </Rise>
+          ) : null}
+
           <Rise>
             <div className="glass-card account-card">
               <span className="account-icon is-cloud">
@@ -101,10 +185,11 @@ export function Account() {
               <div className="grow">
                 <b>{sync.user?.email ?? sync.user?.phone ?? 'Signed in'}</b>
                 <p className="small muted">
-                  <span className={`sync-dot is-${sync.sync.status}`} aria-hidden /> {describeSync(sync)}
+                  <span className={`sync-dot is-${sync.live && sync.sync.status === 'idle' ? 'live' : sync.sync.status}`} aria-hidden /> {describeSync(sync)}
                   {sync.sync.pending > 0 ? ` · ${sync.sync.pending} waiting` : ''}
                 </p>
                 {sync.sync.error ? <p className="auth-error">{sync.sync.error}</p> : null}
+                {cloudHost() ? <p className="caption muted">Cloud: connected to {cloudHost()}</p> : null}
                 {sync.sync.rejected > 0 ? (
                   <details className="caption">
                     <summary>
@@ -201,6 +286,87 @@ export function Account() {
             </div>
           </Rise>
 
+          <Rise delay={0.08}>
+            <div className="glass-card account-card">
+              <span className="account-icon">
+                <MonitorSmartphone size={22} />
+              </span>
+              <div className="grow">
+                <b>My devices</b>
+                <p className="small muted">Phones and browsers signed in to this account.</p>
+                {devices === null ? (
+                  <div className="account-actions">
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={loadDevices}>
+                      Show my devices
+                    </button>
+                  </div>
+                ) : (
+                  <div className="device-list">
+                    {devices.map((device) => (
+                      <div className="device-row" key={device.deviceId}>
+                        <div>
+                          <b>
+                            {device.name || (device.platform === 'web' ? 'Web browser' : device.platform === 'android' ? 'Android phone' : 'Device')}
+                            {device.deviceId === syncController().deviceId() ? ' · this browser' : ''}
+                          </b>
+                          <span className="caption">Last active {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'unknown'}</span>
+                        </div>
+                        {device.deviceId === syncController().deviceId() ? null : (
+                          <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={() => void revoke(device)}>
+                            Sign out
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Rise>
+
+          <Rise delay={0.085}>
+            <div className="glass-card account-card">
+              <span className="account-icon">
+                <KeyRound size={22} />
+              </span>
+              <div className="grow">
+                <b>Change password</b>
+                <p className="small muted">Your other devices are signed out when you change it.</p>
+                {!showPassword ? (
+                  <div className="account-actions">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword(true)}>
+                      Change password…
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    className="password-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void action.run(async () => {
+                        await syncController().changePassword(currentPassword || undefined, newPassword);
+                        setCurrentPassword('');
+                        setNewPassword('');
+                        setShowPassword(false);
+                        toast({ message: 'Password changed', tone: 'success' });
+                      });
+                    }}>
+                    <TextField label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} hint="leave empty if you sign in with Google or SMS and have no password yet" autoComplete="current-password" />
+                    <TextField label="New password" type="password" value={newPassword} onChange={setNewPassword} hint={newProblem ?? 'at least 8 characters'} autoComplete="new-password" />
+                    <div className="account-actions">
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={action.busy || !newPassword || !!newProblem}>
+                        {action.busy ? 'Saving…' : 'Change password'}
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword(false)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          </Rise>
+
           <Rise delay={0.09}>
             <div className="glass-card account-card">
               <span className="account-icon">
@@ -220,6 +386,9 @@ export function Account() {
                     })
                   }>
                   <LogOut size={16} /> Sign out
+                </button>{' '}
+                <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={() => void signOutEverywhere()}>
+                  <LogOut size={16} /> Sign out everywhere
                 </button>
               </div>
             </div>

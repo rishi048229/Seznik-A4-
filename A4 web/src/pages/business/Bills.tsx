@@ -1,4 +1,4 @@
-import { Copy, FilePlus2, Plus, Save, Trash2, X } from 'lucide-react';
+import { Building2, Calculator, Copy, FilePlus2, Package, Printer, Receipt, Save, Trash2, User, Wallet } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -20,10 +20,12 @@ import {
 } from '@/lib/bills/gst';
 import type { Bill, BillLine, BillStatus, BillTemplate, BillType, BusinessProfile } from '@/lib/bills/types';
 import { BILL_OPTIONS } from '@/lib/printables/template-options';
+import { Field, FieldRow, RepeatRows } from '~/components/form';
 import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState, useToast } from '~/components/ui';
+import { anyFilled } from '@/lib/forms/fields';
 
 import './business.css';
-import { BUSINESS_KEY, EMPTY_PROFILE, FieldError, Fold, SelectField, StateSelect, newId, num, shown } from './shared';
+import { BUSINESS_KEY, EMPTY_PROFILE, Fold, SelectField, StateSelect, newId, num, shown } from './shared';
 import { confirm } from '~/lib/dialog';
 
 const EMPTY_LINE: BillLine = { name: '', hsn: '', qty: 1, unit: 'pcs', rate: 0, discount: 0, gstRate: 18 };
@@ -100,8 +102,6 @@ export function Bills() {
 
   const setBiz = <K extends keyof BusinessProfile>(key: K, value: BusinessProfile[K]) => setProfile((previous) => ({ ...previous, [key]: value }));
   const patch = (next: Partial<Bill>) => setBill((previous) => ({ ...previous, ...next }));
-  const patchLine = (index: number, next: Partial<BillLine>) =>
-    setBill((previous) => ({ ...previous, lines: previous.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) }));
   const patchCustomer = (next: Partial<Bill['customer']>) =>
     setBill((previous) => {
       const customer = { ...previous.customer, ...next };
@@ -110,8 +110,6 @@ export function Bills() {
       return { ...previous, customer: { ...customer, state }, placeOfSupply: state || previous.placeOfSupply };
     });
 
-  const gstinError = profile.gstin && !isValidGstin(profile.gstin) ? 'This GSTIN does not look right. Check each letter.' : undefined;
-  const upiError = profile.upiId && !isValidUpiId(profile.upiId) ? 'A UPI ID looks like name@bank' : undefined;
   const customerGstinError = bill.customer.gstin && !isValidGstin(bill.customer.gstin) ? 'Check this GSTIN' : undefined;
 
   function save() {
@@ -160,43 +158,37 @@ export function Bills() {
         title="Your business"
         summary={profile.name ? `${profile.name}${profile.gstin ? ` · ${profile.gstin}` : ''}` : 'Printed at the top of every bill. Kept in this browser.'}
         open={!profile.name}>
-        <TextField label="Business name" value={profile.name} onChange={(v) => setBiz('name', v)} placeholder="Sharma General Store" />
+        <Field label="Business name" kind="name" required value={profile.name} onChange={(v) => setBiz('name', v)} placeholder="Sharma General Store" />
         <TextField label="Address" value={profile.address} onChange={(v) => setBiz('address', v)} placeholder="Shop no., street, city, PIN" multiline rows={2} />
-        <div className="row">
-          <div className="field">
-            <TextField
-              label="GSTIN"
-              value={profile.gstin}
-              onChange={(v) => {
-                const gstin = v.toUpperCase().slice(0, 15);
-                setProfile((previous) => ({ ...previous, gstin, state: gstinState(gstin) || previous.state }));
-              }}
-              placeholder="27ABCDE1234F1Z5"
-              hint="optional"
-            />
-            <FieldError>{gstinError}</FieldError>
-          </div>
-          <StateSelect label="State" value={profile.state} onChange={(code) => setBiz('state', code)} />
-        </div>
-        <div className="row">
-          <TextField label="Phone" type="tel" value={profile.phone} onChange={(v) => setBiz('phone', v)} placeholder="98xxxxxxxx" />
-          <TextField label="Email" type="email" value={profile.email} onChange={(v) => setBiz('email', v)} placeholder="Optional" />
-        </div>
-        <div className="field">
-          <TextField
-            label="UPI ID"
-            value={profile.upiId}
-            onChange={(v) => setBiz('upiId', v.trim())}
-            placeholder="yourshop@okaxis"
-            hint="adds a pay-by-UPI QR for the exact amount"
+        <FieldRow>
+          <Field
+            label="GSTIN"
+            kind="gstin"
+            value={profile.gstin}
+            onChange={(gstin) => setProfile((previous) => ({ ...previous, gstin, state: gstinState(gstin) || previous.state }))}
+            hint="Optional. The state fills itself in."
+            validate={(value) => (isValidGstin(value) ? undefined : 'This GSTIN does not look right. Check each letter.')}
           />
-          <FieldError>{upiError}</FieldError>
-        </div>
-        <div className="row-3">
-          <TextField label="Bank name" value={profile.bankName} onChange={(v) => setBiz('bankName', v)} placeholder="Optional" />
-          <TextField label="Account no." value={profile.accountNo} onChange={(v) => setBiz('accountNo', v.replace(/\s/g, ''))} />
-          <TextField label="IFSC" value={profile.ifsc} onChange={(v) => setBiz('ifsc', v.toUpperCase().slice(0, 11))} placeholder="SBIN0001234" />
-        </div>
+          <StateSelect label="State" value={profile.state} onChange={(code) => setBiz('state', code)} />
+        </FieldRow>
+        <FieldRow>
+          <Field label="Phone" kind="phone" value={profile.phone} onChange={(v) => setBiz('phone', v)} />
+          <Field label="Email" kind="email" value={profile.email} onChange={(v) => setBiz('email', v)} />
+        </FieldRow>
+        <Field
+          label="UPI ID"
+          kind="upi"
+          value={profile.upiId}
+          onChange={(v) => setBiz('upiId', v)}
+          placeholder="yourshop@okaxis"
+          hint="Adds a pay-by-UPI QR for the exact amount."
+          validate={(value) => (isValidUpiId(value) ? undefined : 'A UPI ID looks like name@bank.')}
+        />
+        <FieldRow three>
+          <Field label="Bank name" kind="name" value={profile.bankName} onChange={(v) => setBiz('bankName', v)} placeholder="Optional" />
+          <Field label="Account no." kind="number" maxLength={18} value={profile.accountNo} onChange={(v) => setBiz('accountNo', v)} />
+          <Field label="IFSC" kind="ifsc" value={profile.ifsc} onChange={(v) => setBiz('ifsc', v)} />
+        </FieldRow>
         <TextField
           label="Bill number prefix"
           value={profile.prefix}
@@ -210,7 +202,7 @@ export function Bills() {
         </Link>
       </Fold>
 
-      <Group title="Bill design">
+      <Group title="Bill design" icon={<Receipt />} done>
         <ChoiceGrid
           value={template}
           onChange={(v) => setBiz('billTemplate', v)}
@@ -218,7 +210,7 @@ export function Bills() {
         />
       </Group>
 
-      <Group title={isNew ? 'New bill' : `Editing ${bill.number}`}>
+      <Group id="sec-bill" title={isNew ? 'New bill' : `Editing ${bill.number}`} icon={<Receipt />} hint="The kind of bill, its number and date." done>
         <Segmented
           value={bill.type}
           onChange={(type) => patch({ type, number: isNew ? '' : bill.number })}
@@ -236,23 +228,11 @@ export function Bills() {
         </div>
       </Group>
 
-      <Group title="Customer">
-        <div className="row">
-          <TextField label="Name" value={bill.customer.name} onChange={(name) => patchCustomer({ name, id: undefined })} placeholder="Cash customer" />
-          <TextField label="WhatsApp / phone" type="tel" value={bill.customer.phone} onChange={(phone) => patchCustomer({ phone })} placeholder="98xxxxxxxx" />
-        </div>
-        {bill.type !== 'estimate' ? (
-          <div className="field">
-            <TextField
-              label="Customer GSTIN"
-              value={bill.customer.gstin}
-              onChange={(gstin) => patchCustomer({ gstin: gstin.toUpperCase().slice(0, 15) })}
-              placeholder="Only for business customers (B2B)"
-            />
-            <FieldError>{customerGstinError}</FieldError>
-          </div>
-        ) : null}
-        <TextField label="Address" value={bill.customer.address} onChange={(address) => patchCustomer({ address })} placeholder="Optional" multiline rows={2} />
+      <Group title="Customer" icon={<User />} hint="Who the bill is for. Leave empty for a cash sale." done={anyFilled(bill.customer.name)}>
+        <FieldRow>
+          <Field label="Name" kind="name" value={bill.customer.name} onChange={(name) => patchCustomer({ name, id: undefined })} placeholder="Cash customer" />
+          <Field label="WhatsApp / phone" kind="phone" value={bill.customer.phone} onChange={(phone) => patchCustomer({ phone })} />
+        </FieldRow>
         {taxed ? (
           <>
             <StateSelect label="Place of supply" value={bill.placeOfSupply} onChange={(placeOfSupply) => patch({ placeOfSupply })} empty="Same as your state" />
@@ -261,74 +241,92 @@ export function Bills() {
         ) : null}
       </Group>
 
-      <Group title="Items">
+      <Group
+        title="Business customer"
+        icon={<Building2 />}
+        hint="GSTIN and address, for B2B bills."
+        optional={{ addLabel: 'Add customer GSTIN and address', filled: anyFilled(bill.customer.gstin, bill.customer.address) }}>
+        {bill.type !== 'estimate' ? (
+          <Field
+            label="Customer GSTIN"
+            kind="gstin"
+            value={bill.customer.gstin}
+            onChange={(gstin) => patchCustomer({ gstin })}
+            validate={(value) => (isValidGstin(value) ? undefined : 'Check this GSTIN, or leave it empty.')}
+          />
+        ) : null}
+        <Field label="Address" kind="multiline" rows={2} value={bill.customer.address} onChange={(address) => patchCustomer({ address })} placeholder="Building, street, city" />
+      </Group>
+
+      <Group title="Items" icon={<Package />} hint="Use the arrows to reorder, the copy button to repeat a line." badge={`${bill.lines.length} item${bill.lines.length === 1 ? '' : 's'}`} done={lines.length > 0}>
         {taxed ? <Toggle label="Prices include GST" checked={bill.taxIncluded} onChange={(taxIncluded) => patch({ taxIncluded })} /> : null}
-        {bill.lines.map((line, index) => {
-          const t = lineTotals(line, bill.taxIncluded, taxed);
-          const rates: number[] = (GST_RATES as readonly number[]).includes(line.gstRate) ? [...GST_RATES] : [...GST_RATES, line.gstRate];
-          return (
-            <div className="biz-line" key={index}>
-              <div className="biz-line-head">
-                <span>Item {index + 1}</span>
-                <span>
-                  {taxed && t.tax > 0 ? `Tax ${money(t.tax)} · ` : ''}
-                  <b>{rupees(t.amount)}</b>
-                </span>
-                <button
-                  type="button"
-                  className="biz-remove"
-                  aria-label={`Remove item ${index + 1}`}
-                  disabled={bill.lines.length < 2}
-                  onClick={() => patch({ lines: bill.lines.filter((_, i) => i !== index) })}>
-                  <X size={18} />
-                </button>
-              </div>
-              <input className="input" value={line.name} placeholder="Item or service, e.g. Basmati rice 5 kg" onChange={(event) => patchLine(index, { name: event.target.value })} />
-              <div className="biz-line-grid">
-                <TextField label="Qty" type="number" value={shown(line.qty)} onChange={(v) => patchLine(index, { qty: num(v) })} placeholder="0" />
-                <TextField label={`Rate (₹/${line.unit})`} type="number" value={shown(line.rate)} onChange={(v) => patchLine(index, { rate: num(v) })} placeholder="0" />
-                <TextField label="Disc %" type="number" value={shown(line.discount)} onChange={(v) => patchLine(index, { discount: Math.min(100, num(v)) })} placeholder="0" />
-                <SelectField
-                  label="Unit"
-                  value={line.unit}
-                  onChange={(unit) => patchLine(index, { unit })}
-                  options={[...new Set([...UNITS, line.unit])].map((unit) => ({ value: unit, label: unit }))}
-                />
-              </div>
-              <div className="biz-line-grid-2">
-                {taxed ? (
-                  <div className="field">
-                    <span>GST</span>
-                    <div className="biz-chips">
-                      {rates.map((rate) => (
-                        <button key={rate} type="button" aria-pressed={line.gstRate === rate} onClick={() => patchLine(index, { gstRate: rate })}>
-                          {rate}%
-                        </button>
-                      ))}
-                      <input
-                        className="input"
-                        style={{ width: 84, minHeight: 34, padding: '4px 10px' }}
-                        inputMode="decimal"
-                        placeholder="Other %"
-                        value={(GST_RATES as readonly number[]).includes(line.gstRate) ? '' : String(line.gstRate)}
-                        onChange={(event) => patchLine(index, { gstRate: Math.min(100, num(event.target.value)) })}
-                      />
+        <RepeatRows
+          items={bill.lines}
+          onChange={(next) => patch({ lines: next })}
+          keyOf={(_, index) => `line-${index}`}
+          make={() => ({ ...EMPTY_LINE, gstRate: bill.lines.at(-1)?.gstRate ?? 18 })}
+          duplicate={(line) => ({ ...line })}
+          addLabel="Add another item"
+          noun="item"
+          min={1}
+          max={60}
+          renderRow={(line, index, update) => {
+            const t = lineTotals(line, bill.taxIncluded, taxed);
+            const rates: number[] = (GST_RATES as readonly number[]).includes(line.gstRate) ? [...GST_RATES] : [...GST_RATES, line.gstRate];
+            return (
+              <div className="biz-line">
+                <div className="biz-line-head">
+                  <span>Amount</span>
+                  <span>
+                    {taxed && t.tax > 0 ? `Tax ${money(t.tax)} · ` : ''}
+                    <b>{rupees(t.amount)}</b>
+                  </span>
+                </div>
+                <Field label={`Item ${index + 1}`} value={line.name} onChange={(name) => update({ name })} placeholder="Item or service, e.g. Basmati rice 5 kg" />
+                <div className="biz-line-grid">
+                  <Field label="Qty" kind="decimal" value={shown(line.qty)} onChange={(v) => update({ qty: num(v) })} placeholder="0" />
+                  <Field label={`Rate (₹/${line.unit})`} kind="decimal" value={shown(line.rate)} onChange={(v) => update({ rate: num(v) })} placeholder="0" />
+                  <Field label="Disc %" kind="decimal" value={shown(line.discount)} onChange={(v) => update({ discount: Math.min(100, num(v)) })} placeholder="0" />
+                  <SelectField
+                    label="Unit"
+                    value={line.unit}
+                    onChange={(unit) => update({ unit })}
+                    options={[...new Set([...UNITS, line.unit])].map((unit) => ({ value: unit, label: unit }))}
+                  />
+                </div>
+                <div className="biz-line-grid-2">
+                  {taxed ? (
+                    <div className="field">
+                      <span>GST</span>
+                      <div className="biz-chips">
+                        {rates.map((rate) => (
+                          <button key={rate} type="button" aria-pressed={line.gstRate === rate} onClick={() => update({ gstRate: rate })}>
+                            {rate}%
+                          </button>
+                        ))}
+                        <input
+                          className="input"
+                          style={{ width: 84, minHeight: 34, padding: '4px 10px' }}
+                          inputMode="decimal"
+                          placeholder="Other %"
+                          aria-label={`Item ${index + 1} other GST rate`}
+                          value={(GST_RATES as readonly number[]).includes(line.gstRate) ? '' : String(line.gstRate)}
+                          onChange={(event) => update({ gstRate: Math.min(100, num(event.target.value)) })}
+                        />
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <span />
-                )}
-                <TextField label="HSN / SAC" value={line.hsn} onChange={(v) => patchLine(index, { hsn: v.replace(/\D/g, '').slice(0, 8) })} placeholder="1006" />
+                  ) : (
+                    <span />
+                  )}
+                  <Field label="HSN / SAC" kind="number" maxLength={8} value={line.hsn} onChange={(hsn) => update({ hsn })} placeholder="1006" />
+                </div>
               </div>
-            </div>
-          );
-        })}
-        <button
-          type="button"
-          className="btn btn-ghost btn-block"
-          onClick={() => patch({ lines: [...bill.lines, { ...EMPTY_LINE, gstRate: bill.lines.at(-1)?.gstRate ?? 18 }] })}>
-          <Plus size={18} /> Add another item
-        </button>
+            );
+          }}
+        />
+      </Group>
+
+      <Group title="Totals" icon={<Calculator />} badge={rupees(totals.total, 0)} done={lines.length > 0}>
         <div className="biz-sum">
           <div>
             Taxable value <b>{money(totals.taxable)}</b>
@@ -359,23 +357,30 @@ export function Bills() {
         </div>
       </Group>
 
-      <Group title="Payment and notes">
-        {bill.type !== 'estimate' ? (
-          <>
-            <Segmented<BillStatus>
-              value={bill.status}
-              onChange={(status) => patch({ status })}
-              options={(Object.keys(STATUS_LABEL) as BillStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }))}
+      {bill.type !== 'estimate' ? (
+        <Group title="Payment" icon={<Wallet />} hint="Marks the bill paid or due." done={bill.status !== 'unpaid'}>
+          <Segmented<BillStatus>
+            value={bill.status}
+            onChange={(status) => patch({ status })}
+            options={(Object.keys(STATUS_LABEL) as BillStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }))}
+          />
+          {bill.status === 'partial' ? (
+            <Field
+              label="Amount received"
+              kind="currency"
+              value={shown(bill.paid)}
+              onChange={(v) => patch({ paid: num(v) })}
+              validate={() => (bill.paid > totals.total ? 'More than the bill total.' : undefined)}
             />
-            {bill.status === 'partial' ? (
-              <TextField label="Amount received (₹)" type="number" value={shown(bill.paid)} onChange={(v) => patch({ paid: num(v) })} />
-            ) : null}
-          </>
-        ) : null}
-        <TextField label="Note on the bill" value={bill.notes} onChange={(notes) => patch({ notes })} placeholder="Delivery, warranty, due date…" multiline rows={2} />
+          ) : null}
+        </Group>
+      ) : null}
+
+      <Group title="Note on the bill" hint="Delivery, warranty, due date…" optional={{ addLabel: 'Add a note on the bill', filled: anyFilled(bill.notes) }}>
+        <Field label="Note" kind="multiline" rows={2} value={bill.notes} onChange={(notes) => patch({ notes })} placeholder="Delivery, warranty, due date…" />
       </Group>
 
-      <Group title="Print">
+      <Group title="Print & save" icon={<Printer />} done>
         {bill.type !== 'estimate' ? (
           <Segmented<CopyChoice>
             label="Copies"

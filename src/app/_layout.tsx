@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { CrashScreen, useLastCrashReport } from '@/components/crash-screen';
 import { DialogHost } from '@/components/dialog/dialog-host';
+import { RemotePrintCard } from '@/components/remote-print-card';
 import { ThemeRippleHost } from '@/components/theme-ripple';
 import { BrandFonts, Colors, currentScheme, themedStyles } from '@/constants/theme';
 import { useIncomingShares } from '@/lib/share-inbox';
@@ -72,6 +73,8 @@ export default function RootLayout() {
           setEpoch((value) => value + 1);
         }}
       />
+      {/* Print from anywhere: a job sent from the website or another phone. Hidden unless Cloud is on. */}
+      <RemotePrintCard />
       {/* Last, so our pop-ups sit above every screen, the splash and the theme ripple. */}
       <DialogHost />
     </GestureHandlerRootView>

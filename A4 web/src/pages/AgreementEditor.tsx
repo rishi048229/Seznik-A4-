@@ -8,7 +8,9 @@ import {
   type DocField,
   type Values,
 } from '@/lib/printables/agreements';
+import { ClearFormButton } from '~/components/form';
 import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
+import { filledCount } from '@/lib/forms/fields';
 import { NotFound } from '~/pages/NotFound';
 
 export function AgreementEditor() {
@@ -30,27 +32,31 @@ function Editor({ id }: { id: string }) {
 
   return (
     <EditorPage title={doc.title} caption={doc.hint} back="/agreements" html={html} fileName={doc.title} kind="agreement">
-      <Group title="Style">
+      {sections.map((section) => {
+        const fields = doc.fields.filter((field) => field.section === section);
+        const count = filledCount(fields.map((field) => values[field.key]));
+        const requiredDone = fields.filter((field) => field.required).every((field) => (values[field.key] ?? '').trim() !== '');
+        return (
+          <Group key={section} title={section} badge={`${count.filled} of ${count.total}`} done={requiredDone && count.filled > 0}>
+            {fields.map((field) => (
+              <FieldInput key={field.key} field={field} value={values[field.key] ?? ''} onChange={set(field.key)} />
+            ))}
+          </Group>
+        );
+      })}
+      <Group title="Style" hint="Black and white, ready for A4." done>
         <ChoiceGrid value={style} onChange={setStyle} options={AGREEMENT_STYLES.map(({ value, label, hint }) => ({ value, label, hint }))} />
         {doc.stamp ? <Toggle label="Leave space at the top for stamp paper" checked={stampSpace} onChange={setStampSpace} /> : null}
       </Group>
-      {sections.map((section) => (
-        <Group key={section} title={section}>
-          {doc.fields
-            .filter((field) => field.section === section)
-            .map((field) => (
-              <FieldInput key={field.key} field={field} value={values[field.key] ?? ''} onChange={set(field.key)} />
-            ))}
-        </Group>
-      ))}
       <p className="caption">Anything left empty prints as a line to fill in by hand.</p>
+      <ClearFormButton what="form" detail="Every field of this document will be emptied." onClear={() => setValues({})} />
     </EditorPage>
   );
 }
 
 function FieldInput({ field, value, onChange }: { field: DocField; value: string; onChange: (value: string) => void }) {
-  const label = field.required ? `${field.label} *` : field.label;
   if (field.type === 'choice' && field.options) {
+    const label = field.required ? `${field.label} *` : field.label;
     return (
       <div>
         <Segmented label={label} value={value} options={field.options} onChange={(next) => onChange(next === value ? '' : next)} />
@@ -59,9 +65,12 @@ function FieldInput({ field, value, onChange }: { field: DocField; value: string
     );
   }
   const type = field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'phone' ? 'tel' : 'text';
+  const isName = field.type === 'text' && field.key.toLowerCase().includes('name');
   return (
     <TextField
-      label={label}
+      label={field.label}
+      required={field.required}
+      kind={isName ? 'name' : undefined}
       value={value}
       onChange={onChange}
       placeholder={field.placeholder}

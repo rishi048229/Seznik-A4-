@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert } from '@/lib/dialog';
-import { ChipRow, Field } from '@/components/bill-fields';
-import { SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { ChipRow } from '@/components/bill-fields';
+import { ClearFormButton, FieldRow, FormActionBar, FormField, FormSection } from '@/components/form';
+import { SettingGroup, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
-import { Motion } from '@/constants/motion';
 import { formatDate, today } from '@/lib/bills/gst';
 import { loadBusiness } from '@/lib/bills/store';
 import { openPreview } from '@/lib/open-preview';
@@ -72,30 +69,47 @@ export default function CertificateScreen() {
     });
   }
 
-  const footer = <PrimaryButton label="Preview & print" icon="print" onPress={print} />;
+  const footer = <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />;
 
   return (
     <Screen title="Certificate" eyebrow="Office forms" subtitle="A landscape certificate on one A4 sheet, in six designs." tabBar={false} footer={footer}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
-        <SettingGroup title="Design">
-          <TemplatePicker options={CERTIFICATE_OPTIONS} value={template} onChange={setTemplate} />
-        </SettingGroup>
+      <FormSection id="kind" title="Certificate" hint="Pick the kind; the wording below follows it." icon="ribbon-outline">
         <SettingGroup title="Certificate of">
           <ChipRow<string> options={CERTIFICATE_TITLES} value={title} onChange={chooseTitle} />
         </SettingGroup>
-        <Field label="Presented to" value={recipient} onChangeText={setRecipient} autoCapitalize="words" placeholder="Priya Sharma" />
-        <Field label="For" value={forText} onChangeText={setForText} multiline hint="Finish the sentence, e.g. for successfully completing the Tally course." />
-        <Field label="Date" value={date} onChangeText={setDate} />
-      </Animated.View>
+        <SettingGroup title="Design">
+          <TemplatePicker options={CERTIFICATE_OPTIONS} value={template} onChange={setTemplate} />
+        </SettingGroup>
+      </FormSection>
 
-      <View style={controlStyles.card}>
-        <Field label="Issued by" value={issuer} onChangeText={setIssuer} hint="School, company or club name, printed on top." />
-        <Field label="Left signature line" value={leftSigner} onChangeText={setLeftSigner} placeholder="Date" hint="e.g. Principal. Leave empty to show the date there." />
-        <Field label="Right signature line" value={rightSigner} onChangeText={setRightSigner} placeholder="Signature" hint="e.g. Director" />
+      <FormSection id="who" title="Recipient" hint="Who it is for, and why." icon="person-outline">
+        <FormField label="Presented to" value={recipient} onChangeText={setRecipient} kind="name" required placeholder="e.g. Priya Sharma" />
+        <FormField label="For" value={forText} onChangeText={setForText} kind="multiline" hint="Finish the sentence, e.g. for successfully completing the Tally course." />
+        <FormField label="Date" value={date} onChangeText={setDate} kind="date" action={{ label: 'Today', onPress: () => setDate(todayLabel()) }} />
+      </FormSection>
+
+      <FormSection id="issuer" title="Issued by & signatures" hint="Printed on top and under the signature lines." icon="business-outline">
+        <FormField label="Issued by" value={issuer} onChangeText={setIssuer} kind="name" hint="School, company or club name." />
+        <FieldRow>
+          <FormField label="Left signature line" value={leftSigner} onChangeText={setLeftSigner} placeholder="Date" hint="Empty shows the date." />
+          <FormField label="Right signature line" value={rightSigner} onChangeText={setRightSigner} placeholder="Signature" hint="e.g. Director" />
+        </FieldRow>
         {signature.length ? (
           <ToggleRow title="Print my saved signature" hint="Goes above the right line." icon="create" value={useSignature} onChange={setUseSignature} />
         ) : null}
-      </View>
+      </FormSection>
+
+      <ClearFormButton
+        what="certificate"
+        detail="The recipient and wording will be emptied. The issuer stays."
+        onClear={() => {
+          setRecipient('');
+          setForText(FOR_TEXT[title] ?? '');
+          setDate(todayLabel());
+          setLeftSigner('');
+          setRightSigner('');
+        }}
+      />
     </Screen>
   );
 }

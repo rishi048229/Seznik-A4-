@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import * as Updates from 'expo-updates';
+import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 
 import { Alert, choose, confirm, showError } from '@/lib/dialog';
 import { SeznikMark, SeznikWordmark } from '@/components/brand-logo';
@@ -16,6 +17,7 @@ import { ThemeSwitcher } from '@/components/theme-ripple';
 import { Spacing, themedStyles } from '@/constants/theme';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
 import { loadSettings, paperLabel, saveSettings } from '@/lib/storage/settings';
+import { LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
 import { describeSync, useSync } from '@/lib/sync/manager';
 import { setSimpleView, useUiPrefs } from '@/lib/ui-prefs';
 
@@ -124,6 +126,14 @@ export default function ProfileScreen() {
           )
         }
       />
+      {websiteUrl() ? (
+        <ListRow
+          title="Privacy & terms"
+          subtitle="Privacy policy, terms, deleting your data"
+          icon="shield-checkmark"
+          onPress={() => void openLegal()}
+        />
+      ) : null}
       <ListRow
         title="About"
         icon="information-circle"
@@ -133,6 +143,17 @@ export default function ProfileScreen() {
       />
     </Screen>
   );
+}
+
+/** Privacy policy, terms and account deletion live on the website (one source of truth for app and web). */
+async function openLegal() {
+  const site = websiteUrl();
+  if (!site) return;
+  const picked = await choose<string>({
+    title: 'Privacy & terms',
+    options: LEGAL_PAGES.map((p) => ({ value: p.path, label: p.label, icon: 'document-text' as const })),
+  });
+  if (picked) await openBrowserAsync(`${site}${picked}`, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC });
 }
 
 /** Checks the local update server (app.json updates.url) and restarts into a new update. */

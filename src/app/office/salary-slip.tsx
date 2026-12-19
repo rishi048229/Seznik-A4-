@@ -1,28 +1,28 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
 
 import { Alert } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
-import { Field } from '@/components/bill-fields';
-import { SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { ClearFormButton, FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections, RepeatRows } from '@/components/form';
+import { SettingGroup, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
 import { ThemedText } from '@/components/themed-text';
-import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { amountInWords, rupees } from '@/lib/bills/gst';
 import { loadBusiness } from '@/lib/bills/store';
+import { anyFilled } from '@/lib/forms/fields';
 import { openPreview } from '@/lib/open-preview';
 import { DEFAULT_DEDUCTIONS, DEFAULT_EARNINGS, SLIP_TEMPLATES, currentMonth, monthLabel, salarySlipHtml, shiftMonth } from '@/lib/printables/office';
 import { SLIP_OPTIONS } from '@/lib/printables/template-options';
 import { useTemplateChoice } from '@/lib/storage/template-choice';
 
-type Row = { label: string; amount: string };
+type Row = { id: string; label: string; amount: string };
 
-const toRows = (labels: string[]): Row[] => labels.map((label) => ({ label, amount: '' }));
+let rowSeq = 0;
+const newRow = (label = '', amount = ''): Row => ({ id: `r${++rowSeq}`, label, amount });
+const toRows = (labels: string[]): Row[] => labels.map((label) => newRow(label));
 const num = (value: string) => Number(value.replace(/[^\d.]/g, '')) || 0;
 
 export default function SalarySlipScreen() {
@@ -91,104 +91,130 @@ export default function SalarySlipScreen() {
     });
   }
 
-  const footer = <PrimaryButton label="Preview & print" icon="print" onPress={print} />;
+  function clearAll() {
+    setEmployee('');
+    setEmployeeId('');
+    setDesignation('');
+    setDepartment('');
+    setPan('');
+    setBank('');
+    setDaysPaid('');
+    setEarnings(toRows(DEFAULT_EARNINGS));
+    setDeductions(toRows(DEFAULT_DEDUCTIONS));
+  }
+
+  const footer = <FormActionBar summary={{ label: 'Net pay', value: rupees(net) }} primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />;
 
   return (
     <Screen title="Salary slip" eyebrow="Office forms" subtitle="A monthly pay slip with earnings, deductions and net pay in words." tabBar={false} footer={footer}>
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
-        <SettingGroup title="Design" note={template === 'twin' ? 'Two half-page slips on one sheet: one for the employee, one for your file.' : undefined}>
-          <TemplatePicker options={SLIP_OPTIONS} value={template} onChange={setTemplate} />
-        </SettingGroup>
-        <SettingGroup title="Month">
-          <View style={styles.month}>
-            <AnimatedPressable accessibilityLabel="Previous month" onPress={() => setMonth(shiftMonth(month, -1))} style={styles.monthButton}>
-              <AppIcon name="chevron-back" size={22} color={Colors.light.text} />
-            </AnimatedPressable>
-            <ThemedText type="subheading" style={styles.monthLabel} accessibilityLiveRegion="polite">
-              {monthLabel(month)}
-            </ThemedText>
-            <AnimatedPressable accessibilityLabel="Next month" onPress={() => setMonth(shiftMonth(month, 1))} style={styles.monthButton}>
-              <AppIcon name="chevron-forward" size={22} color={Colors.light.text} />
-            </AnimatedPressable>
-          </View>
-        </SettingGroup>
-        <Field label="Company name" value={company} onChangeText={setCompany} />
-        <Field label="Company address" value={companyAddress} onChangeText={setCompanyAddress} multiline />
-      </Animated.View>
+      <FormSections>
+        <FormJumpBar
+          items={[
+            { id: 'company', title: 'Company', done: anyFilled(company) },
+            { id: 'employee', title: 'Employee', done: anyFilled(employee) },
+            { id: 'earnings', title: 'Earnings', done: gross > 0 },
+            { id: 'deductions', title: 'Deductions', done: totalDeductions > 0 },
+            { id: 'net', title: 'Net pay', done: gross > 0 && net >= 0 },
+          ]}
+        />
 
-      <View style={controlStyles.card}>
-        <ThemedText type="subheading">Employee</ThemedText>
-        <Field label="Name" value={employee} onChangeText={setEmployee} autoCapitalize="words" />
-        <View style={styles.pair}>
-          <View style={styles.flex}>
-            <Field label="Employee ID" value={employeeId} onChangeText={setEmployeeId} />
-          </View>
-          <View style={styles.flex}>
-            <Field label="Days paid" value={daysPaid} onChangeText={setDaysPaid} keyboardType="number-pad" placeholder="30" />
-          </View>
-        </View>
-        <Field label="Designation" value={designation} onChangeText={setDesignation} />
-        <Field label="Department" value={department} onChangeText={setDepartment} />
-        <Field label="PAN" value={pan} onChangeText={(value) => setPan(value.toUpperCase())} autoCapitalize="characters" maxLength={10} hint="Optional." />
-        <Field label="Bank account" value={bank} onChangeText={setBank} hint="Optional, e.g. SBI ••••4521" />
-      </View>
+        <FormSection id="company" title="Company & month" hint="Filled from your bill book business details." icon="business-outline">
+          <SettingGroup title="Design" note={template === 'twin' ? 'Two half-page slips on one sheet: one for the employee, one for your file.' : undefined}>
+            <TemplatePicker options={SLIP_OPTIONS} value={template} onChange={setTemplate} />
+          </SettingGroup>
+          <SettingGroup title="Month">
+            <View style={styles.month}>
+              <AnimatedPressable accessibilityLabel="Previous month" onPress={() => setMonth(shiftMonth(month, -1))} style={styles.monthButton}>
+                <AppIcon name="chevron-back" size={22} color={Colors.light.text} />
+              </AnimatedPressable>
+              <ThemedText type="subheading" style={styles.monthLabel} accessibilityLiveRegion="polite">
+                {monthLabel(month)}
+              </ThemedText>
+              <AnimatedPressable accessibilityLabel="Next month" onPress={() => setMonth(shiftMonth(month, 1))} style={styles.monthButton}>
+                <AppIcon name="chevron-forward" size={22} color={Colors.light.text} />
+              </AnimatedPressable>
+            </View>
+          </SettingGroup>
+          <FormField label="Company name" value={company} onChangeText={setCompany} kind="name" required />
+          <FormField label="Company address" value={companyAddress} onChangeText={setCompanyAddress} kind="multiline" />
+        </FormSection>
 
-      <MoneyRows title="Earnings" rows={earnings} onChange={setEarnings} total={gross} totalLabel="Gross" />
-      <MoneyRows title="Deductions" rows={deductions} onChange={setDeductions} total={totalDeductions} totalLabel="Total deductions" />
+        <FormSection id="employee" title="Employee" hint="Who this slip is for." icon="person-outline">
+          <FormField label="Name" value={employee} onChangeText={setEmployee} kind="name" required placeholder="e.g. Ravi Kumar" />
+          <FieldRow>
+            <FormField label="Employee ID" value={employeeId} onChangeText={setEmployeeId} placeholder="e.g. E-104" />
+            <FormField label="Days paid" value={daysPaid} onChangeText={setDaysPaid} kind="number" placeholder="30" maxLength={2} validate={(value) => (Number(value) > 31 ? 'A month has at most 31 days.' : undefined)} />
+          </FieldRow>
+          <FieldRow>
+            <FormField label="Designation" value={designation} onChangeText={setDesignation} placeholder="e.g. Sales" />
+            <FormField label="Department" value={department} onChangeText={setDepartment} placeholder="e.g. Store" />
+          </FieldRow>
+        </FormSection>
 
-      <View style={[controlStyles.card, styles.net]}>
-        <View style={styles.netRow}>
-          <ThemedText type="subheading">Net pay</ThemedText>
-          <ThemedText type="subheading">{rupees(net)}</ThemedText>
-        </View>
-        <ThemedText type="caption" themeColor="textSecondary">
-          {amountInWords(Math.max(0, net))}
-        </ThemedText>
-        {signature.length ? (
-          <ToggleRow title="Print my saved signature" hint="From your bill book business details." icon="create" value={useSignature} onChange={setUseSignature} />
-        ) : null}
-      </View>
+        <FormSection
+          id="bank"
+          title="PAN & bank"
+          hint="Optional. Printed under the employee details."
+          icon="card-outline"
+          optional={{ addLabel: 'Add PAN and bank account', filled: anyFilled(pan, bank) }}>
+          <FormField label="PAN" value={pan} onChangeText={setPan} kind="pan" />
+          <FormField label="Bank account" value={bank} onChangeText={setBank} placeholder="e.g. SBI ••••4521" />
+        </FormSection>
+
+        <MoneyRows id="earnings" title="Earnings" noun="earning" rows={earnings} onChange={setEarnings} total={gross} totalLabel="Gross" />
+        <MoneyRows id="deductions" title="Deductions" noun="deduction" rows={deductions} onChange={setDeductions} total={totalDeductions} totalLabel="Total deductions" />
+
+        <FormSection id="net" title="Net pay" icon="wallet-outline" badge={rupees(net)}>
+          <ThemedText type="caption" themeColor={net < 0 ? 'danger' : 'textSecondary'} accessibilityLiveRegion="polite">
+            {net < 0 ? 'Deductions are more than the earnings.' : amountInWords(Math.max(0, net))}
+          </ThemedText>
+          {signature.length ? (
+            <ToggleRow title="Print my saved signature" hint="From your bill book business details." icon="create" value={useSignature} onChange={setUseSignature} />
+          ) : null}
+        </FormSection>
+      </FormSections>
+
+      <ClearFormButton what="salary slip" detail="The employee details and amounts will be emptied. The company stays." onClear={clearAll} />
     </Screen>
   );
 }
 
-function MoneyRows({ title, rows, onChange, total, totalLabel }: { title: string; rows: Row[]; onChange: (rows: Row[]) => void; total: number; totalLabel: string }) {
-  const update = (index: number, patch: Partial<Row>) => onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+function MoneyRows({
+  id,
+  title,
+  noun,
+  rows,
+  onChange,
+  total,
+  totalLabel,
+}: {
+  id: string;
+  title: string;
+  noun: string;
+  rows: Row[];
+  onChange: (rows: Row[]) => void;
+  total: number;
+  totalLabel: string;
+}) {
   return (
-    <View style={controlStyles.card}>
-      <ThemedText type="subheading">{title}</ThemedText>
-      {rows.map((row, index) => (
-        <View key={index} style={styles.moneyRow}>
-          <TextInput
-            value={row.label}
-            onChangeText={(label) => update(index, { label })}
-            placeholder="Name"
-            placeholderTextColor={Colors.light.muted}
-            accessibilityLabel={`${title} ${index + 1} name`}
-            style={[controlStyles.input, styles.flex]}
-          />
-          <TextInput
-            value={row.amount}
-            onChangeText={(amount) => update(index, { amount })}
-            keyboardType="decimal-pad"
-            placeholder="₹ 0"
-            placeholderTextColor={Colors.light.muted}
-            accessibilityLabel={`${row.label || title} amount`}
-            style={[controlStyles.input, styles.amount]}
-          />
-          <AnimatedPressable accessibilityLabel={`Remove ${row.label || 'row'}`} onPress={() => onChange(rows.filter((_, i) => i !== index))} style={styles.remove}>
-            <AppIcon name="close" size={20} color={Colors.light.text} />
-          </AnimatedPressable>
-        </View>
-      ))}
-      {rows.length < 10 ? (
-        <PrimaryButton label={`Add ${title.toLowerCase().replace(/s$/, '')}`} icon="add" variant="ghost" onPress={() => onChange([...rows, { label: '', amount: '' }])} />
-      ) : null}
-      <View style={styles.netRow}>
-        <ThemedText type="smallBold">{totalLabel}</ThemedText>
-        <ThemedText type="smallBold">{rupees(total)}</ThemedText>
-      </View>
-    </View>
+    <FormSection id={id} title={title} hint="Leave an amount empty to skip that line." icon="list-outline" badge={`${totalLabel} ${rupees(total)}`}>
+      <RepeatRows
+        items={rows}
+        onChange={onChange}
+        keyOf={(row) => row.id}
+        make={() => newRow()}
+        addLabel={`Add ${noun}`}
+        noun={noun}
+        max={10}
+        compact
+        renderRow={(row, index, update) => (
+          <FieldRow>
+            <FormField label={`${title.replace(/s$/, '')} ${index + 1}`} value={row.label} onChangeText={(label) => update({ label })} placeholder="Name" />
+            <FormField label="Amount" value={row.amount} onChangeText={(amount) => update({ amount })} kind="currency" style={styles.amount} />
+          </FieldRow>
+        )}
+      />
+    </FormSection>
   );
 }
 
@@ -204,12 +230,6 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
     backgroundColor: Colors.light.backgroundElement,
   },
-  pair: { flexDirection: 'row', gap: Spacing.two },
-  flex: { flex: 1 },
-  moneyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  amount: { width: 110, textAlign: 'right' },
-  remove: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
-  net: { gap: Spacing.two },
-  netRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  amount: { flex: 0, width: 130 },
 })
 );
