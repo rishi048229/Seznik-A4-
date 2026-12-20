@@ -1,23 +1,36 @@
 import { bytesToHex } from './base64';
 import { ApiError } from './errors';
 import type { CryptoPort } from './ports';
+import { ID_PATTERN } from './types';
 
 /**
  * Print from anywhere (backend/API.md "Print jobs"): a device sends a rendered A4 PDF, one of the user's phones
  * takes it, prints it on its Seznik printer and reports back. Shared by the phone and the website.
+ *
+ * A job can also come WITHOUT a PDF and point at a synced item instead (`source`), e.g. a bill an AI app asked
+ * Seznik to print: the server cannot lay out pages, so the phone renders the item itself (see printJobPlan).
  */
 
 export type PrintJobStatus = 'queued' | 'received' | 'printing' | 'done' | 'failed' | 'cancelled';
 export const PRINT_JOB_STATUSES: PrintJobStatus[] = ['queued', 'received', 'printing', 'done', 'failed', 'cancelled'];
+
+/**
+ * A synced item the phone renders itself. Kept as the server sent it (kinds this app does not know are not an
+ * error here: printJobPlan turns them into a clear "cannot print this" for the phone to report).
+ */
+export type PrintJobSource = { kind: string; collection: string | null; id: string | null };
 
 export type PrintJob = {
   id: string;
   title: string;
   pageCount: number;
   copies: number;
-  /** Blob key of the PDF: b/<sha256>. */
-  pdf: string;
+  /** Blob key of the PDF: b/<sha256>. Null when the phone renders the pages from `source`. */
+  pdf: string | null;
+  /** 0 when there is no PDF. */
   pdfSize: number;
+  /** Where the pages come from when there is no PDF. Null for an ordinary PDF job. */
+  source: PrintJobSource | null;
   status: PrintJobStatus;
   error: string | null;
   sourceDevice: string;
@@ -64,19 +77,34 @@ const str = (o: Obj, k: string) => (typeof o[k] === 'string' ? (o[k] as string) 
 const num = (o: Obj, k: string) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : bad(k));
 const optStr = (o: Obj, k: string) => (o[k] == null ? null : typeof o[k] === 'string' ? (o[k] as string) : bad(k));
 
+const asObj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+
+/** Lenient on purpose: an unknown or odd source must not make the whole job list unreadable. */
+function parseSource(value: unknown): PrintJobSource | null {
+  if (value == null) return null;
+  const o = asObj(value);
+  if (!o) return { kind: 'invalid', collection: null, id: null };
+  return {
+    kind: typeof o.kind === 'string' && o.kind ? o.kind.slice(0, 40) : 'invalid',
+    collection: typeof o.collection === 'string' ? o.collection : null,
+    id: typeof o.id === 'string' ? o.id : null,
+  };
+}
+
 export function parsePrintJob(value: unknown): PrintJob {
-  const o = value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : bad('print job');
+  const o = asObj(value) ?? bad('print job');
   const status = str(o, 'status') as PrintJobStatus;
   if (!PRINT_JOB_STATUSES.includes(status)) bad('status');
-  const pdf = str(o, 'pdf');
-  if (!/^b\/[a-f0-9]{64}$/.test(pdf)) bad('pdf');
+  const pdf = optStr(o, 'pdf');
+  if (pdf !== null && !/^b\/[a-f0-9]{64}$/.test(pdf)) bad('pdf');
   return {
     id: str(o, 'id'),
     title: str(o, 'title'),
     pageCount: num(o, 'pageCount'),
     copies: num(o, 'copies'),
     pdf,
-    pdfSize: num(o, 'pdfSize'),
+    pdfSize: typeof o.pdfSize === 'number' && Number.isFinite(o.pdfSize) ? o.pdfSize : pdf ? bad('pdfSize') : 0,
+    source: parseSource(o.source),
     status,
     error: optStr(o, 'error'),
     sourceDevice: str(o, 'sourceDevice'),
@@ -92,7 +120,41 @@ export function parsePrintJob(value: unknown): PrintJob {
 export function parsePrintJobs(value: unknown): PrintJob[] {
   const o = value && typeof value === 'object' ? (value as Obj) : bad('print jobs');
   if (!Array.isArray(o.jobs)) bad('jobs');
-  return (o.jobs as unknown[]).map(parsePrintJob);
+  const jobs: PrintJob[] = [];
+  for (const raw of o.jobs as unknown[]) {
+    try {
+      jobs.push(parsePrintJob(raw));
+    } catch {
+      // One unreadable job must not hide the others; it is skipped.
+    }
+  }
+  return jobs;
+}
+
+/** What the receiving phone has to do for a job. */
+export type PrintJobPlan =
+  | { kind: 'pdf'; pdf: string }
+  /** Render the synced bill (documents item `bill:<billId>`) on the phone, like printing it from the bill book. */
+  | { kind: 'bill'; billId: string; itemId: string }
+  /** Cannot be printed here; `reason` is plain words for the person and the sender (reported as the failure). */
+  | { kind: 'unsupported'; reason: string };
+
+const BILL_ITEM = /^bill:(.+)$/;
+export const UPDATE_APP_REASON = 'This kind of print job needs a newer A4 app. Update the app on your phone and send it again.';
+
+/**
+ * Decides how a job is printed. A PDF, when there is one, always wins (it is exactly what the sender saw).
+ * Otherwise only `{ kind: 'document', collection: 'documents', id: 'bill:<id>' }` is known today.
+ */
+export function printJobPlan(job: Pick<PrintJob, 'pdf' | 'source'>): PrintJobPlan {
+  if (job.pdf) return { kind: 'pdf', pdf: job.pdf };
+  const source = job.source;
+  if (!source) return { kind: 'unsupported', reason: 'This print job has nothing to print. Send it again.' };
+  if (source.kind !== 'document' || source.collection !== 'documents') return { kind: 'unsupported', reason: UPDATE_APP_REASON };
+  const id = source.id ?? '';
+  const match = ID_PATTERN.test(id) ? BILL_ITEM.exec(id) : null;
+  if (!match) return { kind: 'unsupported', reason: UPDATE_APP_REASON };
+  return { kind: 'bill', billId: match[1], itemId: id };
 }
 
 /** A random v4 UUID: the client id that makes "send" safe to retry. */

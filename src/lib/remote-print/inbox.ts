@@ -3,15 +3,21 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { AppState } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
+import { billPdf } from '@/lib/bills/print';
+import { getBill, loadBusiness } from '@/lib/bills/store';
 import { printer } from '@/lib/printer';
 import { loadPrintSettings } from '@/lib/printer/settings';
-import type { PrintJob as RemoteJob, PrintJobHint } from '@/lib/sync/core';
+import { printJobPlan, type PrintJob as RemoteJob, type PrintJobHint } from '@/lib/sync/core';
 import { syncController } from '@/lib/sync/manager';
 import { thermalPrinter } from 'thermal-printer';
 
 /**
  * Print from anywhere, phone side. While the app is open and Cloud is on, jobs sent from the website or another
  * phone show up here; the person taps Print (or turns on auto-print), and the result goes back to the sender.
+ *
+ * Most jobs carry a PDF. A job can instead point at a synced bill (an AI app asked Seznik to print it, and the
+ * server cannot lay out pages): this phone pulls the latest data, renders the bill exactly like printing it from
+ * the bill book, and then prints it the same way. Tapping Print (or auto-print being on) is the approval.
  */
 
 export type InboxState = {
@@ -20,11 +26,15 @@ export type InboxState = {
   /** Jobs waiting for this phone, oldest first. */
   jobs: RemoteJob[];
   /** The job being printed right now, if any. */
-  active: { id: string; step: 'downloading' | 'printing' } | null;
+  active: { id: string; step: 'downloading' | 'preparing' | 'printing' } | null;
   autoPrint: boolean;
 };
 
 const AUTO_KEY = 'a4.remotePrint.auto.v1';
+/** How long a bill job waits for Cloud sync to bring the latest data before using what is on the phone. */
+const SYNC_WAIT_MS = 12_000;
+/** The printer SDK prints at most 9 copies in one go (nativePrintOptions). */
+const MAX_COPIES = 9;
 
 let state: InboxState = { available: false, jobs: [], active: null, autoPrint: false };
 const listeners = new Set<() => void>();
@@ -124,31 +134,34 @@ function folder() {
 }
 
 /**
- * Takes the job, downloads its PDF and prints it with this phone's document settings (copies from the sender).
- * Reports printing / done / failed back. Throws a plain-language Error when it could not print.
+ * Takes the job, gets its pages (downloads the PDF, or renders the synced bill it points at) and prints them with
+ * this phone's document settings and the sender's copies. Reports received / printing / done / failed back.
+ * Throws a plain-language Error when it could not print.
  */
 export async function printRemoteJob(job: RemoteJob): Promise<void> {
   const controller = syncController();
+  const plan = printJobPlan(job);
   if (state.active) throw new Error('Another job is printing. Wait for it to finish.');
-  if (!thermalPrinter.isConnected()) throw new Error('Connect your printer first. Open Connect and tap it.');
-  set({ active: { id: job.id, step: 'downloading' } });
+  // A job this app cannot print is still taken and reported as failed (with the reason), printer or not.
+  if (plan.kind !== 'unsupported' && !thermalPrinter.isConnected()) throw new Error('Connect your printer first. Open Connect and tap it.');
+  set({ active: { id: job.id, step: plan.kind === 'pdf' ? 'downloading' : 'preparing' } });
   let claimed = false;
   try {
     const taken = await controller.setPrintJobStatus(job.id, 'received');
     claimed = true;
-    const bytes = await controller.printJobPdf(taken);
-    const file = new File(folder(), `${job.id}.pdf`);
-    if (!file.exists) file.create();
-    await file.write(bytes);
+    if (plan.kind === 'unsupported') throw new Error(plan.reason);
+    const pages = plan.kind === 'bill' ? await renderBill(plan.billId) : await downloadPdf(job.id, taken);
     await controller.setPrintJobStatus(job.id, 'printing');
     set({ active: { id: job.id, step: 'printing' } });
-    const settings = await loadPrintSettings('document', { copies: Math.max(1, Math.min(20, taken.copies)) });
+    const saved = await loadPrintSettings('document', plan.kind === 'bill' ? { content: 'text' } : undefined);
+    // loadPrintSettings always starts copies at 1; the sender's copies apply here.
+    const settings = { ...saved, copies: Math.max(1, Math.min(MAX_COPIES, Math.round(taken.copies) || 1)), pageRange: 'all' };
     await printer.print(
       {
         id: `remote-${job.id}`,
         title: job.title,
-        kind: 'document',
-        uriOrHtml: file.uri,
+        kind: plan.kind === 'bill' ? 'invoice' : 'document',
+        uriOrHtml: pages.uri,
         copies: settings.copies,
         orientation: settings.orientation,
         pageRange: 'all',
@@ -156,15 +169,11 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
         createdAt: Date.now(),
         status: 'queued',
       },
-      { ...settings, pageRange: 'all' },
+      settings,
     );
     await controller.setPrintJobStatus(job.id, 'done').catch(() => undefined);
     handled.add(job.id);
-    try {
-      file.delete();
-    } catch {
-      // The cache is cleaned by the system anyway.
-    }
+    pages.cleanup();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not print';
     if (claimed) {
@@ -175,6 +184,59 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
   } finally {
     set({ active: null, jobs: state.jobs.filter((j) => j.id !== job.id) });
     void refresh();
+  }
+}
+
+type Pages = { uri: string; cleanup: () => void };
+
+/** The sender's PDF, saved to the cache for the printer. */
+async function downloadPdf(id: string, job: RemoteJob): Promise<Pages> {
+  const bytes = await syncController().printJobPdf(job);
+  const file = new File(folder(), `${id}.pdf`);
+  if (!file.exists) file.create();
+  await file.write(bytes);
+  return {
+    uri: file.uri,
+    cleanup: () => {
+      try {
+        file.delete();
+      } catch {
+        // The cache is cleaned by the system anyway.
+      }
+    },
+  };
+}
+
+/**
+ * The synced bill as an A4 PDF, made exactly like the bill book's own PDF. Pulls first so a bill just made or
+ * changed elsewhere (by the website, or an AI app through Seznik) is here and up to date; if the pull is slow,
+ * what is on the phone is used after SYNC_WAIT_MS.
+ */
+async function renderBill(billId: string): Promise<Pages> {
+  await pullLatest();
+  const bill = await getBill(billId);
+  if (!bill) throw new Error("This bill isn't on this phone yet");
+  const profile = await loadBusiness();
+  let uri: string;
+  try {
+    uri = await billPdf(bill, profile);
+  } catch (error) {
+    throw new Error(`Could not lay out this bill${error instanceof Error && error.message ? ` (${error.message.slice(0, 80)})` : ''}`);
+  }
+  // The bill book keeps its PDFs in the cache for sharing; nothing to clean up.
+  return { uri, cleanup: () => undefined };
+}
+
+/** A Cloud sync round (pull then push), given at most SYNC_WAIT_MS. Never throws. */
+async function pullLatest(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SYNC_WAIT_MS);
+  });
+  try {
+    await Promise.race([syncController().syncNow({ manual: true }).catch(() => undefined), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

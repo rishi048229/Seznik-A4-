@@ -23,6 +23,8 @@
     "worker:prod": "node dist/server/worker.js",
     "smoke": "node scripts/smoke.mjs",
     "admin": "tsx server/admin.ts",
+    "live:check": "tsx scripts/live-check.mts",
+    "mcp:e2e": "tsx scripts/mcp-e2e.mts",
     "verify:deploy": "node scripts/verify-deploy.mjs"
   },
   "engines": {
@@ -36,6 +38,9 @@
     "@aws-sdk/s3-request-presigner": "3.1190.0",
     "@fastify/cors": "^11.4.3",
     "@fastify/websocket": "^11.3.8",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@node-rs/argon2": "^2.2.2",
     "aws-cdk-lib": "2.279.0",
     "constructs": "10.8.1",
@@ -47,6 +52,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/aws-lambda": "8.10.165",
     "@types/node": "26.6.12",
     "@types/nodemailer": "^8.0.2",

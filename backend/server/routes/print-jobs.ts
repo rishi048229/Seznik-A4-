@@ -68,8 +68,8 @@ type Row = {
   target_device: string | null;
   title: string;
   page_count: number;
-  pdf_sha256: string;
-  pdf_size: string | number;
+  pdf_sha256: string | null;
+  pdf_size: string | number | null;
   copies: number;
   status: JobStatus;
   error: string | null;
@@ -77,7 +77,11 @@ type Row = {
   created_at: Date;
   updated_at: Date;
   expires_at: Date;
+  source: JobSource | null;
 };
+
+/** A job that names a synced document instead of carrying a PDF: the phone renders it itself (MCP print_document). */
+export interface JobSource { kind: 'document'; collection: 'documents'; id: string }
 
 export function jobJson(r: Row) {
   return {
@@ -85,8 +89,9 @@ export function jobJson(r: Row) {
     title: r.title,
     pageCount: r.page_count,
     copies: r.copies,
-    pdf: `b/${r.pdf_sha256}`,
-    pdfSize: Number(r.pdf_size),
+    pdf: r.pdf_sha256 ? `b/${r.pdf_sha256}` : null,
+    pdfSize: r.pdf_size === null || r.pdf_size === undefined ? null : Number(r.pdf_size),
+    source: r.source ?? null,
     status: r.status,
     error: r.error,
     sourceDevice: r.source_device,
@@ -99,11 +104,57 @@ export function jobJson(r: Row) {
   };
 }
 
-const COLS = 'id, source_device, source_name, target_device, title, page_count, pdf_sha256, pdf_size, copies, status, error, claimed_by, created_at, updated_at, expires_at';
+const COLS = 'id, source_device, source_name, target_device, title, page_count, pdf_sha256, pdf_size, copies, status, error, claimed_by, created_at, updated_at, expires_at, source';
+
+export function nudgePrintJob(ctx: Ctx, userId: string, deviceId: string, jobId: string, status: string) {
+  void ctx.d.hub.publish(userId, { seq: 0, deviceId, kind: 'print-job', jobId, status }).catch((e) => ctx.logError(e, 'hub publish failed'));
+}
+
+/**
+ * A print job without a PDF: `source` names a synced item the phone renders and prints (it shows up in the phone's
+ * print inbox; it prints by itself only when the user turned on auto-print there). Same limits and nudge as a PDF job.
+ */
+export async function createSourceJob(
+  ctx: Ctx,
+  userId: string,
+  j: { deviceId: string; deviceName: string; title: string; copies: number; pageCount?: number; source: JobSource },
+) {
+  const now = new Date(ctx.now());
+  const row = await ctx.db.tx(
+    async (q) => {
+      const open = await q.query<{ n: number }>(`select count(*)::int as n from print_jobs where user_id = $1 and status = any($2) and expires_at > $3`, [userId, OPEN, now]);
+      if (Number(open.rows[0]?.n ?? 0) >= MAX_OPEN_JOBS) throw E.quota('Too many print jobs are waiting. Print or cancel some first.');
+      const r = await q.query<Row>(
+        `insert into print_jobs (user_id, id, source_device, source_name, title, page_count, copies, source, created_at, updated_at, expires_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9, $10)
+         returning ${COLS}`,
+        [userId, ctx.d.ids.uuid(), j.deviceId, j.deviceName.slice(0, 60), j.title.slice(0, 120), j.pageCount ?? 1, j.copies, JSON.stringify(j.source), now, new Date(ctx.now() + JOB_TTL_MS)],
+      );
+      return r.rows[0];
+    },
+    { userId },
+  );
+  nudgePrintJob(ctx, userId, j.deviceId, row.id, row.status);
+  return jobJson(row);
+}
+
+/** Recent jobs (newest first), for the MCP printer_status tool. */
+export async function recentJobs(ctx: Ctx, userId: string, limit = 10) {
+  const r = await ctx.db.tx(
+    (q) => q.query<Row>(`select ${COLS} from print_jobs where user_id = $1 and expires_at > $2 order by created_at desc limit $3`, [userId, new Date(ctx.now()), limit]),
+    { userId },
+  );
+  return r.rows.map(jobJson);
+}
+
+export async function getJob(ctx: Ctx, userId: string, id: string) {
+  if (!UUID.test(id)) return null;
+  const r = await ctx.db.tx((q) => q.query<Row>(`select ${COLS} from print_jobs where user_id = $1 and id = $2 and expires_at > $3`, [userId, id, new Date(ctx.now())]), { userId });
+  return r.rows[0] ? jobJson(r.rows[0]) : null;
+}
 
 export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
-  const nudge = (userId: string, deviceId: string, jobId: string, status: string) =>
-    void ctx.d.hub.publish(userId, { seq: 0, deviceId, kind: 'print-job', jobId, status }).catch((e) => ctx.logError(e, 'hub publish failed'));
+  const nudge = (userId: string, deviceId: string, jobId: string, status: string) => nudgePrintJob(ctx, userId, deviceId, jobId, status);
 
   app.post('/v1/print-jobs', async (req, reply) => {
     const user = await ctx.authenticate(req);

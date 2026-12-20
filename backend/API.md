@@ -219,8 +219,13 @@ plan_required` on Free). Jobs live **24 hours**, then a worker job deletes them 
 5. Senders show live status from `GET /v1/print-jobs/:id` or `GET /v1/print-jobs?status=recent` (last 50, all
    statuses) on every `print-job` message.
 
-Job: `{ id, title, pageCount, copies, pdf, pdfSize, status, error, sourceDevice, sourceName, targetDevice, claimedBy,
-createdAt, updatedAt, expiresAt }` (times in ms).
+Job: `{ id, title, pageCount, copies, pdf, pdfSize, source, status, error, sourceDevice, sourceName, targetDevice,
+claimedBy, createdAt, updatedAt, expiresAt }` (times in ms).
+
+**Document jobs** (made by the MCP `print_document` tool): `pdf` and `pdfSize` are `null` and `source` is
+`{ "kind": "document", "collection": "documents", "id": "bill:<id>" }`. The phone renders that synced item itself
+(it is already on the phone through sync) and prints it; the status flow is the same. `sourceName` is the AI app's
+name (e.g. "Claude"). PDF jobs have `source: null`.
 
 ### `GET /v1/export?cursor=<cursor>`
 -> `{ items, cursor, hasMore }`. Same paging as `pull` (all collections, tombstones included, oldest change first);
@@ -235,6 +240,93 @@ Registers or refreshes this install. Signing in already registers the device, so
 ### `DELETE /v1/me`
 Signs the user out everywhere immediately (their tokens stop working), then a background job removes all rows and
 stored files. Irreversible. `204`.
+
+## MCP: connect your AI (Claude, ChatGPT, Cursor, Gemini CLI, Claude Code)
+
+The API is also an MCP server, so an AI app can use the user's Seznik A4 account: find bills, make a GST bill, print
+it. Same plan rule as sync: **Plus** (Free accounts get `402 plan_required` when they try to connect, and a connected
+AI gets a clear "needs Plus" tool error if the plan lapses).
+
+**Server URL**: `<PUBLIC_API_URL>/mcp` (live: `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`), Streamable HTTP,
+stateless. Serves the 2026-07-28 protocol and 2025-era clients (each request stands alone; `GET`/`DELETE` answer
+`405`). Auth is `Authorization: Bearer <token>` where the token is an OAuth access token (`sza_...`) or a personal
+key (`sz_live_...`). Website session tokens are not accepted here. No token or a bad one:
+`401` with `WWW-Authenticate: Bearer resource_metadata="<PUBLIC_API_URL>/.well-known/oauth-protected-resource", ...`.
+Limit: 240 requests per minute per user, plus the normal write limit on tools that write.
+
+### Tools
+
+| tool | scope | does |
+|---|---|---|
+| `search_documents {query?, kind?: bill\|customer\|product\|any, from?, to?, limit?<=50}` | documents.read | bills (number, date, customer, total), customers, products |
+| `get_document {id}` | documents.read | one item; `id` may be `bill:<id>`, a bare id, or a bill number like `INV/25-26/004` |
+| `list_customers {query?}` | documents.read | saved customers |
+| `create_bill {type, customer, lines, date?, notes?, taxIncluded?}` | documents.write | numbered from the shop profile, totals from the app's own GST code |
+| `update_bill {id, patch: {customer?, lines?, notes?, date?, type?}}` | documents.write | edit; estimate <-> bill gets a number from the other series |
+| `printer_status {}` | print | phones online now + last 10 jobs |
+| `print_document {id, copies?: 1-20}` | print | queues a document job (see Print jobs above) |
+| `get_print_job {id}` | print | job status |
+
+Every tool answers readable text (for text-only AI apps) and `structuredContent`:
+- `create_bill`, `get_document` (bills), `update_bill`: `{ document: { id: "bill:<id>", kind: "bill", bill }, profile,
+  totals, links: { studio } }` (`profile.signature` is sent empty). Customers/products from `get_document`:
+  `{ document: { id, kind, data } }`.
+- `print_document`, `get_print_job`: `{ job: { id, status, copies, createdAt, updatedAt, source, title, error } }`.
+- `printer_status`: `{ devices: [{ deviceId, name, platform, online, lastSeenAt }], recentJobs: [job...] }`.
+- `search_documents`: `{ results: [...] }`; `list_customers`: `{ customers: [...] }`.
+
+Bills are written through the same path as `POST /v1/sync/push` (as device `mcp_<connection id>`), so the seq moves on
+and phones/website get the usual `changed` nudge. Like the app's own Save, `create_bill` also moves the shop profile's
+yearly counter (only if the shop profile is synced) and saves a new customer and new item names.
+`create_bill`, `get_document` and `update_bill` carry `_meta.ui.resourceUri = "ui://seznik/workspace.html"` (MCP Apps,
+`text/html;profile=mcp-app`), the bill workspace view; the HTML is `server/mcp-app/workspace.html` (built by the website).
+
+### OAuth 2.1 (what Claude / ChatGPT custom connectors use)
+
+- `GET /.well-known/oauth-protected-resource` (also `/.well-known/oauth-protected-resource/mcp`) and
+  `GET /.well-known/oauth-authorization-server`: discovery. Scopes: `documents.read`, `documents.write`, `print`,
+  `photos` (reserved).
+- `POST /oauth/register` (RFC 7591): public clients only (`token_endpoint_auth_method: none`). Redirect URIs: https,
+  `http://localhost|127.0.0.1|[::1]` (any port at authorize time), or an app scheme like `cursor://...`.
+- `GET /oauth/authorize?response_type=code&client_id&redirect_uri&code_challenge&code_challenge_method=S256&state&scope&resource`
+  -> `302` to `<WEBSITE_URL>/connect/authorize?request=<id>` (10 minutes). Unknown client or unregistered redirect:
+  `400` page, no redirect.
+- Website consent page (normal Seznik session, website CORS):
+  - `GET /v1/oauth/requests/:id` -> `{ id, client: { name, uri?, redirectHost }, scopes, scopeText, expiresAt }`
+  - `POST /v1/oauth/requests/:id/approve { scopes }` (a subset of what was asked; Plus only) -> `{ redirect }`
+  - `POST /v1/oauth/requests/:id/deny` -> `{ redirect }` (`error=access_denied`)
+  The page then sends the browser to `redirect`. Expired/used requests answer `404`.
+- `POST /oauth/token` (form or JSON): `authorization_code` (5-minute single-use code, PKCE S256, same client and
+  redirect_uri) and `refresh_token` (rotated on every use; reusing an old one revokes the whole connection's tokens).
+  Access tokens last 1 hour, refresh tokens 60 days. Errors are OAuth-style `{ error, error_description }`.
+- Approving the same app again updates its existing connection. Codes, tokens and keys are stored as sha256 only.
+
+### Connected AIs (website, normal session)
+
+- `GET /v1/mcp/connections` -> `{ serverUrl, connections: [{ id, kind: "oauth"|"key", name, scopes, createdAt, lastUsedAt, keyPreview? }] }`
+- `POST /v1/mcp/keys { name, scopes }` (Plus) -> `201 { id, key, name, scopes, createdAt }`. The key is shown once.
+  Up to 25 keys.
+- `DELETE /v1/mcp/connections/:id` -> `204`: removes the app or key; its tokens stop working at once.
+- `GET /v1/mcp/activity?limit=50` (1-200) -> `{ items: [{ at, connectionId, connectionName, tool, summary, ok }] }`.
+  Summaries hold bill numbers and amounts, never tokens. Kept 90 days.
+
+### Setup snippets (give these to users)
+
+- **Claude** (claude.ai / Desktop): Settings > Connectors > Add custom connector > URL
+  `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`. Claude opens the Seznik sign-in and consent page.
+- **ChatGPT**: Settings > Apps & Connectors > Create (developer mode) > same URL, authentication OAuth.
+- **Claude Code**: `claude mcp add --transport http seznik https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`
+  (signs in with OAuth on first use; or add `--header "Authorization: Bearer sz_live_..."` to use a key).
+- **Cursor** (`~/.cursor/mcp.json`), with a personal key from the website (Account > Connected AIs):
+  ```json
+  { "mcpServers": { "seznik": { "url": "https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp",
+      "headers": { "Authorization": "Bearer sz_live_..." } } } }
+  ```
+- **Gemini CLI** (`~/.gemini/settings.json`):
+  ```json
+  { "mcpServers": { "seznik": { "httpUrl": "https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp",
+      "headers": { "Authorization": "Bearer sz_live_..." } } } }
+  ```
 
 ## Realtime nudges
 

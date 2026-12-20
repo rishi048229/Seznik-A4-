@@ -20,6 +20,7 @@ import {
   type KeyValue,
   type SecureStorage,
   type SocketLike,
+  printJobPlan,
   SyncController,
 } from '../../src/lib/sync/core';
 
@@ -203,6 +204,7 @@ async function main() {
   const t0 = Date.now();
   const job = await web.c.sendPrintJob({ pdf: PDF, title: 'GST bill #12' });
   check('web: job created as queued with the page count from the PDF', job.status === 'queued' && job.pageCount === 2 && job.sourceName === 'Chrome on Windows', JSON.stringify(job));
+  check('web: a PDF job has no source and the phone plans a download', job.source === null && printJobPlan(job).kind === 'pdf', JSON.stringify(job.source));
   check('phone: print-job nudge arrives over the websocket', await until(() => hints.some((h) => h.id === job.id && h.status === 'queued'), 4000));
   console.log(`      (nudge in ${Date.now() - t0} ms)`);
   const incoming = await phone.c.incomingPrintJobs();
@@ -212,6 +214,13 @@ async function main() {
   check('phone: takes the job', taken.status === 'received' && taken.claimedBy === phone.c.deviceId());
   const bytes = await phone.c.printJobPdf(taken);
   check('phone: downloads exactly the PDF that was sent', bytes.length === PDF.length && Buffer.from(bytes).equals(Buffer.from(PDF)));
+  let noPdf = '';
+  try {
+    await phone.c.printJobPdf({ pdf: null });
+  } catch (e) {
+    noPdf = (e as Error).message;
+  }
+  check('phone: a job without a PDF (rendered from a synced bill) is never downloaded', /no PDF/.test(noPdf), noPdf);
   await phone.c.setPrintJobStatus(job.id, 'printing');
   await phone.c.setPrintJobStatus(job.id, 'done');
   check('web: status nudges for received, printing, done', await until(() => ['received', 'printing', 'done'].every((s) => webHints.some((h) => h.id === job.id && h.status === s)), 4000), JSON.stringify(webHints));

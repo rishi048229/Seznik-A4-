@@ -1,0 +1,102 @@
+/* MCP lab shared atoms. Prefix .mk- ; each variant adds its own look on top. */
+
+/* ---------- letter badges (neutral, not company logos) ---------- */
+.mk-mono {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-family: var(--font);
+}
+.mk-mono[data-actor='claude'] { background: var(--peach-soft); color: var(--peach-text); }
+.mk-mono[data-actor='gemini'] { background: var(--sky); color: var(--sky-text); }
+.mk-mono[data-actor='cursor'] { background: var(--lilac); color: var(--lilac-text); }
+.mk-mono[data-actor='assistant'] { background: var(--mint); color: var(--green-text); }
+
+/* ---------- switch ---------- */
+.mk-switch {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background 0.18s;
+}
+.mk-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s;
+}
+.mk-switch[aria-checked='true'] { background: var(--green); }
+.mk-switch[aria-checked='true'] span { transform: translateX(16px); }
+
+/* ---------- A4 page (laid out in mm, scaled) ---------- */
+.mk-a4 {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: #fff;
+  color: #1b1f1d;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 18px rgba(0, 0, 0, 0.1);
+}
+.mk-a4-in {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 210px;
+  height: 297px;
+  transform-origin: 0 0;
+  font-family: var(--font);
+  font-size: 6px;
+  line-height: 1.35;
+  text-align: left;
+  color: #1b1f1d;
+}
+.mk-pg { position: absolute; inset: 14px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.mk-pg b { font-weight: 700; }
+.mk-pg-h { font-size: 10px; letter-spacing: 0.04em; color: #00652d; }
+.mk-pg-c { text-align: center; color: #1b1f1d; }
+.mk-pg-s { font-size: 4.6px; color: #6b736f; }
+.mk-pg-row { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 5px; border-bottom: 1.2px solid #00b451; }
+.mk-pg-r { text-align: right; }
+.mk-pg-to { display: flex; flex-direction: column; gap: 1px; }
+.mk-pg-t { width: 100%; border-collapse: collapse; font-size: 5.2px; }
+.mk-pg-t th { text-align: left; padding: 2.5px 2px; background: #eef6f1; color: #00652d; font-weight: 700; }
+.mk-pg-t td { padding: 3px 2px; border-bottom: 0.4px solid #dfe5e2; }
+.mk-pg-t th:not(:first-child), .mk-pg-t td:not(:first-child) { text-align: right; }
+.mk-pg-sum { display: grid; grid-template-columns: 1fr auto; gap: 1.5px 10px; margin-left: 50%; font-size: 5px; color: #4f5753; }
+.mk-pg-sum span:nth-child(even) { text-align: right; }
+.mk-pg-total { display: flex; justify-content: space-between; margin-left: 50%; padding: 3px 4px; background: #00652d; color: #fff; font-size: 6.4px; border-radius: 1px; }
+.mk-pg-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; font-size: 4.6px; color: #6b736f; }
+.mk-pg-sig { padding-top: 2px; min-width: 50px; text-align: center; border-top: 0.5px solid #9aa29e; }
+
+.mk-pg-lbl { inset: 8px 7px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 2.4px; }
+.mk-pg-label { display: flex; flex-direction: column; justify-content: center; gap: 0.6px; padding: 2px 5px; border: 0.5px dashed #b9c2bd; border-radius: 2px; font-size: 4.6px; color: #4f5753; }
+.mk-pg-label b { font-size: 5.6px; color: #1b1f1d; }
+
+.mk-pg-ws .mk-pg-h { font-size: 13px; color: #5b3fb3; text-align: center; }
+.mk-pg-name { display: flex; justify-content: space-between; font-size: 5.4px; color: #4f5753; }
+.mk-pg-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 7.5px 14px; margin-top: 4px; font-size: 9px; font-weight: 600; }
+.mk-pg-sums i { font-style: normal; font-size: 5.4px; color: #959c98; margin-right: 2px; }
+.mk-pg-sums u { display: inline-block; width: 22px; border-bottom: 0.7px solid #1b1f1d; text-decoration: none; }
+.mk-pg-star { margin-top: auto; align-self: flex-end; padding: 3px 7px; border: 0.8px solid #ffb7a4; border-radius: 8px; color: #9a3f24; font-size: 6px; font-weight: 700; }
+
+.mk-pg-form { gap: 5px; }
+.mk-pg-form p { margin: 0; font-size: 5.4px; line-height: 1.6; }
+.mk-pg-line { display: block; height: 2.6px; border-radius: 2px; background: #e3e8e5; }

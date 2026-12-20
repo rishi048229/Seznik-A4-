@@ -24,6 +24,8 @@ export interface Config {
   msg91Api: 'flow' | 'otp';
   corsOrigins: string[];
   publicApiUrl: string;
+  /** The website (consent page for AI connections, Studio links in AI answers). Origin, no trailing slash. */
+  websiteUrl: string;
   /** Number of proxies in front of the app whose X-Forwarded-For entry is trusted (0 = none). */
   trustProxy: number;
   hubMode: 'memory' | 'pg';
@@ -97,6 +99,7 @@ export function loadConfig(env: Env = process.env): Config {
     msg91Api: env.MSG91_API === 'otp' ? 'otp' : 'flow',
     corsOrigins: list(env.CORS_ORIGINS),
     publicApiUrl: (env.PUBLIC_API_URL || `http://127.0.0.1:${int(env.PORT, 8080)}`).replace(/\/+$/, ''),
+    websiteUrl: (env.WEBSITE_URL || 'https://seznik-a4-web.vercel.app').replace(/\/+$/, ''),
     trustProxy: env.TRUST_PROXY === 'true' ? 1 : Math.max(0, int(env.TRUST_PROXY, 0)),
     hubMode: env.HUB_MODE === 'pg' ? 'pg' : 'memory',
     devAuth: bool(env.DEV_AUTH),
@@ -117,6 +120,7 @@ export function loadConfig(env: Env = process.env): Config {
     if (!env.PUBLIC_API_URL) problems.push('PUBLIC_API_URL is required');
     if (cfg.argon2.memoryCost < 19456) problems.push('ARGON2_MEMORY_KIB must be at least 19456 in production');
     if (env.PUBLIC_API_URL && !/^https:\/\/[^/]+$/.test(cfg.publicApiUrl)) problems.push('PUBLIC_API_URL must be an https origin with no path, e.g. https://api.yourdomain.in');
+    if (!/^https:\/\/[^/\s]+$/.test(cfg.websiteUrl)) problems.push('WEBSITE_URL must be an https origin with no path, e.g. https://yourdomain.in');
     for (const o of cfg.corsOrigins) {
       if (!/^https?:\/\/[^/\s]+$/.test(o)) problems.push(`CORS_ORIGINS entry "${o}" must be an origin like https://yourdomain.in (no path, no trailing slash)`);
     }

@@ -23,10 +23,27 @@ const DeleteAccount = page(() => import('~/pages/site/Legal'), 'DeleteAccount');
 // only renders in the dev server or with ?lab=1, so it never shows up for visitors.
 const LoginLab = page(() => import('~/pages/login-lab/LoginLab'), 'LoginLab');
 const LoginLabVariant = page(() => import('~/pages/login-lab/LoginLab'), 'LoginLabVariant');
+// Same for the Seznik MCP + Assistant design lab.
+const McpLab = page(() => import('~/pages/mcp-lab/McpLab'), 'McpLab');
+const McpLabVariant = page(() => import('~/pages/mcp-lab/McpLab'), 'McpLabVariant');
+// Second MCP lab: how Seznik looks inside other AI apps (Claude, Gemini, Cursor, ...).
+const McpInChatLab = page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatLab');
+const McpInChatVariant = page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatVariant');
+
+// The consent page an AI app opens to connect Seznik (MCP sign-in). Standalone, without the site's nav.
+const Authorize = page(() => import('~/pages/connect/Authorize'), 'Authorize');
+// Dev only: the MCP App widget with mock data, so it can be checked without an AI host.
+const McpWidgetHarness = import.meta.env.DEV ? page(() => import('~/pages/dev/McpWidgetHarness'), 'McpWidgetHarness') : null;
 
 export const router = createBrowserRouter([
+  { path: '/connect/authorize', element: <Suspense fallback={null}><Authorize /></Suspense> },
+  ...(McpWidgetHarness ? [{ path: '/dev/mcp-widget', element: <Suspense fallback={null}><McpWidgetHarness /></Suspense> }] : []),
   { path: '/dev/login-lab', element: <Suspense fallback={null}><LoginLab /></Suspense> },
   { path: '/dev/login-lab/:id', element: <Suspense fallback={null}><LoginLabVariant /></Suspense> },
+  { path: '/dev/mcp-lab', element: <Suspense fallback={null}><McpLab /></Suspense> },
+  { path: '/dev/mcp-lab/:id', element: <Suspense fallback={null}><McpLabVariant /></Suspense> },
+  { path: '/dev/mcp-lab/in-chat', element: <Suspense fallback={null}><McpInChatLab /></Suspense> },
+  { path: '/dev/mcp-lab/in-chat/:id', element: <Suspense fallback={null}><McpInChatVariant /></Suspense> },
   {
     element: <Layout />,
     children: [

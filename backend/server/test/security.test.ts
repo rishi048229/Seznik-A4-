@@ -88,7 +88,7 @@ describe('migrations', () => {
     const owner = await Harness.create({ rls: false }); // migrations run as the database owner, not as seznik_app
     expect(await migrate(owner.kit.handle.migrateTarget, migrationsDir())).toEqual([]);
     const v = await owner.kit.deps.db.query('select version from schema_migrations order by version');
-    expect(v.rows.map((r: any) => r.version)).toEqual(['001_init.sql', '002_server.sql', '003_print_jobs.sql', '004_plus_200mb.sql']);
+    expect(v.rows.map((r: any) => r.version)).toEqual(['001_init.sql', '002_server.sql', '003_print_jobs.sql', '004_plus_200mb.sql', '005_mcp.sql']);
     await owner.close();
   });
 });

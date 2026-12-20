@@ -29,7 +29,7 @@ Dockerfile  .do/app.yaml  .env.example
 cd backend
 npm install
 npm run dev:server     # http://127.0.0.1:8787, in-process Postgres, codes printed in the terminal
-npm test               # 129 tests: the new server plus the legacy AWS handlers
+npm test               # 164 tests: the server (incl. MCP + OAuth) plus the legacy AWS handlers
 npm run smoke          # starts the dev server and walks signup -> push -> second device -> websocket nudge
 npm run db:check       # schema rules and query plans on 100 000 rows
 npm run typecheck
@@ -37,6 +37,25 @@ npm run typecheck
 
 `Authorization: Bearer dev-alice` signs in as a Plus user (the phone dev build uses this). Email/SMS codes are printed
 and listed at `GET /dev/outbox`. See the end of [API.md](API.md).
+
+## MCP: connect your AI
+
+The API is also an MCP server at `<PUBLIC_API_URL>/mcp` (live: `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`).
+Claude, ChatGPT, Cursor, Gemini CLI and Claude Code can find bills, make GST bills and print them for a Plus user.
+Code: `server/mcp/` (OAuth server, tokens, tools), `db/005_mcp.sql`, widget HTML in `server/mcp-app/workspace.html`.
+Full contract and setup snippets: [API.md, "MCP"](API.md).
+
+- Claude / ChatGPT: add a custom connector with the URL above; sign-in and consent happen on the website
+  (`WEBSITE_URL/connect/authorize`).
+- Claude Code: `claude mcp add --transport http seznik https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`
+- Cursor / Gemini CLI: make a personal key on the website (Account > Connected AIs) and put
+  `"headers": { "Authorization": "Bearer sz_live_..." }` next to the URL in `mcp.json` / `settings.json`.
+
+Try it locally: `npm run dev:server`, make a key with
+`curl -X POST localhost:8787/v1/mcp/keys -H "authorization: Bearer dev-alice" -H "content-type: application/json" -d '{"name":"test","scopes":["documents.read","documents.write","print"]}'`,
+then point any MCP client (or `npx @modelcontextprotocol/inspector`) at `http://127.0.0.1:8787/mcp` with that key.
+Bill maths is the app's own: `server/shared/bills/` is a copy of `src/lib/bills/{types,gst}.ts`; after changing those,
+run `node scripts/sync-shared.mjs` (a test fails until you do).
 
 ## Production setup (nothing here has been done yet)
 
@@ -122,8 +141,8 @@ The server stops at boot, naming each problem (never a secret value), if a produ
   `HUB_MODE=pg` (needs `DATABASE_URL_DIRECT`: LISTEN needs a session connection, not the pooler). Everything else is
   already instance-safe (rate limits, tickets and locks live in Postgres).
 - **Migrations** are numbered files in `db/`, applied once each, in order, under an advisory lock, through the direct
-  connection. Add `003_*.sql` for changes; never edit an applied file.
-- **Worker**: expired tokens and codes, old deletion records (a device that has read past them or has been quiet for
+  connection. Add the next `NNN_*.sql` (latest: `005_mcp.sql`) for changes; never edit an applied file.
+- **Worker**: expired tokens and codes (including MCP/OAuth requests, codes and tokens; MCP activity after 90 days), old deletion records (a device that has read past them or has been quiet for
   60 days), unreferenced photos after a day, accounts asked to be deleted. Idempotent and lock-guarded, so a second run
   at the same time does nothing.
 - **Key rotation**: put a new key first in `JWT_KEYS` (`new:...,old:...`), deploy, remove the old key after 15 minutes

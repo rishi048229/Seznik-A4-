@@ -43,6 +43,12 @@ export async function runJobs(ctx: Ctx, opts: { batch?: number } = {}): Promise<
       n += (await q.query('delete from otp_challenges where expires_at < $1', [ago(DAY)])).rowCount;
       n += (await q.query('delete from stream_tickets where expires_at < $1', [new Date(now)])).rowCount;
       n += (await q.query('delete from rate_limits where window_start < $1', [ago(DAY)])).rowCount;
+      // MCP / OAuth: consent requests and codes are minutes long; tokens linger a week after expiry for reuse detection.
+      n += (await q.query('delete from oauth_requests where expires_at < $1', [ago(DAY)])).rowCount;
+      n += (await q.query('delete from oauth_codes where expires_at < $1', [ago(DAY)])).rowCount;
+      n += (await q.query('delete from oauth_tokens where expires_at < $1 or revoked_at < $2', [ago(7 * DAY), ago(30 * DAY)])).rowCount;
+      n += (await q.query('delete from mcp_activity where at < $1', [ago(90 * DAY)])).rowCount;
+      n += (await q.query('delete from oauth_clients c where c.created_at < $1 and coalesce(c.last_used_at, c.created_at) < $1 and not exists (select 1 from mcp_connections m where m.client_id = c.client_id and m.revoked_at is null)', [ago(90 * DAY)])).rowCount;
       return n;
     }),
   );

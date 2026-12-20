@@ -52,12 +52,46 @@ export function ErrorText({ message }: { message: string | null }) {
   return <SceneError message={message} />;
 }
 
+/**
+ * Where to go once signed in. A page that needs an account (for example the AI consent page) sends people to
+ * `/auth?next=<its own path>`; the sign-in pages remember it for this tab, through verify / SMS / upload steps.
+ */
+const NEXT_KEY = 'a4.auth.next';
+
+/** Only paths on this site: never another origin (`//evil.example`, `/\\evil`). */
+export function safeNext(value: string | null | undefined): string | null {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null;
+  return value;
+}
+
+/** Keeps `?next=` for the rest of this sign-in (called by the sign-in pages). */
+export function rememberNext(value: string | null | undefined) {
+  const next = safeNext(value);
+  if (!next) return;
+  try {
+    sessionStorage.setItem(NEXT_KEY, next);
+  } catch {
+    // Without storage the person lands on the account page, as before.
+  }
+}
+
+/** The remembered page (once), or the account page. */
+export function takeNext(): string {
+  try {
+    const next = safeNext(sessionStorage.getItem(NEXT_KEY));
+    sessionStorage.removeItem(NEXT_KEY);
+    return next ?? '/account';
+  } catch {
+    return '/account';
+  }
+}
+
 /** After a step succeeds: more input needed, or signed in. */
 export function goNext(navigate: NavigateFunction, next: AuthNext) {
   if (next.next === 'confirm') navigate('/auth/verify');
   else if (next.next === 'code') navigate('/auth/phone?step=code');
   else if (next.localCount > 0) navigate('/auth/upload', { replace: true });
-  else navigate('/account', { replace: true });
+  else navigate(takeNext(), { replace: true });
 }
 
 /** How long to let the scene's finish play before moving on. */

@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Bot,
   Building2,
   ChevronRight,
   Clock,
@@ -128,6 +129,7 @@ export function Profile() {
         subtitle={!cloudConfigured ? 'This browser only · cloud sync not set up yet' : stored.mode === 'cloud' ? 'Synced with your account' : 'This browser only · sign in to sync'}
         to="/account"
       />
+      {cloudConfigured ? <Row icon={Bot} title="Connected AIs" subtitle="Claude, ChatGPT, Cursor and Gemini on your Seznik account" to="/account/ai" /> : null}
 
       <p className="me-section-label">Look</p>
       <div className="glass-card" style={{ padding: 16, display: 'grid', gap: 10 }}>

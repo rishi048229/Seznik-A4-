@@ -1,0 +1,119 @@
+/* Variation 5: connect flow. Host parts in host style (.ic5- with --h- vars); the consent page is ours (.ic5-c-). */
+
+.ic5-dim { margin: 0; font-size: 13px; color: var(--h-dim); }
+
+/* ---------------------------------------------------- desktop settings */
+.ic5-scrim { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.38); }
+.ic5-settings { position: relative; display: grid; grid-template-columns: 190px minmax(0, 1fr); width: min(860px, 100%); height: min(600px, 100%); border-radius: 16px; background: var(--h-bg); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3); overflow: hidden; }
+.ic5-nav { display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; background: var(--h-side); border-right: 1px solid var(--h-line); font-size: 14px; }
+.ic5-nav b { padding: 0 10px 12px; font-size: 16px; }
+.ic5-nav span { padding: 7px 10px; border-radius: 8px; color: var(--h-dim); }
+.ic5-nav span[aria-current='page'] { background: var(--h-bubble); color: var(--h-text); font-weight: 600; }
+.ic5-pane { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 20px 24px; overflow-y: auto; }
+.ic5-pane-h { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.ic5-pane-h h3 { margin: 0 0 2px; font-size: 18px; }
+.ic5-conn { border: 1px solid var(--h-line); border-radius: 12px; background: var(--h-bg); }
+.ic5-conn-sz[data-state='on'] { border-color: var(--h-ok); }
+.ic5-conn-h { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.ic5-conn-h > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ic5-conn-h b { font-size: 14.5px; }
+.ic5-conn-h > div > span { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--h-dim); }
+.ic5-conn-sz[data-state='on'] .ic5-conn-h > div > span { color: var(--h-ok); }
+.ic5-conn-i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--h-chip); border: 1px solid var(--h-line); font-weight: 700; color: var(--h-dim); }
+.ic5-conn-i-sz { background: var(--brand-gradient); border: 0; color: #fff; font-family: var(--font); font-weight: 800; }
+.ic5-toolrows { list-style: none; margin: 0; padding: 0 14px 10px; }
+.ic5-toolrows li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--h-line); font-size: 12.5px; }
+.ic5-toolrows code { font-family: var(--h-mono); font-size: 12px; }
+.ic5-toolrows span { color: var(--h-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic5-toolrows em { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border: 1px solid var(--h-line); border-radius: 6px; font-style: normal; font-size: 12px; }
+.ic5-toolrows em[data-ask='true'] { border-color: var(--h-warn); color: var(--h-warn); }
+.ic5-addbtn { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px dashed var(--h-dim); border-radius: 10px; background: none; font-size: 13.5px !important; font-weight: 600; }
+.ic5-addbtn:disabled { opacity: 0.45; cursor: default; }
+
+.ic5-dialog { position: absolute; inset: 0; margin: auto; width: 460px; height: fit-content; padding: 20px; border: 1px solid var(--h-line); border-radius: 14px; background: var(--h-bg); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.28), 0 20px 50px rgba(0, 0, 0, 0.3); display: flex; flex-direction: column; gap: 12px; }
+.ic5-dialog h3, .ic5-sheet h3 { margin: 0; font-size: 17px; }
+.ic5-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
+.ic5-input { display: flex; align-items: center; min-height: 38px; padding: 0 11px; border: 1px solid var(--h-line); border-radius: 8px; background: var(--h-bg); font-weight: 400; font-size: 14px; overflow: hidden; white-space: nowrap; }
+.ic5-input:has(.ic5-caret) { border-color: var(--h-strong); }
+.ic5-input em { font-style: normal; color: var(--h-dim); }
+.ic5-mono { font-family: var(--h-mono); font-size: 13px; }
+.ic5-caret { display: inline-block; width: 1.5px; height: 17px; margin-left: 1px; background: var(--h-text); animation: ic-blink 1s steps(2) infinite; }
+.ic5-adv { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font-size: 13px !important; color: var(--h-dim) !important; }
+.ic5-warn { display: flex; gap: 7px; margin: 0; padding: 9px 11px; border-radius: 8px; background: var(--h-chip); font-size: 12.5px; color: var(--h-dim); }
+.ic5-warn svg { flex: none; margin-top: 2px; }
+.ic5-dialog-a { display: flex; justify-content: flex-end; gap: 8px; }
+.ic5-dialog-a .ic-pbtn:disabled { opacity: 0.4; cursor: default; }
+
+/* --------------------------------------------------- browser window */
+.ic5-browser { position: absolute; z-index: 40; top: 34px; bottom: 34px; right: 110px; width: 560px; display: flex; flex-direction: column; border: 1px solid var(--h-line); border-radius: 12px; background: var(--h-bg); box-shadow: 0 40px 100px rgba(0, 0, 0, 0.4); overflow: hidden; }
+.ic5-urlbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--h-line); background: var(--h-side); font-size: 12.5px; }
+.ic5-wdots { display: flex; gap: 6px; }
+.ic5-wdots i { width: 11px; height: 11px; border-radius: 50%; background: var(--h-line); }
+.ic5-url { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--h-bg); border: 1px solid var(--h-line); overflow: hidden; white-space: nowrap; color: var(--h-dim); }
+.ic5-url b { color: var(--h-text); font-weight: 600; }
+.ic5-url span { overflow: hidden; text-overflow: ellipsis; }
+.ic5-wlabel { color: var(--h-dim); white-space: nowrap; }
+.ic5-web { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg); }
+
+/* ----------------------------------------------------- phone screens */
+.ic5-pscreen { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--h-bg); }
+.ic5-pscreen-h { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; padding: 34px 12px 10px; border-bottom: 1px solid var(--h-line); text-align: center; }
+.ic5-pscreen-h b { font-size: 16px; }
+.ic5-pscreen-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.ic5-pscreen .ic5-toolrows li { grid-template-columns: minmax(0, 1fr) auto; }
+.ic5-pscreen .ic5-toolrows span { display: none; }
+.ic5-pscrim { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.38); }
+.ic5-sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding: 10px 16px 22px; border-radius: 18px 18px 0 0; background: var(--h-bg); }
+.ic5-grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--h-line); }
+.ic5-inapp { position: absolute; left: 0; right: 0; bottom: 0; top: 30px; z-index: 40; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; background: var(--h-bg); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.4); overflow: hidden; }
+
+.ic5-toast { position: absolute; z-index: 70; left: 50%; bottom: 96px; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; background: var(--h-strong); color: var(--h-on-strong); font-size: 13.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); }
+
+.ic5-labsteps { position: absolute; z-index: 90; top: 10px; left: 50%; translate: -50% 0; display: flex; gap: 2px; padding: 3px; border: 1px solid #263029; border-radius: 10px; background: rgba(10, 13, 11, 0.92); font-family: 'Segoe UI', system-ui, sans-serif; }
+.ic5-labsteps button { height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: #b4c2b9 !important; font-size: 12.5px !important; font-weight: 600; white-space: nowrap; }
+.ic5-labsteps button[aria-pressed='true'] { background: #00b451; color: #03140a !important; }
+
+/* ------------------------------------------------ consent page (ours) */
+.ic5-consent { container-type: normal; max-width: 460px; margin: 16px auto; padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 14px; }
+.ic5-consent[data-phone='true'] { margin: 0; max-width: none; min-height: 100%; border: 0; border-radius: 0; box-shadow: none; padding: 18px 16px 22px; }
+.ic5-c-top { display: flex; align-items: baseline; gap: 8px; }
+.ic5-c-logo { align-self: center; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--brand-gradient); color: #fff; font-weight: 800; font-size: 15px; }
+.ic5-c-top b { font-size: 16px; }
+.ic5-c-top > span:last-child { font-size: 13px; color: var(--text-2); }
+.ic5-c-pair { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 0; }
+.ic5-c-app, .ic5-c-sz { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; font-weight: 800; font-size: 18px; }
+.ic5-c-app { border: 1.5px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); font-size: 15px; }
+.ic5-c-sz { background: var(--brand-gradient); color: #fff; box-shadow: var(--shadow-strong); }
+.ic5-c-link { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--mint); color: var(--green-text); }
+.ic5-consent h1 { margin: 0; text-align: center; font-size: 21px; line-height: 1.25; letter-spacing: -0.01em; font-weight: 600; }
+.ic5-consent h1 b { font-weight: 800; }
+.ic5-c-sub { margin: -6px 0 0; text-align: center; font-size: 13.5px; color: var(--text-2); }
+.ic5-c-acct { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+.ic5-c-ava { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--mint); color: var(--green-text); font-weight: 800; font-size: 13px; }
+.ic5-c-acct-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ic5-c-acct-t b { font-size: 14px; }
+.ic5-c-acct-t em { font-style: normal; font-size: 12.5px; color: var(--text-2); }
+.ic5-c-acct .icw-btn { height: 30px; color: var(--green-text) !important; }
+.ic5-c-perms { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.ic5-c-perms legend { padding: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
+.ic5-c-perm { position: relative; display: flex; align-items: center; gap: 11px; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 12px; cursor: pointer; }
+.ic5-c-perm[data-on='true'] { border-color: color-mix(in srgb, var(--green) 55%, var(--border)); background: color-mix(in srgb, var(--mint) 55%, transparent); }
+.ic5-c-perm input { position: absolute; opacity: 0; pointer-events: none; }
+.ic5-c-perm:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+.ic5-c-pi { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--surface-2); color: var(--text-2); }
+.ic5-c-perm[data-on='true'] .ic5-c-pi { background: var(--mint); color: var(--green-text); }
+.ic5-c-pt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ic5-c-pt b { font-size: 14px; }
+.ic5-c-pt em { font-style: normal; font-size: 12px; color: var(--text-2); }
+.ic5-c-box { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--border-strong); color: #fff; }
+.ic5-c-perm[data-on='true'] .ic5-c-box { border-color: var(--green-deep); background: var(--green-deep); }
+.ic5-c-note { display: flex; gap: 7px; margin: 0; font-size: 12.5px; color: var(--text-2); }
+.ic5-c-note svg { flex: none; margin-top: 2px; color: var(--green-text); }
+.ic5-c-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.ic5-c-actions .icw-btn { height: 44px; font-size: 15px !important; }
+.ic5-c-foot { text-align: center; font-size: 11.5px; color: var(--muted); }
+.ic5-c-foot code { font-family: ui-monospace, Consolas, monospace; }
+@media (max-width: 760px) {
+  .ic5-labsteps { top: 2px; padding: 2px; }
+  .ic5-labsteps button { height: 24px; padding: 0 7px; font-size: 11.5px !important; }
+}

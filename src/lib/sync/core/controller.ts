@@ -148,7 +148,15 @@ export class SyncController {
 
   // ---- state ----------------------------------------------------------------------------
 
-  async load(): Promise<void> {
+  /** Set while load() runs, so a sign-in step started meanwhile waits for the saved mode instead of racing it. */
+  private loading: Promise<void> | null = null;
+
+  load(): Promise<void> {
+    this.loading = this.loadState();
+    return this.loading;
+  }
+
+  private async loadState(): Promise<void> {
     try {
       const raw = await this.deps.kv.get(MODE_KEY);
       const parsed = raw ? (JSON.parse(raw) as { mode?: unknown; chosen?: unknown }) : null;
@@ -232,6 +240,9 @@ export class SyncController {
 
   private async enterConnecting() {
     if (!this.deps.config) throw new AuthError('not_configured', 'Cloud sync is not set up yet.');
+    // A sign-in screen opened directly (or a page refresh) can ask before load() has read the saved mode; load()
+    // would then reset 'connecting' back to 'offline' and the gate would refuse the request.
+    if (this.loading) await this.loading.catch(() => undefined);
     if (this.mode === 'offline') await this.setMode('connecting');
   }
 
@@ -668,8 +679,9 @@ export class SyncController {
     return this.api.updatePrintJob(id, { deviceId: this.engine.deviceId(), status, ...(error ? { error: error.slice(0, 200) } : {}) });
   }
 
-  /** The job's PDF bytes. */
+  /** The job's PDF bytes. A job that points at a synced item (`source`, no PDF) is rendered by the phone instead. */
   async printJobPdf(job: Pick<PrintJob, 'pdf'>): Promise<Uint8Array> {
+    if (!job.pdf) throw new ApiError(400, 'bad_request', 'This print job has no PDF to download');
     const url = await this.api.printPdfUrl(job.pdf);
     return this.api.getBlob(url);
   }

@@ -71,8 +71,26 @@ export function Bills() {
   const [copies, setCopies] = useStoredState<CopyChoice>('bills.copies', '1');
   const [withQr, setWithQr] = useStoredState<boolean>('bills.qr', true);
   const [toast, showToast] = useToast();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const wantEstimate = params.get('type') === 'estimate';
+  // AI apps (Seznik MCP) link here as /bills?bill=<id>: open that saved bill once it is on this device
+  // (it may arrive a moment later through cloud sync), then drop the parameter.
+  const wantBill = (params.get('bill') ?? '').replace(/^bill:/, '');
+
+  useEffect(() => {
+    if (!wantBill) return;
+    const found = saved.find((item) => item.id === wantBill);
+    if (!found) return;
+    setBill(found);
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('bill');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [wantBill, saved, setBill, setParams]);
 
   // Office forms' "Quotation / estimate" opens a fresh estimate (the app's /bills/edit?type=estimate).
   useEffect(() => {

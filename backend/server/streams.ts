@@ -12,6 +12,11 @@ export class StreamRegistry {
     return this.conns.get(userId)?.size ?? 0;
   }
 
+  /** Device ids with a live socket on THIS instance (with several instances, combine with devices.last_seen_at). */
+  deviceIds(userId: string): Set<string> {
+    return new Set([...(this.conns.get(userId) ?? [])].filter((c) => c.ws.readyState === c.ws.OPEN).map((c) => c.deviceId));
+  }
+
   add(userId: string, ws: WebSocket, deviceId: string): boolean {
     let set = this.conns.get(userId);
     if (!set) this.conns.set(userId, (set = new Set()));

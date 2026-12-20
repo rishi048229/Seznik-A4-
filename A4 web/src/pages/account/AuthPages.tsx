@@ -7,7 +7,7 @@ import { CodeBoxes, GhostButton, OrDivider, PasswordField, SceneButton, SceneFie
 import { GoogleG, PhoneIcon } from '~/components/auth-scene/parts';
 import { GOOGLE_RETURN_PATH } from '~/lib/sync/config';
 import { cancelGooglePopup, signInWithGooglePopup, syncController, useCapabilities, useSync } from '~/lib/sync/manager';
-import { AuthCard, ErrorText, goNext, nextKind, useAction, useFinish } from './authUi';
+import { AuthCard, ErrorText, goNext, nextKind, rememberNext, safeNext, takeNext, useAction, useFinish } from './authUi';
 
 type Finish = ReturnType<typeof useFinish>['finish'];
 
@@ -52,8 +52,12 @@ export function SignIn() {
   const { done, finish } = useFinish();
   // Asks the server which sign-in methods it has set up, so a button never leads to "not available".
   const { caps, google } = useCapabilities();
+  // `/auth?next=/connect/authorize?request=…`: come back to that page after signing in.
+  const [params] = useSearchParams();
+  const nextParam = params.get('next');
+  useEffect(() => rememberNext(nextParam), [nextParam]);
 
-  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to="/account" replace />;
+  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/account'} replace />;
 
   const submit = () =>
     void action.run(async () => {
@@ -119,6 +123,9 @@ export function SignUp() {
   const action = useAction();
   const { done, finish } = useFinish();
   const { caps, google } = useCapabilities();
+  const [params] = useSearchParams();
+  const nextParam = params.get('next');
+  useEffect(() => rememberNext(nextParam), [nextParam]);
   const mismatch = again !== '' && again !== password;
   const problem = password ? passwordProblem(password) : null;
   return (
@@ -394,12 +401,12 @@ export function Upload() {
         onClick={() =>
           void action.run(async () => {
             await syncController().uploadLocalAndSync();
-            navigate('/account', { replace: true });
+            navigate(takeNext(), { replace: true });
           })
         }>
         Upload and sync
       </SceneButton>
-      <GhostButton disabled={action.busy} onClick={() => navigate('/account', { replace: true })}>
+      <GhostButton disabled={action.busy} onClick={() => navigate(takeNext(), { replace: true })}>
         Not now — sync only new changes
       </GhostButton>
     </AuthCard>

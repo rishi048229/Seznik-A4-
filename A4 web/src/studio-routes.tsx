@@ -69,6 +69,7 @@ const Forgot = page(() => import('~/pages/account/AuthPages'), 'Forgot');
 const Upload = page(() => import('~/pages/account/AuthPages'), 'Upload');
 const GoogleReturn = page(() => import('~/pages/account/AuthPages'), 'GoogleReturn');
 const Account = page(() => import('~/pages/account/Account'), 'Account');
+const ConnectedAis = page(() => import('~/pages/account/ConnectedAis'), 'ConnectedAis');
 const NotFound = page(() => import('~/pages/NotFound'), 'NotFound');
 
 export const studioRoutes: RouteObject[] = [
@@ -81,6 +82,7 @@ export const studioRoutes: RouteObject[] = [
 
   // Account and cloud sync (optional; the site works without it)
   { path: '/account', element: <Account /> },
+  { path: '/account/ai', element: <ConnectedAis /> },
   { path: '/auth', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/auth/verify', element: <Verify /> },

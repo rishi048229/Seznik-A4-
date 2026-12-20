@@ -11,8 +11,14 @@ import { meRoutes } from './routes/me';
 import { printJobRoutes } from './routes/print-jobs';
 import { streamRoutes } from './routes/stream';
 import { syncRoutes } from './routes/sync';
+import { mcpConnectionRoutes } from './mcp/connections';
+import { mcpRoutes } from './mcp/route';
+import { oauthRoutes } from './mcp/oauth';
 
 export interface BuiltApp { app: FastifyInstance; ctx: Ctx }
+
+/** Paths that answer any origin (see openCors below). */
+export const isOpenCorsPath = (url: string) => /^\/(mcp|oauth\/(token|register)|\.well-known\/oauth-[a-z-]+)(\/|\?|$)/.test(url);
 
 /** Never log tokens, bodies, emails, phones or codes: requests are logged as method + path only. */
 function loggerOptions(deps: Deps, logger?: FastifyServerOptions['logger'], stream?: { write(s: string): void }) {
@@ -46,12 +52,25 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   app.decorate('ctx', ctx);
 
   // Strict CORS: only the listed website origins. Native apps send no Origin header and are unaffected.
-  await app.register(cors, {
-    origin: (origin, cb) => cb(null, !origin || cfg.corsOrigins.includes(origin)),
+  const strictCors = {
+    origin: (origin: string | undefined, cb: (e: Error | null, allow: boolean) => void) => cb(null, !origin || cfg.corsOrigins.includes(origin)),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['authorization', 'content-type', 'x-device-id'],
     exposedHeaders: ['x-request-id', 'retry-after', 'ratelimit-limit', 'ratelimit-remaining', 'ratelimit-reset'],
     maxAge: 600,
+  };
+  // The MCP endpoint and the OAuth discovery/registration/token endpoints are public by design (bearer tokens, no
+  // cookies), so browser-based AI clients (e.g. MCP Inspector) may call them from any origin.
+  const openCors = {
+    origin: true,
+    credentials: false,
+    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['authorization', 'content-type', 'mcp-protocol-version', 'mcp-session-id', 'last-event-id', 'accept'],
+    exposedHeaders: ['x-request-id', 'retry-after', 'www-authenticate', 'mcp-session-id', 'mcp-protocol-version'],
+    maxAge: 600,
+  };
+  await app.register(cors, {
+    delegator: (req: any, cb: (e: Error | null, o: any) => void) => cb(null, isOpenCorsPath(String(req.url ?? '')) ? openCors : strictCors),
   });
   await app.register(websocket, { options: { maxPayload: 1024 } });
 
@@ -117,6 +136,9 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   await app.register(blobRoutes, { ctx });
   await app.register(streamRoutes, { ctx });
   await app.register(printJobRoutes, { ctx });
+  await app.register(oauthRoutes, { ctx });
+  await app.register(mcpConnectionRoutes, { ctx });
+  await app.register(mcpRoutes, { ctx });
   if (deps.dev) await app.register(devRoutes, { ctx });
 
   app.addHook('onClose', async () => {

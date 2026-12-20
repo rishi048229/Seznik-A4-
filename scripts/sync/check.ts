@@ -41,6 +41,10 @@ import {
   itemIdToKvKey,
   normalizeEmail,
   normalizePhone,
+  parsePrintJob,
+  parsePrintJobs,
+  printJobPlan,
+  UPDATE_APP_REASON,
   utf8Bytes,
   utf8Decode,
 } from '../../src/lib/sync/core';
@@ -1849,6 +1853,79 @@ test('realtime fallback: while the socket is down it polls every 45 s, and slowl
   eq(pulls(), live, 'a live socket polls only rarely');
   await a.timers.advance(5 * 60_000);
   ok(pulls() > live, 'but still every 5 minutes as a safety net');
+});
+
+// ---- print jobs: PDF jobs and jobs that point at a synced bill ---------------------------------
+
+const PDF_KEY = `b/${'a'.repeat(64)}`;
+function rawJob(extra: Record<string, unknown> = {}) {
+  return {
+    id: '7d0f6a2e-1c1b-4a63-9a43-0d4c2b1e9f10',
+    title: 'INV-0042 · Sharma Traders',
+    pageCount: 1,
+    copies: 2,
+    pdf: PDF_KEY,
+    pdfSize: 1234,
+    status: 'queued',
+    error: null,
+    sourceDevice: 'mcp',
+    sourceName: 'Claude',
+    targetDevice: null,
+    claimedBy: null,
+    createdAt: 1,
+    updatedAt: 1,
+    expiresAt: 2,
+    ...extra,
+  };
+}
+
+test('print jobs: an ordinary PDF job parses as before (no source) and plans a download', async () => {
+  const job = parsePrintJob(rawJob());
+  eq(job.pdf, PDF_KEY, 'pdf key kept');
+  eq(job.source, null, 'no source');
+  eq(printJobPlan(job), { kind: 'pdf', pdf: PDF_KEY }, 'pdf plan');
+  eq(parsePrintJob(rawJob({ source: null })).source, null, 'explicit null source');
+});
+
+test('print jobs: a bill job without a PDF parses and plans a render of bill:<id>', async () => {
+  const job = parsePrintJob(rawJob({ pdf: null, pdfSize: null, source: { kind: 'document', collection: 'documents', id: 'bill:b-lx2k9-ab12c' } }));
+  eq(job.pdf, null, 'pdf is null');
+  eq(job.pdfSize, 0, 'no size without a pdf');
+  eq(job.source, { kind: 'document', collection: 'documents', id: 'bill:b-lx2k9-ab12c' }, 'source kept');
+  eq(printJobPlan(job), { kind: 'bill', billId: 'b-lx2k9-ab12c', itemId: 'bill:b-lx2k9-ab12c' }, 'bill plan');
+  eq(job.sourceName, 'Claude', 'sender name for "From Claude"');
+  // pdfSize may be left out entirely when there is no PDF.
+  const { pdfSize: _size, ...noSize } = rawJob({ pdf: null, source: { kind: 'document', collection: 'documents', id: 'bill:x' } });
+  eq(parsePrintJob(noSize).pdfSize, 0, 'missing pdfSize is fine without a pdf');
+  // A PDF, when the server also sends one, wins over rendering.
+  eq(printJobPlan(parsePrintJob(rawJob({ source: { kind: 'document', collection: 'documents', id: 'bill:x' } }))).kind, 'pdf', 'pdf wins');
+});
+
+test('print jobs: unknown source kinds parse and plan as unsupported with a clear reason (never throw)', async () => {
+  const future = parsePrintJob(rawJob({ pdf: null, source: { kind: 'spreadsheet', collection: 'sheets', id: 'sheet:1' } }));
+  eq(future.source?.kind, 'spreadsheet', 'unknown kind kept as sent');
+  eq(printJobPlan(future), { kind: 'unsupported', reason: UPDATE_APP_REASON }, 'unknown kind is unsupported');
+  const otherDoc = parsePrintJob(rawJob({ pdf: null, source: { kind: 'document', collection: 'documents', id: 'customer:c-1' } }));
+  eq(printJobPlan(otherDoc).kind, 'unsupported', 'a document that is not a bill is unsupported');
+  const badId = parsePrintJob(rawJob({ pdf: null, source: { kind: 'document', collection: 'documents', id: 'bill:' } }));
+  eq(printJobPlan(badId).kind, 'unsupported', 'an empty bill id is unsupported');
+  const odd = parsePrintJob(rawJob({ pdf: null, source: 'bill:1' }));
+  eq(odd.source?.kind, 'invalid', 'a non-object source is kept as invalid');
+  eq(printJobPlan(odd).kind, 'unsupported', 'and is unsupported');
+  const empty = printJobPlan(parsePrintJob(rawJob({ pdf: null })));
+  ok(empty.kind === 'unsupported' && /nothing to print/.test(empty.reason), 'no pdf and no source: nothing to print');
+});
+
+test('print jobs: a malformed job is skipped, the rest of the list still reads', async () => {
+  const jobs = parsePrintJobs({ jobs: [rawJob(), rawJob({ pdf: 'not-a-key' }), rawJob({ id: 'x2', pdf: null, source: { kind: 'hologram' } })] });
+  eq(jobs.map((j) => j.id), ['7d0f6a2e-1c1b-4a63-9a43-0d4c2b1e9f10', 'x2'], 'bad pdf key skipped, unknown source kept');
+  let threw = false;
+  try {
+    parsePrintJob(rawJob({ pdf: 'not-a-key' }));
+  } catch (error) {
+    threw = error instanceof ApiError;
+  }
+  ok(threw, 'a malformed pdf key alone is still an error');
 });
 
 // ---- run ---------------------------------------------------------------------------------

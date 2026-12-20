@@ -1,0 +1,107 @@
+/* Variation 4: the expanded Seznik workspace inside a host (fullscreen, side panel, phone sheet). Prefix .ic4- */
+
+.ic4-root { position: absolute; inset: 0; }
+
+/* host-owned containers (host vars) */
+.ic4-full { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--h-bg); transform-origin: 50% 40%; }
+.ic4-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 34px; z-index: 30; display: flex; flex-direction: column; border-radius: 18px 18px 0 0; background: var(--h-bg); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.38); overflow: hidden; }
+.ic4-panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--h-line); background: var(--h-bg); }
+.ic4-hostbar { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--h-line); background: var(--h-side); font-family: var(--h-font); }
+.ic4-hostbar-row { display: flex; align-items: center; gap: 8px; }
+.ic4-hostbar-t { font-size: 13.5px; color: var(--h-dim); white-space: nowrap; }
+.ic4-hostbar-t b { color: var(--h-text); }
+.ic4-hostbar-t em { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--h-line); border-radius: 5px; font-style: normal; font-size: 11px; }
+.ic4-hb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--h-line); border-radius: 8px; background: var(--h-bg); font-size: 13px !important; color: var(--h-text) !important; }
+.ic4-hb:hover { border-color: var(--h-dim); }
+.ic4-hb-icon { width: 30px; padding: 0; justify-content: center; }
+.ic4-grab { display: block; width: 40px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: var(--h-line); }
+.ic4-full-body { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg); }
+.ic4-hostmodal { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.36); }
+.ic4-hostmodal .ic-perm { width: min(500px, 100%); max-width: none; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+
+/* ------------------------------------------------------------ workspace */
+.ic4-ws { container-type: inline-size; min-height: 100%; padding: 18px 22px 22px; background: var(--bg); }
+.ic4-ws-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.ic4-ws-h h2 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
+.ic4-saved { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--mint); color: var(--green-text); font-size: 12px; font-weight: 600; }
+.ic4-ws .ic4-studio { height: 32px; }
+
+.ic4-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto 300px; gap: 18px; align-items: start; }
+.ic4-form, .ic4-print { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.ic4-row2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; }
+.ic4-form .icw-field input:disabled { opacity: 0.7; }
+
+.ic4-lines { display: flex; flex-direction: column; gap: 6px; }
+.ic4-lh, .ic4-line { display: grid; grid-template-columns: minmax(0, 1fr) 58px 84px 78px 30px; gap: 8px; align-items: center; }
+.ic4-lh { padding: 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.ic4-lh span:nth-child(n + 2):nth-child(-n + 4) { text-align: right; }
+.ic4-line { overflow: hidden; }
+.ic4-line input { width: 100%; min-width: 0; height: 36px; padding: 0 9px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.ic4-line input[type='number'] { text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.ic4-line input::-webkit-inner-spin-button { opacity: 0.4; }
+.ic4-line input:focus { outline: 0; border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); }
+.ic4-line input:disabled { opacity: 0.7; }
+.ic4-line b { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.ic4-del { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--text-2) !important; }
+.ic4-del:hover:not(:disabled) { background: var(--peach-soft); color: var(--danger) !important; }
+.ic4-del:disabled { opacity: 0.3; }
+.ic4-ws .ic4-add { align-self: flex-start; height: 32px; color: var(--green-text) !important; }
+
+.ic4-tot { display: grid; gap: 3px; margin: 0 0 0 auto; width: min(260px, 100%); font-size: 14px; }
+.ic4-tot div { display: flex; justify-content: space-between; gap: 12px; }
+.ic4-tot dt { color: var(--text-2); }
+.ic4-tot dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ic4-tot div[data-total='true'] { margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: var(--green-deep); color: #fff; font-weight: 700; font-size: 16px; }
+.ic4-tot div[data-total='true'] dt { color: #fff; }
+
+.ic4-prev { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ic4-stage { display: grid; place-items: center; padding: 20px; border-radius: 16px; background: repeating-linear-gradient(45deg, transparent 0 10px, color-mix(in srgb, var(--border) 55%, transparent) 10px 11px); }
+.ic4-page { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1), 0 18px 40px rgba(0, 0, 0, 0.16) !important; }
+.ic4-prev-cap { font-size: 12px; color: var(--text-2); }
+
+.ic4-print h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; }
+.ic4-printers { display: grid; gap: 6px; }
+.ic4-printers button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); text-align: left; }
+.ic4-printers button[aria-checked='true'] { border-color: var(--green); background: var(--mint); }
+.ic4-printers button:disabled { cursor: default; }
+.ic4-printers i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); }
+.ic4-printers button[aria-checked='true'] i { border: 5px solid var(--green); }
+.ic4-printers span { display: flex; flex-direction: column; min-width: 0; }
+.ic4-printers b { font-size: 14px; }
+.ic4-printers em { font-style: normal; font-size: 12px; color: var(--text-2); }
+.ic4-via { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.ic4-copies { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); font-weight: 600; }
+.ic4-pages { margin-top: -6px; font-size: 12.5px; color: var(--text-2); }
+.ic4-ws .ic4-go { width: 100%; height: 44px; font-size: 15px !important; }
+.ic4-ws .ic4-save { width: 100%; }
+.ic4-after { display: flex; flex-direction: column; gap: 10px; }
+
+/* side panel (~720 px): form on the left, page and print stacked on the right */
+@container (max-width: 1060px) {
+  .ic4-grid { grid-template-columns: auto minmax(0, 1fr); }
+  .ic4-prev { grid-column: 1; grid-row: 1; }
+  .ic4-print { grid-column: 2; grid-row: 1; }
+  .ic4-form { grid-column: 1 / -1; grid-row: 2; }
+}
+/* phone sheet: one column, page first */
+@container (max-width: 600px) {
+  .ic4-ws { padding: 14px 12px 18px; }
+  .ic4-ws-h h2 { font-size: 17px; }
+  .ic4-ws .ic4-studio { display: none; }
+  .ic4-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ic4-form { grid-column: auto; grid-row: auto; order: 2; padding: 14px; }
+  .ic4-prev { grid-column: auto; grid-row: auto; order: 1; }
+  .ic4-print { grid-column: auto; grid-row: auto; order: 3; padding: 14px; }
+  .ic4-stage { padding: 14px; width: 100%; }
+  .ic4-lh { display: none; }
+  .ic4-line { grid-template-columns: 64px minmax(0, 1fr) auto 28px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .ic4-line input:first-child { grid-column: 1 / -1; }
+  .ic4-row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* phone sheet: approve stays in reach */
+.ic4-sticky { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px -12px -18px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); }
+.ic4-sticky span { display: flex; flex-direction: column; }
+.ic4-sticky b { font-size: 17px; }
+.ic4-sticky em { font-style: normal; font-size: 12px; color: var(--text-2); }
+.ic4-ws .ic4-sticky .icw-btn { height: 42px; padding: 0 18px; }

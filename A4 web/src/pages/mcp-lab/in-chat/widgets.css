@@ -1,0 +1,129 @@
+/* Seznik widgets inside host apps. V1 "Workspace" language on the site tokens. Prefix .icw- */
+
+.icw {
+  container-type: inline-size;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--surface);
+}
+.icw *, .icw *::before, .icw *::after { box-sizing: border-box; }
+.icw button { font: inherit; color: inherit; cursor: pointer; }
+.icw button:disabled { cursor: default; }
+.icw-ok { color: var(--green-text); }
+
+.icw-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.icw-head { display: flex; align-items: center; gap: 10px; }
+.icw-head-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.icw-head-t b { font-size: 15px; }
+.icw-head-t span { font-size: 12.5px; color: var(--text-2); }
+.icw-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.icw-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--mint); color: var(--green-text); }
+.icw-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.icw-brand i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--brand-gradient); color: #fff; font-style: normal; font-size: 10.5px; font-weight: 800; }
+.icw-brand b { color: var(--text); font-size: 12.5px; }
+.icw-brand em { font-style: normal; }
+.icw-brand em::before { content: '·'; margin-right: 6px; }
+
+/* document row */
+.icw-doc { display: flex; gap: 14px; min-width: 0; }
+.icw-doc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.icw-doc-t > b { font-size: 15px; margin-top: 4px; }
+.icw-doc-t > span { font-size: 12.5px; color: var(--text-2); }
+.icw-thumb { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 8px 20px rgba(0, 0, 0, 0.12) !important; }
+.icw-thumbbtn { position: relative; flex: none; align-self: flex-start; padding: 0; border: 0; background: none; border-radius: 3px; }
+.icw-thumbbtn:hover:not(:disabled) .icw-thumb { outline: 2px solid var(--green); outline-offset: 2px; }
+.icw-zoom { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: rgba(0, 0, 0, 0.62); color: #fff; }
+.icw-titleline { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.icw-titleline b { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icw-titleline strong { font-size: 18px; font-weight: 700; color: var(--green-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.icw-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+.icw-controls label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+
+.icw-step { display: inline-flex; align-items: center; gap: 4px; }
+.icw-step button { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2); }
+.icw-step button:disabled { opacity: 0.4; }
+.icw-step output { min-width: 22px; text-align: center; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.icw-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); }
+.icw-seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: none; font-size: 12.5px !important; font-weight: 600; color: var(--text-2) !important; white-space: nowrap; }
+.icw-seg button[aria-pressed='true'] { background: var(--green-deep); color: #fff !important; }
+
+.icw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 13px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); font-weight: 600; font-size: 13.5px !important; white-space: nowrap; }
+.icw-btn:hover:not(:disabled) { border-color: var(--green); }
+.icw-btn:disabled { opacity: 0.55; }
+.icw-btn[aria-pressed='true'] { border-color: var(--green); background: var(--mint); color: var(--green-text); }
+.icw-btn-primary { border-color: transparent; background: var(--green-deep); color: #fff !important; }
+.icw-btn-primary:hover:not(:disabled) { background: var(--green-ink); border-color: transparent; }
+.icw-btn-ghost { border-color: transparent; background: transparent; }
+.icw-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.icw-actions-tight { margin-top: 8px; }
+.icw-donepill { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 4px 10px; border-radius: 999px; background: var(--mint); color: var(--green-text) !important; font-size: 12.5px; font-weight: 600; }
+
+/* found list */
+.icw-found { list-style: none; margin: 0; padding: 0; }
+.icw-found li { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.icw-found li span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icw-found em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.icw-found-total { grid-template-columns: 1fr auto !important; }
+.icw-found-total span { font-weight: 600; color: var(--text) !important; }
+
+/* inline line editor */
+.icw-lines { overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.icw-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13.5px; }
+.icw-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.icw-line em { font-style: normal; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* approval (sun card, as in V1) */
+.icw-approve { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1.5px solid color-mix(in srgb, var(--sun-text) 45%, transparent); border-radius: 14px; background: var(--sun); }
+.icw-approve-h { display: flex; gap: 10px; }
+.icw-approve-h b { display: block; font-size: 14.5px; }
+.icw-approve-h span { font-size: 12.5px; color: var(--text-2); }
+.icw-approve-i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--surface); color: var(--sun-text); }
+.icw-approve .icw-btn:not(.icw-btn-primary):not(.icw-btn-ghost) { background: var(--surface); }
+
+.icw-locks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12.5px; }
+.icw-locks-t { flex-basis: 100%; display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--text); }
+.icw-lock { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); font-weight: 600; }
+.icw-lock i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.icw-lock[data-s='ok'] { color: var(--green-text); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.icw-lock[data-s='ok'] i { background: var(--green); color: #fff; }
+.icw-lock[data-s='no'] { color: var(--danger); }
+.icw-lock[data-s='no'] i { background: var(--danger); color: #fff; }
+.icw-lock[data-s='wait'] i svg { animation: icw-pulse 1.2s infinite; }
+@keyframes icw-pulse { 50% { opacity: 0.25; } }
+
+.icw-after { display: flex; flex-direction: column; gap: 10px; }
+.icw-print { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.icw-print[data-done='true'] { box-shadow: none; background: var(--surface-2); }
+.icw-print-h { display: flex; align-items: center; gap: 8px; }
+.icw-print-h b { flex: 1; font-size: 14px; }
+.icw-print-h span { font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+.icw-bar { height: 5px; margin: 10px 0; border-radius: 5px; background: var(--border); overflow: hidden; }
+.icw-bar i { display: block; height: 100%; border-radius: 5px; background: var(--green); }
+.icw-stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.icw-stages li { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.icw-stages li[data-on='true'] { color: var(--text); font-weight: 600; }
+.icw-stages i { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; }
+.icw-stages li[data-on='true'] i { border-color: var(--green); background: var(--green); color: #fff; }
+.icw-stages li[data-now='true'] i { background: transparent; animation: icw-ring 1s infinite; }
+@keyframes icw-ring { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 25%, transparent); } }
+
+.icw-note { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 13px; }
+.icw-note-bad { color: var(--danger); }
+.icw-foot { display: flex; align-items: center; gap: 6px; margin: 0 -14px -14px; padding: 7px 14px; border-top: 1px solid var(--border); background: var(--surface-2); font-size: 11.5px; color: var(--text-2); }
+
+.icw-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.icw-field input, .icw-field select { height: 36px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 500; min-width: 0; }
+.icw-field input:focus, .icw-field select:focus { outline: 0; border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); }
+
+@container (max-width: 430px) {
+  .icw-card { padding: 12px; gap: 10px; }
+  .icw-doc { gap: 12px; }
+  .icw-titleline { flex-direction: column; gap: 0; }
+  .icw-titleline b { white-space: normal; }
+  .icw-stages { grid-template-columns: repeat(2, 1fr); }
+  .icw-found li { grid-template-columns: 22px auto minmax(0, 1fr) auto; gap: 8px; font-size: 13px; }
+  .icw-foot { margin: 0 -12px -12px; padding: 7px 12px; }
+  .icw-brand b, .icw-brand em { display: none; }
+}

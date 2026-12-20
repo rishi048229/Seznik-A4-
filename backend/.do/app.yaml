@@ -7,7 +7,7 @@
 # Every value marked CHANGE_ME must be replaced. Secrets (type: SECRET) are encrypted by DigitalOcean on first
 # submit; prefer pasting them in the console (Settings > App-Level Environment Variables) over committing them here.
 name: seznik-a4-api
-region: sgp            # Singapore, next to the Neon project (aws-ap-southeast-1) and the Spaces bucket (sgp1).
+region: blr            # Bangalore (user choice, 2026-12-19). Neon has no India region: the database stays in Singapore (~42 ms per query).
 
 alerts:
   - rule: DEPLOYMENT_FAILED
@@ -23,6 +23,7 @@ alerts:
 envs:
   - { key: NODE_ENV, value: production, scope: RUN_TIME }
   - { key: PUBLIC_API_URL, value: "${APP_URL}", scope: RUN_TIME }   # App Platform fills in the app's own https URL
+  - { key: WEBSITE_URL, value: "https://seznik-a4-web.vercel.app", scope: RUN_TIME }   # AI-connection consent page + Studio links in AI answers
   - { key: CORS_ORIGINS, value: "https://seznik-a4-web.vercel.app,http://localhost:5180", scope: RUN_TIME }   # add the real domain later
   - { key: TRUST_PROXY, value: "1", scope: RUN_TIME }   # App Platform's edge is one hop; verify with DEPLOY.md step 7
   - { key: HUB_MODE, value: memory, scope: RUN_TIME }   # one api instance. 2+ instances: set pg (see README)
