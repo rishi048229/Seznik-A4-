@@ -117,3 +117,12 @@
   .ai-act li { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .ai-act .ai-mono { display: none; }
 }
+
+/* One-prompt setup */
+.ai-quick { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.ai-prompt { white-space: pre-wrap; word-break: break-word; }
+.ai-quick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-quick-row a { text-decoration: none; }
+.ai-keyalt { font-size: 13px; }
+.ai-keyalt summary { cursor: pointer; color: var(--text-2, var(--text)); font-weight: 600; margin-bottom: 8px; }
+.ai-keyalt[open] summary { margin-bottom: 10px; }

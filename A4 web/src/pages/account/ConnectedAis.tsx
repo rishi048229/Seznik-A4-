@@ -14,42 +14,55 @@ import './connected-ais.css';
 
 type AppId = 'claude' | 'cursor' | 'claude-code' | 'gemini';
 
-const APPS: { id: AppId; name: string; needsKey: boolean }[] = [
-  { id: 'claude', name: 'Claude', needsKey: false },
-  { id: 'cursor', name: 'Cursor', needsKey: true },
-  { id: 'claude-code', name: 'Claude Code', needsKey: true },
-  { id: 'gemini', name: 'Gemini CLI', needsKey: true },
+const APPS: { id: AppId; name: string }[] = [
+  { id: 'claude', name: 'Claude' },
+  { id: 'cursor', name: 'Cursor' },
+  { id: 'claude-code', name: 'Claude Code' },
+  { id: 'gemini', name: 'Gemini CLI' },
 ];
 
 const KEY_PLACEHOLDER = '<your Seznik key>';
 
-/** Setup per app. Formats checked against each tool's public MCP docs (Dec 2026). */
+/** The page any AI agent can read and follow to connect itself (served from public/mcp.md). */
+const SETUP_DOC = `${typeof window === 'undefined' ? 'https://seznik-a4-web.vercel.app' : window.location.origin}/mcp.md`;
+const SETUP_PROMPT = `Connect Seznik A4 to this AI. Fetch ${SETUP_DOC} and follow it.`;
+
+/** Cursor's one-click install link: base64 of the mcp.json entry. */
+function cursorInstallLink(url: string) {
+  return `cursor://anysphere.cursor-deeplink/mcp/install?name=seznik&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`;
+}
+
+/** Setup per app. Every app signs in through the Seznik page (OAuth); a key is the fallback for apps that cannot open a browser. */
 function setupFor(app: AppId, url: string, key: string | null) {
   const k = key ?? KEY_PLACEHOLDER;
   switch (app) {
     case 'claude':
       return {
         file: 'Claude · Settings → Connectors',
-        steps: ['Open Claude (web or desktop) → Settings → Connectors', 'Add custom connector, name it Seznik and paste the server URL', 'Sign in to Seznik in the window that opens and press Allow'],
+        steps: ['Open Claude (web or desktop) → Settings → Connectors', 'Add custom connector, name it Seznik and paste the server URL', 'Click Connect, sign in to Seznik and press Allow'],
         snippet: url,
+        keySnippet: null,
       };
     case 'cursor':
       return {
         file: '~/.cursor/mcp.json',
-        steps: ['Create a key below (or use one you saved)', 'Open ~/.cursor/mcp.json (or .cursor/mcp.json in a project)', 'Add the seznik server, save, and turn it on in Cursor Settings → MCP'],
-        snippet: JSON.stringify({ mcpServers: { seznik: { url, headers: { Authorization: `Bearer ${k}` } } } }, null, 2),
+        steps: ['Press “Add to Cursor” above, or add this to ~/.cursor/mcp.json', 'In Cursor Settings → MCP, click Connect next to seznik', 'Sign in to Seznik in the browser and press Allow'],
+        snippet: JSON.stringify({ mcpServers: { seznik: { url } } }, null, 2),
+        keySnippet: JSON.stringify({ mcpServers: { seznik: { url, headers: { Authorization: `Bearer ${k}` } } } }, null, 2),
       };
     case 'claude-code':
       return {
         file: 'Terminal',
-        steps: ['Create a key below', 'Run this in a terminal (add --scope user to use it in every project)', 'Run /mcp inside Claude Code to check that Seznik is connected'],
-        snippet: `claude mcp add --transport http seznik ${url} --header "Authorization: Bearer ${k}"`,
+        steps: ['Run this in a terminal', 'In Claude Code type /mcp, choose seznik → Authenticate', 'Sign in to Seznik in the browser and press Allow'],
+        snippet: `claude mcp add --transport http --scope user seznik ${url}`,
+        keySnippet: `claude mcp add --transport http --scope user seznik ${url} --header "Authorization: Bearer ${k}"`,
       };
     case 'gemini':
       return {
-        file: '~/.gemini/settings.json',
-        steps: ['Create a key below', 'Open ~/.gemini/settings.json and add the seznik server', 'Restart Gemini CLI and run /mcp to check the tools'],
-        snippet: JSON.stringify({ mcpServers: { seznik: { httpUrl: url, headers: { Authorization: `Bearer ${k}` } } } }, null, 2),
+        file: 'Terminal',
+        steps: ['Run this in a terminal', 'Restart Gemini CLI and run /mcp auth seznik', 'Sign in to Seznik in the browser and press Allow'],
+        snippet: `gemini mcp add --transport http --scope user seznik ${url}`,
+        keySnippet: JSON.stringify({ mcpServers: { seznik: { httpUrl: url, headers: { Authorization: `Bearer ${k}` } } } }, null, 2),
       };
   }
 }
@@ -157,7 +170,6 @@ export function ConnectedAis() {
   };
 
   const setup = setupFor(app, serverUrl || 'https://…/mcp', newKey?.key ?? null);
-  const needsKey = APPS.find((a) => a.id === app)!.needsKey;
 
   return (
     <div className="ai-page">
@@ -228,7 +240,7 @@ export function ConnectedAis() {
                     <div className="ai-empty">
                       <Unplug size={22} />
                       <b>No AI is connected yet</b>
-                      <span>Add Seznik in Claude or ChatGPT, or create a key for Cursor, Claude Code or Gemini CLI.</span>
+                      <span>Copy the prompt into your AI agent, or add Seznik as a connector in Claude or ChatGPT.</span>
                     </div>
                   ) : (
                     <ul className="ai-conns">
@@ -267,6 +279,30 @@ export function ConnectedAis() {
             </div>
 
             <div className="ai-col">
+              <Rise delay={0.03}>
+                <section className="ai-card ai-quick" aria-labelledby="ai-quick">
+                  <h2 id="ai-quick">
+                    <Sparkles size={17} /> Connect with one prompt
+                  </h2>
+                  <p className="ai-lead">Paste this into Claude Code, Cursor, Gemini CLI or any AI agent. It sets Seznik up by itself; you only press Allow on the Seznik page.</p>
+                  <div className="ai-snip">
+                    <div className="ai-snip-h">
+                      <span>Prompt</span>
+                      <CopyButton text={SETUP_PROMPT} id="prompt" copy={copy} copied={copied} dark />
+                    </div>
+                    <pre className="ai-prompt">{SETUP_PROMPT}</pre>
+                  </div>
+                  <div className="ai-quick-row">
+                    <a className="ai-btn ai-btn-primary" href={cursorInstallLink(serverUrl || 'https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp')}>
+                      <Plug size={14} /> Add to Cursor
+                    </a>
+                    <a className="ai-btn" href={SETUP_DOC} target="_blank" rel="noreferrer">
+                      <ScrollText size={14} /> Setup guide
+                    </a>
+                  </div>
+                </section>
+              </Rise>
+
               <Rise delay={0.06}>
                 <section className="ai-card" aria-labelledby="ai-setup">
                   <h2 id="ai-setup">Set up an app</h2>
@@ -289,7 +325,19 @@ export function ConnectedAis() {
                     </div>
                     <pre>{setup.snippet}</pre>
                   </div>
-                  {needsKey && !newKey ? <p className="ai-caption">Replace {KEY_PLACEHOLDER} with a key you create below. A new key fills in here by itself.</p> : null}
+                  {setup.keySnippet ? (
+                    <details className="ai-keyalt">
+                      <summary>Can't sign in from this app? Use a key instead</summary>
+                      <div className="ai-snip">
+                        <div className="ai-snip-h">
+                          <span>With a personal key</span>
+                          <CopyButton text={setup.keySnippet} id={`key-${app}`} copy={copy} copied={copied} dark />
+                        </div>
+                        <pre>{setup.keySnippet}</pre>
+                      </div>
+                      {!newKey ? <p className="ai-caption">Replace {KEY_PLACEHOLDER} with a key you create below. A new key fills in here by itself.</p> : null}
+                    </details>
+                  ) : null}
                 </section>
               </Rise>
 
@@ -376,7 +424,7 @@ function KeyCard({ newKey, onCreated, onDone, copy, copied, onPlan }: { newKey: 
       <h2 id="ai-key">
         <KeyRound size={17} /> Create a key
       </h2>
-      <p className="ai-lead">For Cursor, Claude Code and Gemini CLI, which connect with a key instead of signing in.</p>
+      <p className="ai-lead">Only for apps that cannot sign in through a browser (servers, scripts, headless setups). Most apps should use the prompt or sign in.</p>
       <form
         className="ai-form"
         onSubmit={(event) => {
