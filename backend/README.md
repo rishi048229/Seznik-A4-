@@ -29,7 +29,7 @@ Dockerfile  .do/app.yaml  .env.example
 cd backend
 npm install
 npm run dev:server     # http://127.0.0.1:8787, in-process Postgres, codes printed in the terminal
-npm test               # 164 tests: the server (incl. MCP + OAuth) plus the legacy AWS handlers
+npm test               # 189 tests: the server (incl. MCP, OAuth and the assistant) plus the legacy AWS handlers
 npm run smoke          # starts the dev server and walks signup -> push -> second device -> websocket nudge
 npm run db:check       # schema rules and query plans on 100 000 rows
 npm run typecheck
@@ -56,6 +56,15 @@ Try it locally: `npm run dev:server`, make a key with
 then point any MCP client (or `npx @modelcontextprotocol/inspector`) at `http://127.0.0.1:8787/mcp` with that key.
 Bill maths is the app's own: `server/shared/bills/` is a copy of `src/lib/bills/{types,gst}.ts`; after changing those,
 run `node scripts/sync-shared.mjs` (a test fails until you do).
+
+## Seznik Assistant (in-app AI chat)
+
+The website and the phone app have a chat that makes and edits bills with the user's **own** Claude, Gemini or ChatGPT
+API key; Seznik never has or pays for an AI key. Plus and Business, 200 messages a month. Keys are stored encrypted
+with `ASSISTANT_KEY_SECRET` (unset = assistant off). Contract: [ASSISTANT.md](ASSISTANT.md). Code: `server/assistant/`,
+`server/routes/assistant.ts`, `db/006_assistant.sql`; the tools reuse `server/mcp/documents.ts` and the MCP schemas in
+`server/mcp/schemas.ts` (no print tool: bill cards have a Print button). Tests use fake providers and local servers
+that imitate each provider's wire format; nothing calls a real AI.
 
 ## Production setup (nothing here has been done yet)
 
@@ -131,6 +140,7 @@ run `node scripts/sync-shared.mjs` (a test fails until you do).
 | `WORKER_INTERVAL_SECONDS` | no | default 900 |
 | `ACCOUNT_DELETE_GRACE_HOURS` | no | wait before purging a deleted account, default 0 |
 | `ARGON2_MEMORY_KIB` `ARGON2_TIME_COST` | no | password hashing cost (>= 19456 KiB in production) |
+| `ASSISTANT_KEY_SECRET` | no | base64 of 32 random bytes; encrypts users' AI keys. Unset turns the assistant off; changing it means users reconnect |
 | `DEV_AUTH` | never | dev shortcut; the server refuses to start with it outside `NODE_ENV=development` |
 
 The server stops at boot, naming each problem (never a secret value), if a production setting is missing or weak.
@@ -141,7 +151,7 @@ The server stops at boot, naming each problem (never a secret value), if a produ
   `HUB_MODE=pg` (needs `DATABASE_URL_DIRECT`: LISTEN needs a session connection, not the pooler). Everything else is
   already instance-safe (rate limits, tickets and locks live in Postgres).
 - **Migrations** are numbered files in `db/`, applied once each, in order, under an advisory lock, through the direct
-  connection. Add the next `NNN_*.sql` (latest: `005_mcp.sql`) for changes; never edit an applied file.
+  connection. Add the next `NNN_*.sql` (latest: `006_assistant.sql`) for changes; never edit an applied file.
 - **Worker**: expired tokens and codes (including MCP/OAuth requests, codes and tokens; MCP activity after 90 days), old deletion records (a device that has read past them or has been quiet for
   60 days), unreferenced photos after a day, accounts asked to be deleted. Idempotent and lock-guarded, so a second run
   at the same time does nothing.

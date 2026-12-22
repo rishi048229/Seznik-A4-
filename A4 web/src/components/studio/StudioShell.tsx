@@ -1,4 +1,4 @@
-import { ArrowUpRight, Laugh, Moon, Plus, School, ShoppingBag, Sun, Tag } from 'lucide-react';
+import { ArrowUpRight, Laugh, MessageSquareText, Moon, Plus, School, ShoppingBag, Sun, Tag } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -24,9 +24,11 @@ export function StudioShell({ children }: { children: ReactNode }) {
   const reduce = useReducedMotion();
 
   useEffect(() => setCreateOpen(false), [pathname]);
+  // Full-screen app pages (the assistant): no page padding, no floating dock over the composer.
+  const fill = FILL_PATHS.includes(pathname);
 
   return (
-    <div className="studio">
+    <div className={`studio${fill ? ' is-fill' : ''}`}>
       <Sidebar pathname={pathname} onCreate={() => setCreateOpen((open) => !open)} createOpen={createOpen} />
       <TopBar />
       <motion.main
@@ -69,8 +71,12 @@ function Brand({ to = '/studio', label = 'Seznik A4 Studio' }: { to?: string; la
   );
 }
 
+/** Pages that fill the whole window (their own panes and tabs). */
+const FILL_PATHS = ['/assistant'];
+
 /** Sections the phone reaches from Home; the wide sidebar has room to list them. */
 const SIDE_TOOLS = [
+  { to: '/assistant', label: 'Assistant', icon: MessageSquareText },
   { to: '/kids', label: 'Kids', icon: Laugh },
   { to: '/study', label: 'Study', icon: School },
   { to: '/labels', label: 'Labels', icon: Tag },

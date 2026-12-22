@@ -70,6 +70,7 @@ const Upload = page(() => import('~/pages/account/AuthPages'), 'Upload');
 const GoogleReturn = page(() => import('~/pages/account/AuthPages'), 'GoogleReturn');
 const Account = page(() => import('~/pages/account/Account'), 'Account');
 const ConnectedAis = page(() => import('~/pages/account/ConnectedAis'), 'ConnectedAis');
+const Assistant = page(() => import('~/pages/assistant/Assistant'), 'Assistant');
 const NotFound = page(() => import('~/pages/NotFound'), 'NotFound');
 
 export const studioRoutes: RouteObject[] = [
@@ -83,6 +84,8 @@ export const studioRoutes: RouteObject[] = [
   // Account and cloud sync (optional; the site works without it)
   { path: '/account', element: <Account /> },
   { path: '/account/ai', element: <ConnectedAis /> },
+  // Seznik Assistant: AI chat on the user's own Claude / Gemini / ChatGPT key (signed in, Plus)
+  { path: '/assistant', element: <Assistant /> },
   { path: '/auth', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/auth/verify', element: <Verify /> },

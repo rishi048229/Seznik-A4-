@@ -241,6 +241,15 @@ Registers or refreshes this install. Signing in already registers the device, so
 Signs the user out everywhere immediately (their tokens stop working), then a background job removes all rows and
 stored files. Irreversible. `204`.
 
+## Seznik Assistant (in-app AI chat on the user's own key)
+
+The website and the phone app have a chat that makes and edits bills and looks up customers and documents, using the
+user's **own** Claude, Gemini or ChatGPT API key (Seznik has no AI key). Plus and Business: 200 messages a month.
+Routes: `GET`/`PATCH /v1/assistant`, `PUT`/`DELETE /v1/assistant/key`, `GET /v1/assistant/threads`,
+`GET`/`DELETE /v1/assistant/threads/:id`, `POST /v1/assistant/chat` (server-sent events). The full contract, with
+bodies, events and error codes, is [ASSISTANT.md](ASSISTANT.md). Off (`configured: false`, writes `503 assistant_off`)
+until the server has `ASSISTANT_KEY_SECRET`.
+
 ## MCP: connect your AI (Claude, ChatGPT, Cursor, Gemini CLI, Claude Code)
 
 The API is also an MCP server, so an AI app can use the user's Seznik A4 account: find bills, make a GST bill, print
@@ -361,7 +370,7 @@ show; they never contain other people's data.
 | 409 | `conflict`, `resync_required`, `not_uploaded`, `bad_transition`, `taken`, `expired` | |
 | 413 | `too_large`, `quota` | body over 1 MB / storage quota |
 | 429 | `rate_limited` | slow down; honour `Retry-After` |
-| 503 | `sms_not_configured`, `google_not_configured` | feature not set up on the server |
+| 503 | `sms_not_configured`, `google_not_configured`, `assistant_off` | feature not set up on the server |
 | 500 | `server` | |
 
 Every response has an `X-Request-Id` header (quote it when reporting a problem).

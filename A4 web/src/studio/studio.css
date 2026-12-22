@@ -79,6 +79,8 @@
 .studio-dock { display: none; }
 
 .studio-main { max-width: 1240px; margin: 0 auto; padding: 30px clamp(18px, 3vw, 40px) 72px; }
+/* Full-window app pages (the assistant): their own panes edge to edge; on phones no dock over the composer. */
+.studio.is-fill .studio-main { max-width: none; padding: 0; }
 
 @media (max-width: 999px) {
   .studio { --side-w: 0px; --header-h: 62px; padding-left: 0; }
@@ -90,6 +92,8 @@
   }
   .studio-top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .studio-main { padding: 20px 16px 132px; }
+  .studio.is-fill .studio-main { padding: 0; }
+  .studio.is-fill .studio-dock { display: none; }
 
   .studio-dock {
     display: flex; align-items: center; gap: 10px; position: fixed; z-index: 40;

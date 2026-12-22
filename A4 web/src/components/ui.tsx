@@ -273,16 +273,19 @@ export function EditorPage({
   );
 }
 
-export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string; name: string; kind: string; disabled?: boolean; onPrint?: () => void }) {
-  const [toast, setToast] = useToast();
+/**
+ * Printing straight to the Seznik printer (Web Serial on computers, Web Bluetooth on Android Chrome),
+ * connecting first (browser chooser) if needed. PrintBar uses it, and so do the assistant's bill cards.
+ */
+export function useDirectPrint() {
   const printer = usePrinter();
   const support = printerSupport();
   const busy = printer.status === 'connecting' || printer.status === 'printing';
 
-  /** Straight to the Seznik printer: connects first (browser chooser) if needed. */
-  async function printDirect() {
+  /** Prints `html`; `say` gets the words to show (Printed, or why not). */
+  async function printDirect(html: string, name: string, kind: string, say: (message: string) => void, onPrint?: () => void) {
     if (!support.any) {
-      setToast(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Print or Save PDF.' : 'Open this site in Chrome or Edge to print directly');
+      say(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Print or Save PDF.' : 'Open this site in Chrome or Edge to print directly');
       return;
     }
     try {
@@ -293,12 +296,22 @@ export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string
       addJob({ title: name, kind, html });
       onPrint?.();
       await printHtmlToPrinter(html);
-      setToast('Printed');
+      say('Printed');
     } catch (error) {
       if (error instanceof PrinterError && error.code === 'cancelled') return;
-      setToast(error instanceof Error ? error.message : 'Could not print');
+      say(error instanceof Error ? error.message : 'Could not print');
     }
   }
+
+  return { printer, support, busy, printDirect };
+}
+
+export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string; name: string; kind: string; disabled?: boolean; onPrint?: () => void }) {
+  const [toast, setToast] = useToast();
+  const { printer, support, busy, printDirect: print } = useDirectPrint();
+
+  /** Straight to the Seznik printer: connects first (browser chooser) if needed. */
+  const printDirect = () => print(html, name, kind, setToast, onPrint);
 
   const progress = printer.progress;
   const label =

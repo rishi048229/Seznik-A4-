@@ -49,6 +49,11 @@ envs:
   - { key: SPACES_SECRET, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
   - { key: SMTP_PASS, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }   # Google App Password (16 letters)
   - { key: MSG91_AUTH_KEY, type: SECRET, value: CHANGE_ME, scope: RUN_TIME }
+  # Seznik Assistant: encrypts the AI keys users connect (Seznik has no AI key of its own). Base64 of 32 random bytes:
+  #   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+  # Paste it in the console. Left empty, the assistant reports configured:false; a wrong value stops the API from starting.
+  # Changing it later makes every connected key unreadable (users reconnect).
+  - { key: ASSISTANT_KEY_SECRET, type: SECRET, scope: RUN_TIME }
 
 services:
   - name: api

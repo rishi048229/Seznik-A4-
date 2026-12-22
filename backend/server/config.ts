@@ -32,6 +32,8 @@ export interface Config {
   devAuth: boolean;
   accountDeleteGraceHours: number;
   workerIntervalSeconds: number;
+  /** AES-256-GCM key for users' own AI keys (Seznik Assistant). Unset: the assistant is off. */
+  assistantKeySecret?: Buffer;
   argon2: { memoryCost: number; timeCost: number };
   limits: {
     accessTtlSec: number;
@@ -105,9 +107,18 @@ export function loadConfig(env: Env = process.env): Config {
     devAuth: bool(env.DEV_AUTH),
     accountDeleteGraceHours: Math.max(0, int(env.ACCOUNT_DELETE_GRACE_HOURS, 0)),
     workerIntervalSeconds: Math.max(30, int(env.WORKER_INTERVAL_SECONDS, 900)),
+    assistantKeySecret: undefined,
     argon2: { memoryCost: int(env.ARGON2_MEMORY_KIB, 19456), timeCost: int(env.ARGON2_TIME_COST, 2) },
     limits: { accessTtlSec: 900, refreshTtlSec: 60 * 24 * 3600, otpTtlSec: 600, ticketTtlSec: 60, maxStreamsPerUser: 8 },
   };
+
+  // ASSISTANT_KEY_SECRET: base64 of exactly 32 random bytes. Generate: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+  const aks = (env.ASSISTANT_KEY_SECRET ?? '').trim();
+  if (aks) {
+    const raw = /^[A-Za-z0-9+/]+={0,2}$/.test(aks) ? Buffer.from(aks, 'base64') : Buffer.alloc(0);
+    if (raw.length === 32) cfg.assistantKeySecret = raw;
+    else problems.push('ASSISTANT_KEY_SECRET must be base64 of exactly 32 random bytes (or unset to turn the assistant off)');
+  }
 
   if (cfg.devAuth && nodeEnv !== 'development') problems.push('DEV_AUTH is only allowed when NODE_ENV=development');
   if (prod) {

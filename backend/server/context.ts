@@ -3,6 +3,7 @@ import type { Config } from './config';
 import type { Db, Queryable } from './db';
 import { E } from './errors';
 import type { MemoryStore } from './adapters/objectstore';
+import type { ProviderAdapter, ProviderId } from './assistant/providers/types';
 import type { Clock, EmailMessage, EmailSender, GoogleVerifier, Hub, Ids, ObjectStore, PasswordHasher, SmsSender } from './ports';
 import { RateLimiter } from './ratelimit';
 import { StreamRegistry } from './streams';
@@ -22,9 +23,11 @@ export interface Deps {
   hasher: PasswordHasher;
   /** Dev server only: enables /dev/* routes (mail outbox, set plan, in-memory blob upload). */
   dev?: { emails: EmailMessage[]; sms: { to: string; text: string }[]; store: MemoryStore };
+  /** Tests only: replace a Seznik Assistant provider adapter (the real ones call the user's AI provider). */
+  assistantProviders?: Partial<Record<ProviderId, ProviderAdapter>>;
 }
 
-export interface PlanLimits { sync: boolean; storage_bytes: number; items: number; devices: number }
+export interface PlanLimits { sync: boolean; storage_bytes: number; items: number; devices: number; assistant_messages_month?: number }
 
 export interface AuthUser {
   id: string;

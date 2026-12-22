@@ -1,6 +1,7 @@
 import {
   ArrowUpRight,
   Bot,
+  MessageSquareText,
   Building2,
   ChevronRight,
   Clock,
@@ -129,6 +130,7 @@ export function Profile() {
         subtitle={!cloudConfigured ? 'This browser only · cloud sync not set up yet' : stored.mode === 'cloud' ? 'Synced with your account' : 'This browser only · sign in to sync'}
         to="/account"
       />
+      {cloudConfigured ? <Row icon={MessageSquareText} title="Seznik Assistant" subtitle="Make and print GST bills by chatting, with your own Claude, Gemini or ChatGPT key" to="/assistant" /> : null}
       {cloudConfigured ? <Row icon={Bot} title="Connected AIs" subtitle="Claude, ChatGPT, Cursor and Gemini on your Seznik account" to="/account/ai" /> : null}
 
       <p className="me-section-label">Look</p>

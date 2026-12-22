@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { randomUUID } from 'node:crypto';
 import { Ctx, type Deps } from './context';
 import { ApiError, E } from './errors';
+import { assistantRoutes } from './routes/assistant';
 import { authRoutes } from './routes/auth';
 import { blobRoutes } from './routes/blobs';
 import { devRoutes } from './routes/dev';
@@ -136,6 +137,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   await app.register(blobRoutes, { ctx });
   await app.register(streamRoutes, { ctx });
   await app.register(printJobRoutes, { ctx });
+  await app.register(assistantRoutes, { ctx });
   await app.register(oauthRoutes, { ctx });
   await app.register(mcpConnectionRoutes, { ctx });
   await app.register(mcpRoutes, { ctx });

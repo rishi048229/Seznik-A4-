@@ -37,6 +37,7 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
         await q.query('update users set deleted_at = $2, token_version = token_version + 1 where id = $1', [user.id, new Date(ctx.now())]);
         await q.query('update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null', [user.id]);
         await q.query('delete from stream_tickets where user_id = $1', [user.id]);
+        await q.query('delete from assistant_keys where user_id = $1', [user.id]); // the user's own AI key goes at once
         await ctx.audit(q, user.id, 'account_deleted', req);
       },
       { privileged: true },

@@ -78,6 +78,30 @@ export default function HomeScreen() {
         </GlassCard>
       </FadeIn>
 
+      <FadeIn delay={90}>
+        <AnimatedPressable accessibilityLabel="Seznik Assistant. Make bills by chatting with your own AI." onPress={() => router.push('/assistant' as Href)}>
+          <GlassCard tint="mint" radius={24} style={styles.assistant}>
+            <View style={styles.assistantIcon}>
+              <AppIcon name="sparkles" size={24} color={Colors.light.primaryInk} selected />
+            </View>
+            <View style={styles.flex}>
+              <View style={styles.assistantTitle}>
+                <ThemedText type="smallBold">Seznik Assistant</ThemedText>
+                <View style={styles.assistantTag}>
+                  <ThemedText type="caption" style={styles.assistantTagText}>
+                    Plus
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedText type="caption" themeColor="textSecondary">
+                Make and print bills by chatting, with your own Claude, Gemini or ChatGPT.
+              </ThemedText>
+            </View>
+            <AppIcon name="chevron-forward" size={20} color={Colors.light.text} />
+          </GlassCard>
+        </AnimatedPressable>
+      </FadeIn>
+
       {sections.slice(0, 2).map((section, index) => (
         <SectionGrid key={section.title} {...section} delay={110 + index * 50} />
       ))}
@@ -197,6 +221,7 @@ function homeSections(byKey: Record<string, { run: () => void }>): Section[] {
       tone: 'peach',
       items: [
         { key: 'bills', label: 'GST bills', icon: 'receipt', onPress: go('/bills') },
+        { key: 'assistant', label: 'AI assistant', icon: 'sparkles', onPress: go('/assistant'), tag: 'New' },
         { key: 'shop', label: 'Shop kit', icon: 'storefront', onPress: go('/shop') },
         { key: 'office', label: 'Office forms', icon: 'briefcase', onPress: go('/office'), tag: 'New' },
         { key: 'card', label: 'Visiting card', icon: 'card', onPress: go('/office/visiting-card'), tag: 'New' },
@@ -374,6 +399,34 @@ const styles = themedStyles(() =>
   },
   heroButtonLabel: {
     color: '#005426',
+  },
+  assistant: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  assistantIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: byScheme('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.08)'),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  assistantTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  assistantTag: {
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: Colors.light.primaryInk,
+  },
+  assistantTagText: {
+    color: Colors.light.onPrimary,
   },
   section: {
     flexDirection: 'row',

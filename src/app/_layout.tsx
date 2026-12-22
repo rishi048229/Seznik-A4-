@@ -141,6 +141,9 @@ function AppStack({ restorePath }: { restorePath?: string }) {
           <Stack.Screen name="bills/edit" />
           <Stack.Screen name="bills/[id]" />
           <Stack.Screen name="bills/business" />
+          <Stack.Screen name="assistant/index" />
+          <Stack.Screen name="assistant/connect" />
+          <Stack.Screen name="assistant/settings" />
           <Stack.Screen name="shop/index" />
           <Stack.Screen name="shop/price-tags" />
           <Stack.Screen name="shop/signs" />

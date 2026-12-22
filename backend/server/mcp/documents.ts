@@ -9,6 +9,9 @@ import { STATES, billNumber, billTotals, financialYear, formatDate, gstinState, 
 import type { Bill, BillLine, BillTotals, BillType, BusinessProfile, Customer, Product } from '../shared/bills/types';
 import type { Principal } from './auth';
 
+/** Who writes: the user and the device id the items are pushed as (an AI connection or the in-app assistant). */
+export type Writer = Pick<Principal, 'user' | 'deviceId'>;
+
 export const EMPTY_PROFILE: BusinessProfile = {
   name: '',
   address: '',
@@ -323,7 +326,7 @@ function checkPush(results: { status: string; reason?: string }[]) {
 
 export async function createBill(
   ctx: Ctx,
-  p: Principal,
+  p: Writer,
   input: { type: BillType; customer: CustomerInput; lines: LineInput[]; date?: string; notes?: string; taxIncluded?: boolean },
 ): Promise<{ bill: Bill; profile: BusinessProfile; switchedToSupply: boolean }> {
   const userId = p.user.id;
@@ -385,7 +388,7 @@ export async function createBill(
 
 export async function updateBill(
   ctx: Ctx,
-  p: Principal,
+  p: Writer,
   ref: string,
   patch: { customer?: Partial<CustomerInput>; lines?: LineInput[]; notes?: string; date?: string; type?: BillType },
 ): Promise<{ bill: Bill; profile: BusinessProfile; renumbered: boolean }> {
