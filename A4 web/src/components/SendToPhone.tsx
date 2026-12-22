@@ -22,7 +22,18 @@ type Phase =
 const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 const WATCH_MS = 10 * 60_000;
 
-export function SendToPhone({ html, name, disabled }: { html: string; name: string; disabled?: boolean }) {
+export function SendToPhone({
+  html,
+  name,
+  disabled,
+  before,
+}: {
+  html: string;
+  name: string;
+  disabled?: boolean;
+  /** Runs first (e.g. the thermal-paper notice); false stops the send. */
+  before?: () => Promise<boolean>;
+}) {
   const mode = useStoredMode();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const stopWatch = useRef<(() => void) | null>(null);
@@ -32,6 +43,7 @@ export function SendToPhone({ html, name, disabled }: { html: string; name: stri
   if (mode.mode !== 'cloud') return null;
 
   async function send() {
+    if (before && !(await before())) return;
     stopWatch.current?.();
     setPhase({ kind: 'rendering', done: 0, total: 1 });
     try {

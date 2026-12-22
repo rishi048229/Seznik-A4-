@@ -38,8 +38,8 @@ function setupFor(app: AppId, url: string, key: string | null) {
   switch (app) {
     case 'claude':
       return {
-        file: 'Claude · Settings → Connectors',
-        steps: ['Open Claude (web or desktop) → Settings → Connectors', 'Add custom connector, name it Seznik and paste the server URL', 'Click Connect, sign in to Seznik and press Allow'],
+        file: 'Claude · claude.ai/customize/connectors',
+        steps: ['Open claude.ai/customize/connectors (web or desktop; works on the Free plan)', 'Add → Add custom connector, paste the server URL, Continue → Add', 'Click Connect, sign in to Seznik and press Allow'],
         snippet: url,
         keySnippet: null,
       };
@@ -173,7 +173,7 @@ export function ConnectedAis() {
 
   return (
     <div className="ai-page">
-      <PageHead title="Connected AIs" caption="Let Claude, ChatGPT, Cursor or Gemini make, find and print pages with your Seznik account." back="/profile" eyebrow="Me" />
+      <PageHead title="Connected AIs" caption="Let Claude, ChatGPT, Cursor or Gemini make notices, letters, worksheets and bills with your Seznik account, ready to print." back="/profile" eyebrow="Me" />
 
       {account.state === 'not-configured' ? (
         <div className="glass-card auth-card">

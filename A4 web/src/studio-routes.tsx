@@ -14,6 +14,9 @@ const Tattoos = page(() => import('~/pages/studio/Tattoos'), 'Tattoos');
 const TattooDetail = page(() => import('~/pages/studio/TattooDetail'), 'TattooDetail');
 const Extract = page(() => import('~/pages/extract/Extract'), 'Extract');
 const Stencil = page(() => import('~/pages/studio/Stencil'), 'Stencil');
+const TattooClients = page(() => import('~/pages/studio/TattooClients'), 'TattooClients');
+const TattooPapers = page(() => import('~/pages/studio/TattooPapers'), 'TattooPapers');
+const TattooPaper = page(() => import('~/pages/studio/TattooPaper'), 'TattooPaper');
 const Jobs = page(() => import('~/pages/Jobs'), 'Jobs');
 const Profile = page(() => import('~/pages/studio/Profile'), 'Profile');
 const Create = page(() => import('~/pages/studio/Create'), 'Create');
@@ -71,6 +74,10 @@ const GoogleReturn = page(() => import('~/pages/account/AuthPages'), 'GoogleRetu
 const Account = page(() => import('~/pages/account/Account'), 'Account');
 const ConnectedAis = page(() => import('~/pages/account/ConnectedAis'), 'ConnectedAis');
 const Assistant = page(() => import('~/pages/assistant/Assistant'), 'Assistant');
+// PDF & Convert: converters, page tools and the PDF editor (signed in; daily limits)
+const PdfHub = page(() => import('~/pages/pdf/PdfHub'), 'PdfHub');
+const PdfEditor = page(() => import('~/pages/pdf/PdfEditor'), 'PdfEditor');
+const PdfTool = page(() => import('~/pages/pdf/PdfTool'), 'PdfTool');
 const NotFound = page(() => import('~/pages/NotFound'), 'NotFound');
 
 export const studioRoutes: RouteObject[] = [
@@ -101,6 +108,9 @@ export const studioRoutes: RouteObject[] = [
   { path: '/studio/use-cases', element: <StudioUseCases /> },
   { path: '/tattoo', element: <Navigate to="/tattoos" replace /> },
   { path: '/tattoo/stencil', element: <Stencil /> },
+  { path: '/tattoo/clients', element: <TattooClients /> },
+  { path: '/tattoo/papers', element: <TattooPapers /> },
+  { path: '/tattoo/paper', element: <TattooPaper /> },
   { path: '/tattoo/:id', element: <TattooDetail /> },
   { path: '/construction', element: <Construction /> },
   { path: '/scan', element: <Scan /> },
@@ -146,5 +156,8 @@ export const studioRoutes: RouteObject[] = [
   { path: '/cart', element: <Cart /> },
   { path: '/canvas', element: <CanvasHub /> },
   { path: '/canvas/:id', element: <CanvasEditor /> },
+  { path: '/pdf', element: <PdfHub /> },
+  { path: '/pdf/edit', element: <PdfEditor /> },
+  { path: '/pdf/:tool', element: <PdfTool /> },
   { path: '*', element: <NotFound /> },
 ];

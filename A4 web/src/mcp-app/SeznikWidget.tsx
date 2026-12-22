@@ -25,10 +25,12 @@ export type WidgetView =
   | { kind: 'error'; text: string };
 
 /** get_document for a saved customer or product: `{ document: { id, kind, data } }`, no bill/profile/totals. */
-export type SavedRecord = { id: string; kind: 'customer' | 'product'; data: Record<string, unknown> };
+export type SavedRecord = { id: string; kind: 'customer' | 'product' | 'design'; data: Record<string, unknown> };
 
 function recordOf(value: unknown): SavedRecord | null {
-  const d = (value as { document?: { id?: unknown; kind?: unknown; data?: unknown } } | null)?.document;
+  const d = (value as { document?: { id?: unknown; kind?: unknown; data?: unknown; name?: unknown; pages?: unknown; docKind?: unknown } } | null)?.document;
+  // A document an AI made (create_document / get_document on a design): its name and pages.
+  if (d && typeof d.id === 'string' && d.kind === 'design') return { id: d.id, kind: 'design', data: { name: d.name, pages: d.pages, type: typeof d.docKind === 'string' ? d.docKind : '' } };
   if (!d || typeof d.id !== 'string' || (d.kind !== 'customer' && d.kind !== 'product')) return null;
   const data = d.data && typeof d.data === 'object' ? (d.data as Record<string, unknown>) : {};
   return { id: d.id, kind: d.kind, data };
@@ -637,14 +639,14 @@ const RECORD_LABELS: Record<string, string> = {
 const RECORD_HIDDEN = new Set(['id', 'createdAt', 'updatedAt', 'deletedAt', 'userId', 'version']);
 
 function RecordCard({ record }: { record: SavedRecord }) {
-  const title = typeof record.data.name === 'string' && record.data.name.trim() ? record.data.name.trim() : record.kind === 'customer' ? 'Customer' : 'Product';
+  const title = typeof record.data.name === 'string' && record.data.name.trim() ? record.data.name.trim() : record.kind === 'customer' ? 'Customer' : record.kind === 'design' ? 'Document' : 'Product';
   const rows = Object.entries(record.data)
     .filter(([k, v]) => k !== 'name' && !RECORD_HIDDEN.has(k) && (typeof v === 'string' || typeof v === 'number') && String(v).trim() !== '')
     .slice(0, 10)
     .map(([k, v]) => [RECORD_LABELS[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()), String(v)] as const);
   return (
     <div className="szw-card">
-      <Head sub={record.kind === 'customer' ? 'Saved customer' : 'Saved product'} />
+      <Head sub={record.kind === 'customer' ? 'Saved customer' : record.kind === 'design' ? 'Saved document · open it in the Seznik app to print' : 'Saved product'} />
       <b className="szw-record-title">{title}</b>
       {rows.length ? (
         <dl className="szw-record">

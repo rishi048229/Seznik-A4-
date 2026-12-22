@@ -165,6 +165,7 @@ export function RentReceipt() {
       html={html}
       fileName={`Rent receipts ${form.tenant.trim()}`.trim()}
       kind="receipt"
+      official="record"
       canPrint={amount > 0}>
       <Group title="Tenant & landlord" icon={<Users />} hint="Names exactly as on your HRA claim." done={anyFilled(form.tenant) && anyFilled(form.landlord)}>
         <FieldRow>
@@ -271,6 +272,7 @@ export function SalarySlip() {
       html={html}
       fileName={`Salary slip ${person.employee.trim()} ${month}`.replace(/\s+/g, ' ').trim()}
       kind="payslip"
+      official="office"
       canPrint={Boolean(person.employee.trim()) && gross > 0 && net >= 0}>
       <Group title="Company & month" icon={<Building2 />} hint="Filled from your bill book business details." done={anyFilled(company.company)}>
         <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(SLIP_OPTIONS)} />

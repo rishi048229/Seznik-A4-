@@ -92,9 +92,9 @@ function visibleKnobs(box: Box, radius: number, sides = true): HandleKind[] {
   return out;
 }
 
-/** A QR code keeps its shape: corner handles only. */
+/** A QR code, and an SVG that keeps its proportions, keep their shape: corner handles only. */
 function fixedShape(el: El | undefined) {
-  return !!el && el.type === 'code' && el.kind === 'qr';
+  return !!el && ((el.type === 'code' && el.kind === 'qr') || (el.type === 'svg' && el.lockAspect !== false));
 }
 
 export function Scene(props: Props) {

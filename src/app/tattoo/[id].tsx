@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { vision } from 'thermal-printer';
 
 import { showError } from '@/lib/dialog';
@@ -20,13 +20,16 @@ import { openPreview } from '@/lib/open-preview';
 import { loadCustomTattoos } from '@/lib/storage/custom-tattoos';
 import { loadFavorites, toggleFavorite } from '@/lib/storage/favorites';
 import { SHEET_MM, maxCopies, tattooFileUri, tattooSheetHtml } from '@/lib/tattoos/print-html';
+import { MIRROR_EXPLAINER, STENCIL_PAPER_PRESETS, stencilPreset } from '@/lib/tattoos/paper-presets';
+import { useStencilPrefs } from '@/lib/tattoos/studio-store';
+import { PLACEMENTS as BODY_PLACEMENTS, placementFor, sizeHint } from '@/lib/tattoos/placements';
 
 type Use = 'stencil' | 'temporary';
 type Lines = 'drawn' | 'bold' | 'outline';
 
 const STENCIL_STEPS = [
   'Load thermal stencil paper (purple carbon sheet). Take off the tissue layer.',
-  'Print. Keep "Mirror" off unless your stencil comes out reversed.',
+  'Print with "Mirror for transfer" on. New paper? Print a test strip first (Stencil paper, below).',
   'Clean and shave the skin, then apply stencil solution.',
   'Press the purple side on the skin, smooth it, and peel off slowly. Let it dry before tattooing.',
 ];
@@ -38,23 +41,20 @@ const TEMPORARY_STEPS = [
   'Hold a wet cloth on it for 30 seconds, then peel slowly.',
 ];
 
-const PLACEMENTS = [
-  { label: 'Finger', cm: 2 },
-  { label: 'Wrist', cm: 5 },
-  { label: 'Forearm', cm: 9 },
-  { label: 'Shoulder', cm: 13 },
-  { label: 'Back', cm: 18 },
-];
+/** One sheet holds up to 19 cm; bigger pieces go through the stencil maker, which tiles them. */
+const PLACEMENTS = BODY_PLACEMENTS.filter((place) => place.cm <= 19);
 
 export default function TattooDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, cm } = useLocalSearchParams<{ id: string; cm?: string }>();
   const [design, setDesign] = useState<TattooDesign | undefined>(id ? getTattooById(id) : undefined);
   const [favorite, setFavorite] = useState(false);
   const [use, setUse] = useState<Use>('stencil');
-  const [widthCm, setWidthCm] = useState(9);
+  const [widthCm, setWidthCm] = useState(() => Math.min(19, Math.max(2, Math.round(Number(cm) || 9))));
   const [count, setCount] = useState(1);
   const [lines, setLines] = useState<Lines>('drawn');
-  const [mirrorStencil, setMirrorStencil] = useState(false);
+  // Mirror ON for transfers (see MIRROR_EXPLAINER) and the heat preset: the artist's remembered choices for their paper.
+  const { prefs, setPreset: setHeat, setMirror: setMirrorStencil } = useStencilPrefs();
+  const { preset: heat, mirror: mirrorStencil } = prefs;
   const [cutLines, setCutLines] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -114,7 +114,7 @@ export default function TattooDetailScreen() {
         kind: 'tattoo',
         html,
         mirroredDefault: mirrored,
-        preset: { paper: 'tattoo', mirrored, quality: 'best', content: 'text' },
+        preset: { paper: 'tattoo', mirrored, quality: 'best', content: 'text', heat: stencilPreset(heat).density },
       });
     } catch (error) {
       showError('Could not prepare the print', error, 'Try again.');
@@ -151,6 +151,24 @@ export default function TattooDetailScreen() {
       <View style={styles.hero}>
         <TattooArt design={design} size={220} />
       </View>
+      <View style={styles.actions}>
+        {!design.custom ? (
+          <PrimaryButton
+            label="Edit lines"
+            icon="color-wand"
+            variant="secondary"
+            onPress={() => router.push(`/tattoo/stencil?design=${design.id}` as Href)}
+            style={styles.flex}
+          />
+        ) : null}
+        <PrimaryButton
+          label="Book session"
+          icon="calendar"
+          variant="secondary"
+          onPress={() => router.push(`/tattoo/clients?design=${encodeURIComponent(design.id)}&name=${encodeURIComponent(design.name)}&cm=${widthCm}` as Href)}
+          style={styles.flex}
+        />
+      </View>
 
       <View style={controlStyles.card}>
         <SettingGroup title="What are you printing?">
@@ -164,12 +182,14 @@ export default function TattooDetailScreen() {
           />
         </SettingGroup>
 
-        <SettingGroup title="Size on skin" note={`${widthCm} × ${widthCm} cm at most. The design keeps its shape.`}>
+        <SettingGroup
+          title="Size on skin"
+          note={`${widthCm} × ${widthCm} cm at most. The design keeps its shape. ${sizeHint(placementFor(widthCm), widthCm) ?? ''}`}>
           <Stepper label={`${widthCm} cm wide`} value={widthCm} min={2} max={19} onChange={setWidthCm} />
-          <View style={styles.placements}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.placements}>
             {PLACEMENTS.map((place) => (
               <AnimatedPressable
-                key={place.label}
+                key={place.id}
                 accessibilityLabel={`${place.label}, ${place.cm} centimetres`}
                 accessibilityState={{ selected: widthCm === place.cm }}
                 onPress={() => setWidthCm(place.cm)}
@@ -182,7 +202,7 @@ export default function TattooDetailScreen() {
                 </ThemedText>
               </AnimatedPressable>
             ))}
-          </View>
+          </ScrollView>
         </SettingGroup>
 
         <SettingGroup title="Lines" note={lines === 'drawn' ? undefined : 'Made on your phone just before printing.'}>
@@ -202,13 +222,12 @@ export default function TattooDetailScreen() {
         </SettingGroup>
 
         {use === 'stencil' ? (
-          <ToggleRow
-            title="Mirror"
-            hint="Off for most stencil papers. Turn on if lettering comes out backwards."
-            icon="swap-horizontal"
-            value={mirrorStencil}
-            onChange={setMirrorStencil}
-          />
+          <>
+            <ToggleRow title="Mirror for transfer" hint={MIRROR_EXPLAINER} icon="swap-horizontal" value={mirrorStencil} onChange={setMirrorStencil} />
+            <SettingGroup title="Stencil paper heat" note={`${stencilPreset(heat).hint} Heat ${stencilPreset(heat).density} of 15.`}>
+              <Segmented options={STENCIL_PAPER_PRESETS.map((item) => ({ value: item.id, label: item.label }))} value={heat} onChange={setHeat} />
+            </SettingGroup>
+          </>
         ) : null}
         <ToggleRow title="Cut lines" hint="A thin dashed box around each design" icon="cut" value={cutLines} onChange={setCutLines} />
       </View>
@@ -260,8 +279,12 @@ const styles = themedStyles(() =>
   },
   placements: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
+    paddingRight: Spacing.three,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: Spacing.two,
   },
   place: {
     minHeight: 48,

@@ -3,6 +3,7 @@ import { ImageFormat, Skia } from '@shopify/react-native-skia';
 import { File } from 'expo-file-system';
 
 import { openPreview } from '@/lib/open-preview';
+import { officialMetaOf } from '@/lib/printer/thermal-notice';
 
 import { DEFAULT_EXPORT, designHtml, fontsUsed, imageUris, type ExportAssets, type ExportOptions } from './html';
 import type { Doc } from './types';
@@ -114,6 +115,8 @@ export async function printDesign(doc: Doc, options: ExportOptions) {
       html,
       // Photos and soft colours need dithering: a hard black/white cut would turn them into blobs or nothing.
       ...(photos ? { preset: { content: 'photo' as const } } : {}),
+      // Government / Advocate / Police templates (audience tags) or `official` designs get the thermal-paper notice.
+      officialMeta: officialMetaOf(doc),
     },
     html.length < 1_500_000
   );

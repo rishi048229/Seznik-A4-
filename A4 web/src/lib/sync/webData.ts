@@ -2,6 +2,7 @@ import type { BusinessProfile } from '@/lib/bills/types';
 import { type Doc } from '@/lib/canvas/types';
 import type { CollectionAdapter } from '@/lib/sync/core/engine';
 import { itemIdToKvKey, SHOP_PROFILE_ID } from '@/lib/sync/core/keymap';
+import { TATTOO_STUDIO_KEY } from '@/lib/tattoos/studio';
 import type { Collection } from '@/lib/sync/core/types';
 import { loadCanvasIndex, loadDoc, putDocFromSync, removeDocFromSync } from '~/lib/canvas-store';
 import { emitExternalWrite } from '~/lib/storageEvents';
@@ -34,6 +35,8 @@ export const KEYS = {
   toolRecents: 'a4.tools.recent.v1',
   jobs: 'a4.jobs.v1',
   tattoos: 'a4.tattoo.custom',
+  /** Tattoo studio profile + client sessions: one JSON entry, the same key and shape as the phone. */
+  tattooStudio: TATTOO_STUDIO_KEY,
 } as const;
 
 export const WATCHED_KEYS: string[] = Object.values(KEYS);
@@ -85,6 +88,9 @@ export function signaturesOf(key: string): ItemSignatures {
         out.set(k('recents', job.id), `${job.at}|${job.title}|${job.html.length}`);
       }
     }
+  } else if (key === KEYS.tattooStudio) {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) out.set(k('documents', TATTOO_STUDIO_ID), raw);
   } else if (key === KEYS.tattoos) {
     for (const tattoo of readKey<{ items?: Json[] }>(key, {}).items ?? []) {
       if (isObject(tattoo) && typeof tattoo.id === 'string') {
@@ -320,7 +326,35 @@ export const tattoosAdapter: CollectionAdapter = {
   updatedAt: (_id, data) => (isObject(data) && typeof data.createdAt === 'number' ? data.createdAt : undefined),
 };
 
+// ---- tattoo studio: profile + client sessions (k:a4.tattoo.studio.v1, a plain key-value document) -----
+
+const TATTOO_STUDIO_ID = `k:${TATTOO_STUDIO_KEY}`;
+
+export const tattooStudioAdapter: CollectionAdapter = {
+  collection: 'documents',
+  handles: (id) => id === TATTOO_STUDIO_ID,
+  async list() {
+    return localStorage.getItem(KEYS.tattooStudio) === null ? [] : [TATTOO_STUDIO_ID];
+  },
+  async read() {
+    const raw = localStorage.getItem(KEYS.tattooStudio);
+    return raw === null ? null : { v: raw };
+  },
+  async write(_id, data) {
+    if (!isObject(data) || typeof data.v !== 'string') return;
+    try {
+      writeFromSync(KEYS.tattooStudio, JSON.parse(data.v));
+    } catch {
+      // A damaged copy in the cloud never replaces the local one.
+    }
+  },
+  async remove() {
+    localStorage.removeItem(KEYS.tattooStudio);
+    emitExternalWrite(KEYS.tattooStudio);
+  },
+};
+
 /** Every adapter, most specific first (the engine uses the first one that handles an id). */
 export function createWebAdapters(): CollectionAdapter[] {
-  return [billsAdapter, tattoosAdapter, settingsAdapter, designsAdapter, recentsAdapter];
+  return [billsAdapter, tattoosAdapter, tattooStudioAdapter, settingsAdapter, designsAdapter, recentsAdapter];
 }

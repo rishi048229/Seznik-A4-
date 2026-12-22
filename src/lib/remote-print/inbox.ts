@@ -9,15 +9,21 @@ import { printer } from '@/lib/printer';
 import { loadPrintSettings } from '@/lib/printer/settings';
 import { printJobPlan, type PrintJob as RemoteJob, type PrintJobHint } from '@/lib/sync/core';
 import { syncController } from '@/lib/sync/manager';
+import * as Print from 'expo-print';
 import { thermalPrinter } from 'thermal-printer';
+
+import { designToHtml } from '@/lib/canvas/export';
+import { DEFAULT_EXPORT, imageUris } from '@/lib/canvas/html';
+import { loadDoc } from '@/lib/canvas/store';
 
 /**
  * Print from anywhere, phone side. While the app is open and Cloud is on, jobs sent from the website or another
  * phone show up here; the person taps Print (or turns on auto-print), and the result goes back to the sender.
  *
- * Most jobs carry a PDF. A job can instead point at a synced bill (an AI app asked Seznik to print it, and the
- * server cannot lay out pages): this phone pulls the latest data, renders the bill exactly like printing it from
- * the bill book, and then prints it the same way. Tapping Print (or auto-print being on) is the approval.
+ * Most jobs carry a PDF. A job can instead point at a synced bill or canvas design (an AI app asked Seznik to print
+ * it, and the server cannot lay out pages): this phone pulls the latest data, renders the bill exactly like printing
+ * it from the bill book (or the design like printing it from the canvas), and then prints it the same way. Tapping
+ * Print (or auto-print being on) is the approval.
  */
 
 export type InboxState = {
@@ -150,10 +156,10 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
     const taken = await controller.setPrintJobStatus(job.id, 'received');
     claimed = true;
     if (plan.kind === 'unsupported') throw new Error(plan.reason);
-    const pages = plan.kind === 'bill' ? await renderBill(plan.billId) : await downloadPdf(job.id, taken);
+    const pages = plan.kind === 'bill' ? await renderBill(plan.billId) : plan.kind === 'design' ? await renderDesign(plan.designId) : await downloadPdf(job.id, taken);
     await controller.setPrintJobStatus(job.id, 'printing');
     set({ active: { id: job.id, step: 'printing' } });
-    const saved = await loadPrintSettings('document', plan.kind === 'bill' ? { content: 'text' } : undefined);
+    const saved = await loadPrintSettings('document', plan.kind === 'bill' || (plan.kind === 'design' && !pages.photos) ? { content: 'text' } : undefined);
     // loadPrintSettings always starts copies at 1; the sender's copies apply here.
     const settings = { ...saved, copies: Math.max(1, Math.min(MAX_COPIES, Math.round(taken.copies) || 1)), pageRange: 'all' };
     await printer.print(
@@ -187,7 +193,7 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
   }
 }
 
-type Pages = { uri: string; cleanup: () => void };
+type Pages = { uri: string; cleanup: () => void; photos?: boolean };
 
 /** The sender's PDF, saved to the cache for the printer. */
 async function downloadPdf(id: string, job: RemoteJob): Promise<Pages> {
@@ -225,6 +231,34 @@ async function renderBill(billId: string): Promise<Pages> {
   }
   // The bill book keeps its PDFs in the cache for sharing; nothing to clean up.
   return { uri, cleanup: () => undefined };
+}
+
+/**
+ * The synced canvas design (e.g. a notice an AI app made) as an A4 PDF, from the same print HTML the canvas uses.
+ * Pulls first, like renderBill.
+ */
+async function renderDesign(designId: string): Promise<Pages> {
+  await pullLatest();
+  const doc = await loadDoc(designId);
+  if (!doc) throw new Error("This document isn't on this phone yet. Check that Cloud sync is on, then send it again.");
+  let uri: string;
+  try {
+    const html = await designToHtml(doc, DEFAULT_EXPORT);
+    uri = (await Print.printToFileAsync({ html, width: 595, height: 842 })).uri;
+  } catch (error) {
+    throw new Error(`Could not lay out this document${error instanceof Error && error.message ? ` (${error.message.slice(0, 80)})` : ''}`);
+  }
+  return {
+    uri,
+    photos: imageUris(doc).length > 0,
+    cleanup: () => {
+      try {
+        new File(uri).delete();
+      } catch {
+        // The cache is cleaned by the system anyway.
+      }
+    },
+  };
 }
 
 /** A Cloud sync round (pull then push), given at most SYNC_WAIT_MS. Never throws. */

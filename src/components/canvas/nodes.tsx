@@ -22,7 +22,8 @@ import { memo, useMemo } from 'react';
 import { codeSvg } from '@/lib/canvas/html';
 import { ICON_BY_KEY, strokePath } from '@/lib/canvas/icons';
 import { imageMatrix, isPlain } from '@/lib/canvas/image-matrix';
-import type { CodeEl, DrawEl, El, ImageEl, Page, ShapeEl, TextEl } from '@/lib/canvas/types';
+import { svgMarkup } from '@/lib/canvas/svg';
+import type { CodeEl, DrawEl, El, ImageEl, Page, ShapeEl, SvgEl, TextEl } from '@/lib/canvas/types';
 
 import { buildParagraph, U } from './text-layout';
 
@@ -151,13 +152,27 @@ function DrawNode({ el }: { el: DrawEl }) {
   return <Path path={path} color={el.color} style="stroke" strokeWidth={el.width} strokeCap="round" strokeJoin="round" />;
 }
 
+/** An imported SVG: the same markup the print page inlines, so screen and paper match. */
+function SvgNode({ el }: { el: SvgEl }) {
+  const svg = useMemo(
+    () => svgDoc(svgMarkup(el)),
+    // Position and rotation do not change the drawing, so moving it does not re-parse.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [el.id, el.markup, el.vb, el.w, el.h, el.lockAspect, el.flipX, el.flipY, el.recolor, el.fillAll, el.strokeAll, el.strokeMm, el.mono, el.invert, el.outline, el.crop]
+  );
+  if (!svg) return <Rect x={0} y={0} width={el.w} height={el.h} color="rgba(201,61,38,0.14)" />;
+  return <ImageSVG svg={svg} x={0} y={0} width={el.w} height={el.h} />;
+}
+
 /** What an element looks like inside its own box (origin top-left, mm). */
 function BodyImpl({ el, provider }: { el: El; provider: SkTypefaceFontProvider | null }) {
   if (el.type === 'text') return <TextNode el={el} provider={provider} />;
   if (el.type === 'shape') return <ShapeNode el={el} />;
   if (el.type === 'image') return <ImageNode el={el} />;
   if (el.type === 'code') return <CodeNode el={el} />;
-  return <DrawNode el={el} />;
+  if (el.type === 'svg') return <SvgNode el={el} />;
+  if (el.type === 'draw') return <DrawNode el={el} />;
+  return null;
 }
 export const ElementBody = memo(BodyImpl);
 

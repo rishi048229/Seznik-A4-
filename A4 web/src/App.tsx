@@ -29,6 +29,12 @@ const McpLabVariant = page(() => import('~/pages/mcp-lab/McpLab'), 'McpLabVarian
 // Second MCP lab: how Seznik looks inside other AI apps (Claude, Gemini, Cursor, ...).
 const McpInChatLab = page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatLab');
 const McpInChatVariant = page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatVariant');
+// Website redesign lab: 10 full-site directions (Home, Features, Printers) to compare.
+const SiteLab = page(() => import('~/pages/site-lab/SiteLab'), 'SiteLab');
+const SiteLabVariant = page(() => import('~/pages/site-lab/SiteLab'), 'SiteLabVariant');
+// Studio (signed-in app) redesign lab: 10 directions across Home, Create, Bills and Me.
+const StudioLab = page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLab');
+const StudioLabVariant = page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLabVariant');
 
 // The consent page an AI app opens to connect Seznik (MCP sign-in). Standalone, without the site's nav.
 const Authorize = page(() => import('~/pages/connect/Authorize'), 'Authorize');
@@ -44,6 +50,10 @@ export const router = createBrowserRouter([
   { path: '/dev/mcp-lab/:id', element: <Suspense fallback={null}><McpLabVariant /></Suspense> },
   { path: '/dev/mcp-lab/in-chat', element: <Suspense fallback={null}><McpInChatLab /></Suspense> },
   { path: '/dev/mcp-lab/in-chat/:id', element: <Suspense fallback={null}><McpInChatVariant /></Suspense> },
+  { path: '/dev/site-lab', element: <Suspense fallback={null}><SiteLab /></Suspense> },
+  { path: '/dev/site-lab/:id', element: <Suspense fallback={null}><SiteLabVariant /></Suspense> },
+  { path: '/dev/studio-lab', element: <Suspense fallback={null}><StudioLab /></Suspense> },
+  { path: '/dev/studio-lab/:id', element: <Suspense fallback={null}><StudioLabVariant /></Suspense> },
   {
     element: <Layout />,
     children: [

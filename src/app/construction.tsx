@@ -12,6 +12,7 @@ import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/co
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { useThermalNotice } from '@/components/thermal-notice';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { pickPhoto } from '@/lib/documents/pick';
 import { loadPrintSettings, nativePrintOptions, type PrintSettings } from '@/lib/printer/settings';
@@ -51,6 +52,7 @@ const SCALES = [
 export default function ConstructionScreen() {
   const available = isThermalPrinterAvailable();
   const status = usePrinterStatus();
+  const notice = useThermalNotice();
   const [source, setSource] = useState<Source | null>(null);
   const [info, setInfo] = useState<DocumentInfo | null>(null);
   const [mode, setMode] = useState<'tile' | 'fit'>('tile');
@@ -183,6 +185,8 @@ export default function ConstructionScreen() {
       return;
     }
     const total = mode === 'fit' ? 1 : layout?.sheets ?? 1;
+    // Site plans often go to the municipality: say once that thermal prints fade.
+    if (!(await notice.ask('government'))) return;
     setPrinting({ page: 0, total });
     try {
       await thermalPrinter.printPlan(source.uri, spec, nativePrintOptions(settings));
@@ -240,6 +244,7 @@ export default function ConstructionScreen() {
 
   return (
     <Screen title="Site plans" eyebrow="Construction maps" subtitle="Print big drawings at true size across A4 sheets, or fit them on one." tabBar={false} backdrop="flat" footer={footer}>
+      {notice.element}
       {!source ? (
         <Animated.View entering={FadeInDown.duration(240)} style={styles.pickers}>
           <PickTile icon="document-text" title="PDF or drawing" hint="CAD exports keep their real size" onPress={() => void pickPdf()} />

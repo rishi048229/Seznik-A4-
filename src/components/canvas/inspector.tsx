@@ -11,6 +11,7 @@ import type { AlignTo, Order } from '@/lib/canvas/ops';
 import type { El, FontKey, ImageMode } from '@/lib/canvas/types';
 import { SYMBOLOGIES, sampleValue, type Symbology } from '@/lib/printables/barcodes';
 
+import { SvgColourPanel, SvgCropPanel, SvgLookPanel, SvgSizePanel, SvgTilePanel } from './svg-panel';
 import { Segmented, StepSlider, Swatches, ToolButton, type IconName } from './ui';
 
 export type InspectorActions = {
@@ -24,9 +25,11 @@ export type InspectorActions = {
   onDelete: () => void;
   onToggleLock: () => void;
   onDone: () => void;
+  /** Lays copies of the element out on its page (count 0 = as many as fit). */
+  onTile?: (count: number, gap: number) => void;
 };
 
-export type PanelKey = 'font' | 'size' | 'color' | 'align' | 'opacity' | 'arrange' | 'fill' | 'stroke' | 'photo' | 'width' | 'code' | 'codeStyle' | '';
+export type PanelKey = 'font' | 'size' | 'color' | 'align' | 'opacity' | 'arrange' | 'fill' | 'stroke' | 'photo' | 'width' | 'code' | 'codeStyle' | 'svgSize' | 'svgColor' | 'svgLook' | 'svgCrop' | 'svgTile' | '';
 
 function rnFont(key: FontKey) {
   if (key === 'switzer') return BrandFonts.bold;
@@ -199,7 +202,15 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
         );
       }
     }
-  } else {
+  } else if (el.type === 'svg') {
+    own.push(chip('svgSize', 'resize', 'Size'), chip('svgColor', 'color-palette', 'Colour'), chip('svgLook', 'print', 'Print look'), chip('svgCrop', 'crop', 'Crop'));
+    if (actions.onTile) own.push(chip('svgTile', 'grid', 'Tile'));
+    if (panel === 'svgSize') body = <SvgSizePanel el={el} patch={patch} />;
+    else if (panel === 'svgColor') body = <SvgColourPanel el={el} patch={patch} />;
+    else if (panel === 'svgLook') body = <SvgLookPanel el={el} patch={patch} />;
+    else if (panel === 'svgCrop') body = <SvgCropPanel el={el} patch={patch} />;
+    else if (panel === 'svgTile' && actions.onTile) body = <SvgTilePanel onTile={actions.onTile} />;
+  } else if (el.type === 'draw') {
     own.push(chip('color', 'color-palette', 'Colour'), chip('width', 'brush', 'Width'));
     if (panel === 'color') body = <Swatches value={el.color} onPick={(color) => patch({ color })} colors={PALETTE.slice(0, 12)} />;
     else if (panel === 'width') body = <StepSlider label="Width" value={el.width} min={0.3} max={6} step={0.1} onChange={(width) => patch({ width }, 'dw')} format={(v) => `${v.toFixed(1)} mm`} />;
@@ -239,7 +250,7 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
         <ToolButton icon="trash" label="Delete" danger onPress={actions.onDelete} />
         <ToolButton icon="checkmark-circle" label="Done" onPress={actions.onDone} />
       </RNScrollView>
-      <View style={styles.body}>
+      <View style={[styles.body, el.type === 'svg' && body ? styles.bodyTall : null]}>
         {body ? (
           <ScrollView contentContainerStyle={styles.panel}>{body}</ScrollView>
         ) : (
@@ -259,6 +270,7 @@ const styles = themedStyles(() =>
     wrap: { backgroundColor: Colors.light.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.light.border },
     chips: { paddingHorizontal: Spacing.two, paddingVertical: 4, gap: 2, alignItems: 'center' },
     body: { height: 132 },
+    bodyTall: { height: 200 },
     panel: { padding: Spacing.three, gap: Spacing.two },
     stack: { gap: Spacing.two },
     inline: { flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' },

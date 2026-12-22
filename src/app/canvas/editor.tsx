@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Alert } from '@/lib/dialog';
+import { Alert, toast } from '@/lib/dialog';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,10 +39,13 @@ import {
 } from '@/lib/canvas/ops';
 import { presetById } from '@/lib/canvas/pages';
 import { loadDoc, saveDoc, keepMedia } from '@/lib/canvas/store';
-import { blankDoc, TEMPLATES } from '@/lib/canvas/templates';
+import { canUsePremium } from '@/lib/canvas/plan';
+import { blankDoc, TEMPLATES, templateById } from '@/lib/canvas/templates';
+import { tileElement } from '@/lib/canvas/tile';
 import type { Doc, El, ImageEl, Page, TextEl } from '@/lib/canvas/types';
 import { uid } from '@/lib/canvas/types';
 import { pickPhotos } from '@/lib/printables/image-data';
+import { useSync } from '@/lib/sync/manager';
 import { tattooFileUri } from '@/lib/tattoos/print-html';
 
 type Params = { id?: string; template?: string; preset?: string; w?: string; h?: string };
@@ -74,8 +77,15 @@ async function startDoc(params: Params): Promise<Doc> {
 
 export default function CanvasEditorScreen() {
   const params = useLocalSearchParams<Params>();
+  const plan = useSync().user?.plan;
   const [initial, setInitial] = useState<Doc | null>(null);
   useEffect(() => {
+    // A premium template opened by link on a Free account goes to its preview and the upgrade offer.
+    const tpl = params.id ? undefined : templateById(params.template);
+    if (tpl?.premium && !canUsePremium(plan)) {
+      router.replace(`/canvas?preview=${tpl.id}` as never);
+      return;
+    }
     let alive = true;
     void startDoc(params).then((doc) => alive && setInitial(doc));
     return () => {
@@ -469,6 +479,16 @@ function Editor({ initial }: { initial: Doc }) {
               onDelete: () => remove(selected.id),
               onToggleLock: () => toggleLock(selected.id),
               onDone: () => setSelectedId(''),
+              onTile: (count: number, gap: number) => {
+                const result = tileElement(doc, pi, selected.id, count, gap);
+                if (result.placed === 0) {
+                  Alert.alert('Too big to tile', 'Make it smaller, or the gap narrower, so more than one fits on the page.');
+                  return;
+                }
+                apply(() => result.doc);
+                setSelectedId('');
+                toast({ message: count > result.fits ? `Only ${result.fits} fit on the page: placed ${result.placed}` : `${result.placed} on the page`, tone: 'success' });
+              },
             }}
           />
         ) : (

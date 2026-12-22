@@ -1,20 +1,25 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Alert } from '@/lib/dialog';
+import { Alert, choose, prompt, withLoading } from '@/lib/dialog';
 
 import { SizeSheet } from '@/components/canvas/sheets';
+import { TemplateBrowser, TemplatePreview, UpgradeSheet } from '@/components/canvas/template-browser';
+import { useCanvasFonts } from '@/components/canvas/text-layout';
 import { Sketch } from '@/components/canvas/thumb';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PAGE_PRESETS, type PagePreset } from '@/lib/canvas/pages';
-import { sketchOf } from '@/lib/canvas/ops';
-import { deleteDoc, duplicateDoc, loadIndex } from '@/lib/canvas/store';
-import { TEMPLATE_CATEGORIES, TEMPLATES, blankDoc } from '@/lib/canvas/templates';
+import { canUsePremium } from '@/lib/canvas/plan';
+import { deleteDoc, duplicateDoc, loadIndex, saveDoc } from '@/lib/canvas/store';
+import { pickSvgFile } from '@/lib/canvas/svg-file';
+import { SVG_PRINT_WIDTHS, sizeLabel, svgPrintDoc, type SvgPrintSize } from '@/lib/canvas/svg-print';
+import { blankDoc, templateById, type CanvasTemplate } from '@/lib/canvas/templates';
 import type { DocSummary } from '@/lib/canvas/types';
+import { syncController, useSync } from '@/lib/sync/manager';
 
 const POPULAR = ['a4', 'a4-land', 'a5', 'a6', 'card', 'square', 'story', 'label-75x50', 'label-100x150', 'banner'];
 
@@ -29,13 +34,94 @@ function ago(ms: number) {
   return `${Math.round(hours / 24)} d ago`;
 }
 
+/** Asks where the SVG should go on the page; null when the person backs out. */
+async function askSvgSize(naturalMm: { w: number; h: number } | null, aspect: number): Promise<SvgPrintSize | null> {
+  const options: { value: string; label: string; hint?: string; icon?: string }[] = [];
+  if (naturalMm) options.push({ value: 'file', label: `Its own size · ${sizeLabel(naturalMm.w, naturalMm.h)}`, icon: 'document' });
+  for (const mm of SVG_PRINT_WIDTHS) options.push({ value: `w${mm}`, label: `${mm / 10} cm wide`, hint: sizeLabel(mm, mm / aspect), icon: 'resize' });
+  options.push({ value: 'fit', label: 'As big as the page', icon: 'expand' });
+  options.push({ value: 'tile', label: 'Stickers: fill the page with copies', icon: 'grid' });
+  options.push({ value: 'custom', label: 'Exact width…', icon: 'create' });
+  const picked = await choose({ title: 'Print size', message: 'You can change the size in the editor too: mm, cm or inches.', options });
+  if (!picked) return null;
+  if (picked === 'file') return { kind: 'file' };
+  if (picked === 'fit') return { kind: 'fit' };
+  const askWidth = async (title: string) => {
+    const answer = await prompt({ title, message: 'In millimetres (10 mm = 1 cm, 25.4 mm = 1 inch).', initialValue: '50', keyboardType: 'decimal-pad', validate: (v) => (Number(v) >= 3 && Number(v) <= 200 ? null : 'Type a width from 3 to 200 mm.') });
+    return answer ? Number(answer) : null;
+  };
+  if (picked === 'tile') {
+    const mm = await askWidth('Sticker width');
+    return mm ? { kind: 'tile', mm } : null;
+  }
+  if (picked === 'custom') {
+    const mm = await askWidth('Width on paper');
+    return mm ? { kind: 'width', mm } : null;
+  }
+  return { kind: 'width', mm: Number(picked.slice(1)) };
+}
+
 export default function CanvasHub() {
+  const params = useLocalSearchParams<{ preview?: string }>();
+  const provider = useCanvasFonts();
+  const sync = useSync();
+  const signedIn = sync.configured && sync.mode === 'cloud' && !!sync.user;
+  const premiumOk = canUsePremium(sync.user?.plan);
+  // A premium template opened by link on a Free account lands here, on its preview.
+  const [previewing, setPreviewing] = useState<CanvasTemplate | null>(() => templateById(params.preview) ?? null);
+  const [upgradeFor, setUpgradeFor] = useState<CanvasTemplate | null>(null);
+  const [checking, setChecking] = useState(false);
   const [designs, setDesigns] = useState<DocSummary[]>([]);
   const [sizeOpen, setSizeOpen] = useState(false);
   const reload = useCallback(() => void loadIndex().then(setDesigns), []);
   useFocusEffect(reload);
   const popular = POPULAR.map((id) => PAGE_PRESETS.find((p) => p.id === id)).filter((p): p is PagePreset => !!p);
   const [sizeDoc] = useState(() => blankDoc('a4'));
+
+  function startTemplate(tpl: CanvasTemplate) {
+    setPreviewing(null);
+    if (tpl.premium && !premiumOk) {
+      setUpgradeFor(tpl);
+      return;
+    }
+    open(`template=${tpl.id}`);
+  }
+
+  async function checkPlan() {
+    if (checking) return;
+    setChecking(true);
+    // Refreshes the saved plan, so an upgrade made on the website shows up here.
+    const me = await syncController()
+      .me()
+      .catch(() => null);
+    setChecking(false);
+    const tpl = upgradeFor;
+    if (tpl && me && canUsePremium(me.plan)) {
+      setUpgradeFor(null);
+      open(`template=${tpl.id}`);
+    } else if (me) {
+      Alert.alert('Still on the Free plan', 'We could not see Plus on your account yet. It can take a minute after paying.');
+    } else {
+      Alert.alert('Could not check', 'Check your internet connection and try again.');
+    }
+  }
+
+  async function printSvg() {
+    let picked: Awaited<ReturnType<typeof pickSvgFile>> = null;
+    try {
+      picked = await pickSvgFile();
+    } catch (error) {
+      Alert.alert('Could not use this SVG', error instanceof Error ? error.message : 'The file could not be read.');
+      return;
+    }
+    if (!picked) return;
+    const { imported, name } = picked;
+    const size = await askSvgSize(imported.naturalMm, imported.vb[2] / imported.vb[3]);
+    if (!size) return;
+    const doc = svgPrintDoc(imported, size, name);
+    await withLoading('Opening…', () => saveDoc(doc));
+    open(`id=${doc.id}`);
+  }
 
   function manage(item: DocSummary) {
     Alert.alert(item.name, undefined, [
@@ -60,6 +146,7 @@ export default function CanvasHub() {
   return (
     <Screen title="Canvas" eyebrow="Design" subtitle="Make your own ad, poster, card or label, then print it on A4." tabBar={false} backdrop="flat">
       <PrimaryButton label="Start a blank A4 design" icon="add-circle" onPress={() => open('preset=a4')} />
+      <PrimaryButton label="Print an SVG (logo, sticker, line art)" icon="color-wand" variant="secondary" onPress={() => void printSvg()} />
 
       <Section title="Page size" caption="Pick the paper, label or card you are designing">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
@@ -110,15 +197,22 @@ export default function CanvasHub() {
         </Section>
       ) : null}
 
-      {TEMPLATE_CATEGORIES.map((category) => (
-        <Section key={category} title={category} caption="Tap to start from this">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-            {TEMPLATES.filter((t) => t.category === category).map((template) => (
-              <TemplateCard key={template.id} id={template.id} label={template.label} blurb={template.blurb} />
-            ))}
-          </ScrollView>
-        </Section>
-      ))}
+      <Section title="Templates" caption={premiumOk ? 'Your plan opens every template, premium included' : 'Preview any template. Premium ones (★ Plus) open on Seznik Plus'}>
+        <TemplateBrowser provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} />
+      </Section>
+
+      <TemplatePreview tpl={previewing} provider={provider} locked={!!previewing?.premium && !premiumOk} onClose={() => setPreviewing(null)} onUse={startTemplate} />
+      <UpgradeSheet
+        tpl={upgradeFor}
+        signedIn={signedIn}
+        checking={checking}
+        onClose={() => setUpgradeFor(null)}
+        onSignIn={() => {
+          setUpgradeFor(null);
+          router.push('/auth' as Href);
+        }}
+        onCheck={() => void checkPlan()}
+      />
 
       <SizeSheet
         visible={sizeOpen}
@@ -137,25 +231,6 @@ function presetBox(preset: PagePreset) {
   const max = 50;
   const k = max / Math.max(preset.w, preset.h);
   return { width: Math.max(10, preset.w * k), height: Math.max(10, preset.h * k) };
-}
-
-function TemplateCard({ id, label, blurb }: { id: string; label: string; blurb: string }) {
-  const template = useMemo(() => TEMPLATES.find((t) => t.id === id)!, [id]);
-  const doc = useMemo(() => template.build(), [template]);
-  const width = Math.min(104, 124 * (doc.w / doc.h));
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}. ${blurb}`} onPress={() => open(`template=${id}`)} style={styles.card}>
-      <View style={styles.cardArt}>
-        <Sketch boxes={sketchOf(doc.pages[0])} bg={doc.pages[0].bg} w={doc.w} h={doc.h} width={width} />
-      </View>
-      <Text style={styles.cardName} numberOfLines={1}>
-        {label}
-      </Text>
-      <Text style={styles.cardSub} numberOfLines={2}>
-        {blurb}
-      </Text>
-    </Pressable>
-  );
 }
 
 function Section({ title, caption, children }: { title: string; caption: string; children: React.ReactNode }) {

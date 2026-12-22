@@ -12,6 +12,7 @@ import { meRoutes } from './routes/me';
 import { printJobRoutes } from './routes/print-jobs';
 import { streamRoutes } from './routes/stream';
 import { syncRoutes } from './routes/sync';
+import { toolUsageRoutes } from './routes/tools-usage';
 import { mcpConnectionRoutes } from './mcp/connections';
 import { mcpRoutes } from './mcp/route';
 import { oauthRoutes } from './mcp/oauth';
@@ -138,6 +139,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   await app.register(streamRoutes, { ctx });
   await app.register(printJobRoutes, { ctx });
   await app.register(assistantRoutes, { ctx });
+  await app.register(toolUsageRoutes, { ctx });
   await app.register(oauthRoutes, { ctx });
   await app.register(mcpConnectionRoutes, { ctx });
   await app.register(mcpRoutes, { ctx });

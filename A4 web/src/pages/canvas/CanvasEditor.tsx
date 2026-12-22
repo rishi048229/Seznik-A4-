@@ -1,11 +1,11 @@
 import { ArrowLeft, Check, Hand, Lock, LockOpen, Maximize, Minus, Plus, Printer, Redo2, Ruler, Undo2, Contrast } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { getTattooById } from '@/constants/tattoos/catalog';
 import { codeProblems, fixDocCodes, normalizeCode } from '@/lib/canvas/code';
-import { centred, estimateTextHeight, makeDraw, makeImage } from '@/lib/canvas/factory';
+import { centred, estimateTextHeight, makeDraw, makeImage, makeSvg } from '@/lib/canvas/factory';
 import { canRedo, canUndo, commit, makeHistory, redo, undo, type History } from '@/lib/canvas/history';
 import {
   addElement,
@@ -25,12 +25,16 @@ import {
   type Order,
 } from '@/lib/canvas/ops';
 import { presetById } from '@/lib/canvas/pages';
-import { TEMPLATES, blankDoc } from '@/lib/canvas/templates';
+import { canUsePremium } from '@/lib/canvas/plan';
+import { importSvg, startSize } from '@/lib/canvas/svg';
+import { TEMPLATES, blankDoc, templateById } from '@/lib/canvas/templates';
+import { tileElement } from '@/lib/canvas/tile';
 import type { Doc, El, ImageEl, Page, TextEl } from '@/lib/canvas/types';
 import { clamp, uid } from '@/lib/canvas/types';
 
 import { isImageFile, readPhoto } from '~/lib/canvas-export';
 import { loadDoc, saveDoc } from '~/lib/canvas-store';
+import { useSync } from '~/lib/sync/manager';
 
 import { Inspector } from './Inspector';
 import { PrintDialog, SizeDialog } from './Dialogs';
@@ -71,16 +75,30 @@ async function startDoc(id: string, search: URLSearchParams): Promise<Doc> {
   return blankDoc('custom', { w: Number(search.get('w')) || 210, h: Number(search.get('h')) || 297 });
 }
 
+/** An .svg file goes in as a vector drawing, not as a photo. */
+export const isSvgFile = (file: File) => file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+
 const hasContent = (doc: Doc) => doc.pages.some((page) => page.elements.length > 0) || doc.name !== 'Untitled design';
 
 export function CanvasEditor() {
   const { id = 'new' } = useParams();
   const [search] = useSearchParams();
+  const navigate = useNavigate();
+  const sync = useSync();
   const [hist, setHist] = useState<History<Doc> | null>(null);
   const [failed, setFailed] = useState(false);
   const loadedFor = useRef('');
 
   useEffect(() => {
+    // A premium template opened by link on a Free (or signed-out) account goes to its preview and the upgrade offer.
+    const premium = id === 'new' ? templateById(search.get('template')) : undefined;
+    if (premium?.premium) {
+      if (!sync.ready) return;
+      if (!canUsePremium(sync.user?.plan)) {
+        navigate(`/canvas?preview=${premium.id}`, { replace: true });
+        return;
+      }
+    }
     // The route changes from /canvas/new to /canvas/<id> on the first save: that is not a new design.
     if (hist && (loadedFor.current === id || hist.present.id === id)) {
       loadedFor.current = id;
@@ -95,7 +113,7 @@ export function CanvasEditor() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, sync.ready]);
 
   useLayoutEffect(() => {
     const previous = document.body.style.overflow;
@@ -242,9 +260,22 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
 
   const addPhotos = useCallback(
     async (files: File[], at?: { x: number; y: number }) => {
-      const images = files.filter(isImageFile);
+      // SVG files become vector drawings: sanitised, sized from the file, editable and sharp in print.
+      const svgs = files.filter(isSvgFile);
+      for (const [n, file] of svgs.entries()) {
+        try {
+          const imported = importSvg(await file.text());
+          const size = startSize(imported, doc.w, doc.h);
+          const name = file.name.replace(/\.svg$/i, '') || 'SVG';
+          insert(makeSvg({ imported, name, w: size.w, h: size.h }), at ? { x: at.x + n * 4, y: at.y + n * 4 } : undefined);
+        } catch (error) {
+          flash(error instanceof Error ? error.message : 'Could not read that SVG');
+        }
+      }
+      const images = files.filter((file) => isImageFile(file) && !isSvgFile(file));
+      if (svgs.length > 0 && images.length === 0) return;
       if (images.length === 0) {
-        flash('Pick a photo (JPG, PNG or WebP)');
+        flash('Pick a photo (JPG, PNG or WebP) or an SVG');
         return;
       }
       for (const [n, file] of images.entries()) {
@@ -428,8 +459,19 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       onToggleLock: () => selectedId && toggleLock(selectedId),
       onReplaceImage: replaceImage,
       onDone: () => setSelectedId(''),
+      onTile: (count: number, gap: number) => {
+        if (!selectedId) return;
+        const result = tileElement(doc, pi, selectedId, count, gap);
+        if (result.placed === 0) {
+          flash('Too big to tile: make it smaller so more than one fits');
+          return;
+        }
+        apply(() => result.doc);
+        setSelectedId('');
+        flash(count > result.fits ? `Only ${result.fits} fit on the page: placed ${result.placed}` : `${result.placed} on the page`);
+      },
     }),
-    [selectedId, patchById, order, align, duplicate, remove, toggleLock, replaceImage],
+    [selectedId, patchById, order, align, duplicate, remove, toggleLock, replaceImage, doc, pi, apply, flash],
   );
 
   const preset = presetById(doc.presetId);

@@ -71,6 +71,7 @@ export default function RentReceiptScreen() {
     openPreview({
       title: `Rent receipts · ${monthLabel(start)}${months.length > 1 ? ` – ${monthLabel(end)}` : ''}`,
       kind: 'document',
+      official: 'record',
       html: rentReceiptHtml({
         tenant,
         landlord,

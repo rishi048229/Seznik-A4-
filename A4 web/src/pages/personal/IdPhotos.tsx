@@ -101,6 +101,7 @@ export function IdPhotos() {
       html={html}
       fileName={fileName}
       kind="image"
+      official="id"
       canPrint={canPrint}
       emptyHint={mode === 'passport' ? 'Pick a photo to see the sheet.' : 'Add the front or back of the card.'}>
       <Group>

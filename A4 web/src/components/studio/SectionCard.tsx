@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
 import type { StudioSection } from '~/studio/data';
 
@@ -31,15 +32,18 @@ export function SectionCard({ section, delay = 0 }: { section: StudioSection; de
           <span className="caption">{section.caption}</span>
         </header>
         <div className="section-card-grid">
-          {section.items.map((item) => (
-            <Link key={item.key} to={item.to} className="round-tile">
-              <span className="round-badge">
-                <item.icon size={23} strokeWidth={1.9} />
-                {item.tag ? <em className="round-tag">{item.tag}</em> : null}
-              </span>
-              <span className="round-label">{item.label}</span>
-            </Link>
-          ))}
+          {section.items.map((item) => {
+            const Icon = liveIconFor(item);
+            return (
+              <Link key={item.key} to={item.to} className="round-tile">
+                <span className="round-badge">
+                  <Icon size={24} />
+                  {item.tag ? <em className="round-tag">{item.tag}</em> : null}
+                </span>
+                <span className="round-label">{item.label}</span>
+              </Link>
+            );
+          })}
         </div>
       </section>
     </Rise>

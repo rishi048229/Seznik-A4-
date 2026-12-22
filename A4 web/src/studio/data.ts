@@ -15,7 +15,9 @@ import {
   Copy,
   CreditCard,
   Expand,
+  Combine,
   FileLock,
+  FilePen,
   FileText,
   Flame,
   Gift,
@@ -88,6 +90,18 @@ export const HOME_SECTIONS: StudioSection[] = [
       { key: 'label', label: 'Labels', icon: Tag, to: '/labels' },
       { key: 'canvas', label: 'Canvas', icon: Brush, to: '/canvas' },
       { key: 'text', label: 'Notes & QR', icon: QrCode, to: '/notes' },
+    ],
+  },
+  {
+    title: 'PDF & Convert',
+    caption: 'Edit PDFs, Word and photos to PDF',
+    tone: 'sky',
+    items: [
+      { key: 'pdf-edit', label: 'Edit PDF', icon: FilePen, to: '/pdf/edit', tag: 'New' },
+      { key: 'pdf-word', label: 'Word to PDF', icon: FileText, to: '/pdf/word', tag: 'New' },
+      { key: 'pdf-images', label: 'Images to PDF', icon: Images, to: '/pdf/images', tag: 'New' },
+      { key: 'pdf-merge', label: 'Merge PDFs', icon: Combine, to: '/pdf/merge' },
+      { key: 'pdf-all', label: 'All PDF tools', icon: LayoutGrid, to: '/pdf' },
     ],
   },
   {
@@ -180,6 +194,7 @@ export type QuickAction = { key: string; label: string; hint: string; icon: Luci
 export const QUICK_ACTIONS: QuickAction[] = [
   { key: 'document', label: 'PDF & Docs', hint: 'PDF, photos, text files', icon: FileText, to: '/print' },
   { key: 'canvas', label: 'Canvas design', hint: 'Lay out your own page', icon: Brush, to: '/canvas' },
+  { key: 'pdf-tools', label: 'PDF & Convert', hint: 'Edit, sign, Word / images to PDF', icon: FilePen, to: '/pdf' },
   { key: 'photo', label: 'Photo', hint: 'From this device', icon: Image, to: '/print?photo=1' },
   { key: 'bills', label: 'GST bills', hint: 'Invoices, UPI QR', icon: Receipt, to: '/bills' },
   { key: 'shop', label: 'Shop kit', hint: 'Price tags, signs, UPI QR', icon: Store, to: '/shop-kit' },

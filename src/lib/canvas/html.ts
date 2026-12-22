@@ -5,7 +5,8 @@ import { fontDef } from './fonts';
 import { ICON_BY_KEY, strokePath } from './icons';
 import { imageMatrix, isPlain, matrixValues } from './image-matrix';
 import { cellTransform, layoutOnSheet, type SheetMode } from './sheet-layout';
-import type { Doc, El, ImageEl, Page, ShapeEl, TextEl } from './types';
+import { svgMarkup } from './svg';
+import type { Doc, El, ImageEl, Page, ShapeEl, SvgEl, TextEl } from './types';
 
 export type ExportOptions = {
   mode: SheetMode;
@@ -118,6 +119,15 @@ function drawHtml(el: Extract<El, { type: 'draw' }>) {
   return `<div class="el" style="${box(el)}"><svg viewBox="0 0 ${n(el.w)} ${n(el.h)}" width="100%" height="100%" style="overflow:visible;display:block">${paths}</svg></div>`;
 }
 
+/** Imported SVG: drawn inline as vectors, so the printer gets sharp edges at any size. */
+function svgHtml(el: SvgEl) {
+  try {
+    return `<div class="el sv" style="${box(el)}">${svgMarkup(el, { w: '100%', h: '100%' })}</div>`;
+  } catch {
+    return '';
+  }
+}
+
 /** Thinner than ~3 dots and the printer drops the line altogether. */
 const MIN_STROKE_MM = 0.35;
 
@@ -141,7 +151,9 @@ function elementHtml(el: El, ctx: Ctx) {
   if (el.type === 'shape') return shapeHtml(el);
   if (el.type === 'image') return imageHtml(el, ctx);
   if (el.type === 'code') return codeHtml(el);
-  return drawHtml(el);
+  if (el.type === 'svg') return svgHtml(el);
+  if (el.type === 'draw') return drawHtml(el);
+  return '';
 }
 
 function pageHtml(page: Page, doc: Doc, ctx: Ctx) {
@@ -209,11 +221,35 @@ export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOption
     .el.t { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
     .el.ph { background-repeat: no-repeat; background-position: center; }
     .el.cd svg { width: 100%; height: 100%; display: block; }
+    .el.sv svg { width: 100%; height: 100%; display: block; overflow: hidden; }
     .mk { position: absolute; border: 0 solid #000; }
     .cut { position: absolute; border: .15mm dashed #000; }
     ${ctx.css.join('\n')}
   `;
   return wrapPrintHtml(`${defs}${sheets.join('')}`, css);
+}
+
+/** CSS for a page rendered on its own (previews and thumbnails); scope it in a shadow root. */
+const PAGE_CSS = `
+  .pg { position: relative; overflow: hidden; }
+  .pat { position: absolute; left: 0; top: 0; }
+  .el { position: absolute; transform-origin: 50% 50%; }
+  .el.t { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  .el.ph { background-repeat: no-repeat; background-position: center; }
+  .el.cd svg { width: 100%; height: 100%; display: block; }
+  .el.sv svg { width: 100%; height: 100%; display: block; overflow: hidden; }
+`;
+
+/**
+ * One page of the design as HTML (mm units) plus the CSS it needs, exactly as it prints but without
+ * the A4 sheet around it. Used for template thumbnails and previews on the website.
+ */
+export function pageSnippet(doc: Doc, pageIndex: number, assets: ExportAssets = { images: {}, fontCss: '' }) {
+  const ctx: Ctx = { css: [], defs: [], imageClass: new Map(), assets };
+  const page = doc.pages[pageIndex] ?? doc.pages[0];
+  const body = page ? pageHtml(page, doc, ctx) : '';
+  const defs = ctx.defs.length ? `<svg width="0" height="0" style="position:absolute"><defs>${ctx.defs.join('')}</defs></svg>` : '';
+  return { html: `${defs}${body}`, css: `${PAGE_CSS}${assets.fontCss}${ctx.css.join('\n')}` };
 }
 
 export function fontsUsed(doc: Doc) {

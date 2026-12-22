@@ -7,7 +7,8 @@ import { ICON_BY_KEY, strokePath } from '@/lib/canvas/icons';
 import { imageMatrix, isPlain } from '@/lib/canvas/image-matrix';
 import { codeSvg } from '@/lib/canvas/html';
 import type { Box } from '@/lib/canvas/geometry';
-import type { CodeEl, DrawEl, El, ImageEl, Page, ShapeEl, TextEl } from '@/lib/canvas/types';
+import { svgMarkup } from '@/lib/canvas/svg';
+import type { CodeEl, DrawEl, El, ImageEl, Page, ShapeEl, SvgEl, TextEl } from '@/lib/canvas/types';
 
 /* ---------- fonts ---------- */
 
@@ -88,6 +89,22 @@ function useLoaded(src: string) {
   useEffect(() => {
     let alive = true;
     setImg(null);
+    loadImage(src).then(
+      (loaded) => alive && setImg(loaded),
+      () => undefined
+    );
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+  return img;
+}
+
+/** Like useLoaded, but keeps showing the last picture until the new one is ready (no flicker while editing). */
+function useLoadedKeep(src: string) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    let alive = true;
     loadImage(src).then(
       (loaded) => alive && setImg(loaded),
       () => undefined
@@ -237,12 +254,38 @@ function DrawBody({ el }: { el: DrawEl }) {
   return <Path data={data} stroke={el.color} strokeWidth={el.width} lineCap="round" lineJoin="round" />;
 }
 
+/** Pixels per mm the browser rasterises an SVG at: sharp when zoomed in, capped for big ones. */
+function svgPxPerMm(el: SvgEl) {
+  return Math.max(2, Math.min(12, 4000 / Math.max(el.w, el.h, 1)));
+}
+
+/** An imported SVG: the same markup the print page inlines, drawn as a picture of its box. */
+function SvgBody({ el }: { el: SvgEl }) {
+  const k = svgPxPerMm(el);
+  const src = useMemo(() => {
+    try {
+      const markup = svgMarkup(el, { w: Math.round(el.w * k), h: Math.round(el.h * k) });
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+    } catch {
+      return '';
+    }
+    // Moving or turning it does not change the picture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [el.id, el.markup, el.vb, el.w, el.h, el.lockAspect, el.flipX, el.flipY, el.recolor, el.fillAll, el.strokeAll, el.strokeMm, el.mono, el.invert, el.outline, el.crop, k]);
+  const img = useLoadedKeep(src || 'data:,');
+  if (!src) return <Rect width={el.w} height={el.h} stroke="#c93d26" strokeWidth={0.5} dash={[2, 1.5]} fill="rgba(201,61,38,0.06)" />;
+  if (!img) return null;
+  return <KImage image={img} width={el.w} height={el.h} />;
+}
+
 function Body({ el }: { el: El }) {
   if (el.type === 'text') return <TextBody el={el} />;
   if (el.type === 'shape') return <ShapeBody el={el} />;
   if (el.type === 'image') return <ImageBody el={el} />;
   if (el.type === 'code') return <CodeBody el={el} />;
-  return <DrawBody el={el} />;
+  if (el.type === 'svg') return <SvgBody el={el} />;
+  if (el.type === 'draw') return <DrawBody el={el} />;
+  return null;
 }
 
 /**

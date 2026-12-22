@@ -1,0 +1,120 @@
+/* Tattoo studio (Tattoos, Stencil, TattooDetail, TattooClients, TattooPapers, TattooPaper). Dark ink look. */
+.ink-page { display: grid; gap: 22px; }
+
+/* ---- Hero ---- */
+.ink-hero {
+  position: relative; overflow: hidden; border-radius: 30px; padding: clamp(22px, 4vw, 40px);
+  color: #f4efe9; background:
+    radial-gradient(520px 260px at 92% 10%, rgba(255, 120, 92, 0.32), transparent 70%),
+    radial-gradient(420px 240px at 0% 100%, rgba(122, 92, 255, 0.22), transparent 70%),
+    linear-gradient(160deg, #17141a 0%, #0c0b0e 100%);
+  box-shadow: 0 22px 50px rgba(10, 8, 12, 0.35);
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 18px; align-items: center;
+}
+@media (max-width: 760px) { .ink-hero { grid-template-columns: minmax(0, 1fr); } .ink-hero-art { display: none; } }
+.ink-eyebrow { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #ff9f86; }
+.ink-hero h1 { margin: 6px 0 8px; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.02; letter-spacing: -0.03em; font-weight: 800; }
+.ink-hero p.lead { margin: 0; color: #c9c0b8; font-size: 15.5px; line-height: 1.5; max-width: 520px; }
+.ink-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ink-stat { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); font-size: 12.5px; font-weight: 600; color: #efe6de; }
+.ink-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.ink-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 14px; font-weight: 700; font-size: 15px; border: 1px solid transparent; transition: transform 0.15s, background 0.2s; }
+.ink-btn:hover { transform: translateY(-1px); }
+.ink-btn-hot { background: linear-gradient(135deg, #ff7a5c, #e24a6a); color: #fff; box-shadow: 0 10px 26px rgba(226, 74, 106, 0.35); }
+.ink-btn-ghost { background: rgba(255, 255, 255, 0.08); color: #f4efe9; border-color: rgba(255, 255, 255, 0.16); }
+.ink-hero-art { justify-self: center; width: min(300px, 100%); aspect-ratio: 1; position: relative; }
+.ink-hero-art svg { width: 100%; height: 100%; overflow: visible; }
+.ink-needle { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #ff7a5c; box-shadow: 0 0 18px 6px rgba(255, 122, 92, 0.55); }
+
+/* ---- Tool tiles ---- */
+.ink-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 980px) { .ink-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ink-tools > div { display: grid; }
+.ink-tool {
+  position: relative; display: grid; gap: 4px; align-content: start; padding: 16px; min-height: 132px; border-radius: 22px;
+  background: linear-gradient(160deg, #1d1a20, #121014); color: #f1ebe5; border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 8px 22px rgba(12, 10, 14, 0.22); text-align: left; overflow: hidden; transition: transform 0.18s, box-shadow 0.2s;
+}
+.ink-tool:hover { transform: translateY(-3px); box-shadow: 0 16px 34px rgba(12, 10, 14, 0.32); }
+.ink-tool b { font-size: 15px; }
+.ink-tool span.caption { color: #a99f97; font-size: 12.5px; line-height: 1.35; }
+.ink-tool-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 8px; color: #fff; }
+.ink-tool .glow { position: absolute; right: -30px; top: -30px; width: 110px; height: 110px; border-radius: 50%; filter: blur(26px); opacity: 0.45; pointer-events: none; }
+.ink-tool .badge { position: absolute; top: 12px; right: 12px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #ffcfbf; }
+
+/* ---- Flash library ---- */
+.ink-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ink-section-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+.ink-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
+.ink-quick button { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-weight: 700; font-size: 13px; }
+.ink-quick button[aria-pressed='true'] { background: #16131a; color: #fff; border-color: #16131a; }
+.ink-flash { position: relative; }
+.ink-flash .flash-tile { width: 100%; }
+.ink-print { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: #16131a; color: #fff; font-size: 11.5px; font-weight: 700; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; }
+.ink-flash:hover .ink-print, .ink-flash:focus-within .ink-print { opacity: 1; transform: none; }
+@media (hover: none) { .ink-print { opacity: 1; transform: none; } }
+
+/* ---- Stencil maker ---- */
+.ink-stage { position: relative; border-radius: 22px; background: #fff; border: 1px solid var(--border); min-height: 240px; display: grid; place-items: center; overflow: hidden; }
+.ink-stage img { max-width: 100%; max-height: 52vh; object-fit: contain; display: block; }
+.ink-stage.mirrored img { transform: scaleX(-1); }
+.ink-stage .stencil-working { position: absolute; top: 12px; right: 12px; }
+.ink-stage-tag { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; background: #16131a; color: #fff; font-size: 12px; font-weight: 700; }
+.ink-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ink-range { display: grid; gap: 6px; }
+.ink-range header { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; }
+.ink-range input[type='range'] { width: 100%; accent-color: #e24a6a; }
+.ink-meter { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.ink-meter i { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; position: relative; }
+.ink-meter i::after { content: ''; position: absolute; inset: 0; width: var(--fill); background: linear-gradient(90deg, #2c2730, #e24a6a); }
+.ink-places { display: flex; flex-wrap: wrap; gap: 6px; }
+.ink-places button { display: grid; gap: 0; min-width: 70px; padding: 6px 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); text-align: center; }
+.ink-places button b { font-size: 13px; }
+.ink-places button small { font-size: 11px; color: var(--text-2); }
+.ink-places button[aria-pressed='true'] { background: #16131a; border-color: #16131a; color: #fff; }
+.ink-places button[aria-pressed='true'] small { color: #d9cfc7; }
+.ink-size { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ink-size input { width: 90px; min-height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; font-size: 16px; font-weight: 700; }
+.ink-callout { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: #1b171d; color: #efe6de; font-size: 13.5px; line-height: 1.45; }
+.ink-callout svg { flex: none; margin-top: 2px; color: #ff9f86; }
+.ink-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 520px) { .ink-presets { grid-template-columns: minmax(0, 1fr); } }
+.ink-preset { display: grid; gap: 3px; text-align: left; padding: 12px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); }
+.ink-preset b { font-size: 14.5px; }
+.ink-preset small { color: var(--text-2); font-size: 12px; line-height: 1.35; }
+.ink-preset .heat { display: flex; gap: 2px; margin-top: 4px; }
+.ink-preset .heat i { width: 9px; height: 9px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
+.ink-preset .heat i.on { background: #e24a6a; border-color: #e24a6a; }
+.ink-preset[aria-pressed='true'] { border-color: #16131a; box-shadow: inset 0 0 0 1px #16131a; background: var(--surface-2); }
+
+/* ---- Clients ---- */
+.ink-clients { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 900px) { .ink-clients { grid-template-columns: minmax(0, 1fr); } }
+.ink-list { display: grid; gap: 8px; }
+.ink-session { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); text-align: left; width: 100%; }
+.ink-session[aria-pressed='true'] { border-color: #16131a; box-shadow: inset 0 0 0 1px #16131a; }
+.ink-date { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 14px; background: #16131a; color: #fff; line-height: 1; }
+.ink-date b { font-size: 18px; }
+.ink-date small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: #ffb3a1; }
+.ink-session .who { display: grid; gap: 2px; min-width: 0; }
+.ink-session .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ink-session .who span { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ink-status { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; background: var(--surface-2); }
+.ink-status.booked { background: var(--sun); color: var(--sun-text); }
+.ink-status.done { background: var(--mint); color: var(--green-text); }
+.ink-status.touch-up { background: var(--lilac); color: var(--lilac-text); }
+.ink-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) { .ink-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.ink-docs { display: flex; flex-wrap: wrap; gap: 8px; }
+.ink-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 26px 16px; border-radius: 22px; border: 1px dashed var(--border-strong); color: var(--text-2); }
+.ink-health { display: grid; gap: 6px; }
+.ink-health-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13.5px; }
+.ink-yn { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.ink-yn button { min-width: 44px; min-height: 34px; padding: 0 8px; font-size: 13px; font-weight: 700; background: var(--surface); border: 0; }
+.ink-yn button + button { border-left: 1px solid var(--border); }
+.ink-yn button[aria-pressed='true'] { background: #16131a; color: #fff; }
+.ink-lines { display: grid; gap: 8px; }
+.ink-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 6px; }
+.ink-line input { min-height: 42px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; font-size: 15px; }
+
+@media (prefers-reduced-motion: reduce) { .ink-tool, .ink-btn, .ink-print { transition: none; } }

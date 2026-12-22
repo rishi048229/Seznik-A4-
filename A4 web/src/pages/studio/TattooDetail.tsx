@@ -1,9 +1,11 @@
-import { Heart, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Heart, Minus, Plus, Sparkles, Trash2, WandSparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { wrapPrintHtml } from '@/lib/documents/html';
-import { EditorPage, Group, PageHead, Segmented, Toggle } from '~/components/ui';
+import { MIRROR_EXPLAINER, STENCIL_PAPER_STEPS, stencilPreset, type StencilPaperPresetId } from '@/lib/tattoos/paper-presets';
+import { PLACEMENTS, placementFor, sizeHint } from '@/lib/tattoos/placements';
+import { EditorPage, Group, PageHead, Segmented, Toggle, useStoredState } from '~/components/ui';
 import { loadImage, makeStencil, toCanvas } from '~/lib/stencil';
 import {
   findTattoo,
@@ -17,28 +19,18 @@ import {
   useFavorites,
 } from '~/lib/tattoos';
 import { confirm } from '~/lib/dialog';
+import { PresetPicker } from './tattoo-ui';
+import './tattoo.css';
 
 type Use = 'stencil' | 'temporary';
 type Lines = 'drawn' | 'bold' | 'outline';
 
-const STENCIL_STEPS = [
-  'Load thermal stencil paper (purple carbon sheet). Take off the tissue layer.',
-  'Print. Keep “Mirror” off unless your stencil comes out reversed.',
-  'Clean and shave the skin, then apply stencil solution.',
-  'Press the purple side on the skin, smooth it, and peel off slowly. Let it dry before tattooing.',
-];
+const STENCIL_STEPS = STENCIL_PAPER_STEPS;
 const TEMPORARY_STEPS = [
   'Print on temporary tattoo transfer paper. The page is mirrored for you.',
   'Cut around the design, leaving a small border.',
   'Peel the clear film and press the design onto clean, dry skin.',
   'Hold a wet cloth on it for 30 seconds, then peel slowly.',
-];
-const PLACEMENTS = [
-  { label: 'Finger', cm: 2 },
-  { label: 'Wrist', cm: 5 },
-  { label: 'Forearm', cm: 9 },
-  { label: 'Shoulder', cm: 13 },
-  { label: 'Back', cm: 18 },
 ];
 
 const processed = new Map<string, Promise<string>>();
@@ -63,12 +55,16 @@ export function TattooDetail() {
   const mine = useCustomTattoos();
   const favorites = useFavorites();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const design = findTattoo(id, mine);
   const [use, setUse] = useState<Use>('stencil');
-  const [widthCm, setWidthCm] = useState(9);
+  // ?cm=9 from the library's quick print size.
+  const [widthCm, setWidthCm] = useState(() => Math.min(19, Math.max(2, Math.round(Number(params.get('cm')) || 9))));
+  const [presetId, setPresetId] = useStoredState<StencilPaperPresetId>('tattoo.preset', 'standard');
   const [count, setCount] = useState(1);
   const [lines, setLines] = useState<Lines>('drawn');
-  const [mirrorStencil, setMirrorStencil] = useState(false);
+  // Mirror ON for stencil transfers (remembered: some papers need it off, see the test strip).
+  const [mirrorStencil, setMirrorStencil] = useStoredState<boolean>('tattoo.mirror', true);
   const [cutLines, setCutLines] = useState(true);
   const [image, setImage] = useState<{ key: string; uri: string } | null>(null);
   const [error, setError] = useState('');
@@ -127,6 +123,7 @@ export function TattooDetail() {
       html={html}
       fileName={`${design.name} · ${widthCm} cm`}
       kind="tattoo"
+      printOptions={use === 'stencil' ? { density: stencilPreset(presetId).density, paper: 'tattoo' } : undefined}
       canPrint={ready}
       emptyHint={error || 'Preparing the lines…'}>
       <div className="glass-card" style={{ padding: 16, display: 'grid', gap: 12, justifyItems: 'center' }}>
@@ -137,6 +134,9 @@ export function TattooDetail() {
           <button type="button" className="btn btn-ghost btn-sm fav-btn" aria-pressed={favorite} onClick={() => toggleFavorite(design.id)}>
             <Heart size={16} fill={favorite ? 'currentColor' : 'none'} /> {favorite ? 'Saved' : 'Save to Yours'}
           </button>
+          <Link to={`/tattoo/stencil?design=${encodeURIComponent(design.id)}`} className="btn btn-ghost btn-sm">
+            <WandSparkles size={16} /> Stencil maker
+          </Link>
           {design.custom ? (
             <button
               type="button"
@@ -175,16 +175,16 @@ export function TattooDetail() {
             <Plus size={18} />
           </button>
         </div>
-        <div className="placements">
-          {PLACEMENTS.map((place) => (
-            <button key={place.label} type="button" className="place" aria-pressed={widthCm === place.cm} onClick={() => setWidthCm(place.cm)}>
+        <div className="ink-places" role="group" aria-label="Placement">
+          {PLACEMENTS.filter((place) => place.cm <= 19).map((place) => (
+            <button key={place.id} type="button" aria-pressed={widthCm === place.cm} onClick={() => setWidthCm(place.cm)}>
               <b>{place.label}</b>
               <small>{place.cm} cm</small>
             </button>
           ))}
         </div>
         <p className="caption">
-          {widthCm} × {widthCm} cm at most. The design keeps its shape.
+          {widthCm} × {widthCm} cm at most. The design keeps its shape. {sizeHint(placementFor(widthCm), widthCm)}. Bigger than 19 cm? Open it in the stencil maker to split it across sheets.
         </p>
       </Group>
 
@@ -208,7 +208,11 @@ export function TattooDetail() {
 
       <Group title="Paper">
         {use === 'stencil' ? (
-          <Toggle label="Mirror (turn on if lettering comes out backwards)" checked={mirrorStencil} onChange={setMirrorStencil} />
+          <>
+            <PresetPicker value={presetId} onChange={setPresetId} />
+            <Toggle label="Mirror for transfer" checked={mirrorStencil} onChange={setMirrorStencil} />
+            <p className="caption">{MIRROR_EXPLAINER}</p>
+          </>
         ) : (
           <p className="caption">Temporary tattoos are always mirrored, so they read the right way on skin.</p>
         )}

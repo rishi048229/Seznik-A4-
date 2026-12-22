@@ -19,6 +19,8 @@ export type PrintSettings = {
   orientation: 'portrait' | 'landscape';
   mirrored: boolean;
   feed: 'short' | 'normal' | 'long';
+  /** Exact SDK density 0–15, overriding `quality` (tattoo stencil paper presets). */
+  heat?: number;
 };
 
 export type SettingsGroup = 'document' | 'photo' | 'tattoo';
@@ -75,7 +77,10 @@ export function nativePrintOptions(settings: PrintSettings) {
     mirrored: settings.mirrored,
     landscape: settings.orientation === 'landscape',
     // SDK density for the A80: 0–4 light, 5–9 normal, 10–15 dark.
-    density: settings.quality === 'draft' ? 2 : settings.quality === 'standard' ? 7 : 12,
+    density:
+      typeof settings.heat === 'number'
+        ? Math.min(15, Math.max(0, Math.round(settings.heat)))
+        : settings.quality === 'draft' ? 2 : settings.quality === 'standard' ? 7 : 12,
     // PrinterConstantPool.PaperType: 0 gap (labels), 1 continuous, 2 black mark, 3 tattoo.
     paperType: { label: 0, roll: 1, blackmark: 2, tattoo: 3 }[settings.paper],
     dither: settings.content === 'photo',

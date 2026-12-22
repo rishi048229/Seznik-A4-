@@ -8,8 +8,8 @@ import { describe, expect, test } from 'vitest';
 const backend = join(__dirname, '..', '..');
 const appSource = join(backend, '..', 'src', 'lib', 'bills', 'gst.ts');
 
-describe('shared bill code', () => {
-  test.skipIf(!existsSync(appSource))('server/shared/bills matches src/lib/bills', () => {
+describe('shared app code (bills, canvas)', () => {
+  test.skipIf(!existsSync(appSource))('server/shared matches src/lib (bills and canvas)', () => {
     const r = spawnSync(process.execPath, [join(backend, 'scripts', 'sync-shared.mjs'), '--check'], { cwd: backend, encoding: 'utf8' });
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);

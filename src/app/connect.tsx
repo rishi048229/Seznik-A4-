@@ -12,6 +12,7 @@ import { Segmented, SettingGroup, controlStyles } from '@/components/print-contr
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { ThermalPaperCard } from '@/components/thermal-notice';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { nativePrintOptions, loadPrintSettings } from '@/lib/printer/settings';
@@ -357,6 +358,9 @@ export default function ConnectScreen() {
       ) : null}
 
       <RemotePrintSettings />
+
+      {/* Printer help: thermal paper is not permanent (same notice as before official prints). */}
+      <ThermalPaperCard />
     </Screen>
   );
 }
@@ -527,7 +531,7 @@ function statusLine(state: RadarState, found: number, name: string | null) {
 function showHelp() {
   Alert.alert(
     "Can't find your printer?",
-    '1. Turn the printer on and wait for its light.\n2. Keep it within 2 metres of the phone.\n3. Make sure no other phone is connected to it.\n4. Pair it once in the phone’s Bluetooth settings, then come back.'
+    '1. Turn the printer on and wait for its light.\n2. Keep it within 2 metres of the phone.\n3. Make sure no other phone is connected to it.\n4. Pair it once in the phone’s Bluetooth settings, then come back.\n\nGood to know: thermal prints fade with time, heat, light and plastic sleeves. For papers you must keep, use Seznik long-life paper or make a photocopy.'
   );
 }
 

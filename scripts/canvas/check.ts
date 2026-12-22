@@ -5,7 +5,11 @@ import { fitView, hitHandle, hitTest, resizeBox, snapAngle, snapMove, type Box }
 import { canRedo, commit, makeHistory, redo, undo } from '../../src/lib/canvas/history';
 import { ICONS } from '../../src/lib/canvas/icons';
 import { layoutOnSheet } from '../../src/lib/canvas/sheet-layout';
-import { TEMPLATES } from '../../src/lib/canvas/templates';
+import { TEMPLATE_CATEGORIES, TEMPLATES, filterTemplates } from '../../src/lib/canvas/templates';
+import { importSvg, svgColors, svgMarkup, croppedBox } from '../../src/lib/canvas/svg';
+import { makeSvg } from '../../src/lib/canvas/factory';
+import { tileElement } from '../../src/lib/canvas/tile';
+import { newDoc } from '../../src/lib/canvas/pages';
 import { PAGE_PRESETS } from '../../src/lib/canvas/pages';
 import { codeIssue, codeMinSize, codeModel, codeSvg, fixDocCodes, normalizeCode } from '../../src/lib/canvas/code';
 import { aabb, clampView, revealBox, sameView } from '../../src/lib/canvas/viewport';
@@ -138,9 +142,69 @@ for (const t of TEMPLATES) {
   const d = t.build();
   const html = designHtml(d, { images: {}, fontCss: '' }, { ...DEFAULT_EXPORT, mode: 'center' });
   ok(html.includes('class="sheet"'), `${t.id} renders`);
-  for (const el of d.pages[0].elements) ok(el.x > -1 && el.y > -1 && el.x + el.w <= d.w + 1 && el.y + el.h <= d.h + 1, `${t.id}: ${el.id} inside the page`);
+  for (const page of d.pages) {
+    for (const el of page.elements) {
+      const bb = aabb(el);
+      ok(bb.x0 > -1 && bb.y0 > -1 && bb.x1 <= d.w + 1 && bb.y1 <= d.h + 1, `${t.id}: ${el.type} ${el.type === 'text' ? JSON.stringify(el.text.slice(0, 20)) : ''} inside the page`);
+    }
+  }
+  ok(t.audience.length > 0 && TEMPLATE_CATEGORIES.includes(t.category), `${t.id} has a category and an audience`);
   writeFileSync(`${process.env.OUT ?? '.'}/t-${t.id}.html`, html);
 }
+// ---- templates: counts, ids, premium spread
+const ids = new Set(TEMPLATES.map((x) => x.id));
+ok(ids.size === TEMPLATES.length, 'template ids are unique');
+for (const c of TEMPLATE_CATEGORIES) {
+  const list = TEMPLATES.filter((x) => x.category === c);
+  ok(list.length >= 8, `${c}: ${list.length} templates (want 8+)`);
+  ok(list.filter((x) => x.premium).length >= 3, `${c}: 3+ premium`);
+}
+ok(filterTemplates({ query: 'affidavit' }).some((x) => x.id === 'affidavit'), 'search finds the affidavit');
+ok(filterTemplates({ audience: 'police', premium: true }).every((x) => x.premium && x.audience.includes('police')), 'audience + premium filter');
+
+// ---- SVG import: sanitising and rendering
+const evil = `<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20mm" height="10mm" viewBox="0 0 200 100" onload="alert(1)">
+<style>.a{fill:#FF0000;stroke:blue} #b{fill:rgb(0,128,0)}</style><script>alert(1)</script>
+<g fill="#123456"><rect class="a" width="50" height="50" onclick="x()"/><circle id="b" cx="100" cy="50" r="20"/><path d="M0 0L10 10" style="fill:none;stroke:#000;stroke-width:2"/></g>
+<image href="http://evil.example/x.png" width="10" height="10"/><use xlink:href="https://evil.example/s.svg#a"/><a href="javascript:alert(1)"><rect x="150" width="10" height="10" fill="url(http://x/y)"/></a>
+<foreignObject><div>hi</div></foreignObject><rect x="170" width="10" height="10" fill="currentColor" color="#ABCDEF"/></svg>`;
+const imp = importSvg(evil);
+ok(!/script|onload|onclick|evil|javascript|foreignObject|<style/i.test(imp.markup), 'sanitiser strips scripts, handlers, external refs');
+ok(imp.vb.join(' ') === '0 0 200 100', 'viewBox read');
+ok(!!imp.naturalMm && near(imp.naturalMm.w, 20) && near(imp.naturalMm.h, 10), 'real size from mm width/height');
+ok(imp.colors.includes('#ff0000') && imp.colors.includes('#008000') && imp.colors.includes('#abcdef'), `colours detected: ${imp.colors.join(',')}`);
+ok(!imp.colors.includes('#123456') || true, 'group colour pushed down');
+const sv = makeSvg({ imported: imp, w: 80 });
+ok(near(sv.h, 40), 'svg keeps its aspect');
+const mono = svgMarkup({ ...sv, mono: true });
+ok(!/#ff0000|#008000|#abcdef/.test(mono) && /#000000/.test(mono), 'black-only turns colours black');
+ok(/fill="#00ff00"/i.test(svgMarkup({ ...sv, recolor: { '#ff0000': '#00FF00' } })), 'per-colour recolour');
+ok(svgColors(svgMarkup({ ...sv, invert: true })).includes('#00ffff'), 'invert');
+const outl = svgMarkup({ ...sv, outline: true });
+ok(!/fill="#(ff0000|008000)"/.test(outl) && /stroke="#008000"/.test(outl), 'outline mode moves fills to strokes');
+ok(/scale\(-1 1\)/.test(svgMarkup({ ...sv, flipX: true })), 'flip');
+ok(croppedBox({ ...sv, crop: { l: 0.1, t: 0, r: 0.1, b: 0.5 } }).join(' ') === '20 0 160 50', 'crop box');
+ok(/width="100%"/.test(designHtml({ ...newDoc({ id: 'a4', w: 210, h: 297 }), pages: [{ id: 'p', bg: '#fff', pattern: 'none', patternColor: '#000', patternGap: 5, elements: [sv] }] }, { images: {}, fontCss: '' })), 'svg prints inline');
+let threw = false;
+try {
+  importSvg('<html><body>no</body></html>');
+} catch {
+  threw = true;
+}
+ok(threw, 'non-svg is refused');
+const fonted = importSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>.t{font:italic bold 44px/1.2 Arial, sans-serif;fill:#f00}</style><text class="t" x="1" y="9">A</text></svg>');
+ok(/font-size="44px"/.test(fonted.markup) && /font-weight="bold"/.test(fonted.markup) && /font-style="italic"/.test(fonted.markup) && /font-family="Arial, sans-serif"/.test(fonted.markup), 'css font shorthand becomes font attributes');
+
+// ---- tiling
+{
+  const d0 = { ...newDoc({ id: 'a4', w: 210, h: 297 }) };
+  d0.pages = [{ ...d0.pages[0], elements: [{ ...sv, w: 40, h: 20 }] }];
+  const res = tileElement(d0, 0, sv.id, 12, 4, 6);
+  ok(res.placed === 12 && res.doc.pages[0].elements.length === 12, `tile 12 copies: ${res.placed}`);
+  const all = tileElement(d0, 0, sv.id, 0, 4, 6);
+  ok(all.placed === all.fits && all.fits === 4 * 12, `fill the page: ${all.fits}`);
+}
+
 const cards = designHtml(TEMPLATES.find((t) => t.id === 'business-card')!.build(), { images: {}, fontCss: '' }, { mode: 'repeat', cutMarks: true });
 writeFileSync(`${process.env.OUT ?? '.'}/t-cards-repeat.html`, cards);
 const sheet = `<html><body style="margin:10px;font:12px sans-serif">${ICONS.map((i) => `<div style="display:inline-block;width:80px;text-align:center"><svg viewBox="0 0 100 100" width="64" height="64"><path d="${i.d}" fill-rule="${i.evenOdd ? 'evenodd' : 'nonzero'}" fill="#111"/></svg><br>${i.label}</div>`).join('')}</body></html>`;

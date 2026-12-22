@@ -14,6 +14,7 @@ import { LevelPicker, Segmented, SettingGroup, Stepper, ToggleRow, controlStyles
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { useThermalNotice } from '@/components/thermal-notice';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { getPreview } from '@/lib/preview-session';
 import { printer } from '@/lib/printer';
@@ -50,8 +51,8 @@ const PRESETS: { value: Preset; label: string; hint: string; icon: 'document-tex
 ];
 
 const PRESET_SETTINGS: Record<Preset, Partial<PrintSettings>> = {
-  document: { content: 'text', quality: 'standard', paper: 'roll', mirrored: false },
-  photo: { content: 'photo', quality: 'best', paper: 'roll', mirrored: false },
+  document: { content: 'text', quality: 'standard', paper: 'roll', mirrored: false, heat: undefined },
+  photo: { content: 'photo', quality: 'best', paper: 'roll', mirrored: false, heat: undefined },
   tattoo: { content: 'text', quality: 'best', paper: 'tattoo', mirrored: true },
 };
 
@@ -69,6 +70,7 @@ export default function PreviewScreen() {
   const [more, setMore] = useState(false);
   const [printing, setPrinting] = useState<{ page: number; total: number } | null>(null);
   const status = usePrinterStatus();
+  const notice = useThermalNotice();
   const native = isThermalPrinterAvailable();
   const renderToken = useRef(0);
   const isPrinting = printing !== null;
@@ -181,6 +183,8 @@ export default function PreviewScreen() {
       Alert.alert('One moment', 'The page is still being prepared. Try again in a second.');
       return;
     }
+    // Official papers (and the very first print) get the "thermal prints fade" notice first.
+    if (!(await notice.ask(payload.official, payload.officialMeta))) return;
     setPrinting({ page: 0, total: selectedPages });
     try {
       await savePrintSettings(group, settings);
@@ -260,6 +264,7 @@ export default function PreviewScreen() {
 
   return (
     <Screen title={payload.title} eyebrow="Print preview" tabBar={false} backdrop="flat" footer={footer}>
+      {notice.element}
       {!status.connected ? (
         <Banner
           icon="bluetooth"
@@ -344,7 +349,7 @@ export default function PreviewScreen() {
           {more ? (
             <Animated.View entering={FadeInDown.duration(220)} layout={LinearTransition.duration(220)} style={controlStyles.card}>
               <SettingGroup title="Print quality" note="Darker prints use more battery. Print speed is set by the printer.">
-                <Segmented options={QUALITY_OPTIONS} value={settings.quality} onChange={(quality) => update({ quality })} />
+                <Segmented options={QUALITY_OPTIONS} value={settings.quality} onChange={(quality) => update({ quality, heat: undefined })} />
               </SettingGroup>
               <SettingGroup title="What's on the page">
                 <Segmented options={CONTENT_OPTIONS} value={settings.content} onChange={(content) => update({ content })} />

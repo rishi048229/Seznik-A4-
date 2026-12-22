@@ -31,7 +31,7 @@ function Editor({ id }: { id: string }) {
   const set = (key: string) => (value: string) => setValues((previous) => ({ ...previous, [key]: value }));
 
   return (
-    <EditorPage title={doc.title} caption={doc.hint} back="/agreements" html={html} fileName={doc.title} kind="agreement">
+    <EditorPage title={doc.title} caption={doc.hint} back="/agreements" html={html} fileName={doc.title} kind="agreement" official="legal">
       {sections.map((section) => {
         const fields = doc.fields.filter((field) => field.section === section);
         const count = filledCount(fields.map((field) => values[field.key]));

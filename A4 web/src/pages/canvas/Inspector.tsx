@@ -26,6 +26,7 @@ import type { El, ImageMode, QrLevel } from '@/lib/canvas/types';
 import { SYMBOLOGIES, sampleValue, type Symbology } from '@/lib/printables/barcodes';
 
 import { Field, IconBtn, NumberBox, Seg, Slider, Swatches } from './controls';
+import { SvgSections } from './SvgPanel';
 
 export type InspectorActions = {
   patch: (patch: Partial<El>, key?: string) => void;
@@ -36,6 +37,8 @@ export type InspectorActions = {
   onToggleLock: () => void;
   onReplaceImage: () => void;
   onDone: () => void;
+  /** Lays copies of the element out on its page (count 0 = as many as fit). */
+  onTile?: (count: number, gap: number) => void;
 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -63,7 +66,7 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
   return (
     <div className="cv-inspector">
       <div className="cv-inspector-head">
-        <b>{el.type === 'shape' ? 'Shape' : el.type === 'draw' ? 'Drawing' : el.type[0].toUpperCase() + el.type.slice(1)}</b>
+        <b>{el.type === 'shape' ? 'Shape' : el.type === 'draw' ? 'Drawing' : el.type === 'svg' ? `SVG${el.name ? ` · ${el.name}` : ''}` : el.type[0].toUpperCase() + el.type.slice(1)}</b>
         <span className="cv-actions">
           <IconBtn label="Duplicate" onClick={actions.onDuplicate}>
             <Copy size={16} />
@@ -241,6 +244,8 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
           </Section>
         ) : null}
 
+        {el.type === 'svg' ? <SvgSections el={el} patch={patch} onTile={actions.onTile} /> : null}
+
         {el.type === 'draw' ? (
           <Section title="Pen">
             <Field label="Colour">
@@ -288,8 +293,8 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
           <div className="cv-nums">
             <NumberBox label="X" value={el.x} unit="mm" onChange={(x) => patch({ x }, 'x')} />
             <NumberBox label="Y" value={el.y} unit="mm" onChange={(y) => patch({ y }, 'y')} />
-            <NumberBox label="W" value={el.w} unit="mm" min={1} onChange={(w) => patch({ w: Math.max(1, w) }, 'w')} />
-            {el.type !== 'text' ? <NumberBox label="H" value={el.h} unit="mm" min={1} onChange={(h) => patch({ h: Math.max(1, h) }, 'h')} /> : null}
+            {el.type !== 'svg' ? <NumberBox label="W" value={el.w} unit="mm" min={1} onChange={(w) => patch({ w: Math.max(1, w) }, 'w')} /> : null}
+            {el.type !== 'text' && el.type !== 'svg' ? <NumberBox label="H" value={el.h} unit="mm" min={1} onChange={(h) => patch({ h: Math.max(1, h) }, 'h')} /> : null}
             <NumberBox label="Turn" value={el.rot} unit="°" step={1} onChange={(rot) => patch({ rot: ((rot % 360) + 360) % 360 }, 'rot')} />
           </div>
         </Section>

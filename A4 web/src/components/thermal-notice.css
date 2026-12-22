@@ -1,0 +1,19 @@
+/* Thermal-paper notice (components/ThermalNotice.tsx). Uses the dialog base classes from styles.css. */
+.tn-card { width: min(460px, 100%); gap: 14px; }
+.tn-body { display: grid; gap: 8px; }
+.tn-icon { width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; background: var(--sun); color: var(--sun-text); }
+.tn-icon svg { animation: tn-tick 4s ease-in-out infinite; transform-origin: 50% 50%; }
+@keyframes tn-tick { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 92% { transform: rotate(10deg); } }
+.tn-kind { margin: 2px 0 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sun-text); }
+.tn-title { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
+.tn-message { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+.tn-tips { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 4px; }
+.tn-tips li { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-2); }
+.tn-tips svg { color: var(--green-ink); flex: none; }
+.tn-check { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; cursor: pointer; }
+.tn-check input { width: 20px; height: 20px; accent-color: var(--green-ink); flex: none; }
+.tn-actions { display: grid; gap: 8px; }
+.tn-later { justify-self: center; }
+.tn-inline { display: grid; gap: 12px; padding: 16px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); }
+.tn-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .tn-icon svg { animation: none; } }

@@ -1,4 +1,5 @@
 import type { PrintSettings } from '@/lib/printer/settings';
+import type { OfficialHint, OfficialMeta } from '@/lib/printer/thermal-notice';
 import type { PrintKind } from '@/lib/printer/types';
 
 export type PreviewPayload = {
@@ -11,6 +12,10 @@ export type PreviewPayload = {
   pageCount?: number;
   /** Print settings to start from for this item (e.g. Scan → sharp text). */
   preset?: Partial<PrintSettings>;
+  /** Official papers (legal, certificates, ID photos…) get the "thermal prints fade" notice before printing. */
+  official?: OfficialHint;
+  /** Template / design metadata (audience, category) the notice reads when there is no explicit hint. */
+  officialMeta?: OfficialMeta | null;
 };
 
 let current: PreviewPayload | null = null;

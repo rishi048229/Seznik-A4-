@@ -124,7 +124,8 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
   const sh = selected?.h ?? 1;
   const sr = selected?.rot ?? 0;
   const locked = !!selected?.locked;
-  const fixedShape = selected?.type === 'code' && selected.kind === 'qr';
+  // Corner handles only (they scale evenly): square QR codes and SVGs that keep their proportions.
+  const fixedShape = (selected?.type === 'code' && selected.kind === 'qr') || (selected?.type === 'svg' && selected.lockAspect !== false);
 
   useEffect(() => {
     geos.set(page.elements.map(toGeo));

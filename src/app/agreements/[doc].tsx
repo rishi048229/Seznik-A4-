@@ -97,6 +97,7 @@ function AgreementForm({ doc }: { doc: AgreementDoc }) {
     openPreview({
       title: `${doc.title}${name ? ` · ${name}` : ''}`,
       kind: 'document',
+      official: 'legal',
       html: agreementHtml(doc, values, { style, stampSpace: doc.stamp && stamp, signatureHtml }),
       preset: { content: 'text' },
     });

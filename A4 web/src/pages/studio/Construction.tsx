@@ -185,6 +185,7 @@ export function Construction() {
       html={html || '<!DOCTYPE html><html><body></body></html>'}
       fileName={`${title.trim() || baseName} plan`}
       kind="document"
+      official="government"
       canPrint={Boolean(html) && !loading}
       emptyHint={loading ? 'Opening the drawing…' : 'Pick a plan to see the sheets.'}>
       {pickers}

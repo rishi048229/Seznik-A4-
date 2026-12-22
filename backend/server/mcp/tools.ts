@@ -11,6 +11,17 @@ import type { Scope, Principal } from './auth';
 import { SCOPE_TEXT } from './auth';
 import { BILL, TYPE_LABEL, findDocument, normalizeBill } from './documents';
 import {
+  DESIGN,
+  THERMAL_NOTE,
+  createDocumentInput,
+  createFromTemplateInput,
+  findDesign,
+  listTemplatesInput,
+  runCreateDocument,
+  runCreateFromTemplate,
+  runListTemplates,
+} from './designs';
+import {
   BILLING_INSTRUCTIONS,
   TOOL_TEXT,
   createBillInput,
@@ -49,7 +60,11 @@ export function workspaceHtml(): string {
 /** Tests only. */
 export const resetWorkspaceHtml = () => (cachedHtml = undefined);
 
-const INSTRUCTIONS = `${BILLING_INSTRUCTIONS}
+const INSTRUCTIONS = `Seznik A4 is an Indian printing app with a portable A4 printer. People use it for official papers and study material: office notices, circulars and orders, letters and applications, affidavit drafts, certificates, minutes, worksheets and question papers, and also GST bills for shops.
+Make a page with create_document (write the whole page in Markdown) or fill one of the app's ready designs with list_templates + create_from_template (official layouts: government notices, legal covers, certificates, school worksheets). Either way it is saved to the user's Seznik account and appears at once in the Seznik app and website, where it can be edited in the canvas and printed. Write in the language the user asks for (language "hi" for Hindi).
+Do not invent names, numbers, dates or legal details: ask, or leave a blank (____) to fill by hand. Affidavits and legal papers you write are drafts: tell the user to have them checked (and notarised or stamped where required).
+${THERMAL_NOTE}
+${BILLING_INSTRUCTIONS}
 Printing goes through the user's phone: print_document queues a job that the Seznik app (open on a phone connected to the printer) prints. Check printer_status if the user asks whether printing will work.`;
 
 /** One MCP server per request (stateless), bound to the caller's connection. */
@@ -133,6 +148,43 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
     (args) => run('update_bill', 'documents.write', 'write', () => runUpdateBill(ctx, p, args))(),
   );
 
+  // ---- documents (canvas designs) ------------------------------------------------------------
+  server.registerTool(
+    'create_document',
+    {
+      title: 'Make a document',
+      description:
+        'Make a printable A4 document in Seznik from Markdown: a notice, letter, application, affidavit draft, certificate, worksheet, minutes, circular, order or anything else. It is saved as an editable design that appears at once in the Seznik app and website, ready to print. Put the whole page in the markdown, heading included. For a ready-made official layout, use list_templates and create_from_template instead.',
+      inputSchema: createDocumentInput,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (args) => run('create_document', 'documents.write', 'write', () => runCreateDocument(ctx, p, args))(),
+  );
+
+  server.registerTool(
+    'list_templates',
+    {
+      title: 'Browse templates',
+      description:
+        "Seznik's ready-made A4 designs: government notices, circulars and office orders, police and legal formats, affidavit and court covers, certificates, school worksheets and kids' sheets, posters and more. Returns id, name, category, audience and whether it is premium (Seznik Plus). With an id (or when few match) it also lists the template's text fields (f1, f2, ...) with their sample text, for create_from_template.",
+      inputSchema: listTemplatesInput,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    (args) => run('list_templates', 'documents.read', 'read', () => runListTemplates(ctx, p, args))(),
+  );
+
+  server.registerTool(
+    'create_from_template',
+    {
+      title: 'Fill a template',
+      description:
+        'Make a document from a Seznik template with your text in its fields (field ids from list_templates). The layout, frames and emblems stay; text boxes grow to fit. Saved as an editable design in the Seznik app and website, ready to print. Premium templates need Seznik Plus or Business.',
+      inputSchema: createFromTemplateInput,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (args) => run('create_from_template', 'documents.write', 'write', () => runCreateFromTemplate(ctx, p, args))(),
+  );
+
   // ---- printing ------------------------------------------------------------------------------
   server.registerTool(
     'printer_status',
@@ -177,38 +229,50 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
   server.registerTool(
     'print_document',
     {
-      title: 'Print a bill',
+      title: 'Print a document',
       description:
-        "Send a saved bill to the user's Seznik printer. The job goes to the Seznik app on their phone, which prints it (automatically if auto-print is on, otherwise the user taps Print in the app's print inbox).",
+        "Send a saved document (design:... from create_document / create_from_template) or a bill to the user's Seznik printer. The job goes to the Seznik app on their phone, which prints it (automatically if auto-print is on, otherwise the user taps Print in the app's print inbox).",
       inputSchema: z.object({
-        id: z.string().trim().min(1).max(120).describe('bill:... id or the bill number'),
+        id: z.string().trim().min(1).max(120).describe('design:... id, bill:... id or a bill number'),
         copies: z.number().int().min(1).max(20).optional().describe('Default 1'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     (args) =>
       run('print_document', 'print', 'write', async () => {
-        const d = await findDocument(ctx, p.user.id, args.id);
-        if (!d || d.kind !== 'bill') throw new ApiError(404, 'not_found', `No bill "${args.id}" in this account. Only bills can be printed from here for now.`);
-        const bill = normalizeBill(d.id, d.data);
         const copies = args.copies ?? 1;
-        const title = `${TYPE_LABEL[bill.type]} ${bill.number}${bill.customer.name ? ` - ${bill.customer.name}` : ''}`;
-        const job = await createSourceJob(ctx, p.user.id, {
-          deviceId: p.deviceId,
-          deviceName: p.connection.name,
-          title,
-          copies,
-          source: { kind: 'document', collection: 'documents', id: BILL + bill.id },
-        });
+        const d = args.id.trim().startsWith(DESIGN) ? null : await findDocument(ctx, p.user.id, args.id);
+        let title: string;
+        let label: string;
+        let source: { kind: 'document'; collection: 'documents' | 'designs'; id: string };
+        let pageCount = 1;
+        let official = false;
+        if (d?.kind === 'bill') {
+          const bill = normalizeBill(d.id, d.data);
+          title = `${TYPE_LABEL[bill.type]} ${bill.number}${bill.customer.name ? ` - ${bill.customer.name}` : ''}`;
+          label = bill.number;
+          source = { kind: 'document', collection: 'documents', id: BILL + bill.id };
+        } else {
+          const design = d ? null : await findDesign(ctx, p.user.id, args.id);
+          if (!design) throw new ApiError(404, 'not_found', `No document or bill "${args.id}" in this account. Use search_documents to find it.`);
+          title = design.doc.name || 'Document';
+          label = `"${title}"`;
+          pageCount = Math.max(1, design.doc.pages.length);
+          official = !!design.doc.official || !!design.doc.template?.audience?.some((a) => a === 'government' || a === 'advocate' || a === 'police');
+          source = { kind: 'document', collection: 'designs', id: design.id };
+        }
+        const job = await createSourceJob(ctx, p.user.id, { deviceId: p.deviceId, deviceName: p.connection.name, title, copies, pageCount, source });
         const live = ctx.streams.deviceIds(p.user.id);
         const text = [
-          `Sent ${bill.number} to the printer (${copies} ${copies === 1 ? 'copy' : 'copies'}). Job id ${job.id}, status ${job.status}.`,
+          `Sent ${label} to the printer (${copies} ${copies === 1 ? 'copy' : 'copies'}). Job id ${job.id}, status ${job.status}.`,
           live.size
             ? 'Your phone has it now: the Seznik app prints it automatically if auto-print is on, otherwise tap Print in its print inbox.'
             : 'No phone is online right now. The job waits up to 24 hours: open the Seznik app on the phone connected to the printer and it will show up in the print inbox.',
+          ...(source.collection === 'designs' ? ['Documents print with an up-to-date Seznik app; an older app reports that it needs an update.'] : []),
+          ...(official ? [THERMAL_NOTE] : []),
           'Ask me for the print job status any time.',
         ].join('\n');
-        return { text, structured: { job: jobView(job) }, summary: `print ${bill.number} x${copies}` };
+        return { text, structured: { job: jobView(job) }, summary: `print ${label.slice(0, 80)} x${copies}` };
       })(),
   );
 

@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
+import { liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
 import { QUICK_ACTIONS } from '~/studio/data';
 
@@ -10,19 +11,24 @@ export function CreateGrid({ onPick, animate = true }: { onPick?: () => void; an
   const reduce = useReducedMotion();
   return (
     <div className="create-grid">
-      {QUICK_ACTIONS.map((action, index) => (
+      {QUICK_ACTIONS.map((action, index) => {
+        const Icon = liveIconFor(action);
+        return (
         <motion.div
           key={action.key}
           initial={animate && !reduce ? { opacity: 0, y: 10, scale: 0.96 } : false}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ delay: 0.03 + index * 0.014, duration: 0.28, ease: EASE }}>
           <Link to={action.to} className="create-tile" onClick={onPick} title={action.hint}>
-            <action.icon size={26} strokeWidth={1.8} />
+            <span className="create-tile-ico">
+              <Icon size={24} />
+            </span>
             <b>{action.label}</b>
             <small>{action.hint}</small>
           </Link>
         </motion.div>
-      ))}
+        );
+      })}
     </div>
   );
 }

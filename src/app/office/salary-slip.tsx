@@ -71,6 +71,7 @@ export default function SalarySlipScreen() {
     openPreview({
       title: `Salary slip · ${employee.trim()} · ${monthLabel(month)}`,
       kind: 'document',
+      official: 'office',
       html: salarySlipHtml({
         company,
         companyAddress,

@@ -136,6 +136,8 @@ export type PrintJobPlan =
   | { kind: 'pdf'; pdf: string }
   /** Render the synced bill (documents item `bill:<billId>`) on the phone, like printing it from the bill book. */
   | { kind: 'bill'; billId: string; itemId: string }
+  /** Render the synced canvas design (designs item `<designId>`), e.g. a notice an AI app made, like printing it from the canvas. */
+  | { kind: 'design'; designId: string }
   /** Cannot be printed here; `reason` is plain words for the person and the sender (reported as the failure). */
   | { kind: 'unsupported'; reason: string };
 
@@ -144,12 +146,17 @@ export const UPDATE_APP_REASON = 'This kind of print job needs a newer A4 app. U
 
 /**
  * Decides how a job is printed. A PDF, when there is one, always wins (it is exactly what the sender saw).
- * Otherwise only `{ kind: 'document', collection: 'documents', id: 'bill:<id>' }` is known today.
+ * Otherwise `{ kind: 'document', collection: 'documents', id: 'bill:<id>' }` (a bill) and
+ * `{ kind: 'document', collection: 'designs', id: '<design id>' }` (a canvas design) are known.
  */
 export function printJobPlan(job: Pick<PrintJob, 'pdf' | 'source'>): PrintJobPlan {
   if (job.pdf) return { kind: 'pdf', pdf: job.pdf };
   const source = job.source;
   if (!source) return { kind: 'unsupported', reason: 'This print job has nothing to print. Send it again.' };
+  if (source.kind === 'document' && source.collection === 'designs') {
+    const designId = source.id ?? '';
+    return ID_PATTERN.test(designId) && !designId.includes(':') ? { kind: 'design', designId } : { kind: 'unsupported', reason: UPDATE_APP_REASON };
+  }
   if (source.kind !== 'document' || source.collection !== 'documents') return { kind: 'unsupported', reason: UPDATE_APP_REASON };
   const id = source.id ?? '';
   const match = ID_PATTERN.test(id) ? BILL_ITEM.exec(id) : null;

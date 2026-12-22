@@ -131,7 +131,7 @@ export function Profile() {
         to="/account"
       />
       {cloudConfigured ? <Row icon={MessageSquareText} title="Seznik Assistant" subtitle="Make and print GST bills by chatting, with your own Claude, Gemini or ChatGPT key" to="/assistant" /> : null}
-      {cloudConfigured ? <Row icon={Bot} title="Connected AIs" subtitle="Claude, ChatGPT, Cursor and Gemini on your Seznik account" to="/account/ai" /> : null}
+      {cloudConfigured ? <Row icon={Bot} title="Use with your AI" subtitle="Claude, ChatGPT, Cursor and Gemini on your Seznik account" to="/account/ai" /> : null}
 
       <p className="me-section-label">Look</p>
       <div className="glass-card" style={{ padding: 16, display: 'grid', gap: 10 }}>

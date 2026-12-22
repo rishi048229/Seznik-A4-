@@ -101,7 +101,38 @@ export type DrawEl = Base & {
   width: number;
 };
 
-export type El = TextEl | ShapeEl | ImageEl | CodeEl | DrawEl;
+/**
+ * An imported SVG drawing. `markup` is the sanitised file (see svg.ts) and never changes; every
+ * edit (colours, crop, flip, outline…) is a setting applied when it is drawn or printed.
+ */
+export type SvgEl = Base & {
+  type: 'svg';
+  /** File name, for the layers list. */
+  name: string;
+  markup: string;
+  /** The drawing's own viewBox: x, y, width, height. */
+  vb: [number, number, number, number];
+  /** Keep the proportions when resizing (default true). */
+  lockAspect: boolean;
+  flipX: boolean;
+  flipY: boolean;
+  /** Original colour (#rrggbb, lower case) → replacement. */
+  recolor: Record<string, string>;
+  /** '' keeps each shape's own fill / outline colour. */
+  fillAll: string;
+  strokeAll: string;
+  /** mm; 0 keeps the drawing's own line widths. */
+  strokeMm: number;
+  /** Black only: dark colours print black, light ones white (thermal printing). */
+  mono: boolean;
+  invert: boolean;
+  /** Outlines only: fills become lines. */
+  outline: boolean;
+  /** Crop from each side of the viewBox, as a fraction 0 … 0.45. */
+  crop: { l: number; t: number; r: number; b: number };
+};
+
+export type El = TextEl | ShapeEl | ImageEl | CodeEl | DrawEl | SvgEl;
 export type ElType = El['type'];
 
 export type Page = {
@@ -124,7 +155,15 @@ export type Doc = {
   pages: Page[];
   createdAt: number;
   updatedAt: number;
+  /** Made by an AI app through the Seznik MCP server (see ai-docs.ts). Kept when the design is edited. */
+  createdBy?: DesignCreator;
+  /** Official paper: the thermal-paper notice shows before it prints (lib/printer/thermal-notice.ts). */
+  official?: boolean | string;
+  /** The template it came from, with its notice metadata. */
+  template?: { id: string; audience?: readonly string[]; category?: string; tags?: readonly string[] };
 };
+
+export type DesignCreator = { kind: 'ai'; connectionId: string; name: string; at: number; docKind?: string; templateId?: string };
 
 export type DocSummary = {
   id: string;
@@ -136,6 +175,8 @@ export type DocSummary = {
   /** Sketch of the first page, so lists need no rendering. */
   sketch: SketchBox[];
   bg: string;
+  /** Set when an AI app made it ("Made by your AI"). */
+  createdBy?: DesignCreator;
 };
 
 export type SketchBox = { x: number; y: number; w: number; h: number; kind: ElType; color: string };

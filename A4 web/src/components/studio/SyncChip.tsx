@@ -1,7 +1,7 @@
-import { Cloud, HardDrive } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 
+import { LiveCloud, LiveDrive } from '~/components/icons/live';
 import { cloudConfigured } from '~/lib/sync/config';
 import { useStoredMode } from '~/lib/sync/status';
 import '~/pages/account/account.css';
@@ -28,10 +28,10 @@ export function SyncChip({ compact }: { compact?: boolean }) {
 }
 
 function LocalChip({ compact, cloud }: { compact?: boolean; cloud?: boolean }) {
-  const Icon = cloud ? Cloud : HardDrive;
+  const Icon = cloud ? LiveCloud : LiveDrive;
   return (
     <Link to="/account" className={`sync-chip${compact ? ' is-compact' : ''}`} aria-label="Storage and sync" title="Storage and sync">
-      <Icon size={compact ? 18 : 20} />
+      <Icon size={compact ? 19 : 21} />
       <span className="sync-chip-text">
         <b>{cloud ? 'Cloud' : 'This browser only'}</b>
         <span>{cloud ? 'Loading…' : 'Sign in to sync'}</span>

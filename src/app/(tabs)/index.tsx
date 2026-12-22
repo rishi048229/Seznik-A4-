@@ -79,22 +79,22 @@ export default function HomeScreen() {
       </FadeIn>
 
       <FadeIn delay={90}>
-        <AnimatedPressable accessibilityLabel="Seznik Assistant. Make bills by chatting with your own AI." onPress={() => router.push('/assistant' as Href)}>
+        <AnimatedPressable accessibilityLabel="Use with your AI. Ask Claude or ChatGPT to make your notice, letter or worksheet, ready to print." onPress={() => router.push('/ai' as Href)}>
           <GlassCard tint="mint" radius={24} style={styles.assistant}>
             <View style={styles.assistantIcon}>
               <AppIcon name="sparkles" size={24} color={Colors.light.primaryInk} selected />
             </View>
             <View style={styles.flex}>
               <View style={styles.assistantTitle}>
-                <ThemedText type="smallBold">Seznik Assistant</ThemedText>
+                <ThemedText type="smallBold">Use with your AI</ThemedText>
                 <View style={styles.assistantTag}>
                   <ThemedText type="caption" style={styles.assistantTagText}>
-                    Plus
+                    New
                   </ThemedText>
                 </View>
               </View>
               <ThemedText type="caption" themeColor="textSecondary">
-                Make and print bills by chatting, with your own Claude, Gemini or ChatGPT.
+                Ask Claude or ChatGPT for a notice, letter or worksheet. It appears here, ready to print.
               </ThemedText>
             </View>
             <AppIcon name="chevron-forward" size={20} color={Colors.light.text} />
@@ -216,12 +216,24 @@ function homeSections(byKey: Record<string, { run: () => void }>): Section[] {
       ],
     },
     {
+      title: 'PDF & Convert',
+      caption: 'Edit PDFs, Word and photos to PDF',
+      tone: 'sky',
+      items: [
+        { key: 'pdf-edit', label: 'Edit & sign PDF', icon: 'create', onPress: go('/pdf-tools/edit'), tag: 'New' },
+        { key: 'pdf-word', label: 'Word to PDF', icon: 'document-text', onPress: go('/pdf-tools/word'), tag: 'New' },
+        { key: 'pdf-images', label: 'Images to PDF', icon: 'images', onPress: go('/pdf-tools/images'), tag: 'New' },
+        { key: 'pdf-merge', label: 'Merge PDFs', icon: 'copy', onPress: go('/pdf-tools/merge') },
+        { key: 'pdf-all', label: 'All PDF tools', icon: 'apps', onPress: go('/pdf-tools') },
+      ],
+    },
+    {
       title: 'Business',
       caption: 'Bills, shop, office',
       tone: 'peach',
       items: [
         { key: 'bills', label: 'GST bills', icon: 'receipt', onPress: go('/bills') },
-        { key: 'assistant', label: 'AI assistant', icon: 'sparkles', onPress: go('/assistant'), tag: 'New' },
+        { key: 'assistant', label: 'Use with your AI', icon: 'sparkles', onPress: go('/ai'), tag: 'New' },
         { key: 'shop', label: 'Shop kit', icon: 'storefront', onPress: go('/shop') },
         { key: 'office', label: 'Office forms', icon: 'briefcase', onPress: go('/office'), tag: 'New' },
         { key: 'card', label: 'Visiting card', icon: 'card', onPress: go('/office/visiting-card'), tag: 'New' },

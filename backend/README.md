@@ -151,7 +151,7 @@ The server stops at boot, naming each problem (never a secret value), if a produ
   `HUB_MODE=pg` (needs `DATABASE_URL_DIRECT`: LISTEN needs a session connection, not the pooler). Everything else is
   already instance-safe (rate limits, tickets and locks live in Postgres).
 - **Migrations** are numbered files in `db/`, applied once each, in order, under an advisory lock, through the direct
-  connection. Add the next `NNN_*.sql` (latest: `006_assistant.sql`) for changes; never edit an applied file.
+  connection. Add the next `NNN_*.sql` (latest: `007_tools_usage.sql`) for changes; never edit an applied file.
 - **Worker**: expired tokens and codes (including MCP/OAuth requests, codes and tokens; MCP activity after 90 days), old deletion records (a device that has read past them or has been quiet for
   60 days), unreferenced photos after a day, accounts asked to be deleted. Idempotent and lock-guarded, so a second run
   at the same time does nothing.

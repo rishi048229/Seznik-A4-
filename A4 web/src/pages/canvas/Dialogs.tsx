@@ -7,6 +7,7 @@ import { PrintBar } from '~/components/ui';
 import { designToHtml } from '~/lib/canvas-export';
 
 import { printableBox } from '@/lib/documents/html';
+import { officialMetaOf } from '@/lib/printer/thermal-notice';
 import { CUSTOM_LIMITS, PAGE_PRESETS } from '@/lib/canvas/pages';
 import { codeProblems } from '@/lib/canvas/code';
 import { layoutOnSheet, type SheetMode } from '@/lib/canvas/sheet-layout';
@@ -117,7 +118,7 @@ export function PrintDialog({ doc, pageIndex, onClose }: { doc: Doc; pageIndex: 
             <input type="checkbox" checked={choice.edge} onChange={(event) => setChoice({ ...choice, edge: event.target.checked })} /> Edge to edge (4 mm margin)
           </label>
           <p className="cv-summary">{summary}</p>
-          <PrintBar html={html} name={doc.name || 'Design'} kind="canvas" disabled={busy || !html} />
+          <PrintBar html={html} name={doc.name || 'Design'} kind="canvas" disabled={busy || !html} officialMeta={officialMetaOf(doc)} />
         </div>
         <div className="cv-print-preview">{html ? <A4Preview html={html} maxHeight={560} /> : <p className="cv-note pad">Getting the sheet ready…</p>}</div>
       </div>

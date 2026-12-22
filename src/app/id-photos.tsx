@@ -144,6 +144,7 @@ export default function IdPhotosScreen() {
       openPreview({
         title: `${presetKey === 'custom' ? `${w} × ${h} mm` : preset.label} photos`,
         kind: 'image',
+        official: 'id',
         html: passportHtml({
           dataUri,
           w,
@@ -172,6 +173,7 @@ export default function IdPhotosScreen() {
       openPreview({
         title: 'ID card copy',
         kind: 'image',
+        official: 'id',
         html: idCardHtml({ sides: data, sets: twoSets ? 2 : 1, guides }),
         preset: { content: 'photo' },
       });

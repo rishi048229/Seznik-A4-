@@ -9,8 +9,11 @@ import { STATES, billNumber, billTotals, financialYear, formatDate, gstinState, 
 import type { Bill, BillLine, BillTotals, BillType, BusinessProfile, Customer, Product } from '../shared/bills/types';
 import type { Principal } from './auth';
 
-/** Who writes: the user and the device id the items are pushed as (an AI connection or the in-app assistant). */
-export type Writer = Pick<Principal, 'user' | 'deviceId'>;
+/**
+ * Who writes: the user and the device id the items are pushed as (an AI connection or the in-app assistant).
+ * An AI connection also stamps what it makes with `createdBy`, so the apps can list "Made by your AI".
+ */
+export type Writer = Pick<Principal, 'user' | 'deviceId'> & { connection?: Principal['connection'] };
 
 export const EMPTY_PROFILE: BusinessProfile = {
   name: '',
@@ -357,7 +360,8 @@ export async function createBill(
       updatedAt: now,
     };
 
-    const items: PushInput[] = [{ collection: 'documents', id: BILL + bill.id, updatedAt: now, data: bill as unknown as Record<string, unknown> }];
+    const createdBy = p.connection ? { createdBy: { kind: 'ai', connectionId: p.connection.id, name: p.connection.name.slice(0, 60), at: now, docKind: 'bill' } } : {};
+    const items: PushInput[] = [{ collection: 'documents', id: BILL + bill.id, updatedAt: now, data: { ...bill, ...createdBy } as unknown as Record<string, unknown> }];
     // Like the app's saveBill(): move the year's counter on (only when the shop profile exists in the cloud), and
     // remember a new customer and new items for next time.
     if (type !== 'estimate' && profileItem) {

@@ -1,38 +1,20 @@
-import { estimateTextHeight, INK, makeCode, makeLine, makeShape, makeText } from './factory';
-import { newDoc, newPage, presetById } from './pages';
-import type { Doc, El, TextEl } from './types';
+import { makeCode, makeLine, makeShape } from './factory';
+import { newDoc, presetById } from './pages';
+import { LEGAL_TEMPLATES } from './templates-legal';
+import { OFFICE_TEMPLATES } from './templates-office';
+import { PUBLIC_TEMPLATES } from './templates-public';
+import { SCHOOL_TEMPLATES } from './templates-school';
+import { BLACK, box, fill, GREY, hline, INK2, make, t, WHITE, type Audience, type CanvasTemplate, type TemplateCategory } from './template-kit';
+import type { El } from './types';
 
-export type CanvasTemplate = {
-  id: string;
-  label: string;
-  category: 'Ads & offers' | 'Posters & invites' | 'Cards & tags' | 'Study & kids' | 'Office';
-  presetId: string;
-  blurb: string;
-  build: () => Doc;
-};
+export type { Audience, CanvasTemplate, TemplateCategory } from './template-kit';
 
-type TextOpts = Partial<TextEl>;
-
-function t(text: string, x: number, y: number, w: number, size: number, o: TextOpts = {}): TextEl {
-  const el = makeText({ text, x, y, w, size, ...o });
-  return { ...el, h: o.h ?? estimateTextHeight(el) };
-}
-
-function make(presetId: string, name: string, elements: El[], bg = '#FFFFFF'): Doc {
-  const preset = presetById(presetId) ?? { id: presetId, w: 210, h: 297 };
-  const doc = newDoc(preset, name);
-  return { ...doc, pages: [{ ...newPage(bg), elements }] };
-}
-
-const BLACK = '#000000';
-const WHITE = '#FFFFFF';
-const GREY = '#666666';
-
-export const TEMPLATES: CanvasTemplate[] = [
+const CLASSIC: CanvasTemplate[] = [
   {
     id: 'sale-ad',
     label: 'Sale ad',
-    category: 'Ads & offers',
+    category: 'Shop & offers',
+    audience: ['shop'],
     presetId: 'a4',
     blurb: 'Big discount poster with a QR',
     build: () =>
@@ -55,7 +37,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'shop-offer',
     label: 'Shop offer',
-    category: 'Ads & offers',
+    category: 'Shop & offers',
+    audience: ['shop'],
     presetId: 'a5',
     blurb: 'Half-sheet offer for the counter',
     build: () =>
@@ -73,7 +56,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'menu',
     label: 'Menu card',
-    category: 'Ads & offers',
+    category: 'Shop & offers',
+    audience: ['shop'],
     presetId: 'a4',
     blurb: 'Two-column menu with prices',
     build: () => {
@@ -103,6 +87,7 @@ export const TEMPLATES: CanvasTemplate[] = [
     id: 'event-poster',
     label: 'Event poster',
     category: 'Posters & invites',
+    audience: ['everyday', 'teacher', 'student'],
     presetId: 'a4',
     blurb: 'Framed poster with date and venue',
     build: () =>
@@ -123,6 +108,7 @@ export const TEMPLATES: CanvasTemplate[] = [
     id: 'invitation',
     label: 'Invitation',
     category: 'Posters & invites',
+    audience: ['everyday', 'kids'],
     presetId: 'a5',
     blurb: 'Party or function invite',
     build: () =>
@@ -141,6 +127,7 @@ export const TEMPLATES: CanvasTemplate[] = [
     id: 'quote-card',
     label: 'Quote card',
     category: 'Posters & invites',
+    audience: ['everyday', 'student'],
     presetId: 'square',
     blurb: 'Square quote for sharing or printing',
     build: () =>
@@ -155,7 +142,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'business-card',
     label: 'Business card',
-    category: 'Cards & tags',
+    category: 'Cards & labels',
+    audience: ['shop', 'everyday'],
     presetId: 'card',
     blurb: 'Print 9 on a sheet and cut',
     build: () =>
@@ -172,7 +160,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'name-tag',
     label: 'Name tag',
-    category: 'Cards & tags',
+    category: 'Cards & labels',
+    audience: ['everyday', 'teacher', 'kids'],
     presetId: 'id-card',
     blurb: 'Hello my name is…',
     build: () =>
@@ -186,7 +175,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'price-tag',
     label: 'Price tag',
-    category: 'Cards & tags',
+    category: 'Cards & labels',
+    audience: ['shop'],
     presetId: 'label-75x50',
     blurb: 'Product name and big price',
     build: () =>
@@ -200,7 +190,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'shipping-label',
     label: 'Shipping label',
-    category: 'Cards & tags',
+    category: 'Cards & labels',
+    audience: ['shop', 'everyday'],
     presetId: 'label-100x150',
     blurb: 'From / To with a barcode',
     build: () =>
@@ -218,7 +209,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'wifi-sign',
     label: 'Wi-Fi sign',
-    category: 'Cards & tags',
+    category: 'Shop & offers',
+    audience: ['shop', 'everyday'],
     presetId: 'a5',
     blurb: 'Network name, password and QR',
     build: () =>
@@ -234,7 +226,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'worksheet',
     label: 'Worksheet header',
-    category: 'Study & kids',
+    category: 'Study',
+    audience: ['teacher', 'student', 'kids'],
     presetId: 'a4',
     blurb: 'Name, date, class and a title',
     build: () =>
@@ -255,7 +248,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'timetable',
     label: 'Class timetable',
-    category: 'Study & kids',
+    category: 'Study',
+    audience: ['student', 'teacher'],
     presetId: 'a4-land',
     blurb: 'Week grid to fill in',
     build: () => {
@@ -286,7 +280,8 @@ export const TEMPLATES: CanvasTemplate[] = [
   {
     id: 'resume-header',
     label: 'Resume header',
-    category: 'Office',
+    category: 'Letterheads & office',
+    audience: ['everyday', 'student'],
     presetId: 'a4',
     blurb: 'Name, contacts and section rules',
     build: () =>
@@ -304,28 +299,106 @@ export const TEMPLATES: CanvasTemplate[] = [
       ]),
   },
   {
-    id: 'notice',
-    label: 'Notice board',
-    category: 'Office',
+    id: 'resume-pro',
+    label: 'Professional resume',
+    category: 'Letterheads & office',
+    audience: ['everyday', 'student'],
+    premium: true,
     presetId: 'a4',
-    blurb: 'Notice with heading and date',
-    build: () =>
-      make('a4', 'Notice', [
-        makeShape({ kind: 'rect', x: 15, y: 15, w: 180, h: 30, fill: BLACK }),
-        t('NOTICE', 15, 19, 180, 40, { color: WHITE, bold: true, align: 'center', letterSpacing: 0.15 }),
-        t('Date: ____ / ____ / ______', 15, 54, 180, 14),
-        t('Subject: ______________________________', 15, 68, 180, 14, { bold: true }),
-        t('Write the notice here…', 15, 90, 180, 16, { color: GREY, italic: true }),
-        t('Signature\nAuthorised signatory', 120, 240, 75, 12, { align: 'center' }),
-      ], '#FFFFFF'),
+    blurb: 'Two-column resume with sidebar, skills and experience',
+    tags: ['cv', 'biodata', 'job'],
+    build: () => {
+      const side = (label: string, y: number) => [t(label, 12, y, 54, 10, { bold: true, color: WHITE, letterSpacing: 0.2 }), hline(12, y + 6, 50, 0.4, { stroke: WHITE })];
+      const main = (label: string, y: number) => [t(label, 78, y, 118, 11, { bold: true, letterSpacing: 0.2 }), hline(78, y + 6.5, 118, 0.8)];
+      return make('a4', 'Resume', [
+        fill(0, 0, 70, 297),
+        box(17, 16, 36, 42, 0.8, { stroke: WHITE }),
+        t('PHOTO', 17, 34, 36, 9, { align: 'center', color: WHITE, letterSpacing: 0.3 }),
+        ...side('CONTACT', 68),
+        t('+91 98765 43210\nyou@email.com\nCity, State\nlinkedin.com/in/you', 12, 77, 54, 9.5, { color: WHITE, lineHeight: 1.6 }),
+        ...side('SKILLS', 106),
+        t('•  Skill one\n•  Skill two\n•  Skill three\n•  Skill four\n•  Skill five', 12, 115, 54, 10, { color: WHITE, lineHeight: 1.7 }),
+        ...side('LANGUAGES', 150),
+        t('Hindi · English\n____________', 12, 159, 54, 10, { color: WHITE, lineHeight: 1.6 }),
+        ...side('EDUCATION', 178),
+        t('Degree, College\n20__ – 20__\n\nClass XII, School\n20__', 12, 187, 54, 9.5, { color: WHITE, lineHeight: 1.45 }),
+        t('YOUR NAME', 78, 16, 118, 30, { bold: true, letterSpacing: 0.05 }),
+        t('Job title you want', 78, 29, 118, 14, { color: INK2, letterSpacing: 0.1 }),
+        ...main('PROFILE', 46),
+        t('Two or three lines about what you do best, your experience and what you are looking for next.', 78, 56, 118, 10.5, { lineHeight: 1.5 }),
+        ...main('EXPERIENCE', 80),
+        ...[90, 132, 174].flatMap((y) => [
+          t('Job title  ·  Company', 78, y, 118, 11.5, { bold: true }),
+          t('Month 20__ – Present  ·  City', 78, y + 6, 118, 9.5, { color: GREY }),
+          t('•  What you achieved, with a number if you can\n•  A second result or responsibility\n•  A third point', 78, y + 12, 118, 10, { lineHeight: 1.5 }),
+        ]),
+        ...main('ACHIEVEMENTS', 218),
+        t('•  Award, certificate or result\n•  Another one', 78, 228, 118, 10, { lineHeight: 1.6 }),
+        t('I declare that the above details are true.        Signature ____________', 78, 276, 118, 8.5, { color: GREY }),
+      ]);
+    },
   },
 ];
 
-export const TEMPLATE_CATEGORIES = ['Ads & offers', 'Posters & invites', 'Cards & tags', 'Study & kids', 'Office'] as const;
+export const TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC];
+
+export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
+  'Notices & orders',
+  'Certificates',
+  'Forms & registers',
+  'Legal',
+  'Study',
+  'Kids',
+  'Posters & invites',
+  'Shop & offers',
+  'Cards & labels',
+  'Letterheads & office',
+];
+
+export const AUDIENCES: { key: Audience; label: string }[] = [
+  { key: 'government', label: 'Government' },
+  { key: 'advocate', label: 'Advocate' },
+  { key: 'police', label: 'Police' },
+  { key: 'student', label: 'Student' },
+  { key: 'kids', label: 'Kids' },
+  { key: 'teacher', label: 'Teacher' },
+  { key: 'shop', label: 'Shop' },
+  { key: 'everyday', label: 'Everyday' },
+];
+
+export type TemplateFilter = { category?: string; audience?: Audience | ''; premium?: boolean; query?: string };
+
+/** Templates matching the browser's filters; search looks at the name, blurb, tags and category. */
+export function filterTemplates(f: TemplateFilter, list: CanvasTemplate[] = TEMPLATES) {
+  const words = (f.query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((tpl) => {
+    if (f.category && f.category !== 'All' && tpl.category !== f.category) return false;
+    if (f.audience && !tpl.audience.includes(f.audience)) return false;
+    if (f.premium && !tpl.premium) return false;
+    if (words.length) {
+      const hay = `${tpl.label} ${tpl.blurb} ${tpl.category} ${(tpl.tags ?? []).join(' ')} ${tpl.audience.join(' ')}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    }
+    return true;
+  });
+}
+
+export function templateById(id: string | null | undefined) {
+  return id ? TEMPLATES.find((tpl) => tpl.id === id) : undefined;
+}
+
+/** Built templates, kept so thumbnails and previews do not rebuild them on every render. */
+const built = new Map<string, ReturnType<CanvasTemplate['build']>>();
+export function templatePreviewDoc(tpl: CanvasTemplate) {
+  let doc = built.get(tpl.id);
+  if (!doc) {
+    doc = tpl.build();
+    built.set(tpl.id, doc);
+  }
+  return doc;
+}
 
 export function blankDoc(presetId: string, size?: { w: number; h: number }) {
   const preset = size ? { id: presetId, ...size } : (presetById(presetId) ?? { id: 'a4', w: 210, h: 297 });
   return newDoc(preset);
 }
-
-void INK;

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+        color: #000;
+        font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      }
+      body { padding: 16px; font-size: 14px; line-height: 1.45; }
+      table { border-collapse: collapse; width: 100%; }
+      td, th { border: 1px solid #555; padding: 6px; text-align: left; }
+      h1, h2 { color: #000; }
+      pre { word-break: break-word; }
+      .sheet { display: grid; gap: 12px; align-items: center; justify-items: center; }
+      
+  *, *::before, *::after { box-sizing: border-box; }
+  body { overflow-wrap: break-word; }
+  img, video, canvas { max-width: 100%; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  tr, img, svg, figure { break-inside: avoid; }
+  h1, h2, h3, h4 { break-after: avoid; }
+
+      
+      
+    @page { size: A4; margin: 8mm; }
+    body { margin: 0; padding: 0; }
+    
+    .sheet { position: relative; width: 194mm; height: 280mm; overflow: hidden; }
+    .sheet + .sheet { break-before: page; }
+    .cell { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    .pg { position: relative; overflow: hidden; }
+    .pat { position: absolute; left: 0; top: 0; }
+    .el { position: absolute; transform-origin: 50% 50%; }
+    .el.t { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+    .el.ph { background-repeat: no-repeat; background-position: center; }
+    .el.cd svg { width: 100%; height: 100%; display: block; }
+    .el.sv svg { width: 100%; height: 100%; display: block; overflow: hidden; }
+    .mk { position: absolute; border: 0 solid #000; }
+    .cut { position: absolute; border: .15mm dashed #000; }
+    
+  
+    </style>
+  </head>
+  <body><section class="sheet"><div class="cell" style="width:75mm;height:50mm;transform:translate(59.500mm,115.000mm) scale(1.00000)"><div class="pg" style="width:75mm;height:50mm;background:#FFFFFF"><div class="el" style="left:1.5mm;top:1.5mm;width:72mm;height:47mm;"><svg viewBox="0 0 72 47" width="100%" height="100%" style="overflow:visible;display:block"><rect x="0.4" y="0.4" width="71.2" height="46.2" rx="4" fill="none" stroke="#000000" stroke-width="0.8"/></svg></div><div class="el t" style="left:5mm;top:5mm;width:65mm;height:6.224mm;;font-family:'Switzer','Noto Sans Devanagari','Noto Sans',Roboto,Arial,sans-serif;font-size:13pt;font-weight:700;font-style:normal;color:#111111;text-align:center;line-height:1.15">Product name</div><div class="el t" style="left:5mm;top:15mm;width:65mm;height:18.192mm;;font-family:'Switzer','Noto Sans Devanagari','Noto Sans',Roboto,Arial,sans-serif;font-size:38pt;font-weight:700;font-style:normal;color:#111111;text-align:center;line-height:1.15">₹499</div><div class="el t" style="left:5mm;top:38mm;width:65mm;height:3.83mm;;font-family:'Switzer','Noto Sans Devanagari','Noto Sans',Roboto,Arial,sans-serif;font-size:8pt;font-weight:400;font-style:normal;color:#666666;text-align:center;line-height:1.15">MRP ₹599 · Save ₹100</div></div></div><i class="mk" style="left:55.3mm;top:115mm;width:3mm;height:0;border-top-width:.2mm"></i><i class="mk" style="left:59.5mm;top:110.8mm;width:0;height:3mm;border-left-width:.2mm"></i><i class="mk" style="left:135.7mm;top:115mm;width:3mm;height:0;border-top-width:.2mm"></i><i class="mk" style="left:134.5mm;top:110.8mm;width:0;height:3mm;border-left-width:.2mm"></i><i class="mk" style="left:55.3mm;top:165mm;width:3mm;height:0;border-top-width:.2mm"></i><i class="mk" style="left:59.5mm;top:166.2mm;width:0;height:3mm;border-left-width:.2mm"></i><i class="mk" style="left:135.7mm;top:165mm;width:3mm;height:0;border-top-width:.2mm"></i><i class="mk" style="left:134.5mm;top:166.2mm;width:0;height:3mm;border-left-width:.2mm"></i></section></body>
+</html>

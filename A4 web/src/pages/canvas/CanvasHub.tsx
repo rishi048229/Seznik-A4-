@@ -1,15 +1,19 @@
-import { Copy, FilePlus2, Pencil, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Copy, FilePlus2, PenTool, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { PageHead } from '~/components/ui';
-import { deleteDoc, duplicateDoc, renameDoc, useCanvasIndex } from '~/lib/canvas-store';
+import { deleteDoc, duplicateDoc, renameDoc, saveDoc, useCanvasIndex } from '~/lib/canvas-store';
+import { syncController, useSync } from '~/lib/sync/manager';
 
 import { PAGE_PRESETS } from '@/lib/canvas/pages';
-import { sketchOf } from '@/lib/canvas/ops';
-import { TEMPLATE_CATEGORIES, TEMPLATES } from '@/lib/canvas/templates';
+import { canUsePremium } from '@/lib/canvas/plan';
+import { templateById, type CanvasTemplate } from '@/lib/canvas/templates';
 
 import { Sketch } from './Sketch';
+import { SvgPrintDialog } from './SvgPrint';
+import { TemplateBrowser } from './TemplateBrowser';
+import { TemplatePreview, UpgradePanel } from './TemplatePreview';
 import './canvas.css';
 
 function ago(time: number) {
@@ -27,23 +31,64 @@ export function CanvasHub() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [category, setCategory] = useState<string>('All');
+  const [search, setSearch] = useSearchParams();
+  const sync = useSync();
+  const signedIn = sync.configured && sync.mode === 'cloud' && !!sync.user;
+  const premiumOk = canUsePremium(sync.user?.plan);
+  // ?preview=<id> opens a template's preview (a premium link on a Free account lands here); ?svg=1 opens "Print an SVG".
+  const previewing = templateById(search.get('preview'));
+  const [upgradeFor, setUpgradeFor] = useState<CanvasTemplate | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState('');
+  const svgOpen = search.get('svg') === '1';
 
-  const templates = useMemo(
-    () =>
-      TEMPLATES.filter((template) => category === 'All' || template.category === category).map((template) => {
-        const doc = template.build();
-        return { template, doc, boxes: sketchOf(doc.pages[0]) };
-      }),
-    [category],
-  );
+  const setParam = (key: string, value: string | null) =>
+    setSearch(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === null) next.delete(key);
+        else next.set(key, value);
+        return next;
+      },
+      { replace: true },
+    );
+
+  function startTemplate(tpl: CanvasTemplate) {
+    if (tpl.premium && !premiumOk) {
+      setNote('');
+      setUpgradeFor(tpl);
+      return;
+    }
+    navigate(`/canvas/new?template=${tpl.id}`);
+  }
+
+  async function checkPlan() {
+    if (!upgradeFor || checking) return;
+    setChecking(true);
+    setNote('');
+    try {
+      // Refreshes the saved plan, so an upgrade made in the app shows up here.
+      const me = await syncController().me();
+      if (canUsePremium(me.plan)) navigate(`/canvas/new?template=${upgradeFor.id}`);
+      else setNote('Still on the Free plan. It can take a minute after paying.');
+    } catch {
+      setNote('Could not check. Check your internet connection and try again.');
+    } finally {
+      setChecking(false);
+    }
+  }
 
   return (
     <div className="cv-hub">
       <PageHead title="Canvas" eyebrow="Design" caption="Lay out your own page — text, shapes, photos, stickers, flash and codes — then print it on A4." right={
-        <Link to="/canvas/new" className="btn btn-primary btn-sm">
-          <FilePlus2 size={16} /> Blank A4
-        </Link>
+        <span className="cv-row">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParam('svg', '1')}>
+            <PenTool size={16} /> Print an SVG
+          </button>
+          <Link to="/canvas/new" className="btn btn-primary btn-sm">
+            <FilePlus2 size={16} /> Blank A4
+          </Link>
+        </span>
       } />
 
       <section className="cv-hub-section">
@@ -119,29 +164,21 @@ export function CanvasHub() {
         )}
       </section>
 
-      <section className="cv-hub-section">
+      <section className="cv-hub-section" id="templates">
         <h2>Templates</h2>
-        <div className="cv-chips" role="tablist" aria-label="Template category">
-          {['All', ...TEMPLATE_CATEGORIES].map((name) => (
-            <button key={name} type="button" role="tab" aria-selected={category === name} className={`pill${category === name ? ' on' : ''}`} onClick={() => setCategory(name)}>
-              {name}
-            </button>
-          ))}
-        </div>
-        <div className="cv-grid templates">
-          {templates.map(({ template, doc, boxes }) => (
-            <button key={template.id} type="button" className="cv-design card cv-template" onClick={() => navigate(`/canvas/new?template=${template.id}`)}>
-              <span className="cv-design-art">
-                <Sketch boxes={boxes} bg={doc.pages[0].bg} w={doc.w} h={doc.h} />
-              </span>
-              <span className="cv-design-meta">
-                <b>{template.label}</b>
-                <small>{template.blurb}</small>
-              </span>
-            </button>
-          ))}
-        </div>
+        <TemplateBrowser premiumOk={premiumOk} onPreview={(tpl) => setParam('preview', tpl.id)} onUse={startTemplate} />
       </section>
+
+      {previewing ? <TemplatePreview tpl={previewing} locked={!!previewing.premium && !premiumOk} onClose={() => setParam('preview', null)} onUse={startTemplate} /> : null}
+      {upgradeFor ? <UpgradePanel tpl={upgradeFor} signedIn={signedIn} checking={checking} note={note} onClose={() => setUpgradeFor(null)} onCheck={() => void checkPlan()} /> : null}
+      {svgOpen ? (
+        <SvgPrintDialog
+          onClose={() => setParam('svg', null)}
+          onOpen={(doc) => {
+            void saveDoc(doc).then(() => navigate(`/canvas/${doc.id}`));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

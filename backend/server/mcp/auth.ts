@@ -11,8 +11,8 @@ export const SCOPES = ['documents.read', 'documents.write', 'print', 'photos'] a
 export type Scope = (typeof SCOPES)[number];
 export const DEFAULT_SCOPES: Scope[] = ['documents.read', 'documents.write', 'print'];
 export const SCOPE_TEXT: Record<Scope, string> = {
-  'documents.read': 'See your bills, customers and products',
-  'documents.write': 'Create and edit bills',
+  'documents.read': 'See your documents, designs, bills and customers',
+  'documents.write': 'Make documents (notices, letters, worksheets) and bills',
   print: 'Send documents to your printer and see printer status',
   photos: 'Use your photos (not used yet)',
 };

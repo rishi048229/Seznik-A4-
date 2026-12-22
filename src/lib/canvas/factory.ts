@@ -1,4 +1,5 @@
-import type { CodeEl, DrawEl, ImageEl, ShapeEl, TextEl } from './types';
+import { importSvg, svgAspect, type ImportedSvg } from './svg';
+import type { CodeEl, DrawEl, ImageEl, ShapeEl, SvgEl, TextEl } from './types';
 import { uid } from './types';
 
 export const INK = '#111111';
@@ -99,6 +100,49 @@ export function makeCode(p: Partial<CodeEl> & Placed = {}): CodeEl {
 
 export function makeDraw(p: Partial<DrawEl> & Placed & { strokes: number[][] }): DrawEl {
   return { id: uid(), type: 'draw', x: 0, y: 0, w: 10, h: 10, rot: 0, opacity: 1, color: '#000000', width: 0.8, ...p };
+}
+
+/** An SVG element from imported (sanitised) markup, `w` mm wide unless a height is given too. */
+export function makeSvg(p: Partial<SvgEl> & Placed & { imported: Pick<ImportedSvg, 'markup' | 'vb'>; name?: string }): SvgEl {
+  const { imported, name, ...rest } = p;
+  const base: SvgEl = {
+    id: uid(),
+    type: 'svg',
+    name: name ?? 'SVG',
+    markup: imported.markup,
+    vb: imported.vb,
+    x: 0,
+    y: 0,
+    w: 60,
+    h: 60,
+    rot: 0,
+    opacity: 1,
+    lockAspect: true,
+    flipX: false,
+    flipY: false,
+    recolor: {},
+    fillAll: '',
+    strokeAll: '',
+    strokeMm: 0,
+    mono: false,
+    invert: false,
+    outline: false,
+    crop: { l: 0, t: 0, r: 0, b: 0 },
+    ...rest,
+  };
+  if (p.h === undefined) base.h = base.w / svgAspect(base);
+  return base;
+}
+
+/** An SVG element straight from markup written in code (template ornaments). */
+const artCache = new Map<string, ImportedSvg>();
+export function svgArt(markup: string, x: number, y: number, w: number, h?: number, extra: Partial<SvgEl> = {}): SvgEl {
+  let imported = artCache.get(markup);
+  if (!imported) {
+    imported = importSvg(markup);
+    artCache.set(markup, imported);
+  }
+  return makeSvg({ imported, name: extra.name ?? 'Ornament', x, y, w, ...(h !== undefined ? { h } : {}), ...extra });
 }
 
 /** Where a new element goes: the middle of the page, nudged so repeats do not stack exactly. */

@@ -37,7 +37,7 @@ export default defineConfig({
   plugins: [flashRequires(), react()],
   resolve: {
     // Shared ../src files import these; resolve them from the web's node_modules (the phone's may be absent).
-    dedupe: ['qrcode-generator', 'react', 'react-dom'],
+    dedupe: ['qrcode-generator', 'react', 'react-dom', 'pdf-lib', 'marked', 'mammoth', 'xlsx'],
     alias: [
       // Phone-only modules the shared generators import, swapped for web versions.
       { find: /^@\/lib\/printables\/image-data$/, replacement: fileURLToPath(new URL('./src/shims/image-data.ts', import.meta.url)) },

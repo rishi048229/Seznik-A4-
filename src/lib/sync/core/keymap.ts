@@ -4,7 +4,7 @@ import type { Collection } from './types';
  * Which local records are synced and what they are called in the cloud. Shared by the phone and
  * the website so both sides use the same ids.
  *
- *  documents  bill:<id> customer:<id> product:<id> tattoo:<id>  and  k:<form key> (saved form drafts)
+ *  documents  bill:<id> customer:<id> product:<id> tattoo:<id>  and  k:<form key> (saved form drafts, the tattoo studio's client sessions)
  *  designs    <canvas design id>
  *  settings   shop-profile  and  k:<key> (tool options, print settings, favourites, ...)
  *  recents    <recent print id>
@@ -12,7 +12,7 @@ import type { Collection } from './types';
 
 export type ItemKey = { collection: Collection; id: string };
 
-const DOCUMENT_KEYS: RegExp[] = [/^a4\.biodata\.v1$/, /^a4\.resume\.v1$/, /^a4\.agreement\.[a-z0-9-]+\.v1$/, /^a4\.visiting-card\.v1$/];
+const DOCUMENT_KEYS: RegExp[] = [/^a4\.biodata\.v1$/, /^a4\.resume\.v1$/, /^a4\.agreement\.[a-z0-9-]+\.v1$/, /^a4\.visiting-card\.v1$/, /^a4\.tattoo\.studio\.v1$/];
 
 const SETTING_KEYS: RegExp[] = [
   /^a4\.tool\.v1\./,
@@ -23,6 +23,7 @@ const SETTING_KEYS: RegExp[] = [
   /^a4\.print\.favorites$/,
   /^a4\.cards\.style\.v1$/,
   /^a4\.print\.signature\.v1$/,
+  /^a4\.print\.notice\.v1$/,
 ];
 
 const MAX_ID = 64;

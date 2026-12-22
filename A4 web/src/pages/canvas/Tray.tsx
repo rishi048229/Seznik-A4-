@@ -1,4 +1,4 @@
-import { Brush, Camera, FileImage, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, Search, Shapes, Smile, Sparkles, Trash2, Type, QrCode, File as PageIcon } from 'lucide-react';
+import { Brush, Camera, FileImage, PenTool, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, Search, Shapes, Smile, Sparkles, Trash2, Type, QrCode, File as PageIcon } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { getTattooCatalog, matchesQuery } from '@/constants/tattoos/catalog';
@@ -192,6 +192,7 @@ function Grid({ tiles, onAdd, onTouchDrag, onDropAt }: { tiles: TileDef[] } & Pi
 function PhotosPanel({ onUpload }: Props) {
   const files = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
+  const svgInput = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   return (
     <div className="cv-panel">
@@ -219,7 +220,21 @@ function PhotosPanel({ onUpload }: Props) {
           <button type="button" className="btn btn-ghost btn-sm cv-only-touch" onClick={() => camera.current?.click()}>
             <Camera size={16} /> Camera
           </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => svgInput.current?.click()}>
+            <PenTool size={16} /> Upload SVG
+          </button>
         </div>
+        <input
+          ref={svgInput}
+          type="file"
+          accept=".svg,image/svg+xml"
+          multiple
+          hidden
+          onChange={(event) => {
+            onUpload([...(event.target.files ?? [])]);
+            event.target.value = '';
+          }}
+        />
         <input
           ref={files}
           type="file"
@@ -244,6 +259,7 @@ function PhotosPanel({ onUpload }: Props) {
         />
       </div>
       <p className="cv-note">Tap a photo on the page to adjust it. Grey or black &amp; white suits the printer best.</p>
+      <p className="cv-note">SVG logos and line art stay sharp at any size: set the exact size in mm, cm or inches, recolour it, make it black only for the thermal printer, or tile copies as stickers.</p>
     </div>
   );
 }
@@ -319,6 +335,7 @@ export function summary(el: El) {
   if (el.type === 'shape') return el.kind === 'rect' ? 'Rectangle' : el.kind === 'round' ? 'Rounded box' : el.kind === 'ellipse' ? 'Circle' : el.kind === 'line' ? 'Line' : (ICONS.find((i) => i.key === el.kind)?.label ?? 'Shape');
   if (el.type === 'image') return el.tattooId ? 'Flash design' : 'Photo';
   if (el.type === 'code') return el.kind === 'qr' ? 'QR code' : 'Barcode';
+  if (el.type === 'svg') return el.name ? `SVG · ${el.name.slice(0, 22)}` : 'SVG';
   return 'Drawing';
 }
 

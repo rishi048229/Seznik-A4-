@@ -1,0 +1,72 @@
+.slab {
+  min-height: 100vh;
+  background: #f3f4f1;
+  color: #14201a;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  padding: 32px clamp(16px, 3vw, 40px) 64px;
+}
+.slab-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+.slab-head h1 { margin: 0 0 6px; font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -0.02em; }
+.slab-head p { margin: 0; color: #56635c; max-width: 640px; }
+.slab-tabs { display: flex; gap: 4px; background: #fff; border: 1px solid #dde3de; border-radius: 999px; padding: 4px; }
+.slab-tabs button {
+  border: 0; background: transparent; padding: 8px 16px; border-radius: 999px; font: inherit; font-weight: 600; color: #405048; cursor: pointer;
+}
+.slab-tabs button.on { background: #0f6b3a; color: #fff; }
+
+.slab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 620px), 1fr)); gap: 24px; }
+.slab-card {
+  background: #fff; border: 1px solid #e0e5e1; border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+  box-shadow: 0 1px 2px rgba(20, 32, 26, 0.04);
+}
+.slab-card.picked { border-color: #0f6b3a; box-shadow: 0 0 0 3px rgba(15, 107, 58, 0.18); }
+.slab-card-top { display: flex; gap: 14px; align-items: flex-start; }
+.slab-num { font-weight: 800; font-size: 22px; color: #0f6b3a; font-variant-numeric: tabular-nums; }
+.slab-card h2 { margin: 0 0 2px; font-size: 18px; }
+.slab-card p { margin: 0; color: #5d6a63; font-size: 14px; line-height: 1.45; }
+
+.slab-frames { display: flex; gap: 12px; align-items: flex-start; }
+.slab-desk, .slab-phone { position: relative; overflow: hidden; border-radius: 12px; border: 1px solid #dfe4e0; background: #fafafa; flex: none; }
+/* 1440x900 rendered at 0.3 = 432x270 */
+.slab-desk { width: 432px; height: 270px; }
+.slab-desk iframe { width: 1440px; height: 900px; transform: scale(0.3); transform-origin: 0 0; border: 0; pointer-events: none; }
+/* 390x844 rendered at 0.32 */
+.slab-phone { width: 125px; height: 270px; border-radius: 16px; }
+.slab-phone iframe { width: 390px; height: 844px; transform: scale(0.32); transform-origin: 0 0; border: 0; pointer-events: none; }
+@media (max-width: 640px) {
+  .slab-desk { width: 100%; max-width: 432px; }
+  .slab-phone { display: none; }
+}
+
+.slab-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.slab-btn {
+  display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px; border: 1px solid #d6ddd8; background: #fff;
+  color: #1d2a23; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.slab-btn:hover { border-color: #0f6b3a; color: #0f6b3a; }
+.slab-btn.pick { margin-left: auto; background: #0f6b3a; border-color: #0f6b3a; color: #fff; }
+.slab-btn.pick.on { background: #e7f3ec; color: #0f6b3a; }
+.slab-wait { height: 270px; display: grid; place-items: center; border: 1px dashed #cfd7d1; border-radius: 12px; color: #7b8a82; }
+
+.slab-bar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483000;
+  display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px;
+  background: rgba(17, 24, 20, 0.88); color: #fff; backdrop-filter: blur(10px);
+  font: 600 13px/1 Inter, system-ui, sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); max-width: calc(100vw - 16px); overflow-x: auto;
+}
+.slab-bar strong { padding: 0 8px; white-space: nowrap; }
+.slab-bar button, .slab-bar a {
+  border: 0; background: transparent; color: #fff; padding: 8px 12px; border-radius: 999px; cursor: pointer; font: inherit; text-decoration: none; white-space: nowrap;
+}
+.slab-bar button:hover, .slab-bar a:hover { background: rgba(255, 255, 255, 0.12); }
+.slab-bar button.on { background: #fff; color: #111; }
+.slab-bar-sep { width: 1px; align-self: stretch; background: rgba(255, 255, 255, 0.2); margin: 4px 4px; }
+.slab-crash, .slab-loading { padding: 48px; font: 15px/1.5 Inter, system-ui, sans-serif; color: #7a1f1f; }
+.slab-loading { color: #56635c; }

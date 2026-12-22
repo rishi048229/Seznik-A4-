@@ -145,6 +145,7 @@ const SKETCH_COLOR: Record<ElType, string> = {
   image: '#8E9993',
   code: '#141B18',
   draw: '#141B18',
+  svg: '#2B3A8C',
 };
 
 /** A light-weight stand-in for a page, drawn with plain Views in lists and the page strip. */
@@ -170,5 +171,6 @@ export function summaryOf(doc: Doc): DocSummary {
     updatedAt: doc.updatedAt,
     sketch: first ? sketchOf(first) : [],
     bg: first?.bg ?? '#FFFFFF',
+    ...(doc.createdBy ? { createdBy: doc.createdBy } : {}),
   };
 }

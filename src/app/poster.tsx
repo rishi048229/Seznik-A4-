@@ -12,6 +12,7 @@ import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/co
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { useThermalNotice } from '@/components/thermal-notice';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { pickPhotos } from '@/lib/printables/image-data';
@@ -35,6 +36,7 @@ type Source = { uri: string; name: string; isPdf: boolean };
 export default function PosterScreen() {
   const available = isThermalPrinterAvailable();
   const status = usePrinterStatus();
+  const notice = useThermalNotice();
   const [source, setSource] = useState<Source | null>(null);
   const [info, setInfo] = useState<DocumentInfo | null>(null);
   const [page, setPage] = useState(1);
@@ -166,6 +168,8 @@ export default function PosterScreen() {
       return;
     }
     const total = layout?.sheets ?? 1;
+    // Only the general first-print notice can show here: posters are not official papers.
+    if (!(await notice.ask(null))) return;
     setPrinting({ page: 0, total });
     try {
       await thermalPrinter.printPlan(source.uri, spec, nativePrintOptions(settings));
@@ -219,6 +223,7 @@ export default function PosterScreen() {
 
   return (
     <Screen title="Poster" eyebrow="Big prints" subtitle="Print one picture large across several A4 sheets, then glue them together." tabBar={false} backdrop="quiet" footer={footer}>
+      {notice.element}
       {!source ? (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.pickers}>
           <PickTile icon="image" title="Pick a photo" hint="From your gallery" onPress={() => void pickImage(false)} />

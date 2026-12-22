@@ -7,7 +7,9 @@ import { SendToPhone } from '~/components/SendToPhone';
 import { openHtmlInTab, printHtml } from '~/lib/print';
 import { addJob } from '~/lib/jobs';
 import { emitStorageWrite, onExternalWrite } from '~/lib/storageEvents';
-import { cancelPrint, connectPrinter, printHtmlToPrinter, printerSupport, PrinterError, usePrinter } from '~/lib/printer';
+import { cancelPrint, connectPrinter, printHtmlToPrinter, printerSupport, PrinterError, usePrinter, type PrintOptions } from '~/lib/printer';
+import { useThermalNotice } from '~/components/ThermalNotice';
+import type { OfficialHint, OfficialMeta } from '@/lib/printer/thermal-notice';
 import { Field, FormJumpBar, FormSection, FormSections } from '~/components/form';
 import type { FieldKind } from '@/lib/forms/fields';
 
@@ -222,6 +224,9 @@ export function EditorPage({
   canPrint = true,
   emptyHint,
   eyebrow,
+  official,
+  officialMeta,
+  printOptions,
 }: {
   title: string;
   /** Small line above the title (see PageHead). */
@@ -237,8 +242,14 @@ export function EditorPage({
   canPrint?: boolean;
   /** Shown instead of the preview while there is nothing to print yet. */
   emptyHint?: string;
+  /** Official papers get the "thermal prints fade" notice before printing on Seznik. Agreements and certificates are official by default. */
+  official?: OfficialHint;
+  officialMeta?: OfficialMeta | null;
+  /** Seznik print settings for this page (e.g. tattoo stencil paper: density and paper type). */
+  printOptions?: PrintOptions;
 }) {
   const name = fileName || title;
+  const officialHint = official ?? (kind === 'agreement' ? 'legal' : kind === 'certificate' ? 'certificate' : undefined);
   return (
     <>
       <PageHead title={title} caption={caption} back={back} eyebrow={eyebrow} />
@@ -255,7 +266,7 @@ export function EditorPage({
             <b>Preview</b>
             <span className="caption">What prints is what you see</span>
           </div>
-          <PrintBar html={html} name={name} kind={kind} disabled={!canPrint} />
+          <PrintBar html={html} name={name} kind={kind} disabled={!canPrint} official={officialHint} officialMeta={officialMeta} printOptions={printOptions} />
           {emptyHint && !canPrint ? (
             <div className="card empty">
               <Printer size={34} />
@@ -283,7 +294,7 @@ export function useDirectPrint() {
   const busy = printer.status === 'connecting' || printer.status === 'printing';
 
   /** Prints `html`; `say` gets the words to show (Printed, or why not). */
-  async function printDirect(html: string, name: string, kind: string, say: (message: string) => void, onPrint?: () => void) {
+  async function printDirect(html: string, name: string, kind: string, say: (message: string) => void, onPrint?: () => void, options?: PrintOptions) {
     if (!support.any) {
       say(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Print or Save PDF.' : 'Open this site in Chrome or Edge to print directly');
       return;
@@ -295,7 +306,7 @@ export function useDirectPrint() {
       }
       addJob({ title: name, kind, html });
       onPrint?.();
-      await printHtmlToPrinter(html);
+      await printHtmlToPrinter(html, options);
       say('Printed');
     } catch (error) {
       if (error instanceof PrinterError && error.code === 'cancelled') return;
@@ -306,12 +317,37 @@ export function useDirectPrint() {
   return { printer, support, busy, printDirect };
 }
 
-export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string; name: string; kind: string; disabled?: boolean; onPrint?: () => void }) {
+export function PrintBar({
+  html,
+  name,
+  kind,
+  disabled,
+  onPrint,
+  official,
+  officialMeta,
+  printOptions,
+}: {
+  html: string;
+  name: string;
+  kind: string;
+  disabled?: boolean;
+  onPrint?: () => void;
+  /** Official papers get the thermal-paper notice before printing on Seznik (see components/ThermalNotice). */
+  official?: OfficialHint;
+  officialMeta?: OfficialMeta | null;
+  printOptions?: PrintOptions;
+}) {
   const [toast, setToast] = useToast();
   const { printer, support, busy, printDirect: print } = useDirectPrint();
 
   /** Straight to the Seznik printer: connects first (browser chooser) if needed. */
-  const printDirect = () => print(html, name, kind, setToast, onPrint);
+  const notice = useThermalNotice();
+  /** The notice (official papers, or the very first print) comes before connecting and printing. */
+  const askFirst = () => notice.ask(official, officialMeta);
+  const printDirect = async () => {
+    if (!(await askFirst())) return;
+    await print(html, name, kind, setToast, onPrint, printOptions);
+  };
 
   const progress = printer.progress;
   const label =
@@ -359,12 +395,13 @@ export function PrintBar({ html, name, kind, disabled, onPrint }: { html: string
         }}>
         Save PDF
       </button>
-      <SendToPhone html={html} name={name} disabled={disabled} />
+      <SendToPhone html={html} name={name} disabled={disabled} before={askFirst} />
       <span className="spacer" />
       <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
         <ExternalLink size={16} /> Open
       </button>
       {toast}
+      {notice.element}
     </div>
   );
 }

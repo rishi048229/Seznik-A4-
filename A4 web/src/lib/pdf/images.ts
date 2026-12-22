@@ -1,0 +1,107 @@
+import type { PdfImage } from '@/lib/convert/pdf-tools';
+
+/**
+ * A picked image file → bytes pdf-lib can embed (JPEG or PNG), in the browser.
+ * JPEG and PNG go in unchanged unless a phone photo is stored sideways (EXIF orientation) or huge; every other
+ * format the browser can open (WebP, GIF, BMP, AVIF, and HEIC in Safari) is redrawn as JPEG, or PNG when it has
+ * transparency. Formats the browser cannot open give a clear error.
+ */
+
+const MAX_SIDE = 4000;
+
+export type PreparedImage = PdfImage & { name: string; url: string };
+
+/** EXIF orientation of a JPEG (1 = upright), read from the first 64 KB. */
+export function jpegOrientation(bytes: Uint8Array): number {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 65536));
+  let offset = 2;
+  while (offset + 4 < view.byteLength) {
+    const marker = view.getUint16(offset);
+    const size = view.getUint16(offset + 2);
+    if (marker === 0xffe1 && view.getUint32(offset + 4) === 0x45786966) {
+      const tiff = offset + 10;
+      const little = view.getUint16(tiff) === 0x4949;
+      const ifd = tiff + view.getUint32(tiff + 4, little);
+      const entries = view.getUint16(ifd, little);
+      for (let i = 0; i < entries; i += 1) {
+        const entry = ifd + 2 + i * 12;
+        if (entry + 10 > view.byteLength) break;
+        if (view.getUint16(entry, little) === 0x0112) return view.getUint16(entry + 8, little);
+      }
+      return 1;
+    }
+    if ((marker & 0xff00) !== 0xff00) break;
+    offset += 2 + size;
+  }
+  return 1;
+}
+
+function pngSize(bytes: Uint8Array) {
+  if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
+  try {
+    // Applies EXIF orientation.
+    return await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
+function hasAlpha(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const step = Math.max(1, Math.floor((w * h) / 40000));
+  const data = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 3; i < data.length; i += 4 * step) if (data[i] < 250) return true;
+  return false;
+}
+
+export async function prepareImage(file: File): Promise<PreparedImage> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+  const png = pngSize(bytes);
+  const url = URL.createObjectURL(file);
+  let bitmap: ImageBitmap | HTMLImageElement;
+  try {
+    bitmap = await decode(file);
+  } catch {
+    URL.revokeObjectURL(url);
+    const heic = /\.(heic|heif)$/i.test(file.name) || /heic|heif/i.test(file.type);
+    throw new Error(
+      heic
+        ? `${file.name}: this browser cannot open HEIC photos. On iPhone, set Camera → Formats → Most Compatible, or open the photo and share it as JPEG.`
+        : `${file.name} is not a picture this browser can open.`
+    );
+  }
+  const width = 'naturalWidth' in bitmap ? bitmap.naturalWidth : bitmap.width;
+  const height = 'naturalHeight' in bitmap ? bitmap.naturalHeight : bitmap.height;
+  const big = Math.max(width, height) > MAX_SIDE;
+  if (isJpeg && jpegOrientation(bytes) === 1 && !big) return { bytes, format: 'jpg', width, height, name: file.name, url };
+  if (png && !big) return { bytes, format: 'png', width: png.width, height: png.height, name: file.name, url };
+
+  const scale = big ? MAX_SIDE / Math.max(width, height) : 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if ('close' in bitmap) bitmap.close();
+  const alpha = !isJpeg && hasAlpha(ctx, canvas.width, canvas.height);
+  const type = alpha ? 'image/png' : 'image/jpeg';
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
+  if (!blob) throw new Error(`Could not read ${file.name}.`);
+  const out = { bytes: new Uint8Array(await blob.arrayBuffer()), format: alpha ? ('png' as const) : ('jpg' as const), width: canvas.width, height: canvas.height, name: file.name, url };
+  canvas.width = canvas.height = 0;
+  return out;
+}

@@ -13,6 +13,8 @@ import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/t
 import { BG_PALETTE, makeCode, makeImage, makeLine, makeShape, makeText, PALETTE } from '@/lib/canvas/factory';
 import { ICONS } from '@/lib/canvas/icons';
 import type { Doc, El, Page, PatternKind } from '@/lib/canvas/types';
+import { Alert } from '@/lib/dialog';
+import { pickSvg } from '@/lib/canvas/svg-file';
 import { pickPhotos } from '@/lib/printables/image-data';
 import { tattooFileUri } from '@/lib/tattoos/print-html';
 
@@ -229,6 +231,17 @@ function StickerTiles(p: Props) {
   );
 }
 
+/** Upload an .svg: sanitised, sized from the file (or 80 mm wide), centred on the page. */
+const svgFromFile: Maker = async (pageW, pageH) => {
+  try {
+    const picked = await pickSvg(pageW, pageH);
+    return picked?.el ?? null;
+  } catch (error) {
+    Alert.alert('Could not use this SVG', error instanceof Error ? error.message : 'The file could not be read.');
+    return null;
+  }
+};
+
 function PhotoTiles(p: Props) {
   const fromPicker = (camera: boolean): Maker => async () => {
     const [photo] = await pickPhotos({ camera });
@@ -240,9 +253,10 @@ function PhotoTiles(p: Props) {
     <Row>
       {T(p, 'Gallery', fromPicker(false), <Ionicons name="images" size={30} color={Colors.light.text} />)}
       {T(p, 'Camera', fromPicker(true), <Ionicons name="camera" size={30} color={Colors.light.text} />)}
+      {T(p, 'SVG file', svgFromFile, <Text style={styles.svgBadge}>SVG</Text>)}
       <View style={styles.note}>
         <ThemedText type="caption" themeColor="textSecondary">
-          Tap a photo to adjust it: grey or black &amp; white suits the printer best.
+          Tap a photo to adjust it: grey or black &amp; white suits the printer best. SVG logos and line art stay sharp at any size.
         </ThemedText>
       </View>
     </Row>
@@ -354,10 +368,11 @@ function summary(el: El) {
   if (el.type === 'shape') return el.kind === 'rect' ? 'Rectangle' : el.kind === 'round' ? 'Rounded box' : el.kind === 'ellipse' ? 'Circle' : el.kind === 'line' ? 'Line' : (ICONS.find((i) => i.key === el.kind)?.label ?? 'Shape');
   if (el.type === 'image') return el.tattooId ? 'Flash design' : 'Photo';
   if (el.type === 'code') return el.kind === 'qr' ? 'QR code' : 'Barcode';
+  if (el.type === 'svg') return el.name ? `SVG · ${el.name.slice(0, 22)}` : 'SVG';
   return 'Drawing';
 }
 
-const TYPE_ICON: Record<El['type'], IconName> = { text: 'text', shape: 'shapes', image: 'image', code: 'qr-code', draw: 'brush' };
+const TYPE_ICON: Record<El['type'], IconName> = { text: 'text', shape: 'shapes', image: 'image', code: 'qr-code', draw: 'brush', svg: 'color-wand' };
 
 function LayersPanel({ page, selectedId, onSelect, onToggleLock, onDelete }: Props) {
   const items = [...page.elements].reverse();
@@ -412,6 +427,7 @@ const styles = themedStyles(() =>
     glyphLine: { width: 46, height: 3, borderRadius: 2 },
     flashArt: { width: 66, height: 66 },
     note: { width: 190, paddingHorizontal: 8 },
+    svgBadge: { fontFamily: BrandFonts.bold, fontSize: 15, letterSpacing: 1, color: Colors.light.text, borderWidth: 2, borderColor: Colors.light.text, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 },
     panel: { padding: Spacing.three, gap: Spacing.two },
     rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     layerList: { paddingHorizontal: Spacing.two, paddingVertical: 6, gap: 6 },

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Bluetooth, Cable, Check, FileDown, Monitor, Printer, Settings2, Smartphone, X } from 'lucide-react';
+import { Bluetooth, Cable, Check, Clock, FileDown, Monitor, Printer, Settings2, Smartphone, X } from 'lucide-react';
 
 import { PrinterPhoto, PRINTER_PHOTO_INFO, photoModelFor } from '~/components/PrinterPhoto';
+import { ThermalPaperCard } from '~/components/ThermalNotice';
 import { Group, PageHead, Segmented, Toggle, useToast } from '~/components/ui';
 import {
   PrinterError,
@@ -85,7 +86,7 @@ export function PrinterSetup() {
   return (
     <>
       <PageHead title="Printer" caption="Print straight to a Seznik printer over Bluetooth." />
-      <div className="editor" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="editor" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}>
         <div className="editor-form fade-in">
           <Group title="Connect" icon={<Bluetooth size={18} />}>
             {shownModel ? (
@@ -221,6 +222,9 @@ export function PrinterSetup() {
             <p className="small">
               Press <b>Save PDF</b> and pick “Save as PDF”. Send the PDF to your phone and print it from the Seznik A4 app.
             </p>
+          </Group>
+          <Group title="Thermal paper" icon={<Clock size={18} />}>
+            <ThermalPaperCard />
           </Group>
         </div>
       </div>

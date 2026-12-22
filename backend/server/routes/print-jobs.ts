@@ -80,8 +80,8 @@ type Row = {
   source: JobSource | null;
 };
 
-/** A job that names a synced document instead of carrying a PDF: the phone renders it itself (MCP print_document). */
-export interface JobSource { kind: 'document'; collection: 'documents'; id: string }
+/** A job that names a synced item (a bill in documents, or a canvas design) instead of carrying a PDF: the phone renders it itself (MCP print_document). */
+export interface JobSource { kind: 'document'; collection: 'documents' | 'designs'; id: string }
 
 export function jobJson(r: Row) {
   return {

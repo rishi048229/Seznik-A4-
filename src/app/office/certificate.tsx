@@ -64,6 +64,7 @@ export default function CertificateScreen() {
     openPreview({
       title: `Certificate · ${recipient.trim()}`,
       kind: 'document',
+      official: 'certificate',
       html: certificateHtml({ title, recipient, forText, date, issuer, leftSigner, rightSigner, signature: useSignature ? signature : undefined, template }),
       preset: { content: 'text' },
     });

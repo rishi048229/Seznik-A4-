@@ -5,7 +5,7 @@ import { type Href, router, useFocusEffect } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 
-import { Alert, choose, confirm, showError } from '@/lib/dialog';
+import { Alert, choose, confirm, showError, toast } from '@/lib/dialog';
 import { SeznikMark, SeznikWordmark } from '@/components/brand-logo';
 import { GlassCard } from '@/components/glass-card';
 import { ListRow } from '@/components/list-row';
@@ -15,6 +15,7 @@ import { SyncBanner } from '@/components/sync-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemeSwitcher } from '@/components/theme-ripple';
 import { Spacing, themedStyles } from '@/constants/theme';
+import { turnNoticesBackOn } from '@/lib/printer/notice-store';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
 import { loadSettings, paperLabel, saveSettings } from '@/lib/storage/settings';
 import { LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
@@ -68,6 +69,20 @@ export default function ProfileScreen() {
         subtitle="Shop from us · delivered, order on WhatsApp"
         icon="bag-handle"
         onPress={() => router.push('/store' as Href)}
+      />
+      <ListRow
+        title="Thermal paper notices"
+        subtitle="The reminder before official prints that thermal paper fades"
+        icon="time"
+        onPress={() =>
+          void confirm({
+            title: 'Show print notices again?',
+            message: 'Turns the thermal-paper reminder back on for every kind of document you switched it off for.',
+            confirmLabel: 'Turn on',
+          }).then((yes) => {
+            if (yes) void turnNoticesBackOn().then(() => toast({ message: 'Print notices are on', tone: 'success' }));
+          })
+        }
       />
       <ListRow
         title="Paper size"

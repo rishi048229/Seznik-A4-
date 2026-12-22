@@ -61,7 +61,7 @@ export function RemotePrintCard() {
       <Animated.View key={job.id} entering={FadeInUp.duration(260)} exiting={FadeOutUp.duration(200)} style={styles.card} accessibilityLiveRegion="polite">
         <View style={styles.head}>
           <View style={styles.badge}>
-            <AppIcon name={card.kind === 'bill' ? 'receipt' : 'cloud-download'} size={20} color={Colors.light.white} />
+            <AppIcon name={card.kind === 'bill' ? 'receipt' : card.kind === 'design' ? 'document-text' : 'cloud-download'} size={20} color={Colors.light.white} />
           </View>
           <View style={styles.text}>
             <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
@@ -110,8 +110,11 @@ function describe(job: PrintJob, more: number) {
   return {
     kind: plan.kind,
     from: sender ? `From ${sender}` : 'From your Seznik account',
-    title: job.title.trim() || 'Bill',
-    details: plan.kind === 'unsupported' ? join(['Needs a newer A4 app', waiting]) : join(['Bill', job.pageCount > 1 ? `${job.pageCount} pages` : null, copies, waiting]),
+    title: job.title.trim() || (plan.kind === 'design' ? 'Document' : 'Bill'),
+    details:
+      plan.kind === 'unsupported'
+        ? join(['Needs a newer A4 app', waiting])
+        : join([plan.kind === 'design' ? 'Document' : 'Bill', job.pageCount > 1 ? `${job.pageCount} pages` : null, copies, waiting]),
   };
 }
 

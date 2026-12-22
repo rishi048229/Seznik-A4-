@@ -18,6 +18,7 @@ import {
   type DocKind,
   type Writer,
 } from './documents';
+import { DESIGN, designPayload, designText, findDesign, searchDesigns } from './designs';
 
 /** What every Seznik AI needs to know. The MCP server adds its printing note; the in-app assistant has no print tool. */
 export const BILLING_INSTRUCTIONS = `Seznik A4 is an Indian billing and printing app (GST bills, estimates, customers, products, A4 printing from a phone).
@@ -45,12 +46,12 @@ export const lineSchema = z.object({
 
 export const searchDocumentsInput = z.object({
   query: z.string().trim().max(100).optional().describe('Words to look for; leave out to list the latest'),
-  kind: z.enum(['bill', 'customer', 'product', 'any']).optional().describe('Default any'),
+  kind: z.enum(['bill', 'customer', 'product', 'design', 'any']).optional().describe('design = documents and pages (notices, letters, worksheets, canvas designs). Default any'),
   from: dateStr.optional().describe('Bills dated on or after (yyyy-mm-dd)'),
   to: dateStr.optional().describe('Bills dated on or before (yyyy-mm-dd)'),
   limit: z.number().int().min(1).max(50).optional().describe('Default 20, at most 50'),
 });
-export const getDocumentInput = z.object({ id: z.string().trim().min(1).max(120).describe('Item id (bill:..., customer:..., product:...) or a bill number') });
+export const getDocumentInput = z.object({ id: z.string().trim().min(1).max(120).describe('Item id (design:..., bill:..., customer:..., product:...) or a bill number') });
 export const listCustomersInput = z.object({ query: z.string().trim().max(100).optional() });
 export const createBillInput = z.object({
   type: z.enum(['tax', 'supply', 'estimate']).describe('tax = tax invoice, supply = bill of supply (no GST), estimate = quotation'),
@@ -73,13 +74,13 @@ export const updateBillInput = z.object({
 
 export const TOOL_TEXT = {
   search_documents: {
-    title: 'Search bills, customers and products',
+    title: 'Search documents, bills and customers',
     description:
-      'Search the Seznik A4 account: bills (by number, customer, item or notes), customers and products. Dates filter bills by bill date. Returns number, date, customer and total for bills.',
+      'Search the Seznik A4 account: documents and pages (notices, letters, worksheets, canvas designs, by name), bills (by number, customer, item or notes), customers and products. Dates filter bills by bill date.',
   },
   get_document: {
-    title: 'Open a bill',
-    description: 'Get one document with everything in it: a bill (with computed GST totals), a customer or a product. Accepts an id from search_documents or a bill number like INV/25-26/004.',
+    title: 'Open a document',
+    description: 'Get one item with everything in it: a document or page (design:..., returns its text), a bill (with computed GST totals), a customer or a product. Accepts an id from search_documents or a bill number like INV/25-26/004.',
   },
   list_customers: { title: 'List customers', description: 'Customers saved in Seznik A4 (name, phone, GSTIN, address, state), optionally filtered by a search word.' },
   create_bill: {
@@ -97,8 +98,11 @@ export type BillPayload = ReturnType<typeof billPayload>;
 export type ToolOut = { text: string; structured?: Record<string, unknown>; summary: string; bill?: BillPayload };
 
 export async function runSearchDocuments(ctx: Ctx, userId: string, args: z.infer<typeof searchDocumentsInput>): Promise<ToolOut & { count: number }> {
-  const kinds: DocKind[] = !args.kind || args.kind === 'any' ? ['bill', 'customer', 'product'] : [args.kind];
-  const rows = await searchDocuments(ctx, userId, { query: args.query, kinds, from: args.from, to: args.to, limit: args.limit ?? 20 });
+  const kinds: DocKind[] = !args.kind || args.kind === 'any' ? ['bill', 'customer', 'product'] : args.kind === 'design' ? [] : [args.kind];
+  const wantDesigns = (!args.kind || args.kind === 'any' || args.kind === 'design') && !args.from && !args.to;
+  const limit = args.limit ?? 20;
+  const designs = wantDesigns ? await searchDesigns(ctx, userId, args.query, limit) : [];
+  const rows = kinds.length ? await searchDocuments(ctx, userId, { query: args.query, kinds, from: args.from, to: args.to, limit }) : [];
   const { profile } = rows.some((r) => r.kind === 'bill') ? await loadProfile(ctx, userId) : { profile: null };
   const results = rows.map((r) => {
     if (r.kind === 'bill') {
@@ -109,11 +113,15 @@ export async function runSearchDocuments(ctx: Ctx, userId: string, args: z.infer
     if (r.kind === 'customer') return { id: r.id, kind: 'customer', name: r.data.name ?? '', phone: r.data.phone ?? '', gstin: r.data.gstin ?? '' };
     return { id: r.id, kind: 'product', name: r.data.name ?? '', price: Number(r.data.price) || 0, unit: r.data.unit ?? '', gstRate: Number(r.data.gstRate) || 0, hsn: r.data.hsn ?? '' };
   });
+  results.unshift(...(designs as any[]));
+  results.splice(limit);
   const text = results.length
     ? [
         `Found ${results.length} ${results.length === 1 ? 'match' : 'matches'}${args.query ? ` for "${args.query}"` : ''}:`,
         ...results.map((r: any, i) =>
-          r.kind === 'bill'
+          r.kind === 'design'
+            ? `${i + 1}. Document "${r.name}" · ${r.pages} page${r.pages === 1 ? '' : 's'}${r.madeBy ? ` · made by ${r.madeBy}` : ''} (id ${r.id})`
+            : r.kind === 'bill'
             ? `${i + 1}. ${TYPE_LABEL[r.type as keyof typeof TYPE_LABEL]} ${r.number} · ${formatDate(r.date)} · ${r.customer || 'no customer'} · ${rupees(r.total)} · ${r.status} (id ${r.id})`
             : r.kind === 'customer'
               ? `${i + 1}. Customer ${r.name}${r.phone ? ` · ${r.phone}` : ''}${r.gstin ? ` · GSTIN ${r.gstin}` : ''} (id ${r.id})`
@@ -121,12 +129,18 @@ export async function runSearchDocuments(ctx: Ctx, userId: string, args: z.infer
         ),
       ].join('\n')
     : `Nothing found${args.query ? ` for "${args.query}"` : ''}.`;
-  return { text, structured: { results }, summary: `searched ${kinds.join('/')} (${results.length} found)`, count: results.length };
+  return { text, structured: { results }, summary: `searched ${[...(wantDesigns ? ['design'] : []), ...kinds].join('/')} (${results.length} found)`, count: results.length };
 }
 
 export async function runGetDocument(ctx: Ctx, userId: string, args: z.infer<typeof getDocumentInput>): Promise<ToolOut> {
-  const d = await findDocument(ctx, userId, args.id);
-  if (!d) throw new ApiError(404, 'not_found', `No document "${args.id}" in this account. Use search_documents to find it.`);
+  const d = args.id.trim().startsWith(DESIGN) ? null : await findDocument(ctx, userId, args.id);
+  if (!d) {
+    const design = await findDesign(ctx, userId, args.id);
+    if (!design) throw new ApiError(404, 'not_found', `No document "${args.id}" in this account. Use search_documents to find it.`);
+    const payload = designPayload(ctx, design.doc);
+    const text = `Document "${design.doc.name}" (id ${payload.document.id}, ${design.doc.pages.length} page${design.doc.pages.length === 1 ? '' : 's'}${design.doc.createdBy ? `, made by ${design.doc.createdBy.name}` : ''}). Its text:\n${designText(design.doc).slice(0, 20_000)}\nOpen it: ${payload.links.studio}`;
+    return { text, structured: { ...payload, text: designText(design.doc).slice(0, 20_000) }, summary: `opened design "${design.doc.name.slice(0, 60)}"` };
+  }
   if (d.kind === 'bill') {
     const { profile } = await loadProfile(ctx, userId);
     const bill = normalizeBill(d.id, d.data);

@@ -230,7 +230,7 @@ describe('personal keys and /mcp auth', () => {
 
     const client = await mcpClient(k.key);
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(['create_bill', 'get_document', 'get_print_job', 'list_customers', 'print_document', 'printer_status', 'search_documents', 'update_bill']);
+    expect(names).toEqual(['create_bill', 'create_document', 'create_from_template', 'get_document', 'get_print_job', 'list_customers', 'list_templates', 'print_document', 'printer_status', 'search_documents', 'update_bill']);
     const create = (await client.listTools()).tools.find((t) => t.name === 'create_bill')!;
     expect((create._meta as any)?.ui?.resourceUri).toBe('ui://seznik/workspace.html');
     const res = await client.readResource({ uri: 'ui://seznik/workspace.html' });
