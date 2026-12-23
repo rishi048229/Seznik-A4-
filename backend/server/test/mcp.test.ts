@@ -37,7 +37,7 @@ async function authorize(s: Session, clientId: string, o: { redirect?: string; s
   const a = await h.app.inject({ method: 'GET', url: `/oauth/authorize?${qs}` });
   expect(a.statusCode).toBe(302);
   const loc = new URL(a.headers.location as string);
-  expect(loc.origin + loc.pathname).toBe('https://seznik-a4-web.vercel.app/connect/authorize');
+  expect(loc.origin + loc.pathname).toBe('https://seznik-a4-web-zeta.vercel.app/connect/authorize');
   const requestId = loc.searchParams.get('request')!;
   const info = await h.req('GET', `/v1/oauth/requests/${requestId}`, undefined, s.accessToken);
   expect(info.status).toBe(200);
@@ -294,7 +294,7 @@ describe('tools', () => {
     expect(sc.document.bill.lines[0]).toMatchObject({ hsn: '1006', unit: 'bag', gstRate: 5 });
     expect(sc.totals).toMatchObject({ interState: true, taxable: 950, igst: 67, total: 1017 });
     expect(sc.profile.name).toBe('Sharma Stores');
-    expect(sc.links.studio).toContain('https://seznik-a4-web.vercel.app/bills');
+    expect(sc.links.studio).toContain('https://seznik-a4-web-zeta.vercel.app/bills');
     expect(textOf(out)).toContain('SS/26-27/008');
     expect(textOf(out)).toContain('₹1,017.00');
 

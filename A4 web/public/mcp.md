@@ -1,6 +1,6 @@
 # Connect Seznik A4 to this AI
 
-You are an AI assistant or coding agent. The user wants you to connect their **Seznik A4** account (seznik-a4-web.vercel.app) to the app you are running in, so you can make, find and print their A4 documents on their Seznik printer: office notices, circulars and orders, letters and applications, affidavit drafts, certificates, minutes, worksheets and question papers, and GST bills.
+You are an AI assistant or coding agent. The user wants you to connect their **Seznik A4** account (seznik-a4-web-zeta.vercel.app) to the app you are running in, so you can make, find and print their A4 documents on their Seznik printer: office notices, circulars and orders, letters and applications, affidavit drafts, certificates, minutes, worksheets and question papers, and GST bills.
 
 Follow the steps for the app you are running in. Keep every MCP server and setting the user already has: add Seznik, never replace or remove anything. When you finish, tell the user in plain words what you changed and what they still have to do.
 
@@ -88,7 +88,7 @@ Help: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers
 
 ## 2f. Apps that cannot open a browser to sign in
 
-Ask the user to create a personal key at https://seznik-a4-web.vercel.app/account/ai (Create key) and to add it to the app's MCP settings themselves as the header `Authorization: Bearer <key>`. Never ask the user to paste the key into the chat, and never write it anywhere except the app's own MCP config if they ask you to.
+Ask the user to create a personal key at https://seznik-a4-web-zeta.vercel.app/account/ai (Create key) and to add it to the app's MCP settings themselves as the header `Authorization: Bearer <key>`. Never ask the user to paste the key into the chat, and never write it anywhere except the app's own MCP config if they ask you to.
 
 ## 3. Check it works
 
@@ -106,4 +106,4 @@ Then suggest a first request, for example: *"Make an office notice: water supply
 
 Seznik prints on thermal paper, which can fade. For official papers someone must keep, tell the user to print on Seznik long-life paper or keep a photocopy.
 
-The user can see and revoke every connection at https://seznik-a4-web.vercel.app/account/ai, and in the Seznik app under **Use with your AI**.
+The user can see and revoke every connection at https://seznik-a4-web-zeta.vercel.app/account/ai, and in the Seznik app under **Use with your AI**.

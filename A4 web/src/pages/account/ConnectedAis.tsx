@@ -24,7 +24,7 @@ const APPS: { id: AppId; name: string }[] = [
 const KEY_PLACEHOLDER = '<your Seznik key>';
 
 /** The page any AI agent can read and follow to connect itself (served from public/mcp.md). */
-const SETUP_DOC = `${typeof window === 'undefined' ? 'https://seznik-a4-web.vercel.app' : window.location.origin}/mcp.md`;
+const SETUP_DOC = `${typeof window === 'undefined' ? 'https://seznik-a4-web-zeta.vercel.app' : window.location.origin}/mcp.md`;
 const SETUP_PROMPT = `Connect Seznik A4 to this AI. Fetch ${SETUP_DOC} and follow it.`;
 
 /** Cursor's one-click install link: base64 of the mcp.json entry. */

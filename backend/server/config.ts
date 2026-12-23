@@ -101,7 +101,7 @@ export function loadConfig(env: Env = process.env): Config {
     msg91Api: env.MSG91_API === 'otp' ? 'otp' : 'flow',
     corsOrigins: list(env.CORS_ORIGINS),
     publicApiUrl: (env.PUBLIC_API_URL || `http://127.0.0.1:${int(env.PORT, 8080)}`).replace(/\/+$/, ''),
-    websiteUrl: (env.WEBSITE_URL || 'https://seznik-a4-web.vercel.app').replace(/\/+$/, ''),
+    websiteUrl: (env.WEBSITE_URL || 'https://seznik-a4-web-zeta.vercel.app').replace(/\/+$/, ''),
     trustProxy: env.TRUST_PROXY === 'true' ? 1 : Math.max(0, int(env.TRUST_PROXY, 0)),
     hubMode: env.HUB_MODE === 'pg' ? 'pg' : 'memory',
     devAuth: bool(env.DEV_AUTH),

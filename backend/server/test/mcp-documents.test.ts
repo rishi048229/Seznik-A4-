@@ -81,7 +81,7 @@ describe('MCP document tools', () => {
     const id: string = out.structuredContent.document.id;
     expect(id).toMatch(/^design:d[a-z0-9]+$/);
     expect(out.structuredContent.document).toMatchObject({ kind: 'design', name: 'Water supply notice', pages: 1, docKind: 'notice' });
-    expect(out.structuredContent.links.studio).toBe(`https://seznik-a4-web.vercel.app/canvas/${id.slice('design:'.length)}`);
+    expect(out.structuredContent.links.studio).toBe(`https://seznik-a4-web-zeta.vercel.app/canvas/${id.slice('design:'.length)}`);
     expect(textOf(out)).toMatch(/thermal paper/i);
 
     // The phone pulls it like any design: a full canvas Doc with createdBy and the official flag.

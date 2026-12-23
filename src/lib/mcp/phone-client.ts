@@ -40,7 +40,7 @@ export function mcpServerUrl(): string | null {
 
 /** The website (it serves /mcp.md, the setup guide AI agents follow). */
 export function siteUrl(): string {
-  return websiteUrl() ?? 'https://seznik-a4-web.vercel.app';
+  return websiteUrl() ?? 'https://seznik-a4-web-zeta.vercel.app';
 }
 
 async function send(path: string, method: 'GET' | 'DELETE'): Promise<Response> {

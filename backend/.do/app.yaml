@@ -23,8 +23,8 @@ alerts:
 envs:
   - { key: NODE_ENV, value: production, scope: RUN_TIME }
   - { key: PUBLIC_API_URL, value: "${APP_URL}", scope: RUN_TIME }   # App Platform fills in the app's own https URL
-  - { key: WEBSITE_URL, value: "https://seznik-a4-web.vercel.app", scope: RUN_TIME }   # AI-connection consent page + Studio links in AI answers
-  - { key: CORS_ORIGINS, value: "https://seznik-a4-web.vercel.app,http://localhost:5180", scope: RUN_TIME }   # add the real domain later
+  - { key: WEBSITE_URL, value: "https://seznik-a4-web-zeta.vercel.app", scope: RUN_TIME }   # AI-connection consent page + Studio links in AI answers
+  - { key: CORS_ORIGINS, value: "https://seznik-a4-web-zeta.vercel.app,https://seznik-a4-web.vercel.app,http://localhost:5180", scope: RUN_TIME }   # add the real domain later
   - { key: TRUST_PROXY, value: "1", scope: RUN_TIME }   # App Platform's edge is one hop; verify with DEPLOY.md step 7
   - { key: HUB_MODE, value: memory, scope: RUN_TIME }   # one api instance. 2+ instances: set pg (see README)
   - { key: SPACES_ENDPOINT, value: "https://sgp1.digitaloceanspaces.com", scope: RUN_TIME }
