@@ -74,7 +74,7 @@ test('running the jobs twice does nothing the second time', async () => {
 test('the grace period before an account is purged is configurable', async () => {
   const g = await Harness.create({ env: { ACCOUNT_DELETE_GRACE_HOURS: '24' } });
   const s = await g.signup('grace@example.com');
-  await g.req('DELETE', '/v1/me', undefined, s.accessToken);
+  await g.req('DELETE', '/v1/me', { password: 'correct horse battery' }, s.accessToken);
   expect((await runJobs(g.ctx)).accounts).toBe(0);
   await g.kit.deps.db.tx((q) => q.query(`update users set deleted_at = now() - interval '2 days'`), { privileged: true });
   g.kit.clock.advance(0);

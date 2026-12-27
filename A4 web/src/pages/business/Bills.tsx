@@ -20,15 +20,19 @@ import {
 } from '@/lib/bills/gst';
 import type { Bill, BillLine, BillStatus, BillTemplate, BillType, BusinessProfile } from '@/lib/bills/types';
 import { BILL_OPTIONS } from '@/lib/printables/template-options';
-import { Field, FieldRow, RepeatRows } from '~/components/form';
-import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState, useToast } from '~/components/ui';
+import { Field, FieldRow, NumberField, NumberInput, RepeatRows } from '~/components/form';
+import { DesignPicker } from '~/components/DesignPicker';
+import { EditorPage, Group, Segmented, TextField, Toggle, useStoredState, useToast } from '~/components/ui';
 import { anyFilled } from '@/lib/forms/fields';
 
 import './business.css';
-import { BUSINESS_KEY, EMPTY_PROFILE, Fold, SelectField, StateSelect, newId, num, shown } from './shared';
+import { BUSINESS_KEY, EMPTY_PROFILE, Fold, SelectField, StateSelect, newId } from './shared';
 import { confirm } from '~/lib/dialog';
 
 const EMPTY_LINE: BillLine = { name: '', hsn: '', qty: 1, unit: 'pcs', rate: 0, discount: 0, gstRate: 18 };
+
+/** The time a bill is saved at. Read here, outside the component, so rendering stays pure. */
+const timestamp = () => Date.now();
 
 function blankBill(type: BillType): Bill {
   const now = Date.now();
@@ -102,7 +106,8 @@ export function Bills() {
   const fy = financialYear(bill.date || today());
   const suggestedNumber =
     bill.type === 'estimate'
-      ? billNumber('EST', fy, saved.filter((item) => item.type === 'estimate' && item.number.includes(`/${fy}/`)).length + 1)
+      ? // From the highest number used, not the count: after a delete the count would hand out a number again.
+        billNumber('EST', fy, Math.max(0, ...saved.filter((item) => item.type === 'estimate' && item.number.includes(`/${fy}/`)).map((item) => Number.parseInt(item.number.split('/').pop() ?? '', 10) || 0)) + 1)
       : billNumber(profile.prefix, fy, (profile.counters[fy] ?? 0) + 1);
 
   const lines = bill.lines.filter((line) => line.name.trim() && line.qty > 0);
@@ -133,7 +138,7 @@ export function Bills() {
   function save() {
     if (!lines.length) return showToast('Add an item with a name first');
     if (customerGstinError) return showToast('Fix the customer GSTIN or leave it empty');
-    const record: Bill = { ...printable, updatedAt: Date.now() };
+    const record: Bill = { ...printable, updatedAt: timestamp() };
     setSaved((list) => [record, ...list.filter((item) => item.id !== record.id)]);
     if (isNew && record.type !== 'estimate') {
       const used = Number(record.number.split('/').pop()) || 0;
@@ -221,11 +226,7 @@ export function Bills() {
       </Fold>
 
       <Group title="Bill design" icon={<Receipt />} done>
-        <ChoiceGrid
-          value={template}
-          onChange={(v) => setBiz('billTemplate', v)}
-          options={BILL_OPTIONS.map(({ value, label, hint }) => ({ value, label, hint }))}
-        />
+        <DesignPicker kind="bill" value={template} onChange={(v) => setBiz('billTemplate', v)} options={BILL_OPTIONS} />
       </Group>
 
       <Group id="sec-bill" title={isNew ? 'New bill' : `Editing ${bill.number}`} icon={<Receipt />} hint="The kind of bill, its number and date." done>
@@ -302,9 +303,9 @@ export function Bills() {
                 </div>
                 <Field label={`Item ${index + 1}`} value={line.name} onChange={(name) => update({ name })} placeholder="Item or service, e.g. Basmati rice 5 kg" />
                 <div className="biz-line-grid">
-                  <Field label="Qty" kind="decimal" value={shown(line.qty)} onChange={(v) => update({ qty: num(v) })} placeholder="0" />
-                  <Field label={`Rate (₹/${line.unit})`} kind="decimal" value={shown(line.rate)} onChange={(v) => update({ rate: num(v) })} placeholder="0" />
-                  <Field label="Disc %" kind="decimal" value={shown(line.discount)} onChange={(v) => update({ discount: Math.min(100, num(v)) })} placeholder="0" />
+                  <NumberField label="Qty" value={line.qty} onChange={(qty) => update({ qty })} placeholder="0" />
+                  <NumberField label={`Rate (₹/${line.unit})`} value={line.rate} onChange={(rate) => update({ rate })} placeholder="0" />
+                  <NumberField label="Disc %" value={line.discount} max={100} onChange={(discount) => update({ discount })} placeholder="0" />
                   <SelectField
                     label="Unit"
                     value={line.unit}
@@ -322,14 +323,17 @@ export function Bills() {
                             {rate}%
                           </button>
                         ))}
-                        <input
+                        <NumberInput
                           className="input"
                           style={{ width: 84, minHeight: 34, padding: '4px 10px' }}
-                          inputMode="decimal"
                           placeholder="Other %"
                           aria-label={`Item ${index + 1} other GST rate`}
-                          value={(GST_RATES as readonly number[]).includes(line.gstRate) ? '' : String(line.gstRate)}
-                          onChange={(event) => update({ gstRate: Math.min(100, num(event.target.value)) })}
+                          value={line.gstRate}
+                          max={100}
+                          min={0}
+                          empty={0}
+                          format={(rate) => ((GST_RATES as readonly number[]).includes(rate) ? '' : String(rate))}
+                          onChange={(gstRate) => update({ gstRate })}
                         />
                       </div>
                     </div>
@@ -383,11 +387,11 @@ export function Bills() {
             options={(Object.keys(STATUS_LABEL) as BillStatus[]).map((value) => ({ value, label: STATUS_LABEL[value] }))}
           />
           {bill.status === 'partial' ? (
-            <Field
+            <NumberField
               label="Amount received"
               kind="currency"
-              value={shown(bill.paid)}
-              onChange={(v) => patch({ paid: num(v) })}
+              value={bill.paid}
+              onChange={(paid) => patch({ paid })}
               validate={() => (bill.paid > totals.total ? 'More than the bill total.' : undefined)}
             />
           ) : null}

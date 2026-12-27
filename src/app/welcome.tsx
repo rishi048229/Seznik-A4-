@@ -5,6 +5,7 @@ import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { AuthShell } from '@/components/auth-scene/auth-shell';
 import { GhostButton, SceneButton, sheetColors } from '@/components/auth-scene/scene-fields';
 import { BrandFonts } from '@/constants/theme';
+import { showError } from '@/lib/dialog';
 import { syncController, useSync } from '@/lib/sync/manager';
 
 function Choice({ icon, title, body, children }: { icon: AppIconName; title: string; body: string; children: React.ReactNode }) {
@@ -29,8 +30,15 @@ export default function WelcomeScreen() {
   const c = sheetColors();
 
   async function stayOffline() {
-    await syncController().chooseOffline();
-    router.replace('/' as Href);
+    try {
+      await syncController().chooseOffline();
+    } catch (error) {
+      showError('Could not save your choice', error, 'Try again.');
+      return;
+    }
+    // Opened over Home: go back to it instead of stacking a second one.
+    if (router.canGoBack()) router.back();
+    else router.replace('/' as Href);
   }
 
   return (

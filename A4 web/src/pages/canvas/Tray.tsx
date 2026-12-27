@@ -3,10 +3,12 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 
 import { getTattooCatalog, matchesQuery } from '@/constants/tattoos/catalog';
 import { BG_PALETTE, PALETTE } from '@/lib/canvas/factory';
+import { furnitureOf, PAGE_NUMBER_STYLES, type PageFurniture, type PageNumberStyle } from '@/lib/canvas/furniture';
 import { ICONS } from '@/lib/canvas/icons';
-import type { Doc, El, Page, PatternKind } from '@/lib/canvas/types';
+import type { Align, Doc, El, Page, PatternKind } from '@/lib/canvas/types';
 
 import { Field, IconBtn, Seg, Slider, Swatches } from './controls';
+import { QrWizard } from './QrWizard';
 import { TILE_MIME } from './Scene';
 import { CODE_TILES, flashTiles, SHAPE_TILES, STICKER_TILES, TEXT_TILES, type TileDef, type TrayTab } from './tiles';
 
@@ -42,6 +44,13 @@ type Props = {
   onDelete: (id: string) => void;
   onTouchDrag: (drag: TouchDrag) => void;
   onDropAt: (tileId: string, clientX: number, clientY: number) => void;
+  /** A QR code from the wizard, with an optional caption under it. */
+  onAddQr: (value: string, caption: string) => void;
+  onFurniture: (patch: Partial<PageFurniture>) => void;
+  safeGuide: boolean;
+  onSafeGuide: (on: boolean) => void;
+  /** Opens "My details" (fills the blanks of the design). */
+  onMyDetails: () => void;
 };
 
 export function Tray(props: Props) {
@@ -70,12 +79,7 @@ function panel(p: Props): ReactNode {
     case 'stickers':
       return <Grid tiles={STICKER_TILES} {...p} />;
     case 'codes':
-      return (
-        <>
-          <Grid tiles={CODE_TILES} {...p} />
-          <p className="cv-note">Pick a code on the page to change what it says.</p>
-        </>
-      );
+      return <CodesPanel {...p} />;
     case 'photos':
       return <PhotosPanel {...p} />;
     case 'flash':
@@ -188,6 +192,21 @@ function Grid({ tiles, onAdd, onTouchDrag, onDropAt }: { tiles: TileDef[] } & Pi
 }
 
 /* ---------- panels ---------- */
+
+function CodesPanel(p: Props) {
+  const [caption, setCaption] = useState(true);
+  return (
+    <div className="cv-panel">
+      <Grid tiles={CODE_TILES} {...p} />
+      <p className="cv-subhead">QR wizard</p>
+      <QrWizard submitLabel="Add this QR code" onDone={(value, text) => p.onAddQr(value, caption ? text : '')} />
+      <label className="cv-check">
+        <input type="checkbox" checked={caption} onChange={(event) => setCaption(event.target.checked)} /> Print a line under it (“Scan to pay ₹250”)
+      </label>
+      <p className="cv-note">Pick a code on the page to change what it says.</p>
+    </div>
+  );
+}
 
 function PhotosPanel({ onUpload }: Props) {
   const files = useRef<HTMLInputElement>(null);
@@ -303,7 +322,52 @@ const PATTERNS: { key: PatternKind; label: string }[] = [
   { key: 'checks', label: 'Checks' },
 ];
 
-function PagePanel({ page, onPage, onSize, doc }: Props) {
+const ALIGNS: { key: Align; label: string }[] = [
+  { key: 'left', label: 'Left' },
+  { key: 'center', label: 'Centre' },
+  { key: 'right', label: 'Right' },
+];
+
+function FurniturePanel({ doc, onFurniture }: Props) {
+  const f = furnitureOf(doc);
+  return (
+    <>
+      <p className="cv-subhead">Header, footer &amp; page numbers</p>
+      <p className="cv-note">Shown on every page and printed with it.</p>
+      <label className="cv-form">
+        <span>Header</span>
+        <input className="input" value={f.header} placeholder="e.g. Office of the District Collector" onChange={(event) => onFurniture({ header: event.target.value })} />
+      </label>
+      <label className="cv-form">
+        <span>Footer</span>
+        <input className="input" value={f.footer} placeholder="e.g. Ref. no. 123/2026" onChange={(event) => onFurniture({ footer: event.target.value })} />
+      </label>
+      <Field label="Page numbers">
+        <Seg<PageNumberStyle> value={f.numbers} options={PAGE_NUMBER_STYLES} onChange={(numbers) => onFurniture({ numbers })} label="Page numbers" />
+      </Field>
+      {f.numbers !== 'none' ? (
+        <Field label="Number position">
+          <Seg<Align> value={f.numbersAt} options={ALIGNS} onChange={(numbersAt) => onFurniture({ numbersAt })} label="Number position" />
+        </Field>
+      ) : null}
+      {f.header || f.footer ? (
+        <Field label="Text position">
+          <Seg<Align> value={f.align} options={ALIGNS} onChange={(align) => onFurniture({ align })} label="Header and footer position" />
+        </Field>
+      ) : null}
+      <Slider label="Text size" value={f.size} min={6} max={16} step={0.5} onChange={(size) => onFurniture({ size })} format={(v) => `${v} pt`} />
+      <label className="cv-check">
+        <input type="checkbox" checked={f.rule} onChange={(event) => onFurniture({ rule: event.target.checked })} /> Thin line under the header and over the footer
+      </label>
+      <label className="cv-check">
+        <input type="checkbox" checked={f.skipFirst} onChange={(event) => onFurniture({ skipFirst: event.target.checked })} /> Not on the first page (cover)
+      </label>
+    </>
+  );
+}
+
+function PagePanel(p: Props) {
+  const { page, onPage, onSize, doc } = p;
   return (
     <div className="cv-panel">
       <div className="cv-between">
@@ -326,6 +390,14 @@ function PagePanel({ page, onPage, onSize, doc }: Props) {
           <Swatches value={page.patternColor} onPick={(patternColor) => onPage({ patternColor })} colors={['#C3CAC6', '#999999', '#666666', '#000000', '#F5B800', '#1F6FEB']} />
         </>
       ) : null}
+      <label className="cv-check">
+        <input type="checkbox" checked={p.safeGuide} onChange={(event) => p.onSafeGuide(event.target.checked)} /> Show the safe print area (dashed line)
+      </label>
+      <p className="cv-note">Keep text and codes inside the dashed line: the printer cannot reach the very edge of the paper.</p>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={p.onMyDetails}>
+        Fill my details into this design
+      </button>
+      <FurniturePanel {...p} />
     </div>
   );
 }

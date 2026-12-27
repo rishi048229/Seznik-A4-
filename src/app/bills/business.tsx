@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Alert } from '@/lib/dialog';
+import { Alert, confirm, showError } from '@/lib/dialog';
 import { StatePicker } from '@/components/bill-fields';
 import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
 import { SettingGroup, ToggleRow } from '@/components/print-controls';
@@ -21,13 +21,32 @@ export default function BusinessScreen() {
   const [profile, setProfile] = useState<BusinessProfile>(EMPTY_PROFILE);
   const [loaded, setLoaded] = useState(false);
   const [signing, setSigning] = useState(false);
+  /** The details as saved, to tell whether leaving would lose typing. */
+  const [baseline, setBaseline] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    void loadBusiness().then((saved) => {
-      setProfile(saved);
-      setLoaded(true);
-    });
+    void loadBusiness().then(
+      (saved) => {
+        setProfile(saved);
+        setBaseline(JSON.stringify(saved));
+        setLoaded(true);
+      },
+      (error: unknown) => showError('Could not open your business details', error, 'Go back and try again.')
+    );
   }, []);
+
+  const allowLeave = usePreventRemove(loaded && JSON.stringify(profile) !== baseline, ({ repeat }) => {
+    void confirm({
+      title: 'Discard your changes?',
+      message: 'Your business details are not saved yet.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
+    }).then((discard) => {
+      if (discard) repeat();
+    });
+  });
 
   function set<K extends keyof BusinessProfile>(key: K, value: BusinessProfile[K]) {
     setProfile((current) => ({ ...current, [key]: value }));
@@ -38,18 +57,26 @@ export default function BusinessScreen() {
       Alert.alert('Business name', 'Add your shop or business name first.');
       return;
     }
-    await saveBusiness({ ...profile, gstin: profile.gstin.trim().toUpperCase(), upiId: profile.upiId.trim() });
-    router.back();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveBusiness({ ...profile, gstin: profile.gstin.trim().toUpperCase(), upiId: profile.upiId.trim() });
+      allowLeave();
+      router.back();
+    } catch (error) {
+      showError('Could not save your details', error, 'Try again.');
+    }
+    setSaving(false);
   }
 
   return (
     <Screen
       title="Your business"
       eyebrow="Bill book"
-      subtitle="Printed at the top of every bill. Kept only on this phone."
+      subtitle="Printed at the top of every bill."
       tabBar={false}
       backdrop="quiet"
-      footer={<FormActionBar primary={{ label: 'Save details', icon: 'checkmark', disabled: !loaded, onPress: () => void save() }} />}>
+      footer={<FormActionBar primary={{ label: 'Save details', icon: 'checkmark', busy: saving, busyLabel: 'Saving…', disabled: !loaded, onPress: () => void save() }} />}>
       <FormSections>
         <FormJumpBar
           items={[
@@ -104,7 +131,7 @@ export default function BusinessScreen() {
 
         <FormSection id="bills" title="Bill settings" hint="Design, numbering and the small print." icon="receipt-outline">
           <SettingGroup title="Bill design">
-            <TemplatePicker options={BILL_OPTIONS} value={profile.billTemplate ?? 'classic'} onChange={(v) => set('billTemplate', v)} />
+            <TemplatePicker kind="bill" options={BILL_OPTIONS} value={profile.billTemplate ?? 'classic'} onChange={(v) => set('billTemplate', v)} />
           </SettingGroup>
           <FormField
             label="Bill number prefix"

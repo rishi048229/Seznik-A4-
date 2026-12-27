@@ -5,6 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Screen } from '@/components/screen';
+import { SectionTemplates } from '@/components/section-templates';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
@@ -44,6 +45,7 @@ export default function ShopKitScreen() {
         </View>
         <AppIcon name="chevron-forward" size={20} color={Colors.light.textSecondary} />
       </AnimatedPressable>
+      <SectionTemplates categories={['Shop & offers']} title="Offer & menu templates" />
     </Screen>
   );
 }

@@ -1,0 +1,66 @@
+/* Round-2 lab: the real nav dock, status bar, A4 sheets and icon motion. Shared by every design. */
+
+/* ---------------------------------------------------------------- dock (copy of pill-tabs.tsx) */
+.lab2-dock { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 50; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; font-family: Switzer, Inter, system-ui, sans-serif; }
+.lab2-dock-row { width: 100%; max-width: 520px; display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.lab2-pill { flex: 1; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.8); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 16px 40px rgba(0, 84, 38, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.6); }
+.lab2-tab { position: relative; flex: 1; min-height: 54px; border: 0; background: none; border-radius: 999px; padding: 0; cursor: pointer; font: inherit; }
+.lab2-bubble { position: absolute; inset: 0; border-radius: 999px; background: #fff; box-shadow: 0 4px 12px rgba(0, 92, 42, 0.14); opacity: 0; transform: scale(0.94); transition: opacity 0.22s ease, transform 0.22s ease; }
+.lab2-tab.on .lab2-bubble { opacity: 1; transform: scale(1); }
+.lab2-tab-in { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 0; transition: transform 0.12s ease; }
+.lab2-tab:active .lab2-tab-in { transform: scale(0.94); }
+.lab2-tab-label { font-size: 12px; line-height: 15px; font-weight: 600; color: #666D69; }
+.lab2-tab.on .lab2-tab-label { color: #141B18; }
+.lab2-plus { position: relative; flex: none; width: 62px; height: 62px; border-radius: 31px; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; color: #141B18; background: rgba(255, 255, 255, 0.8); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 16px 40px rgba(0, 84, 38, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.6); overflow: hidden; }
+.lab2-plus-fill { position: absolute; inset: 0; background: #1E9E52; opacity: 0; transition: opacity 0.22s ease; }
+.lab2-plus svg { position: relative; transition: transform 0.22s ease; }
+.lab2-plus.open { color: #fff; }
+.lab2-plus.open .lab2-plus-fill { opacity: 1; }
+.lab2-plus.open svg { transform: rotate(135deg); }
+.lab2-plus:active svg { transform: scale(0.94); }
+.lab2-dock.dark .lab2-pill, .lab2-dock.dark .lab2-plus { background: rgba(26, 36, 31, 0.84); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.07); color: #E6EEEA; }
+.lab2-dock.dark .lab2-bubble { background: #22302A; box-shadow: none; }
+.lab2-dock.dark .lab2-tab-label { color: #A0ACA6; }
+.lab2-dock.dark .lab2-tab.on .lab2-tab-label { color: #E6EEEA; }
+
+/* ---------------------------------------------------------------- status bar */
+.lab2-status { height: 50px; padding: 0 28px 0 34px; display: flex; align-items: center; justify-content: space-between; font-family: Switzer, Inter, system-ui, sans-serif; font-weight: 600; font-size: 16px; flex: none; position: relative; z-index: 40; }
+.lab2-status-icons { display: flex; gap: 6px; align-items: center; }
+
+/* ---------------------------------------------------------------- A4 sheet */
+.lab2-a4 { flex: none; box-sizing: border-box; background: #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(20, 27, 24, 0.12), 0 6px 14px -6px rgba(20, 27, 24, 0.18); overflow: hidden; display: block; }
+.lab2-a4 i { font-style: normal; }
+
+/* ---------------------------------------------------------------- icon motion (mirrors live-icon.tsx) */
+.lab2-ico { display: block; flex: none; overflow: visible; }
+.lab2-ico g { transform-box: view-box; }
+.lab2-ico.is-active .m-lift { animation: lab2-lift 0.5s ease; }
+.lab2-ico.is-active .m-pop { animation: lab2-pop 0.45s ease; }
+.lab2-ico.is-active .m-beat { animation: lab2-pop 0.6s ease; }
+.lab2-ico.is-active .m-tilt { animation: lab2-tilt 0.5s ease; }
+.lab2-ico.is-active .m-swing { animation: lab2-tilt 0.6s ease; }
+.lab2-ico.is-active .m-spin { animation: lab2-spin 0.5s ease; }
+.lab2-ico.is-active .m-tick { animation: lab2-spin 0.9s ease; }
+.lab2-ico.is-active .m-drop { animation: lab2-drop 0.6s ease; }
+.lab2-ico.is-active .m-nudge { animation: lab2-nudge 0.5s ease; }
+.lab2-ico.is-active .m-sweep { animation: lab2-sweep 0.8s ease; }
+.lab2-ico.is-active .m-blink { animation: lab2-blink 0.6s ease; }
+.lab2-ico.is-active .m-ripple { animation: lab2-blink 0.6s ease; }
+.lab2-ico.is-live .idle.m-pop, .lab2-ico.is-live .idle.m-beat { animation: lab2-pop 1.8s ease-in-out infinite; }
+.lab2-ico.is-live .idle.m-tick { animation: lab2-spin 6s linear infinite; }
+.lab2-ico.is-live .idle.m-nudge { animation: lab2-nudge 1.8s ease-in-out infinite; }
+.lab2-ico.is-live .idle.m-drop { animation: lab2-drop 1.8s ease-in-out infinite; }
+.lab2-ico.is-live .idle.m-sweep { animation: lab2-sweep 1.8s ease-in-out infinite; }
+.lab2-ico.is-live .idle.m-blink, .lab2-ico.is-live .idle.m-ripple { animation: lab2-blink 1.8s ease-in-out infinite; }
+.lab2-ico.is-live .idle.m-tilt, .lab2-ico.is-live .idle.m-swing { animation: lab2-tilt 1.8s ease-in-out infinite; }
+@keyframes lab2-lift { 40% { transform: translateY(-2.5px); } }
+@keyframes lab2-pop { 40% { transform: scale(1.16); } }
+@keyframes lab2-tilt { 30% { transform: rotate(-12deg); } 70% { transform: rotate(8deg); } }
+@keyframes lab2-spin { to { transform: rotate(360deg); } }
+@keyframes lab2-drop { 50% { transform: translateY(2.5px); } }
+@keyframes lab2-nudge { 50% { transform: translateX(2px); } }
+@keyframes lab2-sweep { 50% { transform: translateY(5px); } }
+@keyframes lab2-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .lab2-ico g { animation: none !important; }
+}

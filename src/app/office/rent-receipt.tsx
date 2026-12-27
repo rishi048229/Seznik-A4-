@@ -19,6 +19,16 @@ import { useTemplateChoice } from '@/lib/storage/template-choice';
 
 type Mode = RentReceiptInput['mode'];
 
+/** monthRange stops at this many receipts, so the pickers do too. */
+const MAX_MONTHS = 24;
+
+/** How many months from one 'YYYY-MM' to another, both counted. */
+function monthSpan(from: string, to: string) {
+  const [y1, m1] = from.split('-').map(Number);
+  const [y2, m2] = to.split('-').map(Number);
+  return (y2 - y1) * 12 + (m2 - m1) + 1;
+}
+
 export default function RentReceiptScreen() {
   const [tenant, setTenant] = useState('');
   const [landlord, setLandlord] = useState('');
@@ -54,12 +64,14 @@ export default function RentReceiptScreen() {
     const next = shiftMonth(start, by);
     setStart(next);
     if (next > end) setEnd(next);
+    // Going further back than 24 months: the end moves too, so every month shown is really printed.
+    else if (monthSpan(next, end) > MAX_MONTHS) setEnd(shiftMonth(next, MAX_MONTHS - 1));
   }
 
   function moveEnd(by: number) {
     const next = shiftMonth(end, by);
     if (next < start) return;
-    if (monthRange(start, next).length >= 24 && by > 0) return;
+    if (monthSpan(start, next) > MAX_MONTHS) return;
     setEnd(next);
   }
 
@@ -142,7 +154,7 @@ export default function RentReceiptScreen() {
 
       <FormSection id="page" title="Page & design" icon="color-palette-outline">
         <SettingGroup title="Design">
-          <TemplatePicker options={RENT_OPTIONS} value={template} onChange={setTemplate} />
+          <TemplatePicker kind="rent" options={RENT_OPTIONS} value={template} onChange={setTemplate} />
         </SettingGroup>
         <SettingGroup title="Receipts per page">
           <Segmented

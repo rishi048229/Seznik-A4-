@@ -59,6 +59,7 @@ export function Poster() {
       html={html}
       fileName={`${title} poster`}
       kind="image"
+      printOptions={{ keepScale: true }}
       canPrint={Boolean(layout)}
       emptyHint="Pick a picture to see the sheets.">
       {!source ? (

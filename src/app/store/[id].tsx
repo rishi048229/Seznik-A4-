@@ -13,7 +13,7 @@ import { StoreArt } from '@/components/store-art';
 import { CartButton, PriceLine, ProductBadge, ProductCard } from '@/components/store-ui';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
-import { findOption, findProduct, FREE_DELIVERY_FROM, rupees, STORE_PRODUCTS } from '@/constants/store';
+import { findOption, findProduct, FREE_DELIVERY_FROM, ORDERS_ON_WHATSAPP, rupees, STORE_PRODUCTS } from '@/constants/store';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { addToCart, CART_MAX_QTY } from '@/lib/storage/cart';
 
@@ -38,21 +38,19 @@ export default function ProductScreen() {
 
   function add(goToCart: boolean) {
     if (!product) return;
-    addToCart(product.id, option.id, qty);
-    if (goToCart) {
-      router.push('/store/cart' as Href);
-    } else {
-      setAdded(true);
-    }
+    // Once: "Add to cart" then "Buy now" (or a double tap) must not order twice as many.
+    if (!added) addToCart(product.id, option.id, qty);
+    setAdded(true);
+    if (goToCart) router.push('/store/cart' as Href);
   }
 
   const footer = (
     <View style={styles.footer}>
       <View style={styles.flex}>
-        <PrimaryButton label={added ? 'Added ✓' : 'Add to cart'} icon="bag-add" variant="secondary" onPress={() => add(false)} />
+        <PrimaryButton label={added ? 'Added ✓' : 'Add to cart'} icon="bag-add" variant="secondary" disabled={added} onPress={() => add(false)} />
       </View>
       <View style={styles.flex}>
-        <PrimaryButton label="Buy now" icon="logo-whatsapp" onPress={() => add(true)} />
+        <PrimaryButton label="Buy now" icon={ORDERS_ON_WHATSAPP ? 'logo-whatsapp' : 'bag-handle'} onPress={() => add(true)} />
       </View>
     </View>
   );
@@ -120,9 +118,11 @@ export default function ProductScreen() {
       </View>
 
       <View style={styles.how}>
-        <AppIcon name="logo-whatsapp" size={22} color={Colors.light.primaryInk} />
+        <AppIcon name={ORDERS_ON_WHATSAPP ? 'logo-whatsapp' : 'chatbubbles'} size={22} color={Colors.light.primaryInk} />
         <ThemedText type="caption" themeColor="textSecondary" style={styles.flex}>
-          Your order goes to us on WhatsApp. We confirm stock, share a UPI link or arrange cash on delivery, and send tracking there.
+          {ORDERS_ON_WHATSAPP
+            ? 'Your order goes to us on WhatsApp. We confirm stock, share a UPI link or arrange cash on delivery, and send tracking there.'
+            : 'After you order we confirm stock, share a UPI link or arrange cash on delivery, and send tracking.'}
         </ThemedText>
       </View>
 

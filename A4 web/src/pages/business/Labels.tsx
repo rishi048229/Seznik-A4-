@@ -8,12 +8,14 @@ import {
   LABEL_GROUPS,
   LABEL_PAGE,
   LABEL_PRESETS,
+  LABEL_STARTERS,
   MAX_PAGES,
   buildLabelsHtml,
   countLabels,
   labelTitle,
   parseBulk,
   presetById,
+  resolveLayout,
   specFromPreset,
   type LabelGroup,
   type LabelJob,
@@ -22,6 +24,7 @@ import {
   type LabelSerial,
   type LabelStyle,
 } from '@/lib/printables/labels';
+import { DesignPicker } from '~/components/DesignPicker';
 import { EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
 import { Stepper } from '~/pages/kids/Stepper';
 
@@ -90,6 +93,30 @@ export function Labels() {
   const [form, setForm] = useStoredState<LabelForm>('labels.v2', INITIAL);
   const [sheetPage, setSheetPage] = useState(0);
   const set = (patch: Partial<LabelForm>) => setForm((current) => ({ ...current, ...patch }));
+  const [starter, setStarter] = useState('');
+
+  /** Loads a ready-made label: its kind, size, look and sample text (all editable after). */
+  function applyStarter(id: string) {
+    const item = LABEL_STARTERS.find((entry) => entry.id === id);
+    if (!item) return;
+    const preset = presetById(item.presetId);
+    setStarter(id);
+    setForm((current) => ({
+      ...current,
+      kind: item.kind,
+      fields: { ...emptyFields(), ...current.fields, [item.kind]: KIND_SLOTS[item.kind].map((_, i) => item.fields[i] ?? '') },
+      group: preset?.group ?? current.group,
+      presetId: preset?.id ?? current.presetId,
+      single: false,
+      startSlot: 1,
+      style: { ...DEFAULT_STYLE, ...item.style },
+      source: item.serial ? 'serial' : 'same',
+      serial: item.serial
+        ? { start: String(item.serial.start), step: '1', pad: String(item.serial.pad), prefix: item.serial.prefix, suffix: '', count: String(item.serial.count) }
+        : current.serial,
+      copies: item.serial ? 1 : preset ? resolveLayout(specFromPreset(preset)).perPage : current.copies,
+    }));
+  }
 
   // Stored forms from an older visit may lack newer fields: fall back to the defaults.
   const kind: LabelKind = KINDS.includes(form.kind) ? form.kind : 'address';
@@ -191,6 +218,13 @@ export function Labels() {
       canPrint={hasContent}
       emptyHint="Type what goes on the label, and the sheet shows up here.">
       <Group title="What to print">
+        <DesignPicker
+          kind="label"
+          label="Start from a ready label"
+          value={starter}
+          onChange={applyStarter}
+          options={LABEL_STARTERS.map((item) => ({ value: item.id, label: item.name, hint: item.hint }))}
+        />
         <div className="chip-row" role="group" aria-label="Label kind">
           {KINDS.map((item) => (
             <button

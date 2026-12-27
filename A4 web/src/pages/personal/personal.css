@@ -83,7 +83,7 @@
 
 /* Print file: a PDF shown by the browser. */
 .ps-pdf { width: 100%; height: min(78vh, 1000px); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); display: block; }
-.ps-file-row { display: flex; align-items: center; gap: 12px; }
+.ps-file-row { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
 .ps-file-row .grow { flex: 1; min-width: 0; }
 .ps-file-row .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-file-icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--mint); color: var(--primary-text); }

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 
-import { Alert, confirm } from '@/lib/dialog';
+import { Alert, choose, confirm, showError, toast } from '@/lib/dialog';
 import { ErrorText, useAction } from '@/components/auth-ui';
 import { GlassCard } from '@/components/glass-card';
 import { PrimaryButton } from '@/components/primary-button';
@@ -14,6 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing, themedStyles } from '@/constants/theme';
 import { saveToPhone } from '@/lib/extract/save';
 import { cloudHost, LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
+import { exportLocalData, removeLocalData } from '@/lib/sync/local-data';
 import type { MeResponse } from '@/lib/sync/core/types';
 import { describeSync, syncController, useSync } from '@/lib/sync/manager';
 
@@ -38,9 +39,11 @@ export default function AccountScreen() {
   );
 
   async function exportData() {
-    const items = await controller.exportAll();
+    // The account holds nothing on the free plan, or without an account: export what is on this phone.
+    const inCloud = cloud && sync.sync.status !== 'plan-required' && sync.sync.status !== 'signed-out';
+    const items = inCloud ? await controller.exportAll() : await exportLocalData();
     const ok = await saveToPhone('a4-print-my-data.json', 'application/json', JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2));
-    if (ok) Alert.alert('Saved', `${items.length} items exported.`);
+    if (ok) Alert.alert('Saved', `${items.length} items exported. Photos are not inside the file.`);
   }
 
   function showFailures() {
@@ -51,15 +54,42 @@ export default function AccountScreen() {
   }
 
   function goOffline() {
-    Alert.alert('Use this phone only?', 'You will be signed out. Everything stays on this phone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Keep cloud copy', onPress: () => void run(() => controller.signOut()) },
-      {
-        text: 'Also delete cloud data',
-        style: 'destructive',
-        onPress: () => void run(() => controller.signOut({ deleteCloud: true })),
-      },
-    ]);
+    void (async () => {
+      const pick = await choose<'keep' | 'remove'>({
+        title: 'Use this phone only?',
+        message: 'You will be signed out. Your account and its cloud copy stay.',
+        options: [
+          { value: 'keep', label: 'Keep everything on this phone', icon: 'phone-portrait' },
+          { value: 'remove', label: 'Also remove it from this phone', hint: 'For a shared or shop phone', icon: 'trash' },
+        ],
+      });
+      if (pick === 'keep') void run(() => controller.signOut());
+      if (pick !== 'remove') return;
+      // Unknown counts as "some": never promise a cloud copy that may not exist.
+      const unsent = await controller.countUnsent().catch(() => -1);
+      const sure = await confirm({
+        title: 'Remove your data from this phone?',
+        message: `Bills, customers, designs, photos, signatures and print history are erased from this phone. ${
+          unsent === 0
+            ? 'Your account keeps what was synced. Print history, large prints and saved details that are only on this phone are lost.'
+            : `${unsent > 0 ? unsent : 'Some'} ${unsent === 1 ? 'document or design is' : 'documents or designs are'} not in your account and would be lost for good.`
+        }`,
+        confirmLabel: 'Sign out and remove',
+        cancelLabel: 'Cancel',
+        tone: 'danger',
+      });
+      if (!sure) return;
+      void run(async () => {
+        await controller.signOut();
+        try {
+          await removeLocalData();
+          await controller.forgetLastAccount();
+          toast({ message: 'Signed out. Your data was removed from this phone.', tone: 'success' });
+        } catch (cause) {
+          showError('Could not remove everything', cause, 'You are signed out, but some data may still be on this phone.');
+        }
+      });
+    })();
   }
 
   function signOutEverywhere() {
@@ -85,14 +115,8 @@ export default function AccountScreen() {
         tone: 'danger',
       });
       if (!first) return;
-      const sure = await confirm({
-        title: 'Delete it for good?',
-        message: 'This cannot be undone. Your bills, designs and settings in the cloud are erased.',
-        confirmLabel: 'Delete account',
-        cancelLabel: 'Keep my account',
-        tone: 'danger',
-      });
-      if (sure) void run(() => controller.signOut({ deleteCloud: true }));
+      // The next screen asks for the password (or a code), so a borrowed unlocked phone cannot delete the account.
+      router.push('/auth/delete-account' as Href);
     })();
   }
 
@@ -114,7 +138,7 @@ export default function AccountScreen() {
               {sync.sync.pending > 0 ? ` · ${sync.sync.pending} waiting` : ''}
             </ThemedText>
             {sync.sync.rejected > 0 ? (
-              <ThemedText type="small" themeColor="primaryDark" onPress={showFailures} accessibilityRole="button">
+              <ThemedText type="small" themeColor="primaryDark" onPress={showFailures} accessibilityRole="button" style={styles.details}>
                 {sync.sync.rejected} {sync.sync.rejected === 1 ? 'item' : 'items'} could not be synced · Details
               </ThemedText>
             ) : null}
@@ -139,6 +163,7 @@ export default function AccountScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Your account is on the free plan. Everything keeps working on this phone, and nothing is lost. Plus saves your data to your account and shows it on the website and your other devices.
           </ThemedText>
+          <PrimaryButton label="About Plus" icon="star" onPress={() => router.push('/plus' as Href)} />
           <PrimaryButton label="Check my plan again" variant="secondary" disabled={busy} onPress={() => void run(async () => void (await controller.me()))} />
         </GlassCard>
       ) : null}
@@ -174,8 +199,19 @@ export default function AccountScreen() {
           <PrimaryButton label="Change password" icon="lock-closed" variant="secondary" disabled={busy} onPress={() => router.push('/auth/change-password' as Href)} />
           <PrimaryButton label="Sign out everywhere" icon="log-out" variant="secondary" disabled={busy} onPress={signOutEverywhere} />
           <PrimaryButton label="Use this phone only" icon="phone-portrait" variant="secondary" disabled={busy} onPress={goOffline} />
-          <PrimaryButton label="Delete my account" variant="danger" disabled={busy} onPress={deleteAccount} />
         </View>
+      ) : (
+        <PrimaryButton label="Export my data" icon="download" variant="secondary" disabled={busy} onPress={() => void run(exportData)} />
+      )}
+
+      {cloud ? (
+        <GlassCard radius={22} style={[styles.card, styles.danger]}>
+          <ThemedText type="smallBold">Delete account</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            Erases your account and everything in the cloud for good. This phone keeps its copy.
+          </ThemedText>
+          <PrimaryButton label="Delete my account" variant="danger" disabled={busy} onPress={deleteAccount} />
+        </GlassCard>
       ) : null}
 
       {site ? (
@@ -186,7 +222,12 @@ export default function AccountScreen() {
               type="small"
               themeColor="textSecondary"
               accessibilityRole="link"
-              onPress={() => void openBrowserAsync(`${site}${page.path}`, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC })}>
+              style={styles.legalLink}
+              onPress={() =>
+                void openBrowserAsync(`${site}${page.path}`, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC }).catch((cause: unknown) =>
+                  showError('Could not open the page', cause, `Open ${site}${page.path} in your browser.`),
+                )
+              }>
               {page.label}
             </ThemedText>
           ))}
@@ -199,7 +240,10 @@ export default function AccountScreen() {
 const styles = themedStyles(() =>
   StyleSheet.create({
     card: { padding: Spacing.three, gap: Spacing.one },
+    details: { paddingVertical: 12 },
+    danger: { marginTop: Spacing.three, gap: Spacing.two },
     stack: { gap: Spacing.two },
+    legalLink: { paddingVertical: 12, textDecorationLine: 'underline' },
     legal: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three, rowGap: Spacing.one, paddingTop: Spacing.two },
   }),
 );

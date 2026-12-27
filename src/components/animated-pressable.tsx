@@ -15,6 +15,8 @@ type Props = {
   onPressIn?: PressableProps['onPressIn'];
   onPressOut?: PressableProps['onPressOut'];
   disabled?: boolean;
+  /** Extra touch area around a small button, so it is still 44 dp to the finger. */
+  hitSlop?: PressableProps['hitSlop'];
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -28,6 +30,7 @@ export function AnimatedPressable({
   onPressIn,
   onPressOut,
   disabled,
+  hitSlop,
   style,
   accessibilityLabel,
   accessibilityHint,
@@ -48,6 +51,7 @@ export function AnimatedPressable({
         accessibilityRole={accessibilityRole}
         accessibilityState={{ disabled: Boolean(disabled), ...accessibilityState }}
         disabled={disabled}
+        hitSlop={hitSlop}
         onPress={onPress}
         onPressIn={(event) => {
           scale.set(withTiming(Motion.pressScale, Motion.pressIn));

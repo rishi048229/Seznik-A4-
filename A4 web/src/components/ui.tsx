@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Bluetooth, ExternalLink, Printer } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { A4Preview } from '~/components/A4Preview';
+import { A4Preview, type FitCheck } from '~/components/A4Preview';
+import { PaperBar } from '~/components/PaperSetup';
 import { SendToPhone } from '~/components/SendToPhone';
 import { openHtmlInTab, printHtml } from '~/lib/print';
 import { addJob } from '~/lib/jobs';
 import { emitStorageWrite, onExternalWrite } from '~/lib/storageEvents';
-import { cancelPrint, connectPrinter, printHtmlToPrinter, printerSupport, PrinterError, usePrinter, type PrintOptions } from '~/lib/printer';
+import { cancelPrint, ensureConnected, printHtmlToPrinter, printerSupport, PrinterError, usePrinter, type PrintOptions } from '~/lib/printer';
 import { useThermalNotice } from '~/components/ThermalNotice';
 import type { OfficialHint, OfficialMeta } from '@/lib/printer/thermal-notice';
 import { Field, FormJumpBar, FormSection, FormSections } from '~/components/form';
@@ -227,6 +228,7 @@ export function EditorPage({
   official,
   officialMeta,
   printOptions,
+  fit,
 }: {
   title: string;
   /** Small line above the title (see PageHead). */
@@ -247,6 +249,8 @@ export function EditorPage({
   officialMeta?: OfficialMeta | null;
   /** Seznik print settings for this page (e.g. tattoo stencil paper: density and paper type). */
   printOptions?: PrintOptions;
+  /** Warn under the preview bar when a fixed-size box (a visiting card) cuts its content off. */
+  fit?: FitCheck;
 }) {
   const name = fileName || title;
   const officialHint = official ?? (kind === 'agreement' ? 'legal' : kind === 'certificate' ? 'certificate' : undefined);
@@ -273,14 +277,34 @@ export function EditorPage({
               <p>{emptyHint}</p>
             </div>
           ) : (
-            <A4Preview html={html} />
+            <A4Preview html={html} fit={fit} />
           )}
         </div>
       </div>
-      <a href="#preview" className="btn btn-primary jump-preview">
-        <Printer size={18} /> Preview & print
-      </a>
+      <JumpToPreview />
     </>
+  );
+}
+
+/**
+ * The floating "Preview & print" button of a stacked editor. It goes away once the preview itself is on screen,
+ * so it never covers the real Print / Save PDF buttons or the page.
+ */
+export function JumpToPreview() {
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    const preview = document.getElementById('preview');
+    if (!preview || typeof IntersectionObserver === 'undefined') return;
+    // The button sits above the tab bar on phones and in the corner on wide windows (shell.css).
+    const edge = window.innerWidth >= 1000 ? 70 : 140;
+    const watch = new IntersectionObserver(([entry]) => setReached(entry.isIntersecting), { rootMargin: `0px 0px -${edge}px 0px` });
+    watch.observe(preview);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <a href="#preview" className={`btn btn-primary jump-preview${reached ? ' is-reached' : ''}`} aria-hidden={reached || undefined} tabIndex={reached ? -1 : undefined}>
+      <Printer size={18} /> Preview & print
+    </a>
   );
 }
 
@@ -300,10 +324,7 @@ export function useDirectPrint() {
       return;
     }
     try {
-      if (printer.status !== 'connected') {
-        // Computers reach the printer as a paired Bluetooth serial port; Android Chrome only has Web Bluetooth.
-        await connectPrinter(support.platform === 'desktop' && support.serial ? 'serial' : undefined);
-      }
+      await ensureConnected();
       addJob({ title: name, kind, html });
       onPrint?.();
       await printHtmlToPrinter(html, options);
@@ -354,9 +375,11 @@ export function PrintBar({
     printer.status === 'connecting'
       ? 'Connecting…'
       : printer.status === 'printing'
-        ? progress && progress.pages > 1
-          ? `Printing ${progress.page}/${progress.pages}…`
-          : 'Printing…'
+        ? progress?.phase === 'waiting'
+          ? 'Waiting for a sheet…'
+          : progress && progress.pages > 1
+            ? `Printing ${progress.page}/${progress.pages}…`
+            : 'Printing…'
         : printer.status === 'connected'
           ? `Print on ${printer.device?.modelLabel ?? 'Seznik'}`
           : 'Print on Seznik';
@@ -400,6 +423,7 @@ export function PrintBar({
       <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
         <ExternalLink size={16} /> Open
       </button>
+      <PaperBar options={printOptions} />
       {toast}
       {notice.element}
     </div>

@@ -1,6 +1,8 @@
 import AsyncStorage from '@/lib/sync/synced-storage';
 
 import type { AppIconName } from '@/components/app-icon';
+import { NO_CALIBRATION, type PaperSetup } from '@/lib/printer/paper';
+import { getPaperSetup, loadPaperSetup } from '@/lib/printer/paper-store';
 import type { PrintKind } from '@/lib/printer/types';
 
 /**
@@ -13,6 +15,7 @@ export type PrintSettings = {
   quality: 'draft' | 'standard' | 'best';
   content: 'text' | 'photo';
   contrast: 1 | 2 | 3 | 4 | 5;
+  /** 'roll' is the normal paper: the roll or the A4 sheets chosen in paper-store.ts. */
   paper: 'roll' | 'tattoo' | 'label' | 'blackmark';
   copies: number;
   pageRange: string;
@@ -52,25 +55,54 @@ export function settingsGroup(kind: PrintKind, mimeType?: string): SettingsGroup
 
 const key = (group: SettingsGroup) => `a4.print.settings.v1.${group}`;
 
-/** Last-used settings for this kind of print (copies and page range always start fresh). */
-export async function loadPrintSettings(group: SettingsGroup, preset?: Partial<PrintSettings>): Promise<PrintSettings> {
-  let saved: Partial<PrintSettings> = {};
+/**
+ * The saved choices that are safe to reuse. Mirroring and orientation belong to one item, never to the next one
+ * (a mirrored bill is a wasted print), and synced or damaged values must not reach the printer.
+ */
+export function readSavedSettings(raw: string | null): Partial<PrintSettings> {
+  if (!raw) return {};
+  let value: unknown;
   try {
-    const raw = await AsyncStorage.getItem(key(group));
-    if (raw) saved = JSON.parse(raw) as Partial<PrintSettings>;
+    value = JSON.parse(raw);
   } catch {
-    saved = {};
+    return {};
+  }
+  if (typeof value !== 'object' || value === null) return {};
+  const saved = value as Partial<Record<keyof PrintSettings, unknown>>;
+  const out: Partial<PrintSettings> = {};
+  if (saved.quality === 'draft' || saved.quality === 'standard' || saved.quality === 'best') out.quality = saved.quality;
+  if (saved.content === 'text' || saved.content === 'photo') out.content = saved.content;
+  if (saved.contrast === 1 || saved.contrast === 2 || saved.contrast === 3 || saved.contrast === 4 || saved.contrast === 5) out.contrast = saved.contrast;
+  if (saved.paper === 'roll' || saved.paper === 'tattoo' || saved.paper === 'label' || saved.paper === 'blackmark') out.paper = saved.paper;
+  if (saved.feed === 'short' || saved.feed === 'normal' || saved.feed === 'long') out.feed = saved.feed;
+  if (typeof saved.heat === 'number' && Number.isFinite(saved.heat)) out.heat = saved.heat;
+  return out;
+}
+
+/** Last-used settings for this kind of print (copies, page range, mirroring and orientation always start fresh). */
+export async function loadPrintSettings(group: SettingsGroup, preset?: Partial<PrintSettings>): Promise<PrintSettings> {
+  // nativePrintOptions needs to know which paper is in the printer.
+  await loadPaperSetup();
+  const saved = readSavedSettings(await AsyncStorage.getItem(key(group)).catch(() => null));
+  // Older versions saved tattoo choices under the document or photo they were made on.
+  if (group !== 'tattoo' && saved.paper === 'tattoo') {
+    delete saved.paper;
+    delete saved.heat;
   }
   return { ...BASE, ...GROUP_DEFAULTS[group], ...saved, ...preset, copies: 1, pageRange: 'all' };
 }
 
 export async function savePrintSettings(group: SettingsGroup, settings: PrintSettings) {
-  const { copies: _copies, pageRange: _range, ...rest } = settings;
+  const { copies: _copies, pageRange: _range, mirrored: _mirrored, orientation: _orientation, ...rest } = settings;
   await AsyncStorage.setItem(key(group), JSON.stringify(rest));
 }
 
 /** Values handed to the native module. */
-export function nativePrintOptions(settings: PrintSettings) {
+export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = getPaperSetup()) {
+  // Labels, tattoo and marked paper have their own rules; the roll / sheet setup is for normal paper.
+  const normal = settings.paper === 'roll';
+  const sheets = normal && setup.kind === 'sheet';
+  const calibration = normal ? setup.calibration[setup.kind] : NO_CALIBRATION;
   return {
     copies: Math.min(9, Math.max(1, settings.copies)),
     pageRange: settings.pageRange.trim() || 'all',
@@ -81,17 +113,67 @@ export function nativePrintOptions(settings: PrintSettings) {
       typeof settings.heat === 'number'
         ? Math.min(15, Math.max(0, Math.round(settings.heat)))
         : settings.quality === 'draft' ? 2 : settings.quality === 'standard' ? 7 : 12,
-    // PrinterConstantPool.PaperType: 0 gap (labels), 1 continuous, 2 black mark, 3 tattoo.
-    paperType: { label: 0, roll: 1, blackmark: 2, tattoo: 3 }[settings.paper],
+    // PrinterConstantPool.PaperType: 0 gap (labels, A4 sheets), 1 continuous, 2 black mark, 3 tattoo.
+    paperType: sheets ? 0 : { label: 0, roll: 1, blackmark: 2, tattoo: 3 }[settings.paper],
     dither: settings.content === 'photo',
     threshold: [96, 112, 128, 150, 172][settings.contrast - 1],
     // Paper pushed out after printing, in printer dots: 5, 10 and 25 mm at 8 dots/mm (A80 and Y50).
     // The SDK sends the count as one byte, so it must stay ≤ 255 (320 used to feed only 64).
     feedDots: FEED_DOTS[settings.feed],
+    sheets,
+    rollLength: normal ? setup.rollLength : 'a4',
+    rollMm: setup.rollMm,
+    topMm: calibration.topMm,
+    leftMm: calibration.leftMm,
+    lengthPct: calibration.lengthPct,
   };
 }
 
 export type NativePrintOptions = ReturnType<typeof nativePrintOptions>;
+
+/**
+ * Page numbers (from 1, in order) for "all", "2", "1-3, 5" or "4-" (to the end).
+ * Same rules as pageIndexes in the native module (Documents.kt).
+ */
+export function pagesInRange(count: number, range: string): number[] {
+  const text = range.trim().toLowerCase();
+  if (!text || text === 'all') return Array.from({ length: count }, (_, i) => i + 1);
+  const pages = new Set<number>();
+  for (const part of text.split(',')) {
+    const match = /^\s*(\d*)\s*(-?)\s*(\d*)\s*$/.exec(part);
+    if (!match || (!match[1] && !match[3])) continue;
+    const [, from, dash, to] = match;
+    if (!dash) {
+      const n = Number(from || to);
+      if (n >= 1 && n <= count) pages.add(n);
+      continue;
+    }
+    const a = from ? Number(from) : 1;
+    const b = to ? Number(to) : count;
+    // Clamped to the file first, so "1-999999999" does not count to a billion.
+    for (let n = Math.max(1, Math.min(a, b)); n <= Math.min(count, Math.max(a, b)); n += 1) pages.add(n);
+  }
+  return [...pages];
+}
+
+const A4_MM = { width: 210, height: 297 };
+
+/**
+ * How long one page comes out, in mm, on the A4 printers (renderPage in Documents.kt): PDFs up to A4 width keep their
+ * real size, the rest fit the 208 mm head, and nothing is longer than A4 except strips over two sheets long.
+ */
+export function printedPageMm(
+  page: { width: number; height: number; widthMm: number | null; heightMm: number | null },
+  landscape: boolean
+) {
+  const across = landscape ? page.height : page.width;
+  const along = landscape ? page.width : page.height;
+  if (!(across > 0) || !(along > 0)) return 0;
+  const acrossMm = landscape ? page.heightMm : page.widthMm;
+  const alongMm = landscape ? page.widthMm : page.heightMm;
+  const length = acrossMm && alongMm && acrossMm <= 216 ? alongMm : (208 * along) / across;
+  return length > A4_MM.height && length <= A4_MM.height * 2 ? A4_MM.height : length;
+}
 
 /** Feed after printing, in dots (8 dots = 1 mm). Vendor demo: 10 mm after the last page on the A80. */
 export const FEED_DOTS: Record<PrintSettings['feed'], number> = { short: 40, normal: 80, long: 200 };
@@ -112,7 +194,7 @@ export const CONTENT_OPTIONS: Option<PrintSettings['content']>[] = [
 ];
 
 export const PAPER_OPTIONS: Option<PrintSettings['paper']>[] = [
-  { value: 'roll', label: 'Plain roll', hint: '216 mm continuous' },
+  { value: 'roll', label: 'Normal paper', hint: 'Roll or A4 sheets' },
   { value: 'tattoo', label: 'Tattoo paper', hint: 'Transfer sheets' },
   { value: 'label', label: 'Labels', hint: 'Gap between labels' },
   { value: 'blackmark', label: 'Black mark', hint: 'Marked paper' },

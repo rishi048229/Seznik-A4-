@@ -4,6 +4,7 @@ import {
   endPath,
   PDFDocument,
   type PDFFont,
+  type PDFImage,
   type PDFPage,
   popGraphicsState,
   pushGraphicsState,
@@ -38,7 +39,7 @@ export async function loadPdf(bytes: Uint8Array, name = 'This PDF'): Promise<PDF
     doc = await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (error) {
     const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-    if (/encrypt/i.test(text)) throw new PdfToolError(`${name} is password-protected. Open it, remove the password (print it to a new PDF), then try again.`, 'encrypted');
+    if (/encrypt/i.test(text)) throw new PdfToolError(`${name} is password-protected. Use Unlock PDF first (you need its password), then try again.`, 'encrypted');
     throw new PdfToolError(`${name} could not be read. It may be damaged or not a PDF.`, 'invalid');
   }
   if (doc.getPageCount() === 0) throw new PdfToolError(`${name} has no pages.`, 'empty');
@@ -58,7 +59,12 @@ export async function pdfInfo(bytes: Uint8Array): Promise<{ pageCount: number; p
   return { pageCount: pages.length, pages, title: doc.getTitle() || undefined };
 }
 
-const norm = (angle: number) => (((Math.round(angle / 90) * 90) % 360) + 360) % 360;
+export const norm = (angle: number) => (((Math.round(angle / 90) * 90) % 360) + 360) % 360;
+
+/** Saves with the Seznik producer line and object streams (smaller files). */
+export async function savePdf(doc: PDFDocument) {
+  return save(doc);
+}
 
 async function save(doc: PDFDocument) {
   doc.setProducer('Seznik A4');
@@ -181,6 +187,22 @@ export function hexColor(hex: string): RGB {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
+type EmbeddedText = { embedded: PDFImage; widthPt: number; heightPt: number };
+const rasterised = new WeakMap<PDFDocument, Map<string, EmbeddedText | null>>();
+
+/** The same words on every page (a watermark, a header) are drawn and stored in the file once. */
+async function rasterOnce(doc: PDFDocument, text: string, style: Parameters<TextRaster>[1], raster: TextRaster): Promise<EmbeddedText | null> {
+  const made = rasterised.get(doc) ?? new Map<string, EmbeddedText | null>();
+  rasterised.set(doc, made);
+  const key = `${style.sizePt}|${style.color}|${style.bold ? 1 : 0}|${text}`;
+  const hit = made.get(key);
+  if (hit !== undefined) return hit;
+  const image = await raster(text, style);
+  const out = image ? { embedded: await doc.embedPng(image.png), widthPt: image.widthPt, heightPt: image.heightPt } : null;
+  made.set(key, out);
+  return out;
+}
+
 /**
  * Draws one line of text with its baseline-left corner at a SHOWN position, turned `angle` degrees
  * (counter-clockwise, as seen). Falls back to a rendered image (raster) when the font cannot write it.
@@ -200,12 +222,12 @@ export async function drawViewText(
     page.drawText(text, { x: p.x, y: p.y, size: style.sizePt, font: style.font, color: hexColor(style.color), opacity: style.opacity ?? 1, rotate: degrees(angle) });
     return;
   }
-  const image = raster ? await raster(text, { sizePt: style.sizePt, color: style.color, bold: style.bold }) : null;
+  const image = raster ? await rasterOnce(doc, text, { sizePt: style.sizePt, color: style.color, bold: style.bold }, raster) : null;
   if (!image) {
     page.drawText(encodable(style.font, text), { x: p.x, y: p.y, size: style.sizePt, font: style.font, color: hexColor(style.color), opacity: style.opacity ?? 1, rotate: degrees(angle) });
     return;
   }
-  const png = await doc.embedPng(image.png);
+  const png = image.embedded;
   // The image's bottom sits a little below the baseline (descenders).
   const drop = image.heightPt * 0.22;
   const rad = ((style.angle ?? 0) * Math.PI) / 180;

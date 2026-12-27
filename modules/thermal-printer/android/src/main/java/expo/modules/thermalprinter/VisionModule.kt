@@ -255,7 +255,8 @@ class VisionModule : Module() {
       val index = page.coerceIn(0, doc.pageCount - 1)
       val raw = when (doc) {
         is Doc.Pdf -> renderPage(doc, index, maxSide * 3 / 4, landscape = false, mirrored = false)
-        is Doc.Image -> doc.decodeUpright(maxSide)
+        // Here the long side counts. decodeUpright may go down to 3/4 of what it is asked for, so ask for 4/3.
+        is Doc.Image -> doc.decodeUpright(maxSide * 4 / 3, sideways = doc.height > doc.width)
       }
       return Pair(limit(raw, maxSide), doc.pageCount)
     }

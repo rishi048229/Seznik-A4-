@@ -1,0 +1,82 @@
+/* A4 page renderer for the A2 prototype. Page coordinates are A4 points (595 x 842), scaled by the wrapper. */
+.ap-a2 .d-sheet { position: relative; overflow: hidden; background: #fff; flex: none; }
+.ap-a2 .d-paper { position: absolute; left: 0; top: 0; width: 595px; height: 842px; transform-origin: 0 0; box-sizing: border-box; padding: 46px 54px; font-family: 'Times New Roman', Times, Georgia, serif; color: #111; font-size: 13.5px; line-height: 1.62; text-align: left; }
+.ap-a2 .d-paper p, .ap-a2 .d-p { margin: 0 0 10px; text-align: justify; }
+.ap-a2 .d-stampbox { height: 150px; border: 1.5px dashed #9a9a9a; border-radius: 6px; display: grid; place-items: center; color: #8a8a8a; font: 600 12px/1 Switzer, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 22px; }
+.ap-a2 .d-title { margin: 0 0 16px; text-align: center; font-size: 17px; font-weight: 700; letter-spacing: 0.04em; text-decoration: underline; text-underline-offset: 4px; }
+.ap-a2 .d-h2 { margin: 22px 0 8px; text-align: center; font-size: 14.5px; font-weight: 700; letter-spacing: 0.06em; text-decoration: underline; }
+.ap-a2 .d-clauses { margin: 0 0 10px; padding-left: 22px; }
+.ap-a2 .d-clauses li { margin-bottom: 7px; text-align: justify; padding-left: 4px; }
+.ap-a2 .d-sign { display: grid; justify-items: end; margin: 26px 0 0 auto; width: 210px; text-align: center; font-size: 12.5px; }
+.ap-a2 .d-sign b { justify-self: center; letter-spacing: 0.08em; }
+.ap-a2 .d-sign span { justify-self: center; }
+.ap-a2 .d-sigline { width: 100%; border-top: 1px solid #111; margin-bottom: 4px; }
+.ap-a2 .d-two { display: flex; justify-content: space-between; gap: 40px; }
+.ap-a2 .d-two .d-sign { margin-left: 0; width: 190px; }
+
+/* live fields */
+.ap-a2 .d-f { position: relative; display: inline; border-radius: 2px; transition: box-shadow 0.25s; }
+.ap-a2 .d-f.d-empty { display: inline-block; height: 1.1em; vertical-align: -0.2em; border-bottom: 1.5px solid #111; }
+.ap-a2 .d-f.d-on { box-shadow: 0 0 0 3px rgba(0, 180, 81, 0.28); background: rgba(0, 180, 81, 0.16); }
+.ap-a2 .d-f.d-empty.d-on { background: rgba(0, 180, 81, 0.2); }
+.ap-a2 .d-f.d-pick { cursor: pointer; }
+.ap-a2 .d-flash { position: absolute; inset: -2px -3px; border-radius: 3px; background: rgba(0, 180, 81, 0.45); pointer-events: none; }
+
+/* thumbnails */
+.ap-a2 .d-mini { border-radius: 3px; }
+.ap-a2 .d-doc { display: grid; gap: 10px; align-content: start; }
+.ap-a2 .d-lh { display: grid; gap: 2px; text-align: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 14px; }
+.ap-a2 .d-lh b { font-size: 20px; letter-spacing: 0.08em; }
+.ap-a2 .d-lh.big b { font-size: 26px; }
+.ap-a2 .d-lh span { font-size: 12px; }
+.ap-a2 .d-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ap-a2 .d-table td, .ap-a2 .d-table th { border: 1px solid #111; padding: 8px 10px; text-align: left; }
+.ap-a2 .d-receipts { display: grid; gap: 26px; }
+.ap-a2 .d-receipt { border: 1.5px solid #111; padding: 18px 20px; height: 330px; box-sizing: border-box; display: grid; align-content: space-between; }
+.ap-a2 .d-rhead { display: flex; justify-content: space-between; font-size: 16px; border-bottom: 1px solid #111; padding-bottom: 8px; }
+.ap-a2 .d-rfoot { display: flex; justify-content: space-between; align-items: end; font-size: 12px; }
+.ap-a2 .d-revenue { width: 60px; height: 60px; border: 1px dashed #111; display: grid; place-items: center; text-align: center; font-size: 10px; }
+.ap-a2 .d-cert { position: absolute; inset: 30px; border: 6px double #111; padding: 10px; }
+.ap-a2 .d-cert-in { height: 100%; box-sizing: border-box; border: 1.5px solid #111; display: grid; justify-items: center; align-content: center; gap: 14px; padding: 40px; text-align: center; }
+.ap-a2 .d-cert-k { font-size: 46px; font-weight: 700; letter-spacing: 0.14em; }
+.ap-a2 .d-cert-s { font-size: 18px; letter-spacing: 0.3em; }
+.ap-a2 .d-cert-p { font-size: 15px; max-width: 360px; }
+.ap-a2 .d-cert-n { font-size: 38px; font-style: italic; border-bottom: 1.5px solid #111; padding: 0 30px 6px; }
+.ap-a2 .d-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ap-a2 .d-card { border: 1px dashed #777; height: 136px; padding: 18px; box-sizing: border-box; display: grid; align-content: center; gap: 3px; font-size: 12px; }
+.ap-a2 .d-card b { font-size: 17px; }
+.ap-a2 .d-gridtable, .ap-a2 .d-tt { border: 1.5px solid #111; }
+.ap-a2 .d-gr { display: grid; grid-template-columns: 44px 1.6fr repeat(6, 1fr); }
+.ap-a2 .d-tt .d-gr { grid-template-columns: 60px repeat(6, 1fr); }
+.ap-a2 .d-gridtable.chart .d-gr { grid-template-columns: 90px repeat(7, 1fr); }
+.ap-a2 .d-gr span { border: 0.5px solid #111; height: 34px; display: grid; place-items: center; font-size: 12px; }
+.ap-a2 .d-tt .d-gr span { height: 82px; }
+.ap-a2 .d-gridtable.chart .d-gr span { height: 92px; font-size: 26px; }
+.ap-a2 .d-ws-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 18px; font-size: 13px; }
+.ap-a2 .d-ws-head b { font-size: 26px; }
+.ap-a2 .d-ws { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 30px; font-size: 22px; }
+.ap-a2 .d-ws-foot { margin-top: 30px; border: 1.5px dashed #111; border-radius: 10px; padding: 12px; text-align: center; font-size: 14px; }
+.ap-a2 .d-box { border: 1.5px solid #111; border-radius: 8px; padding: 10px 14px; height: 150px; box-sizing: border-box; }
+.ap-a2 .d-lines { margin-top: 8px; height: calc(100% - 26px); background: repeating-linear-gradient(transparent 0 26px, #999 26px 27px); }
+.ap-a2 .d-ruled { position: absolute; inset: 60px 40px 40px; background: repeating-linear-gradient(transparent 0 27px, #8a8a8a 27px 28px); border-left: 2px solid #111; }
+.ap-a2 .d-squares { position: absolute; inset: 40px; background-image: linear-gradient(#aaa 1px, transparent 1px), linear-gradient(90deg, #aaa 1px, transparent 1px); background-size: 20px 20px; border: 1px solid #111; }
+.ap-a2 .d-cornell { position: absolute; inset: 40px; display: grid; grid-template-columns: 150px 1fr; grid-template-rows: 40px 1fr 150px; border: 1.5px solid #111; font-size: 13px; }
+.ap-a2 .d-c-top { grid-column: 1 / -1; border-bottom: 1.5px solid #111; padding: 10px; }
+.ap-a2 .d-c-cue { border-right: 1.5px solid #111; padding: 10px; }
+.ap-a2 .d-c-notes { position: relative; inset: auto; margin: 10px; border-left: 0; }
+.ap-a2 .d-c-sum { grid-column: 1 / -1; border-top: 1.5px solid #111; padding: 10px; }
+.ap-a2 .d-trace { display: flex; justify-content: space-between; border-top: 1px dashed #999; border-bottom: 1px dashed #999; margin: 20px 0; padding: 6px 0; }
+.ap-a2 .d-trace span { font: 700 76px/1 Switzer, system-ui, sans-serif; color: transparent; -webkit-text-stroke: 2px #888; letter-spacing: 0.02em; }
+.ap-a2 .d-trace span.solid { -webkit-text-stroke: 0; color: #111; }
+.ap-a2 .d-colour { position: absolute; inset: 40px; display: grid; justify-items: center; align-content: center; gap: 20px; font: 600 18px Switzer, system-ui, sans-serif; }
+.ap-a2 .d-colour svg { width: 420px; }
+.ap-a2 .d-labels { position: absolute; inset: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ap-a2 .d-labels > div { border: 1.5px solid #111; border-radius: 10px; display: grid; align-content: center; justify-items: center; text-align: center; font-size: 13px; }
+.ap-a2 .d-labels > div b { font-size: 17px; }
+.ap-a2 .d-labels.round { grid-template-columns: repeat(4, 1fr); }
+.ap-a2 .d-labels.round > div { border-radius: 50%; aspect-ratio: 1; font: 700 18px Switzer, system-ui, sans-serif; }
+.ap-a2 .d-idp { position: absolute; inset: 40px; display: grid; grid-template-columns: repeat(4, 105px); gap: 14px; align-content: start; }
+.ap-a2 .d-idp > div { height: 135px; border: 1px solid #111; background: #eee; display: grid; align-items: end; }
+.ap-a2 .d-idp svg { width: 100%; }
+.ap-a2 .d-twoup { position: absolute; inset: 30px; display: grid; grid-template-rows: 1fr 1fr; gap: 20px; }
+.ap-a2 .d-twoup > div { border: 1.5px solid #111; padding: 16px; }

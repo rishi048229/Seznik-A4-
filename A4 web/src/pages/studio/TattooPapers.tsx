@@ -14,6 +14,7 @@ import {
   type AftercareLanguage,
   type EstimateLine,
 } from '@/lib/tattoos/studio-docs';
+import { NumberInput } from '~/components/form';
 import { SignaturePad } from '~/components/SignaturePad';
 import { EditorPage, Group, Segmented, TextField, Toggle } from '~/components/ui';
 import { useStudio } from '~/lib/tattooStudio';
@@ -64,11 +65,15 @@ export function TattooPapers() {
   const [validDays, setValidDays] = useState(30);
   const [terms, setTerms] = useState(DEFAULT_TERMS);
 
-  const estimateLines: EstimateLine[] = lines ?? [
-    { label: 'Design and stencil', amount: 0 },
-    { label: `Tattoo${session.placement ? ` · ${session.placement}` : ''}${data.studio.hourlyRate ? ` (hours × ${data.studio.hourlyRate})` : ''}`, amount: session.price || 0 },
-    { label: 'Aftercare kit', amount: 0 },
-  ];
+  const estimateLines = useMemo<EstimateLine[]>(
+    () =>
+      lines ?? [
+        { label: 'Design and stencil', amount: 0 },
+        { label: `Tattoo${session.placement ? ` · ${session.placement}` : ''}${data.studio.hourlyRate ? ` (hours × ${data.studio.hourlyRate})` : ''}`, amount: session.price || 0 },
+        { label: 'Aftercare kit', amount: 0 },
+      ],
+    [lines, session.placement, session.price, data.studio.hourlyRate],
+  );
 
   const html = useMemo(() => {
     if (doc === 'aftercare') return aftercareHtml(data.studio, language);
@@ -89,9 +94,7 @@ export function TattooPapers() {
             clientSignature: strokes.length ? signatureSvg(strokes, 55) : undefined,
           }
     );
-    // estimateLines is rebuilt each render from `lines` and the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, data.studio, language, session, cards, lines, validDays, terms, blank, age, idProof, emergency, medication, health, photo, strokes]);
+  }, [doc, data.studio, language, session, cards, estimateLines, validDays, terms, blank, age, idProof, emergency, medication, health, photo, strokes]);
 
   function setDoc(next: Doc) {
     const copy = new URLSearchParams(params);
@@ -224,12 +227,14 @@ export function TattooPapers() {
                   value={line.label}
                   onChange={(event) => setLines(estimateLines.map((item, i) => (i === index ? { ...item, label: event.target.value } : item)))}
                 />
-                <input
+                <NumberInput
                   aria-label={`Amount ${index + 1}`}
-                  type="number"
-                  value={line.amount || ''}
+                  min={0}
+                  empty={0}
+                  format={(amount) => (amount ? String(amount) : '')}
+                  value={line.amount}
                   placeholder="₹"
-                  onChange={(event) => setLines(estimateLines.map((item, i) => (i === index ? { ...item, amount: Number(event.target.value) || 0 } : item)))}
+                  onChange={(amount) => setLines(estimateLines.map((item, i) => (i === index ? { ...item, amount } : item)))}
                 />
                 <button type="button" className="btn btn-ghost btn-sm" aria-label="Remove item" onClick={() => setLines(estimateLines.filter((_, i) => i !== index))}>
                   <Trash2 size={16} />

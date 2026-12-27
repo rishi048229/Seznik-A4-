@@ -53,31 +53,45 @@ uninstall A4 Print before the first release-signed APK is installed. That wipes 
 If you ever run `expo prebuild`, `plugins/with-release-signing.js` re-applies the signing setup to
 the regenerated `android/` folder.
 
-## 3. Over-the-air updates and cleartext HTTP
+## 3. Over-the-air updates, cleartext HTTP, backup and ABIs
 
-Developer builds (default) take updates from the LAN server (`npm run ota:serve`, URL in
-`app.json` → `updates.url`, plain HTTP, so cleartext traffic is allowed). That is not suitable for
-a release. Control it with environment variables before `configure-android.js` (and before any
-`expo prebuild`):
+Builds are **store-safe by default**: with no variables set, over-the-air updates are off, plain
+HTTP (cleartext) is off, Android backup is off (`app.json` → `android.allowBackup`) and both ARM
+ABIs (`armeabi-v7a,arm64-v8a`) are built. Control it with environment variables before
+`configure-android.js` (and before any `expo prebuild`):
 
 | Variables | Result |
 | --- | --- |
-| none | developer build: LAN update URL from `app.json`, cleartext allowed |
-| `A4_RELEASE=1` | production: updates **off**, cleartext **off** |
-| `A4_RELEASE=1` and `A4_OTA_URL=https://updates.example.com/api/manifest` | production with your own https update server, cleartext off |
+| none | store-safe: updates **off**, cleartext **off** |
+| `A4_OTA_URL=https://updates.example.com/api/manifest` | updates from your own https server, cleartext off |
+| `A4_OTA=lan` | **developer / test build only**: updates from the LAN server (`npm run ota:serve`, `http://10.38.229.136:3010/api/manifest`, see `DEV_LAN_OTA_URL` in `app.config.js`), cleartext allowed (also lets a LAN sync API work) |
+| `A4_OTA=lan` and `A4_OTA_URL=http://192.168.x.x:3010/api/manifest` | developer build pointed at another PC |
 | `A4_OTA=off` | updates off, whatever else is set |
-| `A4_OTA_URL=http://192.168.x.x:3010/api/manifest` | developer build pointed at another PC |
+| `A4_RELEASE=1` | forces the store-safe rules even if `A4_OTA=lan` is set; only an https `A4_OTA_URL` turns updates on |
+| `A4_ABIS=arm64-v8a` | faster arm64-only developer build |
 
-PowerShell example for a production APK:
+An `http://` `A4_OTA_URL` without `A4_OTA=lan` is refused (updates stay off, with a warning). Never
+give an `A4_OTA=lan` build to anyone: any machine that answers on that LAN address can push code
+into it. An https update server should also use expo-updates code signing
+(`updates.codeSigningCertificate` and `codeSigningMetadata`, private key kept offline).
+
+PowerShell examples:
 
 ```
+# Play Store build (AAB)
+Remove-Item Env:A4_OTA -ErrorAction SilentlyContinue
 $env:A4_RELEASE = '1'
 node scripts/release/configure-android.js
-# ...then the usual Gradle assembleRelease from X:
+# ...then bundleRelease from X:
+
+# Your own test phone with LAN updates
+$env:A4_OTA = 'lan'
+node scripts/release/configure-android.js
+# ...then assembleRelease from X:
 ```
 
-To go back to a developer build run `node scripts/release/configure-android.js` with no variables.
-The runtime version of published updates always matches `app.json` → `version`.
+`configure-android.js` rewrites `android/` every time, so run it again (with the right variables)
+before each build. The runtime version of published updates always matches `app.json` → `version`.
 
 ## 4. Before a Play Store listing (things only you can supply)
 

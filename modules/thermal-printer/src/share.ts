@@ -14,6 +14,10 @@ export type SharedPayload = {
   subject: string | null;
   /** Package or host of the app that shared, when Android says. */
   source: string | null;
+  /** Files left out because they were over 50 MB. */
+  tooLarge?: number;
+  /** Files that could not be read (permission gone, unsupported location). */
+  failed?: number;
 };
 
 export type ShareOutOptions = {

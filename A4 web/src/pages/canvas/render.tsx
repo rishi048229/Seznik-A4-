@@ -56,9 +56,22 @@ function textAttrs(el: TextLayout) {
 }
 
 /** Height in mm the text needs at its current width (what the print HTML will take, give or take a hair). */
+let measurer: Konva.Text | null = null;
+const measured = new Map<string, number>();
+
 export function measureTextHeightMm(el: TextLayout) {
   try {
-    return new Konva.Text(textAttrs(el)).height();
+    const attrs = textAttrs(el);
+    const key = `${fontEpoch}|${attrs.fontFamily}|${attrs.fontSize}|${attrs.fontStyle}|${attrs.lineHeight}|${attrs.letterSpacing}|${attrs.width}|${attrs.align}|${attrs.text}`;
+    const hit = measured.get(key);
+    if (hit !== undefined) return hit;
+    // One reused node: making a new Konva.Text per key press was a large part of typing lag.
+    measurer ??= new Konva.Text(attrs);
+    measurer.setAttrs(attrs);
+    const h = measurer.height();
+    if (measured.size > 600) measured.clear();
+    measured.set(key, h);
+    return h;
   } catch {
     return 0;
   }

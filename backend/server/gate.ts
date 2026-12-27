@@ -16,6 +16,17 @@ export async function requireSync(ctx: Ctx, q: Queryable, user: AuthUser, mode: 
   throw E.planRequired(mode === 'write' ? 'Cloud sync needs a paid plan. Your data stays on this device.' : 'Cloud sync needs a paid plan');
 }
 
+/** Newest devices kept per account. Clients choose their own device ids, so without a cap the list could grow forever. */
+export const MAX_DEVICE_ROWS = 50;
+/** Forgets the longest-unseen devices past the cap. Their sign-ins stay valid and list them again when next used. */
+export async function trimDevices(q: Queryable, userId: string): Promise<void> {
+  await q.query(
+    `delete from devices where user_id = $1 and device_id in
+       (select device_id from devices where user_id = $1 order by last_seen_at desc, device_id offset ${MAX_DEVICE_ROWS})`,
+    [userId],
+  );
+}
+
 export const WRITE_LIMIT = { max: 120, windowSec: 60 };
 export async function writeLimit(ctx: Ctx, user: AuthUser) {
   await ctx.limiter.enforce(`write:u:${user.id}`, WRITE_LIMIT.max, WRITE_LIMIT.windowSec);

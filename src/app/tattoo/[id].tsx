@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { vision } from 'thermal-printer';
 
+import { attempt } from '@/lib/attempt';
 import { showError } from '@/lib/dialog';
 import { A4Sheet } from '@/components/a4-sheet';
 import { AnimatedPressable } from '@/components/animated-pressable';
@@ -47,6 +48,8 @@ const PLACEMENTS = BODY_PLACEMENTS.filter((place) => place.cm <= 19);
 export default function TattooDetailScreen() {
   const { id, cm } = useLocalSearchParams<{ id: string; cm?: string }>();
   const [design, setDesign] = useState<TattooDesign | undefined>(id ? getTattooById(id) : undefined);
+  // The artist's own designs are read from storage: until then this is loading, not "not found".
+  const [looking, setLooking] = useState(Boolean(id?.startsWith('custom-')));
   const [favorite, setFavorite] = useState(false);
   const [use, setUse] = useState<Use>('stencil');
   const [widthCm, setWidthCm] = useState(() => Math.min(19, Math.max(2, Math.round(Number(cm) || 9))));
@@ -65,7 +68,8 @@ export default function TattooDetailScreen() {
         void loadCustomTattoos().then((items) => {
           const match = items.find((item) => item.id === id);
           if (match) setDesign(customToDesign(match));
-        });
+          setLooking(false);
+        }, () => setLooking(false));
       }
     }, [id])
   );
@@ -87,7 +91,7 @@ export default function TattooDetailScreen() {
   if (!design) {
     return (
       <Screen title="Tattoo" tabBar={false} backdrop="peach">
-        <EmptyState icon="sparkles" title="Design not found" message="Go back and pick another design." />
+        {looking ? <ActivityIndicator color={Colors.light.primaryInk} /> : <EmptyState icon="sparkles" title="Design not found" message="Go back and pick another design." />}
       </Screen>
     );
   }
@@ -95,7 +99,7 @@ export default function TattooDetailScreen() {
   async function print() {
     if (!design || busy) return;
     setBusy(true);
-    try {
+    const done = await attempt(async () => {
       let imageUri: string | undefined;
       if (lines !== 'drawn') {
         if (!vision.isAvailable()) throw new Error('Bold and outline lines need the latest A4 Print app.');
@@ -116,11 +120,11 @@ export default function TattooDetailScreen() {
         mirroredDefault: mirrored,
         preset: { paper: 'tattoo', mirrored, quality: 'best', content: 'text', heat: stencilPreset(heat).density },
       });
-    } catch (error) {
-      showError('Could not prepare the print', error, 'Try again.');
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the print', done.error, 'Try again.');
     }
+    setBusy(false);
   }
 
   const footer = (

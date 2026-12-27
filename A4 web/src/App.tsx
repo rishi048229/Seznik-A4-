@@ -1,7 +1,8 @@
-import { Suspense } from 'react';
+import { Suspense, type ComponentType, type ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router';
 
 import { Layout } from '~/components/Layout';
+import { RouteError } from '~/components/RouteError';
 import { page } from '~/lazy';
 import { studioRoutes } from '~/studio-routes';
 
@@ -19,56 +20,67 @@ const Privacy = page(() => import('~/pages/site/Legal'), 'Privacy');
 const Terms = page(() => import('~/pages/site/Legal'), 'Terms');
 const DeleteAccount = page(() => import('~/pages/site/Legal'), 'DeleteAccount');
 
-// Design lab for comparing login concepts. Outside the site layout (no nav, no sidebar); the page itself
-// only renders in the dev server or with ?lab=1, so it never shows up for visitors.
-const LoginLab = page(() => import('~/pages/login-lab/LoginLab'), 'LoginLab');
-const LoginLabVariant = page(() => import('~/pages/login-lab/LoginLab'), 'LoginLabVariant');
-// Same for the Seznik MCP + Assistant design lab.
-const McpLab = page(() => import('~/pages/mcp-lab/McpLab'), 'McpLab');
-const McpLabVariant = page(() => import('~/pages/mcp-lab/McpLab'), 'McpLabVariant');
-// Second MCP lab: how Seznik looks inside other AI apps (Claude, Gemini, Cursor, ...).
-const McpInChatLab = page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatLab');
-const McpInChatVariant = page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatVariant');
-// Website redesign lab: 10 full-site directions (Home, Features, Printers) to compare.
-const SiteLab = page(() => import('~/pages/site-lab/SiteLab'), 'SiteLab');
-const SiteLabVariant = page(() => import('~/pages/site-lab/SiteLab'), 'SiteLabVariant');
-// Studio (signed-in app) redesign lab: 10 directions across Home, Create, Bills and Me.
-const StudioLab = page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLab');
-const StudioLabVariant = page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLabVariant');
-
 // The consent page an AI app opens to connect Seznik (MCP sign-in). Standalone, without the site's nav.
 const Authorize = page(() => import('~/pages/connect/Authorize'), 'Authorize');
-// Dev only: the MCP App widget with mock data, so it can be checked without an AI host.
-const McpWidgetHarness = import.meta.env.DEV ? page(() => import('~/pages/dev/McpWidgetHarness'), 'McpWidgetHarness') : null;
+
+/** A page outside the site and Studio frames (no nav, no sidebar). */
+const bare = (element: ReactNode) => <Suspense fallback={null}>{element}</Suspense>;
+
+/**
+ * Dev server only: the design labs (login, MCP + Assistant, MCP inside other AI apps, website, Studio, phone app
+ * rounds 1 and 2) and the MCP App widget with mock data. They are left out of the built site, code and all.
+ */
+const lab = (path: string, Page: ComponentType) => ({ path, element: bare(<Page />) });
+const devRoutes = import.meta.env.DEV
+  ? [
+      lab('/dev/mcp-widget', page(() => import('~/pages/dev/McpWidgetHarness'), 'McpWidgetHarness')),
+      lab('/dev/login-lab', page(() => import('~/pages/login-lab/LoginLab'), 'LoginLab')),
+      lab('/dev/login-lab/:id', page(() => import('~/pages/login-lab/LoginLab'), 'LoginLabVariant')),
+      lab('/dev/mcp-lab', page(() => import('~/pages/mcp-lab/McpLab'), 'McpLab')),
+      lab('/dev/mcp-lab/:id', page(() => import('~/pages/mcp-lab/McpLab'), 'McpLabVariant')),
+      lab('/dev/mcp-lab/in-chat', page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatLab')),
+      lab('/dev/mcp-lab/in-chat/:id', page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatVariant')),
+      lab('/dev/site-lab', page(() => import('~/pages/site-lab/SiteLab'), 'SiteLab')),
+      lab('/dev/site-lab/:id', page(() => import('~/pages/site-lab/SiteLab'), 'SiteLabVariant')),
+      lab('/dev/studio-lab', page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLab')),
+      lab('/dev/studio-lab/:id', page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLabVariant')),
+      lab('/dev/app-lab', page(() => import('~/pages/app-lab/AppLab'), 'AppLab')),
+      lab('/dev/app-lab/:id', page(() => import('~/pages/app-lab/AppLab'), 'AppLabVariant')),
+      lab('/dev/app-lab-2', page(() => import('~/pages/app-lab-2/Lab2'), 'AppLab2')),
+      lab('/dev/app-lab-2/:id', page(() => import('~/pages/app-lab-2/Lab2'), 'AppLab2Variant')),
+    ]
+  : [];
 
 export const router = createBrowserRouter([
-  { path: '/connect/authorize', element: <Suspense fallback={null}><Authorize /></Suspense> },
-  ...(McpWidgetHarness ? [{ path: '/dev/mcp-widget', element: <Suspense fallback={null}><McpWidgetHarness /></Suspense> }] : []),
-  { path: '/dev/login-lab', element: <Suspense fallback={null}><LoginLab /></Suspense> },
-  { path: '/dev/login-lab/:id', element: <Suspense fallback={null}><LoginLabVariant /></Suspense> },
-  { path: '/dev/mcp-lab', element: <Suspense fallback={null}><McpLab /></Suspense> },
-  { path: '/dev/mcp-lab/:id', element: <Suspense fallback={null}><McpLabVariant /></Suspense> },
-  { path: '/dev/mcp-lab/in-chat', element: <Suspense fallback={null}><McpInChatLab /></Suspense> },
-  { path: '/dev/mcp-lab/in-chat/:id', element: <Suspense fallback={null}><McpInChatVariant /></Suspense> },
-  { path: '/dev/site-lab', element: <Suspense fallback={null}><SiteLab /></Suspense> },
-  { path: '/dev/site-lab/:id', element: <Suspense fallback={null}><SiteLabVariant /></Suspense> },
-  { path: '/dev/studio-lab', element: <Suspense fallback={null}><StudioLab /></Suspense> },
-  { path: '/dev/studio-lab/:id', element: <Suspense fallback={null}><StudioLabVariant /></Suspense> },
   {
-    element: <Layout />,
+    // A page that crashes or whose code cannot load (an open tab after a deploy) gets a friendly screen, not the
+    // router's developer error page. Inside the site or Studio frame the frame stays (the inner errorElement).
+    errorElement: <RouteError full />,
     children: [
-      { path: '/', element: <Landing /> },
-      { path: '/features', element: <Features /> },
-      { path: '/printers', element: <Printers /> },
-      { path: '/use-cases', element: <UseCases /> },
-      { path: '/how-it-works', element: <HowItWorks /> },
-      { path: '/download', element: <Download /> },
-      { path: '/support', element: <Support /> },
-      { path: '/about', element: <About /> },
-      { path: '/privacy', element: <Privacy /> },
-      { path: '/terms', element: <Terms /> },
-      { path: '/delete-account', element: <DeleteAccount /> },
-      ...studioRoutes,
+      { path: '/connect/authorize', element: bare(<Authorize />) },
+      ...devRoutes,
+      {
+        element: <Layout />,
+        children: [
+          {
+            errorElement: <RouteError />,
+            children: [
+              { path: '/', element: <Landing /> },
+              { path: '/features', element: <Features /> },
+              { path: '/printers', element: <Printers /> },
+              { path: '/use-cases', element: <UseCases /> },
+              { path: '/how-it-works', element: <HowItWorks /> },
+              { path: '/download', element: <Download /> },
+              { path: '/support', element: <Support /> },
+              { path: '/about', element: <About /> },
+              { path: '/privacy', element: <Privacy /> },
+              { path: '/terms', element: <Terms /> },
+              { path: '/delete-account', element: <DeleteAccount /> },
+              ...studioRoutes,
+            ],
+          },
+        ],
+      },
     ],
   },
 ]);

@@ -1,7 +1,7 @@
 import { errorParts, retryAfter } from './auth-client';
 import { ApiError, type ApiErrorCode, NetworkError, OfflineModeError } from './errors';
 import type { Clock, FetchLike, ResponseLike, Sleep } from './ports';
-import type { AuthSessionTokens, DeviceInfo, Item, MeResponse, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
+import type { AuthSessionTokens, DeviceInfo, Item, MeResponse, OwnerProof, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
 import { parsePrintJob, parsePrintJobs, type PrintJob, type PrintJobStatus } from './print-jobs';
 import { parseAuthSession, parseDevices, parseDownload, parseExport, parseMe, parsePull, parsePush, parseTicket, parseUpload } from './validate';
 
@@ -44,6 +44,11 @@ const CODES: ApiErrorCode[] = [
 const SHORT_WAIT_SEC = 5;
 
 const defaultSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Reading an answer's body (a 16 MB PDF on a slow connection takes a while; a dead connection must still end). */
+const BODY_TIMEOUT_MS = 5 * 60_000;
+/** Uploads get extra time for their size, down to about 50 KB per second. */
+const UPLOAD_BYTES_PER_MS = 50;
 
 /** Typed client for backend/API.md. Retries network errors, 429 and 5xx; refreshes a 401 once. */
 export class ApiClient {
@@ -126,8 +131,8 @@ export class ApiClient {
     return all;
   }
 
-  async deleteAccount(): Promise<void> {
-    await this.call('DELETE', '/v1/me');
+  async deleteAccount(proof: OwnerProof): Promise<void> {
+    await this.call('DELETE', '/v1/me', proof);
   }
 
   // ---- signed-in account calls ----------------------------------------------------------
@@ -156,7 +161,13 @@ export class ApiClient {
   }
 
   /** The server signs every other device out and returns a fresh session for this one. */
-  changePassword(body: { currentPassword?: string; newPassword: string; deviceId: string; platform: string }): Promise<AuthSessionTokens> {
+  /** Sends a code to the account's own email or phone. Returns where it went, masked ("r•••@gmail.com"). */
+  async sendConfirmCode(): Promise<{ channel: 'email' | 'sms'; to: string }> {
+    const value = (await this.call('POST', '/v1/auth/confirm/start')) as { channel?: unknown; to?: unknown };
+    return { channel: value?.channel === 'sms' ? 'sms' : 'email', to: typeof value?.to === 'string' ? value.to : '' };
+  }
+
+  changePassword(body: { currentPassword?: string; code?: string; newPassword: string; deviceId: string; platform: string }): Promise<AuthSessionTokens> {
     return this.call('POST', '/v1/auth/change-password', body).then(parseAuthSession);
   }
 
@@ -169,7 +180,7 @@ export class ApiClient {
   async getBlob(url: string): Promise<Uint8Array> {
     const res = await this.raw(url, { method: 'GET' });
     if (!res.ok) throw new ApiError(res.status, res.status === 404 ? 'not_found' : 'server', 'Could not download the file');
-    return new Uint8Array(await res.arrayBuffer());
+    return new Uint8Array(await this.timed(() => res.arrayBuffer(), BODY_TIMEOUT_MS));
   }
 
   // ---- internals ------------------------------------------------------------------------
@@ -218,8 +229,9 @@ export class ApiClient {
       if (res.status === 204) return {};
       let payload: unknown = null;
       try {
-        payload = await res.json();
-      } catch {
+        payload = await this.timed(() => res.json(), this.config.timeoutMs ?? 30_000);
+      } catch (error) {
+        if (error instanceof NetworkError) throw error;
         payload = null;
       }
       if (res.ok) return payload ?? {};
@@ -233,13 +245,17 @@ export class ApiClient {
   }
 
   private async withTimeout(url: string, init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array }) {
-    const timeoutMs = this.config.timeoutMs ?? 30_000;
+    const size = init.body instanceof Uint8Array ? init.body.length : 0;
+    return this.timed(() => this.config.fetch(url, init), (this.config.timeoutMs ?? 30_000) + Math.ceil(size / UPLOAD_BYTES_PER_MS));
+  }
+
+  private async timed<T>(work: () => Promise<T>, timeoutMs: number): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new NetworkError('The request timed out')), timeoutMs);
     });
     try {
-      return await Promise.race([this.config.fetch(url, init), timeout]);
+      return await Promise.race([work(), timeout]);
     } finally {
       if (timer) clearTimeout(timer);
     }

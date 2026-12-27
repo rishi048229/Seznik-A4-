@@ -1,6 +1,7 @@
 import { Skia, type Transforms3d } from '@shopify/react-native-skia';
 
-import { degToRad, handleWorld, type Box, type Geo, type HandleKind } from '@/lib/canvas/geometry';
+import { degToRad, geoOf, handleWorld, type Box, type Geo, type HandleKind } from '@/lib/canvas/geometry';
+import type { El } from '@/lib/canvas/types';
 
 /** Screen sizes, in px: they are divided by the zoom to get mm. */
 export const HANDLE_PX = 7;
@@ -21,8 +22,9 @@ export function boxOf(el: { x: number; y: number; w: number; h: number; rot: num
   return { x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot };
 }
 
-export function toGeo(el: { id: string; x: number; y: number; w: number; h: number; rot: number; locked?: boolean }): Geo {
-  return { id: el.id, x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot, locked: !!el.locked };
+/** Hit-test data: hollow frames are hit on their outline only (geometry.ts geoOf). */
+export function toGeo(el: El): Geo {
+  return geoOf(el);
 }
 
 /** The element's own transform: its box's centre, turned, with the origin at its top-left. */

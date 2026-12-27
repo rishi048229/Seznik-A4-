@@ -6,9 +6,12 @@ import { gstinState, isValidGstin, isValidUpiId } from '@/lib/bills/gst';
 import type { BusinessProfile as Profile } from '@/lib/bills/types';
 import { BILL_OPTIONS } from '@/lib/printables/template-options';
 import { SignaturePad } from '~/components/SignaturePad';
-import { ChoiceGrid, Group, PageHead, TextField, Toggle, useToast } from '~/components/ui';
+import { DesignPicker } from '~/components/DesignPicker';
+import { Group, PageHead, TextField, Toggle, useToast } from '~/components/ui';
 import { emitStorageWrite } from '~/lib/storageEvents';
 import { BUSINESS_KEY, FieldError, StateSelect, readBusiness } from '~/pages/business/shared';
+// FieldError's red error line (.biz-error) is styled there; this page can open before the bill maker ever has.
+import '~/pages/business/business.css';
 
 /**
  * The app's "Your business" screen (src/app/bills/business.tsx): printed at the top of every bill and
@@ -79,7 +82,7 @@ export function BusinessProfile() {
         </div>
         <div className="form-col">
           <Group title="Bill settings">
-            <ChoiceGrid label="Bill design" value={profile.billTemplate ?? 'classic'} onChange={(v) => set('billTemplate', v)} options={BILL_OPTIONS} />
+            <DesignPicker kind="bill" label="Bill design" value={profile.billTemplate ?? 'classic'} onChange={(v) => set('billTemplate', v)} options={BILL_OPTIONS} />
             <TextField
               label="Bill number prefix"
               value={profile.prefix}

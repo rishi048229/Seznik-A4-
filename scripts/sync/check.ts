@@ -397,6 +397,7 @@ class FakeCloud {
       return this.res(200, { userId: token.sub, plan, planStatus: plan === 'free' ? 'free' : this.lapsed.has(token.sub) ? 'lapsed' : 'active', usage: { items: u.items.size, bytes: 10, quotaBytes: 1000 } });
     }
     if (path === '/v1/me' && method === 'DELETE') {
+      if (!body.password && !body.code) return this.err(403, 'confirm_required', 'Confirm it is you');
       this.users.delete(token.sub);
       this.deleted.push(token.sub);
       return this.res(204, null);
@@ -945,7 +946,7 @@ test('sign out with "delete my cloud data" erases the account', async () => {
   const a = await signedIn(cloud);
   a.docs.data.set('bill:1', { title: 'x' });
   await a.controller.uploadLocalAndSync();
-  await a.controller.signOut({ deleteCloud: true });
+  await a.controller.signOut({ deleteCloud: { password: 'Passw0rd!' } });
   eq(cloud.deleted.length, 1, 'DELETE /v1/me was called');
   eq(cloud.users.size, 0, 'server data gone');
   ok(a.docs.data.has('bill:1'), 'local copy kept');
@@ -1421,7 +1422,7 @@ test('a refresh that fails because the server is busy or unreachable does not si
   a.docs.data.set('bill:1', { title: 'x' });
   a.controller.localChanged('documents', 'bill:1');
   cloud.now += 10 * 60_000;
-  cloud.refreshDelayFail = 1;
+  cloud.refreshDelayFail = 2; // once for reading, once for sending: sending goes on when reading fails
   await a.controller.syncNow();
   ok(a.controller.getSnapshot().sync.status !== 'signed-out', 'not signed out by a 503');
   eq(a.controller.needsSignIn(), false, 'still signed in');
@@ -1926,6 +1927,29 @@ test('print jobs: a malformed job is skipped, the rest of the list still reads',
     threw = error instanceof ApiError;
   }
   ok(threw, 'a malformed pdf key alone is still an error');
+});
+
+test('a different account on the same device is told the data here is not its own', async () => {
+  const cloud = new FakeCloud();
+  const a = await device(cloud);
+  cloud.addAccount('a@example.com', 'Passw0rd!');
+  cloud.addAccount('b@example.com', 'Passw0rd!');
+  a.docs.data.set('bill:1', { title: 'Bill 1' });
+  const first = await a.controller.signIn('a@example.com', 'Passw0rd!');
+  ok(first.next === 'done' && !first.otherAccount, 'the first account is not "other"');
+  eq(await a.controller.countUnsent(), 1, 'one document is not in the account yet');
+  await a.controller.uploadLocalAndSync();
+  eq(await a.controller.countUnsent(), 0, 'after the upload nothing is only here');
+  await a.controller.signOut();
+  const again = await a.controller.signIn('a@example.com', 'Passw0rd!');
+  ok(again.next === 'done' && !again.otherAccount, 'the same account again is not "other"');
+  await a.controller.signOut();
+  const other = await a.controller.signIn('b@example.com', 'Passw0rd!');
+  ok(other.next === 'done' && other.otherAccount === true, 'another account is');
+  await a.controller.signOut();
+  await a.controller.forgetLastAccount();
+  const clean = await a.controller.signIn('a@example.com', 'Passw0rd!');
+  ok(clean.next === 'done' && !clean.otherAccount, 'not after the data was removed');
 });
 
 // ---- run ---------------------------------------------------------------------------------

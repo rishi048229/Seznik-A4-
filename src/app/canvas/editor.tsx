@@ -1,24 +1,27 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Alert, toast } from '@/lib/dialog';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, showError, toast } from '@/lib/dialog';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Inspector, type PanelKey } from '@/components/canvas/inspector';
 import { PageStrip } from '@/components/canvas/page-strip';
 import { Scene, type CommitInfo, type SceneApi } from '@/components/canvas/scene';
-import { CodeSheet, NameSheet, PrintSheet, SizeSheet, TextSheet, type PrintChoice } from '@/components/canvas/sheets';
+import { CodeSheet, FurnitureSheet, MyDetailsSheet, NameSheet, PrintSheet, QrSheet, SizeSheet, TextSheet, type PrintChoice } from '@/components/canvas/sheets';
 import { measureTextHeightMm, useCanvasFonts } from '@/components/canvas/text-layout';
 import { Tray, type Brush, type DragState, type Maker, type TrayTab } from '@/components/canvas/tray';
-import { ToolButton } from '@/components/canvas/ui';
+import { ToolButton, Text } from '@/components/canvas/ui';
 import { ThemedText } from '@/components/themed-text';
 import { getTattooById } from '@/constants/tattoos/catalog';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
+import { cellAt, cellTextSize, textForCell, textInCell } from '@/lib/canvas/cells';
 import { codeProblems, fixDocCodes, normalizeCode } from '@/lib/canvas/code';
 import { printDesign } from '@/lib/canvas/export';
-import { centred, estimateTextHeight, makeDraw } from '@/lib/canvas/factory';
+import { estimateTextHeight, makeCode, makeDraw, makeText, placeNew } from '@/lib/canvas/factory';
+import { defaultPrintOptions, safeInset } from '@/lib/canvas/html';
+import { EMPTY_DETAILS, fillMyDetails, type MyDetails } from '@/lib/canvas/my-details';
 import { canRedo, canUndo, commit, makeHistory, redo, undo, type History } from '@/lib/canvas/history';
 import {
   addElement,
@@ -28,22 +31,25 @@ import {
   duplicateElement,
   duplicatePage,
   findEl,
+  insertElement,
   movePage,
   patchElement,
   removeElement,
   reorder,
   resizeDoc,
   setPage,
+  tooSmallAfterResize,
   type AlignTo,
   type Order,
 } from '@/lib/canvas/ops';
 import { presetById } from '@/lib/canvas/pages';
-import { loadDoc, saveDoc, keepMedia } from '@/lib/canvas/store';
+import { keepMedia, loadDoc, loadMyDetails, onRemoteDoc, saveConflictCopy, saveDoc, saveMyDetails } from '@/lib/canvas/store';
 import { canUsePremium } from '@/lib/canvas/plan';
 import { blankDoc, TEMPLATES, templateById } from '@/lib/canvas/templates';
 import { tileElement } from '@/lib/canvas/tile';
 import type { Doc, El, ImageEl, Page, TextEl } from '@/lib/canvas/types';
 import { uid } from '@/lib/canvas/types';
+import { DamagedDesignError, sanitizeDoc } from '@/lib/canvas/validate';
 import { pickPhotos } from '@/lib/printables/image-data';
 import { useSync } from '@/lib/sync/manager';
 import { tattooFileUri } from '@/lib/tattoos/print-html';
@@ -52,7 +58,9 @@ type Params = { id?: string; template?: string; preset?: string; w?: string; h?:
 
 async function startDoc(params: Params): Promise<Doc> {
   if (params.id) {
-    const saved = await loadDoc(params.id);
+    const raw = await loadDoc(params.id);
+    // A design synced from the website or an older version may be damaged: repair it, or fail with a message.
+    const saved = raw ? sanitizeDoc(raw) : null;
     if (saved) {
       // Flash designs live in the app bundle: look their file up again, it can move between builds.
       for (const page of saved.pages) {
@@ -65,6 +73,7 @@ async function startDoc(params: Params): Promise<Doc> {
       }
       return saved;
     }
+    throw new DamagedDesignError('This design is not on this phone any more. It may have been deleted on another device.');
   }
   const template = TEMPLATES.find((t) => t.id === params.template);
   if (template) return template.build();
@@ -75,30 +84,88 @@ async function startDoc(params: Params): Promise<Doc> {
   return blankDoc('custom', { w, h });
 }
 
+/** How long a premium link waits for the account to load before treating the person as Free. */
+const ACCOUNT_WAIT_MS = 5000;
+
 export default function CanvasEditorScreen() {
   const params = useLocalSearchParams<Params>();
-  const plan = useSync().user?.plan;
+  const sync = useSync();
   const [initial, setInitial] = useState<Doc | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [waited, setWaited] = useState(false);
+  const tpl = params.id ? undefined : templateById(params.template);
+  // On a cold start from a link the account is still loading: wait for it, so Plus users are not sent to the upgrade page.
+  const needsAccount = !!tpl?.premium && !sync.ready && !waited;
+
   useEffect(() => {
+    if (!needsAccount) return;
+    const timer = setTimeout(() => setWaited(true), ACCOUNT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [needsAccount]);
+
+  useEffect(() => {
+    if (needsAccount) return;
     // A premium template opened by link on a Free account goes to its preview and the upgrade offer.
-    const tpl = params.id ? undefined : templateById(params.template);
-    if (tpl?.premium && !canUsePremium(plan)) {
+    if (tpl?.premium && !canUsePremium(sync.user?.plan)) {
       router.replace(`/canvas?preview=${tpl.id}` as never);
       return;
     }
     let alive = true;
-    void startDoc(params).then((doc) => alive && setInitial(doc));
+    startDoc(params)
+      .then((doc) => {
+        if (alive) setInitial(doc);
+      })
+      .catch((reason: unknown) => {
+        if (alive) setError(reason instanceof DamagedDesignError ? reason.message : 'This design could not be opened. It may be damaged.');
+      });
     return () => {
       alive = false;
     };
-    // The route's parameters are fixed for this screen's life.
+    // The route's parameters are fixed for this screen's life; `attempt` is Try again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [needsAccount, attempt]);
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.loading}>
+        <Ionicons name="alert-circle-outline" size={40} color={Colors.light.danger} />
+        <ThemedText type="subheading" style={styles.errorTitle}>
+          Could not open this design
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.errorText}>
+          {error}
+        </ThemedText>
+        <View style={styles.errorRow}>
+          <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/canvas' as never))} style={styles.errorBtn}>
+            <Text style={styles.errorBtnText}>Back to Canvas</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setError('');
+              setAttempt((n) => n + 1);
+            }}
+            style={[styles.errorBtn, styles.errorBtnMain]}>
+            <Text style={[styles.errorBtnText, styles.errorBtnMainText]}>Try again</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
   if (!initial) {
     return (
-      <View style={styles.loading}>
+      <SafeAreaView style={styles.loading}>
         <ActivityIndicator color={Colors.light.primary} />
-      </View>
+        {needsAccount ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Checking your plan…
+          </ThemedText>
+        ) : null}
+        <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/canvas' as never))} style={styles.errorBtn}>
+          <Text style={styles.errorBtnText}>Cancel</Text>
+        </Pressable>
+      </SafeAreaView>
     );
   }
   return <Editor initial={initial} />;
@@ -108,6 +175,18 @@ const LAYOUT_KEYS = ['text', 'font', 'size', 'bold', 'italic', 'lineHeight', 'le
 
 function hasContent(doc: Doc) {
   return doc.pages.some((page) => page.elements.length > 0) || doc.name !== 'Untitled design';
+}
+
+/** Saves, but first keeps a newer version from another device as a copy instead of overwriting it. */
+async function saveKeepingTheirs(doc: Doc, base: { current: number }, onClash: (name: string) => void) {
+  const stored = await loadDoc(doc.id).catch(() => null);
+  if (stored && stored.updatedAt > base.current + 1) {
+    await saveConflictCopy(sanitizeDoc(stored));
+    onClash(stored.name);
+  }
+  const out = await saveDoc(doc);
+  base.current = out.updatedAt;
+  return out;
 }
 
 function Editor({ initial }: { initial: Doc }) {
@@ -128,6 +207,8 @@ function Editor({ initial }: { initial: Doc }) {
   const [previewBW, setPreviewBW] = useState(false);
   const [hand, setHand] = useState(false);
   const [viewLocked, setViewLocked] = useState(false);
+  const [safeGuide, setSafeGuide] = useState(true);
+  const [trayFolded, setTrayFolded] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [textFor, setTextFor] = useState('');
@@ -136,7 +217,10 @@ function Editor({ initial }: { initial: Doc }) {
   const [nameOpen, setNameOpen] = useState(false);
   const [sizeOpen, setSizeOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
-  const [choice, setChoice] = useState<PrintChoice>({ mode: 'center', cutMarks: true, scope: 'all', edge: false });
+  const [qrOpen, setQrOpen] = useState(false);
+  const [furnitureOpen, setFurnitureOpen] = useState(false);
+  const [details, setDetails] = useState<MyDetails | null>(null);
+  const [choice, setChoice] = useState<PrintChoice>(() => ({ ...defaultPrintOptions(initial), scope: 'all', edge: false, copies: 2 }));
 
   const [ghost, setGhost] = useState('');
   const drag = useSharedValue<DragState>({ x: 0, y: 0, on: false });
@@ -145,21 +229,82 @@ function Editor({ initial }: { initial: Doc }) {
     return { opacity: d.on ? 1 : 0, transform: [{ translateX: d.x - 40 }, { translateY: d.y - 110 }] };
   });
 
-  // ---- saving -----------------------------------------------------------------------------
+  // ---- saving, and changes from other devices ----------------------------------------------
   const latest = useRef(doc);
+  /** updatedAt of the version this editor started from (or last saved): newer ones came from elsewhere. */
+  const base = useRef(initial.updatedAt);
+  /** Unsaved edits are waiting for the autosave. */
+  const dirty = useRef(false);
+  /** The next change is a newer copy loaded from another device: it is already saved. */
+  const skipSave = useRef(false);
+  const first = useRef(true);
+  const onClash = useCallback((name: string) => {
+    Alert.alert('Changed on another device too', `“${name}” was also edited on your other device. Their version is kept as a separate design in Canvas, so nothing is lost.`);
+  }, []);
+
   useEffect(() => {
     latest.current = doc;
   }, [doc]);
   useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
+    dirty.current = true;
     if (!hasContent(doc)) return;
-    const id = setTimeout(() => void saveDoc(doc), 900);
+    const id = setTimeout(() => {
+      void saveKeepingTheirs(doc, base, onClash)
+        .then(() => {
+          if (latest.current === doc) dirty.current = false;
+        })
+        .catch(() => toast({ message: 'Could not save the design. Free some space on the phone.', tone: 'danger' }));
+    }, 900);
     return () => clearTimeout(id);
-  }, [doc]);
+  }, [doc, onClash]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (dirty.current && hasContent(latest.current)) {
+        dirty.current = false;
+        void saveKeepingTheirs(latest.current, base, onClash).catch(() => undefined);
+      }
+    };
+    // Android may close the app while it is in the background: save the last edit as it leaves the screen.
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background' || next === 'inactive') flush();
+    });
+    return () => {
+      sub.remove();
+      flush();
+    };
+  }, [onClash]);
+
+  // A newer copy synced in from the website: load it when nothing here is unsaved, otherwise keep both.
   useEffect(
-    () => () => {
-      if (hasContent(latest.current)) void saveDoc(latest.current);
-    },
-    []
+    () =>
+      onRemoteDoc((remote) => {
+        if (remote.id !== latest.current.id || remote.updatedAt <= base.current) return;
+        let fresh: Doc;
+        try {
+          fresh = fixDocCodes(sanitizeDoc(remote));
+        } catch {
+          return;
+        }
+        base.current = remote.updatedAt;
+        if (!dirty.current) {
+          skipSave.current = true;
+          setState(makeHistory(fresh));
+          setSelectedId('');
+          toast({ message: 'Updated with the changes from your other device', tone: 'success' });
+        } else {
+          void saveConflictCopy(fresh).then(() => onClash(fresh.name));
+        }
+      }),
+    [onClash]
   );
 
   // ---- edits ------------------------------------------------------------------------------
@@ -197,34 +342,68 @@ function Editor({ initial }: { initial: Doc }) {
 
   const insert = useCallback(
     (el: El, at?: { x: number; y: number }) => {
-      let placed = el;
-      if (el.type === 'text') placed = { ...el, h: Math.max(2, measure(el)) };
-      if (at) placed = { ...placed, x: at.x - placed.w / 2, y: at.y - placed.h / 2 };
-      else placed = centred(placed, doc.w, doc.h, page.elements.length);
-      apply((d) => addElement(d, pi, placed));
+      let sized = el;
+      if (el.type === 'text') sized = { ...el, h: Math.max(2, measure(el)) };
+      // Frames go to the back where they were made; dropped things go under the finger; the rest finds a free spot.
+      const dropped = at && sized.w < doc.w * 0.8 ? { el: { ...sized, x: at.x - sized.w / 2, y: at.y - sized.h / 2 }, index: -1 } : null;
+      const { el: placed, index } = dropped ?? placeNew(sized, doc.w, doc.h, page.elements, sceneRef.current?.visibleCentre() ?? undefined);
+      apply((d) => insertElement(d, pi, placed, index));
       setTool('select');
       setSelectedId(placed.id);
       if (placed.type === 'text') setTextFor(placed.id);
     },
-    [apply, doc.w, doc.h, measure, page.elements.length, pi]
+    [apply, doc.w, doc.h, measure, page.elements, pi]
   );
 
   const onAdd = useCallback(
     async (make: Maker) => {
-      const el = await make(doc.w, doc.h);
-      if (el) insert(el.type === 'image' ? { ...el, uri: keepMedia(el.uri) } : el);
+      try {
+        const el = await make(doc.w, doc.h);
+        if (el) insert(el.type === 'image' ? { ...el, uri: keepMedia(el.uri) } : el);
+      } catch (error) {
+        showError('Could not add it', error, 'Try again, or free some space on the phone.');
+      }
     },
     [doc.w, doc.h, insert]
   );
 
   const onDrop = useCallback(
     async (make: Maker, absX: number, absY: number) => {
-      const at = await sceneRef.current?.locate(absX, absY);
-      if (!at) return;
-      const el = await make(doc.w, doc.h);
-      if (el) insert(el.type === 'image' ? { ...el, uri: keepMedia(el.uri) } : el, at);
+      try {
+        const at = await sceneRef.current?.locate(absX, absY);
+        if (!at) return;
+        const el = await make(doc.w, doc.h);
+        if (el) insert(el.type === 'image' ? { ...el, uri: keepMedia(el.uri) } : el, at);
+      } catch (error) {
+        showError('Could not add it', error, 'Try again, or free some space on the phone.');
+      }
     },
     [doc.w, doc.h, insert]
+  );
+
+  const addQr = useCallback(
+    (value: string, caption: string) => {
+      setQrOpen(false);
+      if (codeFor) {
+        patchById(codeFor, { value } as Partial<El>);
+        setCodeFor('');
+        return;
+      }
+      const side = Math.min(44, doc.w * 0.5, doc.h * 0.5);
+      const code = makeCode({ kind: 'qr', value, w: side, h: side });
+      const { el: placed } = placeNew({ ...code, ...normalizeCode(code) }, doc.w, doc.h, page.elements, sceneRef.current?.visibleCentre() ?? undefined);
+      if (!caption) {
+        apply((d) => addElement(d, pi, placed));
+      } else {
+        const size = Math.max(7, Math.min(12, placed.w / 4));
+        const text = makeText({ text: caption, x: placed.x - 10, y: placed.y + placed.h + 1.5, w: placed.w + 20, size, align: 'center' });
+        const label = { ...text, h: Math.max(2, measure(text)) };
+        apply((d) => addElement(addElement(d, pi, placed), pi, label));
+      }
+      setTool('select');
+      setSelectedId(placed.id);
+    },
+    [apply, codeFor, doc.w, doc.h, measure, page.elements, patchById, pi]
   );
 
   const onCommit = useCallback(
@@ -282,11 +461,34 @@ function Editor({ initial }: { initial: Doc }) {
   const onEditText = useCallback(
     (id: string) => {
       const el = page.elements.find((e) => e.id === id);
+      if (el?.locked) return;
       if (el?.type === 'text') setTextFor(id);
       else if (el?.type === 'code') setCodeFor(id);
       else if (el) setPanelAsk((ask) => ({ n: ask.n + 1, id, key: el.type === 'image' ? 'photo' : el.type === 'shape' ? (el.kind === 'line' ? 'stroke' : 'fill') : 'color' }));
     },
     [page.elements]
+  );
+
+  /** Double tap on empty paper: type into the table cell or blank line there, or fit the page. */
+  const onDoubleEmpty = useCallback(
+    (x: number, y: number) => {
+      const cell = tool === 'select' ? cellAt(page, x, y) : null;
+      if (!cell) {
+        sceneRef.current?.fit();
+        return;
+      }
+      const existing = textInCell(page, cell);
+      if (existing) {
+        setSelectedId(existing.id);
+        setTextFor(existing.id);
+        return;
+      }
+      const el = textForCell(cell, cellTextSize(page, cell));
+      apply((d) => addElement(d, pi, el));
+      setSelectedId(el.id);
+      setTextFor(el.id);
+    },
+    [apply, page, pi, tool]
   );
 
   const select = useCallback((id: string) => setSelectedId(id), []);
@@ -314,14 +516,18 @@ function Editor({ initial }: { initial: Doc }) {
   }
 
   async function replaceImage() {
-    const [photo] = await pickPhotos();
-    if (!photo || selected?.type !== 'image') return;
-    const aspect = photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 1;
-    const next: Partial<ImageEl> = { uri: keepMedia(photo.uri), tattooId: undefined, aspect };
-    patchSelected(next);
+    try {
+      const [photo] = await pickPhotos();
+      if (!photo || selected?.type !== 'image') return;
+      const aspect = photo.width > 0 && photo.height > 0 ? photo.width / photo.height : 1;
+      const next: Partial<ImageEl> = { uri: keepMedia(photo.uri), tattooId: undefined, aspect };
+      patchSelected(next);
+    } catch (error) {
+      showError('Could not replace the photo', error, 'Try another photo.');
+    }
   }
 
-  async function print() {
+  function print() {
     const problems = codeProblems(doc);
     if (problems.length > 0) {
       setPrintOpen(false);
@@ -333,13 +539,25 @@ function Editor({ initial }: { initial: Doc }) {
     }
     setPrintOpen(false);
     setBusy(true);
-    try {
-      await printDesign(doc, { mode: choice.mode, cutMarks: choice.cutMarks, margin: choice.edge ? 4 : 8, pages: choice.scope === 'page' ? [pi] : undefined });
-    } catch (error) {
-      Alert.alert('Could not prepare the print', error instanceof Error ? error.message : 'Try again.');
-    } finally {
-      setBusy(false);
+    printDesign(doc, { mode: choice.mode, cutMarks: choice.cutMarks, copies: choice.copies, margin: choice.edge ? 4 : 8, pages: choice.scope === 'page' ? [pi] : undefined })
+      .catch((error: unknown) => Alert.alert('Could not prepare the print', error instanceof Error ? error.message : 'Try again.'))
+      .then(() => setBusy(false));
+  }
+
+  function openDetails() {
+    void loadMyDetails().then(setDetails);
+  }
+
+  function fillDetails(next: MyDetails) {
+    void saveMyDetails(next);
+    setDetails(null);
+    const result = fillMyDetails(doc, next);
+    if (result.filled === 0) {
+      toast({ message: 'No blanks for your details in this design (Name: ____, Designation: ____ …)' });
+      return;
     }
+    apply(() => result.doc);
+    toast({ message: `Filled ${result.filled} blank${result.filled > 1 ? 's' : ''} with your details`, tone: 'success' });
   }
 
   function leave() {
@@ -350,6 +568,10 @@ function Editor({ initial }: { initial: Doc }) {
   const editing = page.elements.find((e) => e.id === textFor);
   const coding = page.elements.find((e) => e.id === codeFor);
   const preset = presetById(doc.presetId);
+  const badges: string[] = [];
+  if (previewBW) badges.push('Printer view');
+  if (hand && tool !== 'draw') badges.push('Hand: drag to move the page');
+  if (tool === 'draw') badges.push('Drawing: draw on the page');
 
   return (
     <View style={styles.root}>
@@ -366,8 +588,7 @@ function Editor({ initial }: { initial: Doc }) {
           </Pressable>
           <ToolButton icon="arrow-undo" accessibilityLabel="Undo" disabled={!canUndo(state)} onPress={() => setState(undo)} />
           <ToolButton icon="arrow-redo" accessibilityLabel="Redo" disabled={!canRedo(state)} onPress={() => setState(redo)} />
-          <ToolButton icon="contrast" accessibilityLabel="Black and white print preview" active={previewBW} onPress={() => setPreviewBW((v) => !v)} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Print" disabled={busy} onPress={() => setPrintOpen(true)} style={styles.printBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Print" disabled={busy} hitSlop={{ top: 4, bottom: 4 }} onPress={() => setPrintOpen(true)} style={styles.printBtn}>
             {busy ? <ActivityIndicator color={Colors.light.onPrimary} /> : <Ionicons name="print" size={18} color={Colors.light.onPrimary} />}
             <Text style={styles.printText}>Print</Text>
           </Pressable>
@@ -386,21 +607,28 @@ function Editor({ initial }: { initial: Doc }) {
           brushWidth={brush.width}
           previewBW={previewBW}
           provider={provider}
+          safeInset={safeGuide ? safeInset(doc) : 0}
           onSelect={select}
           onCommit={onCommit}
           onEditText={onEditText}
+          onDoubleEmpty={onDoubleEmpty}
           onStroke={onStroke}
         />
         <View style={styles.fab}>
+          <ToolButton icon="contrast" accessibilityLabel="Black and white print preview" active={previewBW} onPress={() => setPreviewBW((v) => !v)} />
           <ToolButton icon="hand-left" accessibilityLabel="Hand tool: move the page with one finger" active={hand} onPress={() => setHand((v) => !v)} />
           <ToolButton icon={viewLocked ? 'lock-closed' : 'lock-open'} accessibilityLabel={viewLocked ? 'Unlock the view' : 'Lock the view so the page cannot move'} active={viewLocked} onPress={() => setViewLocked((v) => !v)} />
           <ToolButton icon="scan" accessibilityLabel="Fit the page in view" onPress={() => sceneRef.current?.fit()} />
         </View>
-        {previewBW ? (
-          <View style={styles.badge} pointerEvents="none">
-            <ThemedText type="caption" style={styles.badgeText}>
-              Printer view
-            </ThemedText>
+        {badges.length > 0 ? (
+          <View style={styles.badges} pointerEvents="none">
+            {badges.map((text) => (
+              <View key={text} style={styles.badge}>
+                <ThemedText type="caption" style={styles.badgeText}>
+                  {text}
+                </ThemedText>
+              </View>
+            ))}
           </View>
         ) : null}
         {doc.pages.length > 1 ? (
@@ -410,58 +638,47 @@ function Editor({ initial }: { initial: Doc }) {
             </ThemedText>
           </View>
         ) : null}
-        {hand && tool !== 'draw' ? (
-          <View style={styles.badge} pointerEvents="none">
-            <ThemedText type="caption" style={styles.badgeText}>
-              Hand: drag to move the page
-            </ThemedText>
-          </View>
-        ) : null}
-        {tool === 'draw' ? (
-          <View style={styles.badge} pointerEvents="none">
-            <ThemedText type="caption" style={styles.badgeText}>
-              Drawing: draw on the page
-            </ThemedText>
-          </View>
-        ) : null}
       </View>
 
-      <PageStrip
-        doc={doc}
-        index={pi}
-        onSelect={(i) => {
-          setPageIndex(i);
-          setSelectedId('');
-        }}
-        onAdd={() => {
-          apply((d) => addPage(d, pi));
-          setPageIndex(pi + 1);
-          setSelectedId('');
-        }}
-        onDuplicate={() => {
-          apply((d) => duplicatePage(d, pi));
-          setPageIndex(pi + 1);
-          setSelectedId('');
-        }}
-        onDelete={() =>
-          Alert.alert('Delete this page?', 'The page and everything on it will be removed.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: () => {
-                apply((d) => deletePage(d, pi));
-                setPageIndex(Math.max(0, pi - 1));
-                setSelectedId('');
+      {/* One page needs no strip: "Add page" is in the Page tab. It appears once there are two. */}
+      {doc.pages.length > 1 ? (
+        <PageStrip
+          doc={doc}
+          index={pi}
+          onSelect={(i) => {
+            setPageIndex(i);
+            setSelectedId('');
+          }}
+          onAdd={() => {
+            apply((d) => addPage(d, pi));
+            setPageIndex(pi + 1);
+            setSelectedId('');
+          }}
+          onDuplicate={() => {
+            apply((d) => duplicatePage(d, pi));
+            setPageIndex(pi + 1);
+            setSelectedId('');
+          }}
+          onDelete={() =>
+            Alert.alert('Delete this page?', 'The page and everything on it will be removed.', [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Delete',
+                style: 'destructive',
+                onPress: () => {
+                  apply((d) => deletePage(d, pi));
+                  setPageIndex(Math.max(0, pi - 1));
+                  setSelectedId('');
+                },
               },
-            },
-          ])
-        }
-        onMove={(delta) => {
-          apply((d) => movePage(d, pi, pi + delta));
-          setPageIndex(pi + delta);
-        }}
-      />
+            ])
+          }
+          onMove={(delta) => {
+            apply((d) => movePage(d, pi, pi + delta));
+            setPageIndex(pi + delta);
+          }}
+        />
+      ) : null}
 
       <View style={{ paddingBottom: Math.max(insets.bottom, 0), backgroundColor: Colors.light.surface }}>
         {selected && tool === 'select' ? (
@@ -510,6 +727,18 @@ function Editor({ initial }: { initial: Doc }) {
             onSelect={select}
             onToggleLock={toggleLock}
             onDelete={remove}
+            onQrWizard={() => setQrOpen(true)}
+            onFurniture={() => setFurnitureOpen(true)}
+            onMyDetails={openDetails}
+            onAddPage={() => {
+              apply((d) => addPage(d, pi));
+              setPageIndex(pi + 1);
+              setSelectedId('');
+            }}
+            safeGuide={safeGuide}
+            onSafeGuide={setSafeGuide}
+            collapsed={trayFolded}
+            onCollapse={setTrayFolded}
           />
         )}
       </View>
@@ -524,13 +753,34 @@ function Editor({ initial }: { initial: Doc }) {
         }}
       />
       <CodeSheet
-        visible={!!coding && coding.type === 'code'}
+        visible={!!coding && coding.type === 'code' && !qrOpen}
         code={coding?.type === 'code' ? coding : null}
         onClose={() => setCodeFor('')}
+        onWizard={() => setQrOpen(true)}
         onDone={(value) => {
           if (coding) patchById(coding.id, { value } as Partial<El>);
           setCodeFor('');
         }}
+      />
+      <QrSheet
+        visible={qrOpen}
+        initial={coding?.type === 'code' ? coding.value : ''}
+        onClose={() => {
+          setQrOpen(false);
+          setCodeFor('');
+        }}
+        onDone={addQr}
+      />
+      <FurnitureSheet visible={furnitureOpen} doc={doc} onChange={(patch) => apply((d) => ({ ...d, furniture: { ...d.furniture, ...patch } }), 'furniture')} onClose={() => setFurnitureOpen(false)} />
+      <MyDetailsSheet
+        visible={details !== null}
+        initial={details ?? EMPTY_DETAILS}
+        onClose={() => setDetails(null)}
+        onSave={(next) => {
+          void saveMyDetails(next);
+          setDetails(null);
+        }}
+        onFill={fillDetails}
       />
       <NameSheet
         visible={nameOpen}
@@ -545,12 +795,27 @@ function Editor({ initial }: { initial: Doc }) {
         visible={sizeOpen}
         doc={doc}
         onClose={() => setSizeOpen(false)}
-        onDone={(w, h, presetId) => {
-          apply((d) => resizeDoc(d, w, h, presetId));
+        onDone={(w, h, presetId, keepSizes) => {
+          const next = resizeDoc(doc, w, h, presetId, keepSizes);
+          apply(() => next);
           setSizeOpen(false);
+          const small = tooSmallAfterResize(next);
+          if (small.length > 0) toast({ message: `Some text is now too small to read in print (${small[0].what}). Make it bigger, or undo.` });
         }}
       />
-      <PrintSheet visible={printOpen} doc={doc} choice={choice} onChange={setChoice} onPrint={() => void print()} onClose={() => setPrintOpen(false)} />
+      <PrintSheet
+        visible={printOpen}
+        doc={doc}
+        choice={choice}
+        onChange={setChoice}
+        onPrint={print}
+        onClose={() => setPrintOpen(false)}
+        onShow={(pageNo, id) => {
+          setPrintOpen(false);
+          setPageIndex(pageNo - 1);
+          setSelectedId(id);
+        }}
+      />
 
       <Animated.View pointerEvents="none" style={[styles.ghost, ghostStyle]}>
         <Text style={styles.ghostText} numberOfLines={1}>
@@ -564,7 +829,14 @@ function Editor({ initial }: { initial: Doc }) {
 const styles = themedStyles(() =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: Colors.light.background },
-    loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.background },
+    loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.three, padding: Spacing.four, backgroundColor: Colors.light.background },
+    errorTitle: { textAlign: 'center' },
+    errorText: { textAlign: 'center' },
+    errorRow: { flexDirection: 'row', gap: Spacing.two },
+    errorBtn: { minHeight: 44, paddingHorizontal: 18, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    errorBtnMain: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    errorBtnText: { fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.text },
+    errorBtnMainText: { color: Colors.light.onPrimary },
     top: { backgroundColor: Colors.light.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.light.border },
     topRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.one, minHeight: 56, gap: 0 },
     nameBox: { flex: 1, paddingHorizontal: 6, minHeight: 44, justifyContent: 'center' },
@@ -574,7 +846,8 @@ const styles = themedStyles(() =>
     printText: { fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.onPrimary },
     canvas: { flex: 1, backgroundColor: Colors.light.background, overflow: 'hidden' },
     fab: { position: 'absolute', right: 10, bottom: 10, borderRadius: Radius.lg, paddingVertical: 2, backgroundColor: Colors.light.surface, elevation: 3, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
-    badge: { position: 'absolute', left: 10, top: 10, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill, backgroundColor: 'rgba(20,27,24,0.8)' },
+    badges: { position: 'absolute', left: 10, top: 10, gap: 6, alignItems: 'flex-start' },
+    badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill, backgroundColor: 'rgba(20,27,24,0.8)' },
     pageBadge: { position: 'absolute', left: 10, bottom: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill, backgroundColor: 'rgba(20,27,24,0.8)' },
     badgeText: { color: '#FFFFFF' },
     ghost: { position: 'absolute', left: 0, top: 0, minWidth: 80, maxWidth: 140, paddingHorizontal: 10, paddingVertical: 8, borderRadius: Radius.md, backgroundColor: Colors.light.primaryInk, alignItems: 'center' },

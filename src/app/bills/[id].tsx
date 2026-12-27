@@ -46,6 +46,8 @@ export default function BillScreen() {
         setBill(found);
         setMissing(!found);
         setProfile(business);
+      }, (error: unknown) => {
+        if (alive) showError('Could not open the bill', error, 'Go back and try again.');
       });
       return () => {
         alive = false;
@@ -79,9 +81,8 @@ export default function BillScreen() {
       await work();
     } catch (error) {
       showError('Something went wrong', error, 'Try again.');
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   function print() {
@@ -97,13 +98,22 @@ export default function BillScreen() {
   async function chooseDesign(billTemplate: BillTemplate) {
     const next = { ...profile, billTemplate };
     setProfile(next);
-    await saveBusiness(next);
+    try {
+      await saveBusiness(next);
+    } catch (error) {
+      setProfile(profile);
+      showError('Could not keep this design', error, 'Try again.');
+    }
   }
 
   async function setStatus(status: Bill['status']) {
     const next: Bill = { ...current, status, paid: status === 'paid' ? totals.total : status === 'unpaid' ? 0 : current.paid, };
-    await saveBill(touched(next), false);
-    setBill(next);
+    try {
+      await saveBill(touched(next), false);
+      setBill(next);
+    } catch (error) {
+      showError('Could not update the bill', error, 'Try again.');
+    }
   }
 
   function remove() {
@@ -113,9 +123,12 @@ export default function BillScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () =>
-          void deleteBill(current.id).then(() => {
-            router.back();
-          }),
+          void deleteBill(current.id).then(
+            () => {
+              router.back();
+            },
+            (error: unknown) => showError('Could not delete the bill', error, 'Try again.')
+          ),
       },
     ]);
   }
@@ -187,7 +200,7 @@ export default function BillScreen() {
 
         <View style={controlStyles.card}>
           <SettingGroup title="Bill design" note="Used for printing, PDFs and WhatsApp, and kept for your next bills.">
-            <TemplatePicker options={BILL_OPTIONS} value={profile.billTemplate ?? 'classic'} onChange={(v) => void chooseDesign(v)} />
+            <TemplatePicker kind="bill" options={BILL_OPTIONS} value={profile.billTemplate ?? 'classic'} onChange={(v) => void chooseDesign(v)} />
           </SettingGroup>
         </View>
 
@@ -279,7 +292,8 @@ const styles = themedStyles(() =>
     gap: Spacing.two,
   },
   action: {
-    width: '31.5%',
+    // Three and two 8 dp gaps fit in the 272 dp a 320 dp phone leaves.
+    width: '30%',
     flexGrow: 1,
     minHeight: 92,
     borderRadius: 20,

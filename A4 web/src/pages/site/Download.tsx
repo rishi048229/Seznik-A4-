@@ -25,7 +25,7 @@ import { TOOL_SECTIONS } from '~/tools';
 
 import './site-pages.css';
 
-const APP_TEXT = 'Hi Seznik, when will the A4 Print Android app be on the Play Store?';
+const APP_TEXT = 'Hi Seznik, please tell me when the A4 Print Android app is on Google Play.';
 
 /** Tiles on the drawn phone: the first tools of each home section, as in the app. */
 const PHONE_TILES = TOOL_SECTIONS.flatMap((section) => section.tools.slice(0, 2).map((tool) => ({ tool, tone: section.tone }))).slice(0, 9);
@@ -125,18 +125,19 @@ function GetButtons() {
   return (
     <div className="dl-soon">
       <span className="chip chip-peach dl-soon-chip">
-        <span className="dl-soon-dot" aria-hidden /> Coming soon to Play Store
+        <span className="dl-soon-dot" aria-hidden /> Coming soon to Google Play
       </span>
       <div className="site-actions">
+        <Link to="/studio" className="btn btn-primary btn-lg">
+          Use the web Studio now <ArrowRight size={18} className="arrow" aria-hidden />
+        </Link>
         <Magnetic>
-          <a href={whatsappUrl(APP_TEXT)} className="btn btn-primary btn-lg" target="_blank" rel="noopener noreferrer">
-            <MessageCircle size={18} aria-hidden /> Ask on WhatsApp
+          <a href={whatsappUrl(APP_TEXT)} className="btn btn-ghost btn-lg" target="_blank" rel="noopener noreferrer">
+            <MessageCircle size={18} aria-hidden /> Notify me on WhatsApp
           </a>
         </Magnetic>
-        <Link to="/studio" className="btn btn-ghost btn-lg">
-          Use the web Studio <ArrowRight size={18} className="arrow" aria-hidden />
-        </Link>
       </div>
+      <p className="muted dl-soon-note">The web Studio works in your browser today. Send us a message and we’ll tell you when the app is live.</p>
     </div>
   );
 }
@@ -224,7 +225,7 @@ export function Download() {
 
       <CtaBand
         title="Need a printer to go with it?"
-        lead="Small thermal printers for A4, bills and labels. No ink, ever."
+        lead="Small thermal printers for full A4 pages. No ink, ever."
         primary={{ to: '/printers', label: 'See the printers' }}
         secondary={{ to: '/support', label: 'Get help' }}
       />

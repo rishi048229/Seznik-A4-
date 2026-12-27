@@ -41,7 +41,8 @@ Every sign-in call takes a `deviceId` (`[A-Za-z0-9_-]{1,64}`, stable per install
 | `POST /v1/auth/login` | `{ identifier, password, deviceId, platform }` | Session. `identifier` is an email or a phone number. `403 email_not_verified` after a correct password if the email was never verified. |
 | `POST /v1/auth/forgot-password` | `{ email }` | `202`, same answer for every email. Emails a 6-digit code. |
 | `POST /v1/auth/reset-password` | `{ email, code, newPassword }` | `204`. Signs the account out everywhere; the user then logs in with the new password. |
-| `POST /v1/auth/change-password` (bearer) | `{ currentPassword?, newPassword, deviceId, platform }` | New session for this device; every other session is signed out. `currentPassword` is required when the account has a password. |
+| `POST /v1/auth/change-password` (bearer) | `{ currentPassword?, code?, newPassword, deviceId, platform }` | New session for this device; every other session is signed out. `currentPassword` is required when the account has a password; an account without one needs a `code` from `confirm/start`. |
+| `POST /v1/auth/confirm/start` (bearer) | none | 202 `{ status: 'sent', channel: 'email'|'sms', to }` (`to` is masked). Sends a code to the account's own verified email, else its phone. Used by `DELETE /v1/me` and first passwords. |
 
 Password rules: 8 to 128 characters, not a very common password, must not contain the email name.
 A wrong code is counted; the 5th wrong attempt burns the code (ask for a new one).
@@ -177,13 +178,13 @@ than 50 items) are HTTP 400, and a body over 1 MB is 413.
 
 ### Files (photos and big bodies)
 
-- `POST /v1/blobs/upload-url { sha256: hex, size, contentType: "image/png"|"image/jpeg"|"image/webp"|"application/json"|"application/pdf" }`
+- `POST /v1/blobs/upload-url { sha256: hex, size, contentType: "image/png"|"image/jpeg"|"image/webp"|"image/gif"|"application/json"|"application/pdf" }`
   -> `{ key: "b/<sha256>", exists: boolean, url?, headers? }`. Content addressed per user. If `exists`, nothing to
   upload. Otherwise `PUT` the bytes to `url`, sending exactly the returned `headers` (a `Content-Type`) and a body of
   exactly `size` bytes; the URL is valid 15 minutes. Max 8 MB per file (16 MB for `application/pdf`, used by print jobs). The server checks the stored size and SHA-256
   before it accepts the file, so a wrong body is refused later (at confirm or at the push that uses it).
   Asking again for a hash that was registered but never uploaded returns a fresh URL. The same hash with a different
-  size or type is `400`.
+  size is `400`; a different type is ignored (the first one stands).
 - `POST /v1/blobs/confirm { key }` -> `{ key, exists: true }`, or `409 not_uploaded`. Optional: a push that
   lists the key confirms it anyway. Calling it right after the `PUT` gives the client an early error.
 - A blob must be uploaded before an item can list it in `blobs` (`rejected: unknown blob; upload it first`).
@@ -211,7 +212,8 @@ plan_required` on Free). Jobs live **24 hours**, then a worker job deletes them 
    |---|---|---|
    | `queued` | `received` (take it), `cancelled` | anyone (a targeted job: only that phone may take it) |
    | `received` | `printing`, `failed`, `cancelled` (dismissed), `queued` (hand back) | the phone that took it |
-   | `printing` | `done`, `failed` | the phone that took it |
+   | `printing` | `done`, `failed`, `received` / `queued` / `cancelled` (the app closed halfway) | the phone that took it |
+   | `received`, `printing` | `queued`, `cancelled` | anyone, once the phone has not reported for 30 minutes |
    | `failed` | `queued` (send again), `cancelled` | anyone |
 
    Anything else is `409 bad_transition`; another phone's job is `409 taken`; an expired job `409 expired`.

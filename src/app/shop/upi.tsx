@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SvgXml } from 'react-native-svg';
 
+import { attempt } from '@/lib/attempt';
 import { Alert, showError } from '@/lib/dialog';
 import { FieldRow, FormActionBar, FormField, FormSection } from '@/components/form';
 import { Segmented, SettingGroup } from '@/components/print-controls';
@@ -52,16 +53,16 @@ export default function UpiStandeeScreen() {
   async function saveToBusiness() {
     if (!profile || !valid) return;
     setSaving(true);
-    try {
+    const done = await attempt(async () => {
       const next = { ...profile, upiId: cleanId, name: shopName.trim() || profile.name, phone: profile.phone || phone.trim() };
       await saveBusiness(next);
       setProfile(next);
       Alert.alert('Saved', 'Your bills will now show this UPI QR too.');
-    } catch (error) {
-      showError('Could not save', error, 'Try again.');
-    } finally {
-      setSaving(false);
+    });
+    if (!done.ok) {
+      showError('Could not save', done.error, 'Try again.');
     }
+    setSaving(false);
   }
 
   function print() {

@@ -7,7 +7,8 @@ import { ActivityIndicator, Share, StyleSheet, TextInput, View } from 'react-nat
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { vision, type OcrResult, type OcrScript, type SavedImage } from 'thermal-printer';
 
-import { Alert, showError } from '@/lib/dialog';
+import { attempt } from '@/lib/attempt';
+import { Alert, confirm, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
@@ -22,6 +23,7 @@ import { Motion } from '@/constants/motion';
 import { BrandFonts, Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { pickPhoto } from '@/lib/documents/pick';
 import { readSheetRows, rowsToXlsx, safeFileName, saveToPhone } from '@/lib/extract/save';
+import { handedOver } from '@/lib/hand-off';
 import {
   docEntities,
   docFromText,
@@ -62,14 +64,16 @@ function kindOf(name: string, mimeType?: string | null): Kind {
 
 export default function ExtractScreen() {
   const params = useLocalSearchParams<{ uri?: string; name?: string; kind?: Kind; start?: 'scan' }>();
+  const handed = handedOver(params.uri);
   const [script, setScript] = useState<OcrScript>('latin');
   const [input, setInput] = useState<Input | null>(
-    params.uri ? { uri: params.uri, name: params.name ?? 'Document', kind: params.kind ?? kindOf(params.name ?? '') } : null
+    handed ? { uri: handed, name: params.name ?? 'Document', kind: params.kind ?? kindOf(params.name ?? '') } : null
   );
   const [tab, setTab] = useState<Tab>('doc');
   const [progress, setProgress] = useState<string | null>(null);
   const [doc, setDoc] = useState<OcrDoc | null>(null);
   const [textDraft, setTextDraft] = useState<string | null>(null);
+  const [edited, setEdited] = useState(false);
   const [poor, setPoor] = useState(false);
   const [mode, setMode] = useState<OcrPrintMode>('reflow');
   const [fontSize, setFontSize] = useState<FontSize>('11');
@@ -80,10 +84,21 @@ export default function ExtractScreen() {
   const available = vision.isAvailable();
   const startedScan = useRef(false);
 
+  /** Reads again in another language. That replaces the text, so ask first when it was edited. */
+  async function pickScript(next: OcrScript) {
+    if (next === script) return;
+    if (edited && input && input.kind !== 'sheet') {
+      const yes = await confirm({ title: 'Read the page again?', message: 'Your edits to the text will be replaced.', confirmLabel: 'Read again', cancelLabel: 'Keep my edits', tone: 'danger' });
+      if (!yes) return;
+    }
+    setScript(next);
+  }
+
   const preview = input ? (input.pages?.[0] ?? (input.kind === 'image' ? input.uri : null)) : null;
 
   /** New input: clear the old results, then the effect below reads it. */
   function load(next: Input) {
+    setEdited(false);
     setDoc(null);
     setTextDraft(null);
     setPoor(false);
@@ -93,12 +108,13 @@ export default function ExtractScreen() {
   }
 
   async function startScan() {
-    try {
+    const done = await attempt(async () => {
       const scan = await vision.scanDocuments({ pageLimit: MAX_PAGES });
       if (!scan || scan.pages.length === 0) return;
       load({ uri: scan.pdf ?? scan.pages[0], name: `Scan ${new Date().toLocaleDateString()}`, kind: 'image', pages: scan.pages });
-    } catch (error) {
-      showError('Scanner', error, 'Could not open the scanner.');
+    });
+    if (!done.ok) {
+      showError('Scanner', done.error, 'Could not open the scanner.');
     }
   }
 
@@ -110,15 +126,25 @@ export default function ExtractScreen() {
   }, [available, params.start]);
 
   async function pickFile(types: string[]) {
-    const result = await DocumentPicker.getDocumentAsync({ type: types, copyToCacheDirectory: true });
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
-    load({ uri: asset.uri, name: asset.name, kind: kindOf(asset.name, asset.mimeType) });
+    const done = await attempt(async () => {
+      const result = await DocumentPicker.getDocumentAsync({ type: types, copyToCacheDirectory: true });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      load({ uri: asset.uri, name: asset.name, kind: kindOf(asset.name, asset.mimeType) });
+    });
+    if (!done.ok) {
+      showError('Could not open this file', done.error, 'Try another file.');
+    }
   }
 
   async function pickImage(fromCamera: boolean) {
-    const payload = await pickPhoto(fromCamera);
-    if (payload?.uri) load({ uri: payload.uri, name: payload.title, kind: 'image' });
+    const done = await attempt(async () => {
+      const payload = await pickPhoto(fromCamera);
+      if (payload?.uri) load({ uri: payload.uri, name: payload.title, kind: 'image' });
+    });
+    if (!done.ok) {
+      showError('Could not open this photo', done.error, 'Try another photo.');
+    }
   }
 
   // Read the whole input whenever it (or the language) changes.
@@ -127,7 +153,7 @@ export default function ExtractScreen() {
     const ticket = ++run.current;
 
     void (async () => {
-      try {
+      const done = await attempt(async () => {
         if (input.kind === 'sheet') {
           setProgress('Reading the sheet…');
           const sheet = await readSheetRows(input.uri);
@@ -161,43 +187,45 @@ export default function ExtractScreen() {
         const pages = results.map((result, index) => fromMlKit(result, index));
         setDoc(toEditableDoc(pages, input.name.replace(/\.[a-z0-9]+$/i, '')));
         setTextDraft(null);
+        setEdited(false);
         setPoor(pages.some((page) => page.blocks.length > 0 && page.confidence < POOR_PAGE));
         setTab('doc');
 
         if (input.kind === 'pdf') {
           setProgress('Looking for pictures…');
-          const found = await vision.extractPdfImages(input.uri);
+          // The text is already read: a PDF whose pictures cannot be taken out is not a failure.
+          const found = await vision.extractPdfImages(input.uri).catch(() => []);
           if (ticket === run.current) {
             setImages(found);
             setImagesRun(true);
           }
         }
-      } catch (error) {
-        if (ticket === run.current) showError('Could not read it', error, 'Try another file.');
-      } finally {
-        if (ticket === run.current) setProgress(null);
+      });
+      if (!done.ok) {
+        if (ticket === run.current) showError('Could not read it', done.error, 'Try another file.');
       }
+      if (ticket === run.current) setProgress(null);
     })();
   }, [available, input, script]);
 
   async function findObjects() {
     if (!input) return;
     setProgress('Cutting out objects… (first time downloads a small model)');
-    try {
+    const done = await attempt(async () => {
       const found = await vision.extractSubjects(input.pages?.[0] ?? input.uri, { background: '#FFFFFF' });
       setImages(found);
       setImagesRun(true);
       if (found.length === 0) Alert.alert('Nothing found', 'No people or objects stood out in this picture.');
-    } catch (error) {
-      showError('Could not cut out objects', error, 'Try again.');
-    } finally {
-      setProgress(null);
+    });
+    if (!done.ok) {
+      showError('Could not cut out objects', done.error, 'Try again.');
     }
+    setProgress(null);
   }
 
   async function save(kind: 'txt' | 'md' | 'csv' | 'xlsx', rows: string[][] = []) {
     if (!input || !doc) return;
-    try {
+    const done = await attempt(async () => {
       const ok =
         kind === 'txt'
           ? await saveToPhone(safeFileName(input.name, 'txt'), 'text/plain', plain)
@@ -211,19 +239,21 @@ export default function ExtractScreen() {
                   rowsToXlsx(rows)
                 );
       if (ok) Alert.alert('Saved', 'The file is in the folder you picked.');
-    } catch (error) {
-      showError('Could not save', error, 'Try another folder.');
+    });
+    if (!done.ok) {
+      showError('Could not save', done.error, 'Try another folder.');
     }
   }
 
   async function saveImage(image: SavedImage, index: number) {
-    try {
+    const done = await attempt(async () => {
       const bytes = await new File(image.uri).bytes();
       const jpeg = image.uri.toLowerCase().endsWith('.jpg');
       const ok = await saveToPhone(safeFileName(`${input?.name ?? 'image'}-${index + 1}`, jpeg ? 'jpg' : 'png'), jpeg ? 'image/jpeg' : 'image/png', bytes);
       if (ok) Alert.alert('Saved', 'The picture is in the folder you picked.');
-    } catch (error) {
-      showError('Could not save', error, 'Try another folder.');
+    });
+    if (!done.ok) {
+      showError('Could not save', done.error, 'Try another folder.');
     }
   }
 
@@ -264,7 +294,7 @@ export default function ExtractScreen() {
         </View>
       ) : (
         <View style={styles.footerRow}>
-          <PrimaryButton label="Share" icon="share-social" variant="secondary" disabled={!plain} onPress={() => void Share.share({ message: plain })} style={styles.flex} />
+          <PrimaryButton label="Share" icon="share-social" variant="secondary" disabled={!plain} onPress={() => void Share.share({ message: plain }).catch((error: unknown) => showError('Could not share', error, 'The text may be too long. Save it as a file instead.'))} style={styles.flex} />
           <PrimaryButton label="Print" icon="print" disabled={!hasText} onPress={printDoc} style={styles.flex} />
         </View>
       )
@@ -289,7 +319,7 @@ export default function ExtractScreen() {
               { value: 'devanagari', label: 'हिंदी + English', hint: 'Hindi, Marathi…' },
             ]}
             value={script}
-            onChange={setScript}
+            onChange={(next) => void pickScript(next)}
           />
         </SettingGroup>
       </View>
@@ -365,6 +395,7 @@ export default function ExtractScreen() {
                   doc={doc}
                   onChange={(next) => {
                     setDoc(next);
+                    setEdited(true);
                     setTextDraft(null);
                   }}
                 />
@@ -425,6 +456,7 @@ export default function ExtractScreen() {
                     label="Use for the page"
                     onPress={() => {
                       setDoc(docFromText(textDraft, doc));
+                      setEdited(true);
                       setTextDraft(null);
                     }}
                   />
@@ -433,7 +465,10 @@ export default function ExtractScreen() {
               ) : null}
               <TextInput
                 value={plain}
-                onChangeText={setTextDraft}
+                onChangeText={(next) => {
+                  setTextDraft(next);
+                  setEdited(true);
+                }}
                 multiline
                 editable={Boolean(doc)}
                 placeholder={progress ? 'Reading…' : 'No text found.'}
@@ -519,8 +554,10 @@ function SourceButton({ icon, label, hint, onPress, disabled }: { icon: AppIconN
   return (
     <AnimatedPressable accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.source, disabled && styles.dim]}>
       <AppIcon name={icon} size={26} color={Colors.light.primaryInk} />
-      <ThemedText type="smallBold">{label}</ThemedText>
-      <ThemedText type="caption" themeColor="textSecondary">
+      <ThemedText type="smallBold" style={styles.centered}>
+        {label}
+      </ThemedText>
+      <ThemedText type="caption" themeColor="textSecondary" style={styles.centered}>
         {hint}
       </ThemedText>
     </AnimatedPressable>
@@ -547,6 +584,9 @@ const styles = themedStyles(() =>
   footerRow: {
     flexDirection: 'row',
     gap: Spacing.two,
+  },
+  centered: {
+    textAlign: 'center',
   },
   sources: {
     flexDirection: 'row',

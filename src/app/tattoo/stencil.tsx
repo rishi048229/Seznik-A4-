@@ -70,6 +70,8 @@ export default function StencilScreen() {
   const [overlap, setOverlap] = useState(12);
   const [showOriginal, setShowOriginal] = useState(false);
   const [working, setWorking] = useState(false);
+  /** The stencil file already kept in "Yours": pressing Save again must not add a second copy. */
+  const [savedUri, setSavedUri] = useState<string | null>(null);
   const run = useRef(0);
 
   // Opened from a flash design ("Edit lines"): start from that picture.
@@ -215,6 +217,11 @@ export default function StencilScreen() {
 
   async function saveDesign() {
     if (!result || !source) return;
+    if (savedUri === result.uri) {
+      toast({ message: 'Already in your designs', tone: 'info' });
+      return;
+    }
+    setSavedUri(result.uri);
     try {
       const id = `custom-${Date.now()}`;
       const uri = keepFile(result.uri, id);
@@ -222,13 +229,14 @@ export default function StencilScreen() {
       await saveCustomTattoo({ id, name: `${base} stencil`, uri, createdAt: Date.now() });
       toast({ message: 'Saved to your designs', tone: 'success', action: { label: 'Open', onPress: () => router.push(`/tattoo/${id}` as Href) } });
     } catch (error) {
+      setSavedUri(null);
       showError('Could not save the stencil', error, 'Try again.');
     }
   }
 
   const footer = source ? (
     <View style={styles.footer}>
-      <PrimaryButton label="Save" icon="heart" variant="secondary" disabled={!result || working} onPress={() => void saveDesign()} style={styles.saveButton} />
+      <PrimaryButton label="Save" icon="heart" variant="secondary" compact disabled={!result || working} onPress={() => void saveDesign()} style={styles.saveButton} />
       <PrimaryButton
         label={oneSheet ? 'Print stencil' : `Print ${plan.sheets} sheets`}
         icon="print"

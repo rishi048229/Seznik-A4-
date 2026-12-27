@@ -1,4 +1,4 @@
-import { Canvas, ColorMatrix, Group, Paint, Path, Rect, Shadow, Skia, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
+import { Canvas, ColorMatrix, DashPathEffect, Group, Paint, Path, Rect, Shadow, Skia, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -6,7 +6,8 @@ import { useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'r
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Colors } from '@/constants/theme';
-import { fitView, handleWorld, hitHandle, hitTestPrefer, resizeBox, scaleBox, snapAngle, snapMove, type Box, type Geo } from '@/lib/canvas/geometry';
+import { furnitureEls } from '@/lib/canvas/furniture';
+import { fitView, handleWorld, hitHandle, hitTestPrefer, resizeBox, snapAngle, snapMove, type Box, type Geo } from '@/lib/canvas/geometry';
 import { PRINT_PREVIEW_MATRIX } from '@/lib/canvas/image-matrix';
 import { revealBox, sameView, type View as ViewState } from '@/lib/canvas/viewport';
 import type { Doc, El } from '@/lib/canvas/types';
@@ -38,6 +39,8 @@ import {
 export type SceneApi = {
   /** Fit the page in the view. */
   fit: () => void;
+  /** The page point (mm) in the middle of what is on screen: new elements go there. */
+  visibleCentre: () => { x: number; y: number } | null;
   /** A screen point (window coordinates) as mm on the page, or null when it is off the canvas. */
   locate: (absX: number, absY: number) => Promise<{ x: number; y: number } | null>;
 };
@@ -59,7 +62,11 @@ type Props = {
   onSelect: (id: string) => void;
   onCommit: (info: CommitInfo) => void;
   onEditText: (id: string) => void;
+  /** A double tap on empty paper (mm): type into a table cell there, or fit the page. */
+  onDoubleEmpty: (x: number, y: number) => void;
   onStroke: (points: number[]) => void;
+  /** mm: the dashed "keep inside" line, 0 for none. */
+  safeInset: number;
   ref?: Ref<SceneApi>;
 };
 
@@ -81,7 +88,7 @@ function nowMs() {
   return Date.now();
 }
 
-export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor, brushWidth, previewBW, provider, onSelect, onCommit, onEditText, onStroke, ref }: Props) {
+export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor, brushWidth, previewBW, provider, onSelect, onCommit, onEditText, onDoubleEmpty, onStroke, safeInset, ref }: Props) {
   const page = doc.pages[pageIndex] ?? doc.pages[0];
   const selected: El | undefined = page.elements.find((el) => el.id === selectedId);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -97,6 +104,7 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
   const selLocked = useSharedValue(false);
   const toolSV = useSharedValue<'select' | 'draw' | 'hand'>('select');
   const lockSV = useSharedValue(false);
+  const insetSV = useSharedValue(0);
   // A QR code keeps its shape: it has corner handles only.
   const selFixed = useSharedValue(false);
   const pageSize = useSharedValue({ w: doc.w, h: doc.h });
@@ -111,11 +119,7 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
   const startPt = useSharedValue({ x: 0, y: 0 });
   const grab = useSharedValue({ x: 0, y: 0 });
   const startView = useSharedValue({ x: 0, y: 0 });
-  const pinchBase = useSharedValue<Box>({ x: 0, y: 0, w: 1, h: 1, rot: 0 });
   const pinchView = useSharedValue({ s: 1, x: 0, y: 0 });
-  const rotBase = useSharedValue(0);
-  const pinchTarget = useSharedValue(false);
-  const pinchPending = useSharedValue(false);
   const lastTap = useSharedValue({ t: 0, x: 0, y: 0 });
 
   const sx = selected?.x ?? 0;
@@ -144,6 +148,9 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
   useEffect(() => {
     lockSV.set(viewLocked);
   }, [viewLocked, lockSV]);
+  useEffect(() => {
+    insetSV.set(safeInset);
+  }, [safeInset, insetSV]);
   useEffect(() => {
     pageSize.set({ w: doc.w, h: doc.h });
   }, [doc.w, doc.h, pageSize]);
@@ -209,6 +216,12 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
     ref,
     () => ({
       fit: () => fit(true),
+      visibleCentre: () => {
+        if (size.w <= 0 || size.h <= 0) return null;
+        const x = (size.w / 2 - vx.get()) / vs.get();
+        const y = (size.h / 2 - vy.get()) / vs.get();
+        return { x: Math.min(doc.w, Math.max(0, x)), y: Math.min(doc.h, Math.max(0, y)) };
+      },
       locate: (absX, absY) =>
         new Promise((resolve) => {
           const node = container.current;
@@ -221,7 +234,7 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
           });
         }),
     }),
-    [fit, vs, vx, vy]
+    [fit, vs, vx, vy, size.w, size.h, doc.w, doc.h]
   );
 
   function onLayout(event: LayoutChangeEvent) {
@@ -248,7 +261,7 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
       lastTap.set({ t: double ? 0 : now, x: e.x, y: e.y });
       if (double) {
         if (id !== '') scheduleOnRN(onEditText, id);
-        else scheduleOnRN(fit, true);
+        else scheduleOnRN(onDoubleEmpty, wx, wy);
         return;
       }
       selId.set(id);
@@ -334,7 +347,7 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
       if (m === MODE_MOVE) {
         const ps = pageSize.get();
         const moved: Box = { x: sb.x + (wx - sp.x), y: sb.y + (wy - sp.y), w: sb.w, h: sb.h, rot: sb.rot };
-        const r = snapMove(geos.get(), selId.get(), moved, ps.w, ps.h, SNAP_PX / s);
+        const r = snapMove(geos.get(), selId.get(), moved, ps.w, ps.h, SNAP_PX / s, insetSV.get());
         live.set({ x: moved.x + r.dx, y: moved.y + r.dy, w: sb.w, h: sb.h, rot: sb.rot });
         guides.set({ vx: r.vx, hy: r.hy });
         return;
@@ -367,15 +380,14 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
       }
     });
 
+  // Two fingers always move and zoom the page, even with something selected: resizing and turning
+  // use the handles, so zooming in to read small print never changes the design.
   const twoPan = Gesture.Pan()
     .minPointers(2)
     .maxPointers(2)
     .onChange((e) => {
       'worklet';
-      // Two fingers on a selected element pinch and twist it; they never drag the page under it.
       if (lockSV.get()) return;
-      const editing = selId.get() !== '' && !selLocked.get() && toolSV.get() === 'select';
-      if (editing) return;
       vx.set(vx.get() + e.changeX);
       vy.set(vy.get() + e.changeY);
     });
@@ -383,20 +395,11 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
   const pinch = Gesture.Pinch()
     .onStart(() => {
       'worklet';
-      const onElement = selId.get() !== '' && !selLocked.get() && toolSV.get() === 'select';
-      pinchTarget.set(onElement);
-      pinchBase.set(live.get());
-      pinchPending.set(onElement);
       pinchView.set({ s: vs.get(), x: vx.get(), y: vy.get() });
     })
     .onUpdate((e) => {
       'worklet';
-      if (pinchTarget.get()) {
-        const b = scaleBox(pinchBase.get(), e.scale);
-        live.set({ x: b.x, y: b.y, w: b.w, h: b.h, rot: live.get().rot });
-        return;
-      }
-      if (lockSV.get() || toolSV.get() === 'draw') return;
+      if (lockSV.get()) return;
       const base = pinchView.get();
       const next = Math.min(MAX_ZOOM * 4, Math.max(MIN_ZOOM, base.s * e.scale));
       const wx = (e.focalX - base.x) / base.s;
@@ -404,35 +407,9 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
       vs.set(next);
       vx.set(e.focalX - wx * next);
       vy.set(e.focalY - wy * next);
-    })
-    .onFinalize(() => {
-      'worklet';
-      if (pinchPending.get()) {
-        pinchPending.set(false);
-        scheduleOnRN(onCommit, { id: selId.get(), box: live.get(), from: pinchBase.get(), how: 'pinch', handle: '' });
-      }
     });
 
-  const rotation = Gesture.Rotation()
-    .onStart(() => {
-      'worklet';
-      rotBase.set(live.get().rot);
-    })
-    .onUpdate((e) => {
-      'worklet';
-      if (!pinchTarget.get()) return;
-      const b = live.get();
-      live.set({ x: b.x, y: b.y, w: b.w, h: b.h, rot: snapAngle(rotBase.get() + (e.rotation * 180) / Math.PI) });
-    })
-    .onFinalize(() => {
-      'worklet';
-      if (pinchPending.get()) {
-        pinchPending.set(false);
-        scheduleOnRN(onCommit, { id: selId.get(), box: live.get(), from: pinchBase.get(), how: 'pinch', handle: '' });
-      }
-    });
-
-  const gesture = Gesture.Race(tap, Gesture.Simultaneous(pan, twoPan, pinch, rotation));
+  const gesture = Gesture.Race(tap, Gesture.Simultaneous(pan, twoPan, pinch));
 
   // ---- drawing ----------------------------------------------------------------------------
 
@@ -453,6 +430,7 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
     </Paint>
   ) : undefined;
   const paper = Skia.XYWHRect(0, 0, doc.w, doc.h);
+  const extras = furnitureEls(doc, pageIndex);
 
   return (
     <View ref={container} style={styles.fill} onLayout={onLayout} collapsable={false}>
@@ -460,6 +438,8 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
         <View style={styles.fill} collapsable={false}>
           <Canvas style={styles.fill} pointerEvents="none">
             <Group transform={world}>
+              {/* Under the paper: only the part of the selected element that runs off the page shows, in red. */}
+              {selected && tool !== 'draw' ? <Path path={outline} color="rgba(217,48,37,0.35)" /> : null}
               <Rect x={0} y={0} width={doc.w} height={doc.h} color="#FFFFFF">
                 <Shadow dx={0} dy={1.2} blur={3} color="rgba(0,0,0,0.28)" />
               </Rect>
@@ -475,8 +455,18 @@ export function Scene({ doc, pageIndex, selectedId, tool, viewLocked, brushColor
                       </Group>
                     )
                   )}
+                  {extras.map((el) => (
+                    <Group key={el.id} transform={staticTransform(boxOf(el))} opacity={el.opacity}>
+                      <ElementBody el={el} provider={provider} />
+                    </Group>
+                  ))}
                 </Group>
               </Group>
+              {safeInset > 0 ? (
+                <Rect x={safeInset} y={safeInset} width={Math.max(0, doc.w - safeInset * 2)} height={Math.max(0, doc.h - safeInset * 2)} color="rgba(31,111,235,0.6)" style="stroke" strokeWidth={guideWidth}>
+                  <DashPathEffect intervals={[2, 1.5]} />
+                </Rect>
+              ) : null}
               {tool === 'draw' ? <Path path={pen} color={brushColor} style="stroke" strokeWidth={penWidth} strokeCap="round" strokeJoin="round" /> : null}
               <Path path={guideLines} color={GUIDE} style="stroke" strokeWidth={guideWidth} />
               {selected && tool !== 'draw' ? (

@@ -49,7 +49,9 @@ export function Construction() {
   const [overlap, setOverlap] = useState<Overlap>('10');
   const [north, setNorth] = useState(true);
   const [title, setTitle] = useState('');
-  const [loading, setLoading] = useState(false);
+  // The file and page that finished opening; until it matches what is picked, the drawing is still loading.
+  const [opened, setOpened] = useState<{ source: Source; page: number } | null>(null);
+  const loading = source !== null && !(opened?.source === source && opened.page === page);
   const [toast, showToast] = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -58,7 +60,6 @@ export function Construction() {
   useEffect(() => {
     if (!source) return;
     let live = true;
-    setLoading(true);
     const load = async (): Promise<Drawing> => {
       if (source.pdf) return renderPdfPage(source.file, page - 1);
       const dataUri = await fileToDataUri(source.file);
@@ -76,7 +77,7 @@ export function Construction() {
         showToast(source.pdf ? 'Could not open that PDF. Try another file.' : 'Could not open that picture.');
         setSource(null);
       })
-      .finally(() => live && setLoading(false));
+      .finally(() => live && setOpened({ source, page }));
     return () => {
       live = false;
     };
@@ -104,22 +105,31 @@ export function Construction() {
   }, [drawing, sheet]);
 
   const baseName = source?.name.replace(/\.[^.]+$/, '') ?? 'Plan';
-  const input: PlanInput | null = drawing
-    ? {
-        dataUri: drawing.dataUri,
-        width: drawing.width,
-        height: drawing.height,
-        sourceWidthMm,
-        rotate,
-        overlapMm: Number(overlap),
-        scale: Number(scale),
-        title: title.trim() || baseName,
-        north,
-      }
-    : null;
+  const input = useMemo<PlanInput | null>(
+    () =>
+      drawing
+        ? {
+            dataUri: drawing.dataUri,
+            width: drawing.width,
+            height: drawing.height,
+            sourceWidthMm,
+            rotate,
+            overlapMm: Number(overlap),
+            scale: Number(scale),
+            title: title.trim() || baseName,
+            north,
+          }
+        : null,
+    [drawing, sourceWidthMm, rotate, overlap, scale, title, north, baseName],
+  );
   const layout = input ? planLayout(input) : null;
-  const html = useMemo(() => (input ? (mode === 'fit' ? planFitHtml(input) : planTilesHtml(input)) : ''), [input?.dataUri, sourceWidthMm, rotate, overlap, scale, title, north, mode, baseName]); // eslint-disable-line react-hooks/exhaustive-deps
+  const html = useMemo(() => (input ? (mode === 'fit' ? planFitHtml(input) : planTilesHtml(input)) : ''), [input, mode]);
 
+  function pick(element: HTMLInputElement) {
+    const file = element.files?.[0];
+    element.value = '';
+    choose(file);
+  }
   const pickers = (
     <>
       <input ref={fileInput} type="file" accept="application/pdf,image/*" hidden onChange={(event) => pick(event.target)} />
@@ -127,11 +137,6 @@ export function Construction() {
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={(event) => pick(event.target)} />
     </>
   );
-  function pick(element: HTMLInputElement) {
-    const file = element.files?.[0];
-    element.value = '';
-    choose(file);
-  }
 
   if (!source) {
     return (
@@ -186,6 +191,7 @@ export function Construction() {
       fileName={`${title.trim() || baseName} plan`}
       kind="document"
       official="government"
+      printOptions={{ keepScale: mode === 'tile' }}
       canPrint={Boolean(html) && !loading}
       emptyHint={loading ? 'Opening the drawing…' : 'Pick a plan to see the sheets.'}>
       {pickers}

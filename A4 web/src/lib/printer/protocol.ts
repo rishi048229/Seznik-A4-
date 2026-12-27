@@ -24,7 +24,7 @@ export const MODELS: Record<ModelId, PrinterModel> = {
   // A4 Lite / A80 / C80: (216 - 8) mm × 8 dots/mm. 200 dpi, as in the PrintSDK 70.1 vendor demo (YXSDK.dpi = 8). 12 dots/mm printed pages 1.5x too big.
   A80: { id: 'A80', label: 'A4 Lite', key: 'G0Z211', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
   // TEJ / Y50. (216 - 8) mm × 8 dots/mm. The phone app uses the same rule; not checked on a printer.
-  Y50: { id: 'Y50', label: 'A4 HD', key: 'Z212', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
+  Y50: { id: 'Y50', label: 'TEJ', key: 'Z212', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
   // TSPL label printers: 100 mm labels at 8 dots/mm.
   TSPL: { id: 'TSPL', label: 'Label printer', key: 'TP3Z431', paperWidthMm: 100, dotsPerMm: 8, pageWidthDots: 800, language: 'tspl' },
 };
@@ -37,8 +37,8 @@ export function baseName(name: string) {
 /** Same rule as A80Printer.modelFor in the phone app (and the vendor demo's YXSDK.newInstance). */
 export function modelFor(btName: string | null | undefined): PrinterModel {
   const name = baseName(btName ?? '').toUpperCase();
-  // A4 HD is the TEJ / Y50 family; checked before the A4 rule below because an "A4HD" name also contains "A4".
-  if (name.startsWith('SEZNIK-TEJ') || name.startsWith('Y50') || name.includes('TEJ') || name.includes('HD')) return MODELS.Y50;
+  // TEJ / Y50 only. The A4 HD is an A80 ("A80H…"): sent the Y50's image format it would print noise.
+  if (name.startsWith('SEZNIK-TEJ') || name.startsWith('Y50') || name.includes('TEJ')) return MODELS.Y50;
   if (
     name.startsWith('SEZNIK_A4LITE') ||
     name.startsWith('A80') ||
@@ -51,6 +51,39 @@ export function modelFor(btName: string | null | undefined): PrinterModel {
   }
   return MODELS.TSPL;
 }
+
+/* ---------- Seznik printer families (from the Bluetooth name) ---------- */
+
+/**
+ * The two Seznik A4 printers, told apart by Bluetooth name (same rule as the phone app's seznikFamily):
+ *   A4 Lite: "seznik_A4lite_" in any capitalisation, then a number.
+ *   A4 HD:   "A80…" (A80, A80H…).
+ * Both print with the A80 command set.
+ */
+export type PrinterFamily = 'a4-lite' | 'a4-hd';
+
+export const PRINTER_FAMILIES: readonly PrinterFamily[] = ['a4-lite', 'a4-hd'];
+
+export const FAMILY_LABEL: Record<PrinterFamily, string> = { 'a4-lite': 'A4 Lite', 'a4-hd': 'A4 HD' };
+
+/** How each family's Bluetooth names look, for hints. */
+export const FAMILY_NAME_HINT: Record<PrinterFamily, string> = { 'a4-lite': 'Seznik_A4lite_…', 'a4-hd': 'A80… / A80H…' };
+
+export function familyFor(btName: string | null | undefined): PrinterFamily | null {
+  const name = baseName(btName ?? '');
+  if (/^seznik_a4lite_/i.test(name)) return 'a4-lite';
+  if (/^a80/i.test(name)) return 'a4-hd';
+  return null;
+}
+
+/**
+ * Prefixes for the browser's Bluetooth chooser. Its namePrefix match is case-sensitive, so the common spellings of
+ * "seznik_A4lite_" are all listed.
+ */
+export const FAMILY_BLE_PREFIXES: Record<PrinterFamily, string[]> = {
+  'a4-lite': ['Seznik_A4lite_', 'Seznik_A4Lite_', 'Seznik_A4LITE_', 'Seznik_a4lite_', 'seznik_A4lite_', 'seznik_A4Lite_', 'seznik_A4LITE_', 'seznik_a4lite_', 'SEZNIK_a4lite_', 'SEZNIK_A4LITE_', 'SEZNIK_A4Lite_', 'SEZNIK_A4lite_'],
+  'a4-hd': ['A80', 'a80'],
+};
 
 /** Bluetooth names the SDK's licence accepts (an on-device check of the name, nothing the printer verifies). */
 export const LICENSED_NAMES = ['Y50', 'Seznik_Ved_', 'Y468', 'SEZNIK-TEJ', 'A80', 'Seznik_A4Lite'] as const;
@@ -114,6 +147,8 @@ export const ESC = {
   forward: bytes(0x1f, 0x11, 0x50),
   /** Find the next gap or black mark. */
   fixedPoint: bytes(0x1d, 0x0c),
+  /** SDK LEARN_LABEL: measure where a sheet starts and ends. Decoded from the SDK, not tested on a printer. */
+  learnLabel: bytes(0x1f, 0x30, 0x60),
   battery: bytes(0x10, 0xff, 0x50, 0xf1),
   version: bytes(0x10, 0xff, 0x20, 0xf1),
   serial: bytes(0x10, 0xff, 0x20, 0xf2),
@@ -263,6 +298,24 @@ export function isPageDone(data: Uint8Array, paper: PaperType) {
   if (paper === 'continuous') return data[0] === 0xaa || (data.length === 3 && data[2] === 0xaa);
   for (let i = 0; i + 1 < data.length; i++) if (data[i] === 0x4f && data[i + 1] === 0x4b) return true;
   return false;
+}
+
+/**
+ * Whether the printer has answered for a page, by the same rule as the phone app: any "done" answer counts, whatever
+ * the paper. On the last page any other answer does too, except a late reply to the status question (one small byte).
+ */
+export function pageAnswered(chunk: Uint8Array, all: Uint8Array, last: boolean) {
+  for (const data of [chunk, all]) if (isPageDone(data, 'continuous') || isPageDone(data, 'gap')) return true;
+  if (chunk.length === 2 && chunk[0] === 0xfe) return true;
+  return last && classifyReply(chunk) === 'other' && !(chunk.length === 1 && chunk[0] < 0x20);
+}
+
+/** The answer to ESC.status, or undefined for bytes left over from an earlier page (0xAA, "OK"). */
+export function statusAnswer(data: Uint8Array): PrinterState | undefined {
+  const report = parseReport(data);
+  if (report && report !== 'unknown') return report;
+  if (data.length === 0 || data.length > 2 || [0xaa, 0xfe, 0x4f, 0x4b].includes(data[0])) return undefined;
+  return parseStatus(data);
 }
 
 export function concat(parts: readonly Uint8Array[]) {

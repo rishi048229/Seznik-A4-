@@ -15,13 +15,24 @@ export interface Db extends Queryable {
 // statement_timeout is set per transaction (the Neon pooler does not accept it as a connection option).
 const CTX_SQL = `select set_config('app.user_id', $1, true), set_config('app.bypass', $2, true), set_config('statement_timeout', '20000', true)`;
 const ctxParams = (c?: TxContext): [string, string] => [c?.userId ?? '', c?.privileged ? 'on' : ''];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * BEGIN and the transaction settings in ONE round trip (simple query protocol, so no bind parameters: the only
+ * interpolated value is a user id that must be a uuid). The database is a network hop away from the API, so every
+ * round trip saved counts on every request.
+ */
+export function beginSql(c?: TxContext): string {
+  const [userId, bypass] = ctxParams(c);
+  if (userId && !UUID_RE.test(userId)) throw new Error('invalid user id for transaction context');
+  return `begin; select set_config('app.user_id', '${userId}', true), set_config('app.bypass', '${bypass}', true), set_config('statement_timeout', '20000', true)`;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Postgres (Neon) through a pg Pool
 // ---------------------------------------------------------------------------------------------
 export async function createPgDb(connectionString: string, opts: { max?: number } = {}): Promise<Db> {
   const { Pool } = await import('pg');
-  const pool = new Pool({ connectionString, max: opts.max ?? 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
+  const pool = new Pool({ connectionString, max: opts.max ?? 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000, keepAlive: true, query_timeout: 45_000 });
   pool.on('error', () => {}); // an idle client dropped by the server must not crash the process
   return {
     async query(text, params) {
@@ -30,9 +41,15 @@ export async function createPgDb(connectionString: string, opts: { max?: number 
     },
     async tx(fn, ctx) {
       const c = await pool.connect();
+      // The pool only listens for errors on idle clients. When the database drops this connection in the middle of a
+      // transaction (a Neon restart or failover) the client emits 'error', and without a listener that ends the process.
+      let broken: Error | undefined;
+      const onError = (e: Error) => {
+        broken = e;
+      };
+      c.on('error', onError);
       try {
-        await c.query('begin');
-        await c.query(CTX_SQL, ctxParams(ctx));
+        await c.query(beginSql(ctx));
         const out = await fn({
           async query(text, params) {
             const r = await c.query(text, params as any[]);
@@ -42,10 +59,13 @@ export async function createPgDb(connectionString: string, opts: { max?: number 
         await c.query('commit');
         return out;
       } catch (e) {
-        await c.query('rollback').catch(() => {});
+        await c.query('rollback').catch((r: Error) => {
+          broken ??= r; // the connection's state is unknown: never hand it to the next request
+        });
         throw e;
       } finally {
-        c.release();
+        c.release(broken); // a broken client is thrown away, not reused
+        if (!broken) c.removeListener('error', onError);
       }
     },
     async ping() {
@@ -124,7 +144,8 @@ export async function migrate(target: MigrationTarget, dir = migrationsDir()): P
   for (const f of files) {
     if (done.has(f)) continue;
     const sql = readFileSync(join(dir, f), 'utf8');
-    await target.exec(`begin;\n${sql}\n;insert into schema_migrations (version) values ('${f}');\ncommit;`);
+    // Some tables force row level security on their owner too: a migration must see (and fix) every row.
+    await target.exec(`begin;\nselect set_config('app.bypass', 'on', true);\n${sql}\n;insert into schema_migrations (version) values ('${f}');\ncommit;`);
     applied.push(f);
   }
   return applied;

@@ -10,14 +10,14 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
-import { attempt } from '@/lib/assistant/attempt';
+import { attempt } from '@/lib/attempt';
 import { loadBills } from '@/lib/bills/store';
 import { printDesign } from '@/lib/canvas/export';
 import { DEFAULT_EXPORT } from '@/lib/canvas/html';
 import { loadDoc, loadIndex } from '@/lib/canvas/store';
 import type { DesignCreator, DocSummary } from '@/lib/canvas/types';
 import { copyText } from '@/lib/clipboard';
-import { confirm, showError, toast } from '@/lib/dialog';
+import { confirm, showError, toast, withLoading } from '@/lib/dialog';
 import { listConnections, mcpServerUrl, revokeConnection, siteUrl, whenText, type McpConnection } from '@/lib/mcp/phone-client';
 import { syncController, useSync } from '@/lib/sync/manager';
 
@@ -138,13 +138,15 @@ export default function UseWithAiScreen() {
       router.push(`/bills/${encodeURIComponent(item.id)}` as Href);
       return;
     }
-    const doc = await loadDoc(item.id);
-    if (!doc) {
-      toast({ message: 'This document is not on this phone yet. Pull down in Canvas to sync.', tone: 'danger' });
-      return;
-    }
-    const r = await attempt(() => printDesign(doc, DEFAULT_EXPORT));
+    const r = await attempt(() =>
+      withLoading('Preparing the pages…', async () => {
+        const doc = await loadDoc(item.id);
+        if (doc) await printDesign(doc, DEFAULT_EXPORT);
+        return Boolean(doc);
+      }),
+    );
     if (!r.ok) showError('Could not prepare the print', r.error);
+    else if (!r.value) toast({ message: 'This document is not on this phone yet. Open Storage & sync and tap Sync now.', tone: 'danger' });
   }
 
   const openItem = (item: Made) =>
@@ -182,8 +184,8 @@ export default function UseWithAiScreen() {
       ) : !plus ? (
         <Panel icon="star" title="AI connections come with Seznik Plus" body="Your account is on the Free plan. Plus lets your AI app save documents to your account, syncs them here and to the website, and prints from anywhere.">
           <View style={styles.row}>
-            <PrimaryButton label="See my plan" icon="person" variant="secondary" onPress={() => router.push('/account' as Href)} style={styles.flex} />
-            <PrimaryButton label={checking ? 'Checking…' : 'Check again'} icon="refresh" variant="secondary" disabled={checking} onPress={() => void checkPlan()} style={styles.flex} />
+            <PrimaryButton label="See Plus" icon="star" variant="secondary" compact onPress={() => router.push('/plus' as Href)} style={styles.flex} />
+            <PrimaryButton label={checking ? 'Checking…' : 'Check again'} icon="refresh" variant="secondary" compact disabled={checking} onPress={() => void checkPlan()} style={styles.flex} />
           </View>
         </Panel>
       ) : null}
@@ -248,8 +250,8 @@ export default function UseWithAiScreen() {
                 </View>
               </View>
               <View style={styles.row}>
-                <PrimaryButton label="Open" icon="create-outline" variant="secondary" onPress={() => openItem(item)} style={styles.flex} />
-                <PrimaryButton label={item.type === 'bill' ? 'Open to print' : 'Preview & print'} icon="print" onPress={() => void preview(item)} style={styles.flex} />
+                <PrimaryButton label="Open" icon="create-outline" variant="secondary" compact onPress={() => openItem(item)} style={styles.flex} />
+                <PrimaryButton label={item.type === 'bill' ? 'Open to print' : 'Preview & print'} icon="print" compact onPress={() => void preview(item)} style={styles.flex} />
               </View>
             </GlassCard>
           ))

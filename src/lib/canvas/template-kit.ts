@@ -102,7 +102,8 @@ export function qr(value: string, x: number, y: number, side: number): CodeEl {
 export function field(label: string, x: number, y: number, w: number, size = 11, o: { bold?: boolean; labelW?: number; color?: string } = {}): El[] {
   const lw = o.labelW ?? Math.max(8, label.length * size * 0.3528 * (o.bold ? 0.6 : 0.54) + 2);
   const lineY = y + size * 0.3528 * 1.2;
-  return [t(label, x, y, lw + 4, size, { bold: o.bold, color: o.color ?? BLACK }), hline(x + lw, lineY, Math.max(4, w - lw), 0.3, { dash: false })];
+  // The blank's rule is locked: a double-click on it types the answer onto it (cells.ts).
+  return [t(label, x, y, lw + 4, size, { bold: o.bold, color: o.color ?? BLACK }), hline(x + lw, lineY, Math.max(4, w - lw), 0.3, { dash: false, locked: true })];
 }
 
 /** One label per table row, each centred in its row (tableY = the first body row's top). */
@@ -134,16 +135,19 @@ export function table(
   const sw = o.sw ?? 0.35;
   const size = o.size ?? 10;
   const out: El[] = [];
-  if (o.header && o.solid) out.push(fill(x, y, w, headerH));
-  out.push(box(x, y, w, h, 0.7));
+  // The grid is locked, so a click in a cell picks its text (or, when empty, types into it: see
+  // cells.ts) instead of grabbing and dragging a rule. Unlock from Layers to move the table.
+  const grid = { locked: true };
+  if (o.header && o.solid) out.push(fill(x, y, w, headerH, BLACK, grid));
+  out.push(box(x, y, w, h, 0.7, grid));
   let cx = x;
   for (let c = 0; c < cols.length - 1; c += 1) {
     cx += cols[c];
-    out.push(vline(cx, y, h, sw));
+    out.push(vline(cx, y, h, sw, grid));
   }
   for (let r = 0; r < rows; r += 1) {
     const ry = y + headerH + r * rowH;
-    if (r > 0 || headerH > 0) out.push(hline(x, ry, w, r === 0 ? 0.6 : sw));
+    if (r > 0 || headerH > 0) out.push(hline(x, ry, w, r === 0 ? 0.6 : sw, grid));
   }
   if (o.header) {
     let hx = x;

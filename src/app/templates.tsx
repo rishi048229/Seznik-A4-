@@ -1,15 +1,18 @@
+import { Image } from 'expo-image';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { FadeIn } from '@/components/fade-in';
 import { Screen } from '@/components/screen';
 import { TemplateThumb, type ThumbSpec } from '@/components/template-picker';
+import { TEMPLATE_PREVIEW_IMAGES } from '@/components/template-preview-images';
 import { ThemedText } from '@/components/themed-text';
-import { Brand, Colors, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
+import { A4_RATIO, Brand, Colors, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
+import { previewKey } from '@/lib/printables/template-previews';
 import { TEMPLATE_GROUPS, TEMPLATES, type TemplateId, templateHtml } from '@/lib/printables/templates';
 
-/** Drawn miniatures so each blank page is recognisable at a glance. */
+/** Drawn fallbacks; each page normally shows its real thumbnail (assets/template-previews). */
 const THUMBS: Record<TemplateId, ThumbSpec> = {
   'daily-planner': { header: 'left', layout: 'two-col', rules: true },
   'weekly-planner': { header: 'left', layout: 'grid' },
@@ -62,7 +65,16 @@ export default function TemplatesScreen() {
                 onPress={() => openPreview({ title: item.name, kind: 'template', html: templateHtml(item.id) })}
                 style={[styles.cell, { width: cell }]}>
                 <View style={styles.paper}>
-                  <TemplateThumb spec={THUMBS[item.id]} width={thumb} />
+                  {TEMPLATE_PREVIEW_IMAGES[previewKey('blank', item.id)] ? (
+                    <Image
+                      source={TEMPLATE_PREVIEW_IMAGES[previewKey('blank', item.id)]}
+                      style={[styles.real, { width: thumb, height: thumb / A4_RATIO }]}
+                      contentFit="contain"
+                      accessibilityIgnoresInvertColors
+                    />
+                  ) : (
+                    <TemplateThumb spec={THUMBS[item.id]} width={thumb} />
+                  )}
                 </View>
                 <ThemedText type="smallBold" numberOfLines={1}>
                   {item.name}
@@ -93,6 +105,7 @@ const styles = themedStyles(() =>
   cell: {
     gap: 2,
   },
+  real: { borderRadius: 3, backgroundColor: '#FFFFFF', boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)' },
   paper: {
     padding: 8,
     borderRadius: 16,

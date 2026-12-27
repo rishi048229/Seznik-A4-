@@ -116,7 +116,7 @@ export default function VisitingCardScreen() {
 
       <FormSection id="design" title="Design & UPI QR" icon="color-palette-outline">
         <SettingGroup title="Design">
-          <TemplatePicker options={CARD_OPTIONS} value={card.layout} onChange={(layout) => setCard((current) => ({ ...current, layout }))} />
+          <TemplatePicker kind="card" options={CARD_OPTIONS} value={card.layout} onChange={(layout) => setCard((current) => ({ ...current, layout }))} />
         </SettingGroup>
         <ToggleRow
           title="UPI pay QR on the card"

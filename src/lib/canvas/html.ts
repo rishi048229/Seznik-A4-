@@ -1,9 +1,11 @@
-import { PAGE_MARGIN_MM, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { MIN_SAFE_MARGIN_MM, PAGE_MARGIN_MM, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
 import { codeSvg as buildCodeSvg } from './code';
 
 import { fontDef } from './fonts';
+import { furnitureEls } from './furniture';
 import { ICON_BY_KEY, strokePath } from './icons';
 import { imageMatrix, isPlain, matrixValues } from './image-matrix';
+import { aabb as aabbOf } from './geometry';
 import { cellTransform, layoutOnSheet, type SheetMode } from './sheet-layout';
 import { svgMarkup } from './svg';
 import type { Doc, El, ImageEl, Page, ShapeEl, SvgEl, TextEl } from './types';
@@ -15,6 +17,8 @@ export type ExportOptions = {
   margin?: number;
   /** Which pages to print (all by default). */
   pages?: number[];
+  /** mode 'copies': 2 or 4 per sheet. */
+  copies?: number;
 };
 
 /** Everything the print HTML needs that only the phone can fetch: photos and the Switzer font. */
@@ -26,6 +30,77 @@ export type ExportAssets = {
 };
 
 export const DEFAULT_EXPORT: ExportOptions = { mode: 'center', cutMarks: true };
+
+/**
+ * How far in from the page edge content should stay. A page printed at real size on A4 loses the
+ * strip the print head cannot reach (the A4 Lite / HD head is 208 mm wide, so 1 mm a side, and
+ * the paper may wander), so full-size pages keep MIN_SAFE_MARGIN_MM; smaller pages (labels,
+ * cards) are cut out, so 2 mm keeps text off the cut.
+ */
+export function safeInset(doc: Pick<Doc, 'w' | 'h'>) {
+  return isFullSheet(doc) ? MIN_SAFE_MARGIN_MM : 2;
+}
+
+/** The page is (about) as big as the sheet: printing it at real size leaves no margin. */
+export function isFullSheet(doc: Pick<Doc, 'w' | 'h'>) {
+  const box = printableBox(PAGE_MARGIN_MM);
+  const fits = (w: number, h: number) => w <= box.width + 0.01 && h <= box.height + 0.01;
+  return !fits(doc.w, doc.h) && !fits(doc.h, doc.w);
+}
+
+/** Elements (and pages) that reach outside the safe area, for the print dialog. */
+export function outsideSafe(doc: Doc): { page: number; id: string }[] {
+  const inset = safeInset(doc);
+  const out: { page: number; id: string }[] = [];
+  doc.pages.forEach((page, index) => {
+    for (const el of page.elements) {
+      if (el.type === 'text' && !el.text.trim()) continue;
+      // Full-page backgrounds and frames are meant to run to the edge.
+      if (el.type === 'shape' && el.w >= doc.w * 0.9 && el.h >= doc.h * 0.9) continue;
+      if (el.type === 'svg' && el.w >= doc.w * 0.9 && el.h >= doc.h * 0.9) continue;
+      const b = aabbOf(el);
+      if (b.x < inset - 0.3 || b.y < inset - 0.3 || b.x + b.w > doc.w - inset + 0.3 || b.y + b.h > doc.h - inset + 0.3) out.push({ page: index + 1, id: el.id });
+    }
+  });
+  return out;
+}
+
+/** Elements that run past the edge of the page: that part is cut off however the design is laid on the sheet. */
+export function offPage(doc: Doc): { page: number; id: string }[] {
+  const past = new Set<string>();
+  doc.pages.forEach((page) => {
+    for (const el of page.elements) {
+      const b = aabbOf(el);
+      if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > doc.w + 0.5 || b.y + b.h > doc.h + 0.5) past.add(el.id);
+    }
+  });
+  return outsideSafe(doc).filter((item) => past.has(item.id));
+}
+
+/** What the print dialog starts with: real size when everything is inside the safe area. */
+export function defaultPrintOptions(doc: Doc): ExportOptions {
+  if (!isFullSheet(doc)) return { mode: 'center', cutMarks: true };
+  return { mode: outsideSafe(doc).length === 0 ? 'actual' : 'center', cutMarks: false };
+}
+
+/** The @page margin a mode prints with. */
+export function marginFor(options: Pick<ExportOptions, 'mode' | 'margin'>) {
+  return options.mode === 'actual' ? 0 : (options.margin ?? PAGE_MARGIN_MM);
+}
+
+/** One line saying how the design lands on the sheet. */
+export function sheetSummary(doc: Pick<Doc, 'w' | 'h'>, options: ExportOptions, sheets: number) {
+  const layout = layoutOnSheet(doc.w, doc.h, { box: printableBox(marginFor(options)), mode: options.mode, gap: options.cutMarks ? 5 : 3, copies: options.copies });
+  const count = `${sheets} sheet${sheets > 1 ? 's' : ''}`;
+  if (options.mode === 'repeat' || options.mode === 'copies') {
+    return `${layout.cells.length} per sheet at ${Math.round(layout.scale * 100)}%${layout.turned ? ', turned' : ''} · ${count}`;
+  }
+  if (options.mode === 'actual') {
+    const cut = doc.w > 210 || doc.h > 297 ? ': the edges past A4 are cut' : '';
+    return `Exactly real size (100%)${cut} · ${count}`;
+  }
+  return `${Math.round(layout.scale * 100)}% of real size${layout.turned ? ', turned on the sheet' : ''} · ${count}`;
+}
 
 const esc = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -157,7 +232,9 @@ function elementHtml(el: El, ctx: Ctx) {
 }
 
 function pageHtml(page: Page, doc: Doc, ctx: Ctx) {
-  const inner = page.elements.map((el) => elementHtml(el, ctx)).join('');
+  const index = doc.pages.indexOf(page);
+  const extra = index >= 0 ? furnitureEls(doc, index) : [];
+  const inner = [...page.elements, ...extra].map((el) => elementHtml(el, ctx)).join('');
   return `<div class="pg" style="width:${mm(doc.w)};height:${mm(doc.h)};background:${page.bg}">${patternHtml(page, doc.w, doc.h)}${inner}</div>`;
 }
 
@@ -187,7 +264,7 @@ function marks(cell: { x: number; y: number; w: number; h: number }, repeat: boo
  * than the sheet is tall — never: it is scaled). Smaller pages are centred or repeated.
  */
 export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOptions = DEFAULT_EXPORT) {
-  const margin = options.margin ?? PAGE_MARGIN_MM;
+  const margin = marginFor(options);
   const sheetBox = printableBox(margin);
   const ctx: Ctx = { css: [], defs: [], imageClass: new Map(), assets };
   const indices = (options.pages ?? doc.pages.map((_, i) => i)).filter((i) => doc.pages[i]);
@@ -195,8 +272,8 @@ export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOption
 
   const sheets = indices.map((index) => {
     const page = doc.pages[index];
-    const layout = layoutOnSheet(doc.w, doc.h, { box: sheetBox, mode: options.mode, gap });
-    const repeat = options.mode === 'repeat' && layout.cells.length > 1;
+    const layout = layoutOnSheet(doc.w, doc.h, { box: sheetBox, mode: options.mode, gap, copies: options.copies });
+    const repeat = (options.mode === 'repeat' || options.mode === 'copies') && layout.cells.length > 1;
     const cells = layout.cells
       .map((cell) => {
         const body = pageHtml(page, doc, ctx);

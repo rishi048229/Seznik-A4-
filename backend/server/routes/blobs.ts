@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { confirmBlob } from '../blobstore';
+import { RESERVE_WINDOW_MS, confirmBlob } from '../blobstore';
 import type { Ctx } from '../context';
 import { E } from '../errors';
 import { requireSync, writeLimit } from '../gate';
@@ -10,7 +10,7 @@ import { parse } from '../validate';
 const MAX_BLOB = 8 * 1024 * 1024;
 /** Print-from-anywhere PDFs (rendered A4 pages) may be larger than one photo. */
 export const MAX_PDF = 16 * 1024 * 1024;
-const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/json', 'application/pdf'] as const;
+const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/json', 'application/pdf'] as const;
 
 export async function blobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   const keyOf = (userId: string, sha: string) => `${userId}/b/${sha}`;
@@ -28,22 +28,31 @@ export async function blobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     );
     const key = `b/${b.sha256}`;
 
+    let contentType: string = b.contentType;
     const state = await ctx.db.tx(
       async (q) => {
-        const row = (await q.query('select size_bytes, content_type, confirmed_at from blobs where user_id = $1 and sha256 = $2', [user.id, b.sha256])).rows[0];
+        const row = (await q.query('select size_bytes, content_type, confirmed_at from blobs where user_id = $1 and sha256 = $2 for update', [user.id, b.sha256])).rows[0];
         if (row) {
-          if (Number(row.size_bytes) !== b.size || row.content_type !== b.contentType) throw E.badRequest('This hash was registered with a different size or type');
-          if (row.confirmed_at) {
-            // Touch it: the cleanup job keeps unreferenced blobs for a day after their last use.
-            await q.query('update blobs set created_at = $3 where user_id = $1 and sha256 = $2', [user.id, b.sha256, new Date(ctx.now())]);
-            return 'confirmed' as const;
-          }
-          return 'pending' as const;
+          if (Number(row.size_bytes) !== b.size) throw E.badRequest('This hash was registered with a different size');
+          // Same bytes, announced with another type (two devices can sniff a file differently): the first type stands.
+          contentType = row.content_type;
+          // Touch it: the cleanup job keeps unreferenced and unfinished blobs for a day after their last use.
+          await q.query('update blobs set created_at = $3 where user_id = $1 and sha256 = $2', [user.id, b.sha256, new Date(ctx.now())]);
+          return row.confirmed_at ? ('confirmed' as const) : ('pending' as const);
         }
-        const s = (await q.query('select items_bytes + blobs_bytes as used from user_sync where user_id = $1', [user.id])).rows[0];
-        if (Number(s?.used ?? 0) + b.size > user.quotaBytes) throw E.quota();
-        const pending = Number((await q.query('select count(*)::int as n from blobs where user_id = $1 and confirmed_at is null', [user.id])).rows[0].n);
-        if (pending >= 500) throw E.quota('Too many unfinished uploads. Try again later.');
+        // Stored bytes plus uploads still in flight (reserved), under the user_sync row lock that pushes and
+        // confirms also take: parallel upload-url calls cannot all pass on the same "used" value.
+        const s = (
+          await q.query(
+            `select s.items_bytes + s.blobs_bytes as used,
+                    (select coalesce(sum(b.size_bytes), 0) from blobs b where b.user_id = s.user_id and b.confirmed_at is null and b.created_at > $2) as reserved,
+                    (select count(*)::int from blobs b where b.user_id = s.user_id and b.confirmed_at is null) as pending
+               from user_sync s where s.user_id = $1 for update of s`,
+            [user.id, new Date(ctx.now() - RESERVE_WINDOW_MS)],
+          )
+        ).rows[0];
+        if (Number(s?.used ?? 0) + Number(s?.reserved ?? 0) + b.size > user.quotaBytes) throw E.quota();
+        if (Number(s?.pending ?? 0) >= 500) throw E.quota('Too many unfinished uploads. Try again later.');
         await q.query('insert into blobs (user_id, sha256, size_bytes, content_type) values ($1, $2, $3, $4) on conflict do nothing', [user.id, b.sha256, b.size, b.contentType]);
         return 'pending' as const;
       },
@@ -51,7 +60,7 @@ export async function blobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     );
     if (state === 'confirmed') return { key, exists: true };
     if (state === 'pending' && (await confirmBlob(ctx, user.id, b.sha256))) return { key, exists: true };
-    const put = await ctx.d.store.presignPut(keyOf(user.id, b.sha256), b.contentType, b.size, 900);
+    const put = await ctx.d.store.presignPut(keyOf(user.id, b.sha256), contentType, b.size, 900);
     return { key, exists: false, url: put.url, headers: put.headers };
   });
 

@@ -163,6 +163,65 @@ export function centred<T extends { w: number; h: number; x: number; y: number }
   };
 }
 
+/**
+ * A frame or border drawn round (most of) the page: it goes behind everything, exactly where its
+ * maker put it, rather than in the middle of the page on top of the design.
+ */
+export function isPageFrame(el: { type?: string; x: number; y: number; w: number; h: number; fill?: string; kind?: string }, pageW: number, pageH: number) {
+  if (el.type !== 'shape' || el.fill || el.kind === 'line') return false;
+  return el.w >= pageW * 0.8 && el.h >= pageH * 0.8;
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+function overlap(a: Rect, b: Rect) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/**
+ * Where a new element goes, and at which layer index (-1 = on top). Frames go to the back where
+ * they were made. Otherwise the element is centred on `around` (the middle of what is on screen,
+ * or of the page) and nudged to the nearest spot that does not cover what is already there.
+ */
+export function placeNew<T extends { type: string; w: number; h: number; x: number; y: number; fill?: string; kind?: string }>(
+  el: T,
+  pageW: number,
+  pageH: number,
+  others: readonly (Rect & { type?: string; fill?: string; kind?: string })[],
+  around?: { x: number; y: number }
+): { el: T; index: number } {
+  if (isPageFrame(el, pageW, pageH)) return { el, index: 0 };
+  const sized = centred(el, pageW, pageH, 0);
+  const cx = clampNum(around?.x ?? pageW / 2, sized.w / 2, pageW - sized.w / 2);
+  const cy = clampNum(around?.y ?? pageH / 2, sized.h / 2, pageH - sized.h / 2);
+  // Only free-standing things count as "in the way": frames and page fills do not.
+  const blockers = others.filter((o) => !isPageFrame(o, pageW, pageH) && !(o.w >= pageW * 0.9 && o.h >= pageH * 0.9));
+  const step = Math.max(6, Math.min(sized.w, sized.h) * 0.6);
+  let best = { x: cx - sized.w / 2, y: cy - sized.h / 2, cost: Infinity };
+  for (let ring = 0; ring <= 6; ring += 1) {
+    for (let gy = -ring; gy <= ring; gy += 1) {
+      for (let gx = -ring; gx <= ring; gx += 1) {
+        if (Math.max(Math.abs(gx), Math.abs(gy)) !== ring) continue;
+        const x = clampNum(cx + gx * step, sized.w / 2, pageW - sized.w / 2) - sized.w / 2;
+        const y = clampNum(cy + gy * step, sized.h / 2, pageH - sized.h / 2) - sized.h / 2;
+        const box = { x, y, w: sized.w, h: sized.h };
+        let covered = 0;
+        for (const o of blockers) covered += overlap(box, o);
+        const cost = covered / (sized.w * sized.h) + ring * 0.02;
+        if (cost < best.cost) best = { x, y, cost };
+      }
+    }
+    if (best.cost < 0.05) break;
+  }
+  return { el: { ...sized, x: best.x, y: best.y }, index: -1 };
+}
+
+function clampNum(value: number, min: number, max: number) {
+  return max < min ? (min + max) / 2 : Math.min(max, Math.max(min, value));
+}
+
 /** Fits a text box's height to its line count (a stand-in until the editor measures it). */
 export function estimateTextHeight(el: Pick<TextEl, 'text' | 'size' | 'lineHeight' | 'w' | 'bold'>) {
   const mmSize = el.size * 0.3528;

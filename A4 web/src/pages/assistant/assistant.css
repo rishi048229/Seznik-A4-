@@ -303,3 +303,5 @@
   .asst-center { padding: 16px 14px 40px; }
   .studio .asst-root ~ .toast, .asst-root .toast { bottom: 76px; }
 }
+
+@media (pointer: coarse) { .asst-icon, .asst-keybox .asst-icon { width: 40px; height: 40px; } }

@@ -24,9 +24,20 @@ function page(body: string, extraClass = '') {
   return `<div class="page ${extraClass}">${body}</div>`;
 }
 
+/** ₹ amounts the Indian way: whole rupees without decimals (1,299), any paise with both digits (1,299.50). */
 function formatPrice(value: number) {
   if (!Number.isFinite(value)) return '0';
-  return value.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const paise = Math.round(Math.abs(value) * 100) % 100 !== 0;
+  return value.toLocaleString('en-IN', { minimumFractionDigits: paise ? 2 : 0, maximumFractionDigits: 2 });
+}
+
+const PT_PER_MM = 72 / 25.4;
+
+/** Rough width of a price in em at a heavy weight: digits and ₹ about 0.6 em, separators about 0.3 em. */
+function priceEm(text: string) {
+  let em = 0;
+  for (const ch of text) em += ch === ',' || ch === '.' || ch === ' ' ? 0.3 : 0.6;
+  return em;
 }
 
 /* ───────────────────────── Price tags ───────────────────────── */
@@ -66,9 +77,33 @@ function barcodeValue(item: PriceTagItem, max: number) {
   return source.slice(0, max) || 'ITEM';
 }
 
-function priceTag(item: PriceTagItem, size: PriceTagSize, opts: { showMrp: boolean; showBarcode: boolean; shopName?: string; currency: string }) {
+/**
+ * Fits the price on one line of the tag: at full size with the unit beside it when there is room; otherwise the
+ * unit moves to its own line and, if the price alone is still too wide (a big number on a small tag), the price
+ * shrinks until it fits. Estimated from character widths, so it works the same in the phone app and the website.
+ */
+function fitPrice(priceText: string, unitText: string, size: PriceTagSize, cellWidthMm: number) {
+  const type = TAG_TYPE[size];
+  const room = cellWidthMm - 2 * type.pad - 2;
+  const priceMm = (priceEm(priceText) * type.price) / PT_PER_MM;
+  const unitMm = unitText ? ((unitText.length + 2) * 0.55 * type.small) / PT_PER_MM + 1 : 0;
+  if (priceMm + unitMm <= room) return { pt: type.price, unitBelow: false };
+  const pt = Math.min(type.price, (room * PT_PER_MM) / priceEm(priceText));
+  return { pt: Math.max(8, Math.floor(pt * 10) / 10), unitBelow: Boolean(unitText) };
+}
+
+function priceTag(
+  item: PriceTagItem,
+  size: PriceTagSize,
+  opts: { showMrp: boolean; showBarcode: boolean; shopName?: string; currency: string },
+  cellWidthMm: number
+) {
   const off = opts.showMrp ? percentOff(item.price, item.mrp) : 0;
-  const unit = item.unit?.trim() ? `<span class="unit">/ ${escapeHtml(item.unit.trim())}</span>` : '';
+  const unitText = item.unit?.trim() ?? '';
+  const priceText = `${opts.currency}${formatPrice(item.price)}`;
+  const fit = fitPrice(priceText, unitText, size, cellWidthMm);
+  const unit = unitText ? `<span class="unit${fit.unitBelow ? ' below' : ''}">/ ${escapeHtml(unitText)}</span>` : '';
+  const priceStyle = fit.pt < TAG_TYPE[size].price ? ` style="font-size:${fit.pt}pt"` : '';
   const mrp =
     opts.showMrp && item.mrp && item.mrp > item.price
       ? `<div class="mrp">MRP <s>${opts.currency}${formatPrice(item.mrp)}</s></div>`
@@ -82,7 +117,7 @@ function priceTag(item: PriceTagItem, size: PriceTagSize, opts: { showMrp: boole
     ${shop}
     <div class="name">${escapeHtml(item.name.trim() || 'Item')}</div>
     ${mrp}
-    <div class="price">${opts.currency}${formatPrice(item.price)}${unit}</div>
+    <div class="price"><span${priceStyle}>${escapeHtml(priceText)}</span>${unit}</div>
     ${note}
     ${code}
   </div>`;
@@ -116,7 +151,7 @@ export function priceTagsHtml(input: {
   const opts = { showMrp: input.showMrp, showBarcode: input.showBarcode, shopName: input.shopName, currency: input.currency ?? '₹' };
   const pages: string[] = [];
   for (let start = 0; start < list.length; start += perPage) {
-    const tags = list.slice(start, start + perPage).map((item) => priceTag(item, input.size, opts));
+    const tags = list.slice(start, start + perPage).map((item) => priceTag(item, input.size, opts, cellW));
     pages.push(page(`<div class="grid">${tags.join('')}</div>`));
   }
   return wrapPrintHtml(
@@ -127,8 +162,9 @@ export function priceTagsHtml(input: {
       display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
     .shop { font-size: ${type.small * 0.8}pt; font-weight: 700; letter-spacing: 0.5pt; text-transform: uppercase; }
     .name { font-size: ${type.name}pt; font-weight: 800; line-height: 1.1; max-height: 2.3em; overflow: hidden; }
-    .price { font-size: ${type.price}pt; font-weight: 900; line-height: 1; margin-top: 0.6mm; white-space: nowrap; }
+    .price { font-size: ${type.price}pt; font-weight: 900; line-height: 1; margin-top: 0.6mm; white-space: nowrap; max-width: 100%; }
     .unit { font-size: ${type.small}pt; font-weight: 700; margin-left: 1mm; }
+    .unit.below { display: block; margin: 0.8mm 0 0; white-space: normal; overflow-wrap: anywhere; }
     .mrp { font-size: ${type.small}pt; font-weight: 600; margin-top: 0.6mm; }
     .mrp s { text-decoration-thickness: 0.5mm; }
     .note { font-size: ${type.small}pt; font-weight: 600; margin-top: 0.6mm; }

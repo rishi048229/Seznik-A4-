@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { SCENE_TIMING, type SceneDone } from '@/components/auth-scene/auth-shell';
 import { SceneError } from '@/components/auth-scene/scene-fields';
+import { leaveAuth } from '@/lib/nav-guard';
 import type { AuthNext } from '@/lib/sync/core/controller';
 import { ApiError, AuthError, authErrorFrom, NetworkError, OfflineModeError } from '@/lib/sync/core/errors';
 import { useUiPrefs } from '@/lib/ui-prefs';
@@ -27,15 +28,15 @@ export function useAction() {
     running.current = true;
     setBusy(true);
     setError(null);
+    let result: T | undefined;
     try {
-      return await task();
+      result = await task();
     } catch (cause) {
       setError(authMessage(cause));
-      return undefined;
-    } finally {
-      running.current = false;
-      setBusy(false);
     }
+    running.current = false;
+    setBusy(false);
+    return result;
   }, []);
 
   return { busy, error, run, clear: () => setError(null) };
@@ -75,6 +76,6 @@ export function useFinish() {
 export function goNext(next: AuthNext) {
   if (next.next === 'confirm') router.push('/auth/verify' as Href);
   else if (next.next === 'code') router.push('/auth/phone?step=code' as Href);
-  else if (next.localCount > 0) router.replace('/auth/upload' as Href);
-  else router.replace('/account' as Href);
+  else if (next.localCount > 0) router.replace((next.otherAccount ? '/auth/upload?other=1' : '/auth/upload') as Href);
+  else leaveAuth('/account');
 }

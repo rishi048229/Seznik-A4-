@@ -8,11 +8,33 @@
   "headers": [
     { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     {
-      "source": "/(.*)",
+      "source": "/((?!connect/|connect$|account/|account$).*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=(), bluetooth=(self), serial=(self)" }
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=(), bluetooth=(self), serial=(self)" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Content-Security-Policy", "value": "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/tesseract.js@v7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/; worker-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; frame-ancestors 'self'" }
+      ]
+    },
+    {
+      "source": "/connect/:path*",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=(), bluetooth=(self), serial=(self)" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Content-Security-Policy", "value": "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/tesseract.js@v7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/; worker-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; frame-ancestors 'none'" }
+      ]
+    },
+    {
+      "source": "/account/:path*",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=(), bluetooth=(self), serial=(self)" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Content-Security-Policy", "value": "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/tesseract.js@v7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/; worker-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; frame-ancestors 'none'" }
       ]
     }
   ]

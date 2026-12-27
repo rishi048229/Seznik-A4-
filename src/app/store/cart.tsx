@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { type Href, router } from 'expo-router';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
+import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 
 import { Alert } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
@@ -14,7 +15,8 @@ import { Screen } from '@/components/screen';
 import { StoreArt } from '@/components/store-art';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
-import { FREE_DELIVERY_FROM, rupees, STORE_WHATSAPP } from '@/constants/store';
+import { FREE_DELIVERY_FROM, ORDERS_ON_WHATSAPP, rupees, STORE_EMAIL, STORE_WHATSAPP } from '@/constants/store';
+import { websiteUrl } from '@/lib/sync/config';
 import { Brand, Colors, Spacing, themedStyles } from '@/constants/theme';
 import {
   CART_MAX_QTY,
@@ -38,6 +40,15 @@ function validate(d: DeliveryDetails): Errors {
   if (!/^\d{6}$/.test(d.pincode.trim())) errors.pincode = 'Enter the 6-digit PIN code.';
   return errors;
 }
+
+/** How an order is sent: WhatsApp when the shop number is set, else email, else the website's shop. */
+const orderChannel: 'whatsapp' | 'email' | 'website' | null = ORDERS_ON_WHATSAPP
+  ? 'whatsapp'
+  : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(STORE_EMAIL)
+    ? 'email'
+    : websiteUrl()
+      ? 'website'
+      : null;
 
 function newOrderId() {
   const now = new Date();
@@ -65,18 +76,28 @@ export default function CartScreen() {
     }
     const orderId = newOrderId();
     const text = orderMessage(cart, delivery, orderId);
-    // With no business number set yet, WhatsApp opens its contact picker with the text ready.
-    const url = STORE_WHATSAPP ? `https://wa.me/${STORE_WHATSAPP}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if (orderChannel === 'website') {
+      const site = websiteUrl();
+      if (site) await openBrowserAsync(`${site}/store`, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC }).catch(() => undefined);
+      return;
+    }
+    const url =
+      orderChannel === 'whatsapp'
+        ? `https://wa.me/${STORE_WHATSAPP}?text=${encodeURIComponent(text)}`
+        : `mailto:${STORE_EMAIL}?subject=${encodeURIComponent(`Order ${orderId}`)}&body=${encodeURIComponent(text)}`;
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert('WhatsApp not found', 'Install WhatsApp to place the order, or call us with the items in your cart.');
+      Alert.alert(
+        orderChannel === 'whatsapp' ? 'WhatsApp not found' : 'No email app',
+        orderChannel === 'whatsapp' ? 'Install WhatsApp to place the order.' : `Email the items in your cart to ${STORE_EMAIL}.`
+      );
       return;
     }
     const summary = cart.lines.map((line) => `${line.product.name} × ${line.qty}`).join(', ');
     // Ask after WhatsApp opens: the cart is only emptied once they say it was sent.
     setTimeout(() => {
-      Alert.alert('Did you send the order?', 'We reply on WhatsApp to confirm stock, payment and delivery.', [
+      Alert.alert('Did you send the order?', `We reply ${orderChannel === 'whatsapp' ? 'on WhatsApp' : 'by email'} to confirm stock, payment and delivery.`, [
         { text: 'Not yet', style: 'cancel' },
         {
           text: 'Yes, sent',
@@ -100,9 +121,16 @@ export default function CartScreen() {
   }
 
   const toFree = FREE_DELIVERY_FROM - cart.subtotal;
-  const footer = (
-    <PrimaryButton label={`Order on WhatsApp · ${rupees(cart.total)}`} icon="logo-whatsapp" onPress={() => void placeOrder()} />
-  );
+  const footer =
+    orderChannel === 'whatsapp' ? (
+      <PrimaryButton label={`Order on WhatsApp · ${rupees(cart.total)}`} icon="logo-whatsapp" onPress={() => void placeOrder()} />
+    ) : orderChannel === 'email' ? (
+      <PrimaryButton label={`Order by email · ${rupees(cart.total)}`} icon="mail" onPress={() => void placeOrder()} />
+    ) : orderChannel === 'website' ? (
+      <PrimaryButton label="Order on the website" icon="globe" onPress={() => void placeOrder()} />
+    ) : (
+      <PrimaryButton label="Ordering opens soon" icon="time" disabled onPress={() => undefined} />
+    );
 
   return (
     <Screen title="Your cart" eyebrow="Shop from us" subtitle={`${cart.count} ${cart.count === 1 ? 'item' : 'items'}`} tabBar={false} footer={footer}>
@@ -183,10 +211,10 @@ export default function CartScreen() {
             <Field label="PIN code" value={delivery.pincode} onChangeText={set('pincode')} kind="pincode" required error={errors.pincode} />
           </View>
         </View>
-        <SettingGroup title="Pay by" note="No payment in the app. We confirm on WhatsApp first.">
+        <SettingGroup title="Pay by" note={ORDERS_ON_WHATSAPP ? 'No payment in the app. We confirm on WhatsApp first.' : 'No payment in the app. We confirm the order with you first.'}>
           <Segmented
             options={[
-              { value: 'upi', label: 'UPI', hint: 'Link on WhatsApp', icon: 'qr-code' },
+              { value: 'upi', label: 'UPI', hint: ORDERS_ON_WHATSAPP ? 'Link on WhatsApp' : 'We send a link', icon: 'qr-code' },
               { value: 'cod', label: 'Cash', hint: 'On delivery', icon: 'cash' },
             ]}
             value={delivery.payment}
@@ -206,7 +234,7 @@ export default function CartScreen() {
 
 function QtyButton({ icon, label, onPress, disabled }: { icon: 'add' | 'remove' | 'trash'; label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <AnimatedPressable accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.qtyButton, disabled && styles.dim]}>
+    <AnimatedPressable accessibilityLabel={label} disabled={disabled} hitSlop={6} onPress={onPress} style={[styles.qtyButton, disabled && styles.dim]}>
       <AppIcon name={icon} size={16} color={icon === 'trash' ? Colors.light.danger : Colors.light.text} />
     </AnimatedPressable>
   );

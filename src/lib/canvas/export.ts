@@ -3,6 +3,7 @@ import { ImageFormat, Skia } from '@shopify/react-native-skia';
 import { File } from 'expo-file-system';
 
 import { openPreview } from '@/lib/open-preview';
+import { downscaleForPrint, PRINT_MAX_PX, toDataUri } from '@/lib/printables/image-data';
 import { officialMetaOf } from '@/lib/printer/thermal-notice';
 
 import { DEFAULT_EXPORT, designHtml, fontsUsed, imageUris, type ExportAssets, type ExportOptions } from './html';
@@ -28,13 +29,18 @@ function mimeOf(uri: string) {
 }
 
 /** Longest side a photo keeps in the print file: 1664 dots across A4 never need more. */
-const MAX_PHOTO_PX = 1800;
+const MAX_PHOTO_PX = PRINT_MAX_PX;
 
 /**
  * The photo as a data URI small enough to print: large camera photos are shrunk (and flattened to
  * JPEG, or PNG when they have transparency) so the print file stays a few hundred KB, not tens of MB.
  */
 async function photoData(uri: string) {
+  if (uri.startsWith('data:')) return uri;
+  // First choice: expo-image-manipulator downsamples while decoding (1700 px, JPEG 0.85), so a camera
+  // photo is never held in memory at full size. Older installs without the module use Skia below.
+  const scaled = await downscaleForPrint(uri, mimeOf(uri), MAX_PHOTO_PX).catch(() => null);
+  if (scaled) return `data:${scaled.mimeType};base64,${scaled.base64}`;
   try {
     const data = await Skia.Data.fromURI(uri);
     const image = Skia.Image.MakeImageFromEncoded(data);
@@ -51,7 +57,7 @@ async function photoData(uri: string) {
           if (!hasAlpha) canvas.clear(Skia.Color('#ffffff'));
           canvas.drawImageRect(image, { x: 0, y: 0, width: image.width(), height: image.height() }, { x: 0, y: 0, width: w, height: h }, Skia.Paint());
           surface.flush();
-          const base64 = surface.makeImageSnapshot().encodeToBase64(hasAlpha ? ImageFormat.PNG : ImageFormat.JPEG, 88);
+          const base64 = surface.makeImageSnapshot().encodeToBase64(hasAlpha ? ImageFormat.PNG : ImageFormat.JPEG, 85);
           if (base64) return `data:${hasAlpha ? 'image/png' : 'image/jpeg'};base64,${base64}`;
         }
       }
@@ -59,7 +65,7 @@ async function photoData(uri: string) {
   } catch {
     // Falls back to the original bytes below.
   }
-  return `data:${mimeOf(uri)};base64,${await new File(uri).base64()}`;
+  return toDataUri(uri, mimeOf(uri), MAX_PHOTO_PX);
 }
 
 export type ExportProblem = { uri: string };

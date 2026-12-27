@@ -1,5 +1,7 @@
 import { makeCode, makeLine, makeShape } from './factory';
 import { newDoc, presetById } from './pages';
+import { EXTRA_TEMPLATES } from './templates-extra';
+import { EXTRA_STUDY_TEMPLATES } from './templates-extra-study';
 import { LEGAL_TEMPLATES } from './templates-legal';
 import { OFFICE_TEMPLATES } from './templates-office';
 import { PUBLIC_TEMPLATES } from './templates-public';
@@ -340,7 +342,7 @@ const CLASSIC: CanvasTemplate[] = [
   },
 ];
 
-export const TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC];
+export const TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC, ...EXTRA_TEMPLATES, ...EXTRA_STUDY_TEMPLATES];
 
 export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   'Notices & orders',
@@ -381,6 +383,22 @@ export function filterTemplates(f: TemplateFilter, list: CanvasTemplate[] = TEMP
     }
     return true;
   });
+}
+
+/**
+ * A section's ready-made templates (for the hub rows): two free, then one Plus, and so on, so
+ * both kinds show even in a short row.
+ */
+export function sectionTemplates(categories: readonly TemplateCategory[], limit = 16): CanvasTemplate[] {
+  const list = TEMPLATES.filter((tpl) => categories.includes(tpl.category));
+  const free = list.filter((tpl) => !tpl.premium);
+  const plus = list.filter((tpl) => tpl.premium);
+  const out: CanvasTemplate[] = [];
+  while (out.length < limit && (free.length || plus.length)) {
+    for (let i = 0; i < 2 && free.length && out.length < limit; i += 1) out.push(free.shift() as CanvasTemplate);
+    if (plus.length && out.length < limit) out.push(plus.shift() as CanvasTemplate);
+  }
+  return out;
 }
 
 export function templateById(id: string | null | undefined) {

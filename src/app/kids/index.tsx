@@ -10,6 +10,7 @@ export default function KidsScreen() {
       subtitle="Tracing, mazes, puzzles, party kits and charts for home and school."
       tone="rose"
       sections={KIDS_SECTIONS}
+      templates={['Kids']}
       tools={KIDS_TOOLS}
     />
   );

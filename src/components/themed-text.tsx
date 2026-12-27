@@ -21,6 +21,12 @@ export type ThemedTextProps = TextProps & {
   themeColor?: ThemeColor;
 };
 
+/** Hindi and Marathi text: its marks above and below the line are cut off by our tight line heights. */
+function hasDevanagari(children: TextProps['children']): boolean {
+  if (typeof children === 'string') return /[\u0900-\u097f]/.test(children);
+  return Array.isArray(children) && children.some((child) => typeof child === 'string' && /[\u0900-\u097f]/.test(child));
+}
+
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
 
@@ -30,6 +36,7 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
         { color: theme[themeColor ?? 'text'] },
         styles[type],
         style,
+        hasDevanagari(rest.children) && styles.devanagari,
       ]}
       // Large system fonts stay readable but cannot grow past what the fixed line heights hold.
       maxFontSizeMultiplier={1.3}
@@ -106,6 +113,10 @@ const styles = themedStyles(() =>
     lineHeight: 30,
     fontSize: 14,
     color: Colors.light.primaryInk,
+  },
+  // No fixed height: the system font's own line height fits the marks.
+  devanagari: {
+    lineHeight: undefined,
   },
   code: {
     fontFamily: Fonts.mono,

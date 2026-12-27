@@ -27,18 +27,20 @@ ${bodyHtml}
 const codeBox = (code: string) =>
   `<p style="margin:18px 0;text-align:center"><span style="display:inline-block;font-family:Consolas,Menlo,monospace;font-size:30px;font-weight:700;letter-spacing:8px;padding:12px 18px;border-radius:10px;background:#eef7f1;color:#1d211e">${esc(code)}</span></p>`;
 
-export type CodePurpose = 'verify' | 'login' | 'reset';
+export type CodePurpose = 'verify' | 'login' | 'reset' | 'confirm';
 
 /** Sign-up / sign-in / password-reset code. */
 export function codeEmail(to: string, purpose: CodePurpose, code: string, minutes: number): EmailMessage {
-  const subject = purpose === 'reset' ? `Reset your ${BRAND} password` : purpose === 'verify' ? `Confirm your email for ${BRAND}` : `Your ${BRAND} sign-in code`;
+  const subject = purpose === 'reset' ? `Reset your ${BRAND} password` : purpose === 'verify' ? `Confirm your email for ${BRAND}` : purpose === 'confirm' ? `Confirm a change to your ${BRAND} account` : `Your ${BRAND} sign-in code`;
   const lead =
     purpose === 'reset'
       ? 'Use this code to set a new password.'
       : purpose === 'verify'
         ? 'Use this code to confirm your email and finish creating your account.'
-        : 'Use this code to sign in.';
-  const ignore = purpose === 'reset' ? 'If you did not ask to reset your password, ignore this email: your password stays the same.' : 'If you did not ask for this code, ignore this email.';
+        : purpose === 'confirm'
+          ? 'Someone signed in to your account asked to delete it or to set a password. Use this code only if it was you.'
+          : 'Use this code to sign in.';
+  const ignore = purpose === 'reset' ? 'If you did not ask to reset your password, ignore this email: your password stays the same.' : purpose === 'confirm' ? 'If it was not you, do not share the code: open the app, choose "Sign out everywhere" and change your password.' : 'If you did not ask for this code, ignore this email.';
   const text = `Your ${BRAND} code is ${code}. It expires in ${minutes} minutes.\n\n${lead}\n\n${ignore}\nNever share this code with anyone, including people who say they are from Seznik.`;
   const html = layout(
     subject,

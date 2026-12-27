@@ -1,4 +1,4 @@
-import { BLE_GAP_MS, SPP_GAP_MS, SPP_PACKET, SPP_UUID, GATT_PROFILES, bleChunkSizeFor, gattProfilesFor } from './protocol';
+import { BLE_GAP_MS, FAMILY_BLE_PREFIXES, SPP_GAP_MS, SPP_PACKET, SPP_UUID, GATT_PROFILES, bleChunkSizeFor, gattProfilesFor, type PrinterFamily } from './protocol';
 import { webBluetooth, webSerial, type BtCharacteristic, type BtDevice, type BtGattServer, type SerialPortLike } from './web-apis';
 
 export type TransportKind = 'ble' | 'serial';
@@ -47,6 +47,13 @@ function checkAbort(signal?: AbortSignal) {
   if (signal?.aborted) throw new PrinterError('Printing was cancelled.', 'cancelled');
 }
 
+/** A printer that takes no more bytes for this long has stalled (as in the phone app). */
+const STALL_MS = 60_000;
+const STALLED = 'The printer stopped taking data. Turn it off and on, connect again and print.';
+/** Closing a dead link must not hang the page. */
+const CLOSE_MS = 4_000;
+const settle = (promise: Promise<unknown> | undefined) => Promise.race([Promise.resolve(promise).catch(() => undefined), sleep(CLOSE_MS)]);
+
 /** Small event hub for data and disconnect listeners. */
 function hub<T>() {
   const listeners = new Set<(value: T) => void>();
@@ -58,7 +65,8 @@ function hub<T>() {
       };
     },
     emit(value: T) {
-      listeners.forEach((listener) => listener(value));
+      // A copy: a listener may close the link, which clears the set, and the rest must still hear.
+      [...listeners].forEach((listener) => listener(value));
     },
     clear() {
       listeners.clear();
@@ -69,10 +77,10 @@ function hub<T>() {
 /* ---------- Web Bluetooth (BLE GATT) ---------- */
 
 /**
- * Name prefixes for the chooser. The licensed names plus the model prefixes the phone app's
- * modelFor knows. Printers that advertise under another name need `anyDevice`.
+ * Name prefixes for the chooser: only Seznik A4 Lite (seznik_A4lite_…) and A4 HD (A80…) printers are offered.
+ * Printers that advertise under another name need `anyDevice`.
  */
-export const BLE_NAME_PREFIXES = ['Seznik', 'SEZNIK', 'seznik', 'A80', 'C80', 'Y50', 'Y468', 'TEJ', 'A4'];
+export const BLE_NAME_PREFIXES = [...FAMILY_BLE_PREFIXES['a4-lite'], ...FAMILY_BLE_PREFIXES['a4-hd']];
 
 /**
  * Services the page may open. The browser only exposes services listed here. The first three are
@@ -85,7 +93,7 @@ const OPTIONAL_SERVICES = [...GATT_PROFILES.map((profile) => profile.service), .
 /** Android Chrome cannot raise the ATT MTU from the page, so its writes are 20 bytes at worst. */
 const BLE_MIN_CHUNK = 20;
 
-export async function connectBle(options: { anyDevice?: boolean } = {}): Promise<Transport> {
+export async function connectBle(options: { anyDevice?: boolean; family?: PrinterFamily } = {}): Promise<Transport> {
   const bluetooth = webBluetooth();
   if (!bluetooth) throw new PrinterError('This browser has no Web Bluetooth. Use Chrome or Edge on Android, Windows, macOS or ChromeOS.', 'unsupported');
 
@@ -94,7 +102,7 @@ export async function connectBle(options: { anyDevice?: boolean } = {}): Promise
     device = await bluetooth.requestDevice(
       options.anyDevice
         ? { acceptAllDevices: true, optionalServices: OPTIONAL_SERVICES }
-        : { filters: BLE_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })), optionalServices: OPTIONAL_SERVICES }
+        : { filters: (options.family ? FAMILY_BLE_PREFIXES[options.family] : BLE_NAME_PREFIXES).map((namePrefix) => ({ namePrefix })), optionalServices: OPTIONAL_SERVICES }
     );
   } catch (error) {
     if (error instanceof DOMException && error.name === 'NotFoundError') throw new PrinterError('No printer was picked.', 'cancelled');
@@ -104,9 +112,18 @@ export async function connectBle(options: { anyDevice?: boolean } = {}): Promise
   if (!gatt) throw new PrinterError('This device has no GATT server.', 'connection');
   const name = device.name ?? null;
 
-  const server = await withTimeout(gatt.connect(), 20_000, 'The printer did not accept the Bluetooth connection.');
+  const dropped = 'The printer disconnected while connecting. Keep it on and close, then try again.';
+  let server: BtGattServer;
+  try {
+    // Connecting later than this would hold the printer with no page using it.
+    server = await withTimeout(gatt.connect(), 20_000, 'The printer did not accept the Bluetooth connection.', () => gatt.disconnect());
+  } catch (error) {
+    gatt.disconnect();
+    throw error;
+  }
   const found = await findChannel(server, name ?? '');
   if (!found) {
+    if (!gatt.connected) throw new PrinterError(dropped, 'connection');
     server.disconnect();
     throw new PrinterError(
       'Connected, but this device has none of the printer services the Seznik SDK knows. It may only speak classic Bluetooth: try "Bluetooth serial" instead.',
@@ -138,6 +155,10 @@ export async function connectBle(options: { anyDevice?: boolean } = {}): Promise
     gone.emit();
   };
   device.addEventListener('gattserverdisconnected', onGone);
+  if (!gatt.connected) {
+    device.removeEventListener('gattserverdisconnected', onGone);
+    throw new PrinterError(dropped, 'connection');
+  }
 
   const write = found.write;
   const withoutResponse = write.properties.writeWithoutResponse;
@@ -153,9 +174,9 @@ export async function connectBle(options: { anyDevice?: boolean } = {}): Promise
         if (closed) throw new PrinterError('The printer disconnected.', 'connection');
         const piece = bytes.slice(offset, offset + chunk);
         try {
-          if (withoutResponse) await write.writeValueWithoutResponse(piece);
-          else await write.writeValueWithResponse(piece);
+          await withTimeout(withoutResponse ? write.writeValueWithoutResponse(piece) : write.writeValueWithResponse(piece), STALL_MS, STALLED);
         } catch (error) {
+          if (error instanceof PrinterError && error.code === 'timeout') throw error;
           // Too long for the link's MTU (Android): retry this piece smaller.
           if (chunk > BLE_MIN_CHUNK && !closed) {
             chunk = Math.max(BLE_MIN_CHUNK, chunk >> 1);
@@ -172,11 +193,12 @@ export async function connectBle(options: { anyDevice?: boolean } = {}): Promise
     onData: data.add,
     onDisconnect: gone.add,
     async close() {
-      closed = true;
+      // Whoever is still waiting for this printer must hear it is gone.
+      onGone();
       device.removeEventListener('gattserverdisconnected', onGone);
       for (const characteristic of notifiers) {
         characteristic.removeEventListener('characteristicvaluechanged', onValue);
-        await characteristic.stopNotifications().catch(() => undefined);
+        if (gatt.connected) await settle(characteristic.stopNotifications());
       }
       if (gatt.connected) gatt.disconnect();
       data.clear();
@@ -232,7 +254,7 @@ export async function connectSerial(): Promise<Transport> {
   }
   try {
     // RFCOMM ignores the baud rate; a USB serial printer would use it.
-    await withTimeout(port.open({ baudRate: 115200, bufferSize: 64 * 1024 }), 20_000, 'The printer did not open the connection.');
+    await withTimeout(port.open({ baudRate: 115200, bufferSize: 64 * 1024 }), 20_000, 'The printer did not open the connection.', () => void port.close().catch(() => undefined));
   } catch (error) {
     throw new PrinterError(
       errorText(error, 'Could not open the port.') + ' Is the printer on, paired, and not connected to another app or phone?',
@@ -261,11 +283,13 @@ export async function connectSerial(): Promise<Transport> {
       }
     } catch {
       // A read error means the link dropped.
-      onGone();
-    } finally {
-      reader.releaseLock();
     }
+    reader.releaseLock();
+    // So does the end of the stream, unless close() ended it (then this does nothing).
+    onGone();
   })();
+
+  let writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
 
   const info = port.getInfo();
   const name = info.bluetoothServiceClassId ? 'Bluetooth serial port' : info.usbVendorId ? 'USB serial port' : 'Serial port';
@@ -275,33 +299,40 @@ export async function connectSerial(): Promise<Transport> {
     name,
     async write(bytes, { signal, onSent } = {}) {
       if (!port.writable) throw new PrinterError('The port is not writable.', 'connection');
-      const writer = port.writable.getWriter();
+      if (writer) throw new PrinterError('The printer is still printing.');
+      const mine = port.writable.getWriter();
+      writer = mine;
       try {
         let offset = 0;
         while (offset < bytes.length) {
           checkAbort(signal);
           if (closed) throw new PrinterError('The printer disconnected.', 'connection');
           const piece = bytes.slice(offset, offset + SPP_PACKET);
-          await writer.write(piece);
+          await withTimeout(mine.write(piece), STALL_MS, STALLED);
           offset += piece.length;
           onSent?.(offset);
           await sleep(SPP_GAP_MS, signal);
         }
       } catch (error) {
+        if (closed) throw new PrinterError('The printer disconnected.', 'connection');
         if (error instanceof PrinterError) throw error;
         throw new PrinterError(errorText(error, 'Writing to the printer failed.'), 'connection');
       } finally {
-        writer.releaseLock();
+        mine.releaseLock();
+        if (writer === mine) writer = null;
       }
     },
     onData: data.add,
     onDisconnect: gone.add,
     async close() {
-      closed = true;
+      onGone();
       port.removeEventListener('disconnect', onGone);
-      await reader?.cancel().catch(() => undefined);
-      await reading;
-      await port.close().catch(() => undefined);
+      // The port only closes once nothing is reading or writing; a stalled write has to be thrown away.
+      if (writer) await settle(writer.abort());
+      else if (port.writable && !port.writable.locked) await settle(port.writable.abort());
+      await settle(reader?.cancel());
+      await settle(reading);
+      await settle(port.close());
       data.clear();
       gone.clear();
     },
@@ -316,12 +347,18 @@ export function errorText(error: unknown, fallback: string) {
   return fallback;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string) {
+/** `onLate` undoes a result that arrives after the time was up. */
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string, onLate?: () => void) {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new PrinterError(message, 'timeout')), ms);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      reject(new PrinterError(message, 'timeout'));
+    }, ms);
     promise.then(
       (value) => {
         clearTimeout(timer);
+        if (late) onLate?.();
         resolve(value);
       },
       (error: unknown) => {

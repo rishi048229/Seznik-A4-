@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFonts } from 'expo-font';
 import { useEffect, useRef, useState } from 'react';
-import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, type Href, router, Stack, ThemeProvider, usePathname } from 'expo-router';
+import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, type Href, router, Stack, ThemeProvider, useNavigationContainerRef, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
@@ -13,10 +13,13 @@ import { DialogHost } from '@/components/dialog/dialog-host';
 import { RemotePrintCard } from '@/components/remote-print-card';
 import { ThemeRippleHost } from '@/components/theme-ripple';
 import { BrandFonts, Colors, currentScheme, themedStyles } from '@/constants/theme';
+import { installNavGuard, setNavigationRef } from '@/lib/nav-guard';
 import { useIncomingShares } from '@/lib/share-inbox';
-import { startSync, useSync } from '@/lib/sync/manager';
+import { useSync } from '@/lib/sync/manager';
+import { startSyncSafely } from '@/lib/sync-startup';
 
 SplashScreen.preventAutoHideAsync();
+installNavGuard();
 
 /** A screen that throws while drawing shows this instead of closing the app. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -41,7 +44,12 @@ function brandTheme() {
 
 export default function RootLayout() {
   useLastCrashReport();
-  const [fontsLoaded] = useFonts({
+  const navigation = useNavigationContainerRef();
+  useEffect(() => {
+    setNavigationRef(navigation);
+    return () => setNavigationRef(null);
+  }, [navigation]);
+  const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     [BrandFonts.regular]: require('@/assets/fonts/Switzer-Regular.ttf'),
     [BrandFonts.medium]: require('@/assets/fonts/Switzer-Medium.ttf'),
@@ -59,7 +67,9 @@ export default function RootLayout() {
     lastPath.current = pathname;
   }, [pathname]);
 
-  if (!fontsLoaded) {
+  // A font that fails to load (corrupt install, low storage) falls back to system fonts instead of
+  // leaving the user on the splash screen forever.
+  if (!fontsLoaded && !fontError) {
     return null;
   }
 
@@ -85,7 +95,7 @@ export default function RootLayout() {
 function AppStack({ restorePath }: { restorePath?: string }) {
   const sync = useSync();
   useEffect(() => {
-    void startSync();
+    void startSyncSafely();
   }, []);
   // First run: ask where the data should live (only when cloud sync is available).
   const needsWelcome = sync.ready && sync.configured && !sync.chosen;
@@ -122,7 +132,6 @@ function AppStack({ restorePath }: { restorePath?: string }) {
           <Stack.Screen name="connect" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen name="account" />
-          <Stack.Screen name="auth" />
           <Stack.Screen name="create" />
           <Stack.Screen name="construction" />
           <Stack.Screen name="invoice" />
@@ -142,9 +151,6 @@ function AppStack({ restorePath }: { restorePath?: string }) {
           <Stack.Screen name="bills/[id]" />
           <Stack.Screen name="bills/business" />
           <Stack.Screen name="ai" />
-          <Stack.Screen name="assistant/index" />
-          <Stack.Screen name="assistant/connect" />
-          <Stack.Screen name="assistant/settings" />
           <Stack.Screen name="shop/index" />
           <Stack.Screen name="shop/price-tags" />
           <Stack.Screen name="shop/signs" />

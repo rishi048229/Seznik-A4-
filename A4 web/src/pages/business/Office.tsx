@@ -21,16 +21,13 @@ import {
 } from '@/lib/printables/office';
 import { CARD_OPTIONS, CERTIFICATE_OPTIONS, RENT_OPTIONS, SLIP_OPTIONS } from '@/lib/printables/template-options';
 import { ClearFormButton, Field, FieldRow, RepeatRows } from '~/components/form';
-import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
+import { DesignPicker } from '~/components/DesignPicker';
+import { EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
 import { anyFilled } from '@/lib/forms/fields';
 
 import './business.css';
 import { num, readBusiness } from './shared';
 
-/** The phone's template pickers carry drawn thumbnails; the web shows name and hint. */
-function designOptions<T extends string>(options: readonly { value: T; label: string; hint?: string; tag?: string }[]) {
-  return options.map(({ value, label, hint, tag }) => ({ value, label, hint: tag ? `${hint ?? ''} · ${tag}` : hint }));
-}
 
 /* ---------- Visiting cards ---------- */
 
@@ -67,7 +64,8 @@ export function VisitingCard() {
       html={html}
       fileName={`${card.name.trim() || card.business.trim() || 'Visiting'} cards`}
       kind="card"
-      canPrint={Boolean(card.name.trim() || card.business.trim())}>
+      canPrint={Boolean(card.name.trim() || card.business.trim())}
+      fit={{ selector: '.card', message: 'Part of the card is cut off. Shorten the address or business name, or pick another design.' }}>
       <Group title="You & your business" icon={<User />} hint="Your name or your business name is enough." done={anyFilled(card.name, card.business)}>
         <FieldRow>
           <Field label="Your name" value={card.name} onChange={set('name')} kind="name" placeholder="Rahul Sharma" />
@@ -86,7 +84,7 @@ export function VisitingCard() {
         <Field label="Website" kind="url" value={card.website} onChange={set('website')} />
       </Group>
       <Group title="Design & UPI QR" icon={<Palette />} done>
-        <ChoiceGrid value={card.layout} onChange={(layout) => setCard((current) => ({ ...current, layout }))} options={designOptions(CARD_OPTIONS)} />
+        <DesignPicker kind="card" value={card.layout} onChange={(layout) => setCard((current) => ({ ...current, layout }))} options={CARD_OPTIONS} />
         <Toggle label="UPI pay QR on the card" checked={card.showQr} onChange={(showQr) => setCard((current) => ({ ...current, showQr }))} />
         {card.showQr ? (
           <>
@@ -207,7 +205,7 @@ export function RentReceipt() {
         />
       </Group>
       <Group title="Page & design" icon={<Palette />} done>
-        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(RENT_OPTIONS)} />
+        <DesignPicker kind="rent" value={template} onChange={setTemplate} options={RENT_OPTIONS} />
         <Segmented<'2' | '3'>
           label="Receipts per page"
           value={form.perPage}
@@ -275,7 +273,7 @@ export function SalarySlip() {
       official="office"
       canPrint={Boolean(person.employee.trim()) && gross > 0 && net >= 0}>
       <Group title="Company & month" icon={<Building2 />} hint="Filled from your bill book business details." done={anyFilled(company.company)}>
-        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(SLIP_OPTIONS)} />
+        <DesignPicker kind="slip" value={template} onChange={setTemplate} options={SLIP_OPTIONS} />
         {template === 'twin' ? <p className="caption">Two half-page slips on one sheet: one for the employee, one for your file.</p> : null}
         <TextField label="Month" type="month" value={month} onChange={(value) => value && setMonth(value)} />
         <Field label="Company name" kind="name" required value={company.company} onChange={(value) => setCompany((current) => ({ ...current, company: value }))} placeholder="Sharma Traders Pvt Ltd" />
@@ -433,7 +431,7 @@ export function Certificate() {
             ))}
           </div>
         </div>
-        <ChoiceGrid value={template} onChange={setTemplate} options={designOptions(CERTIFICATE_OPTIONS)} />
+        <DesignPicker kind="certificate" value={template} onChange={setTemplate} options={CERTIFICATE_OPTIONS} />
       </Group>
       <Group title="Recipient" icon={<User />} hint="Who it is for, and why." done={anyFilled(form.recipient)}>
         <Field label="Presented to" kind="name" required value={form.recipient} onChange={(recipient) => set({ recipient })} placeholder="Priya Sharma" />

@@ -72,7 +72,7 @@
 .cx-empty-ico { width: 60px; height: 60px; border-radius: 19px; display: grid; place-items: center; background: var(--mint); color: var(--primary-text); }
 .cx-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
 .cx-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 650; font-size: 14px; background: var(--sx-glass-strong, var(--surface)); border: 1px solid var(--sx-hair, var(--border)); color: var(--text); }
-.cx-btn.is-green { background: var(--sx-green, var(--brand-gradient)); color: #fff; border-color: transparent; }
+.cx-btn.is-green { background: var(--brand-gradient); color: #fff; border-color: transparent; }
 
 @media (max-width: 640px) {
   .cx-hero { padding-top: 6px; }
@@ -89,4 +89,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cx-tile, .cx-squircle, .cx-pin { transition: none; }
+}
+
+@media (pointer: coarse) {
+  .cx-tabs button { height: 40px; }
+  .cx-pin { width: 40px; height: 40px; top: 6px; right: 6px; }
 }

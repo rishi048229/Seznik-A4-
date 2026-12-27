@@ -109,6 +109,7 @@ export function parseMe(value: unknown): MeResponse {
     email: typeof o.email === 'string' ? o.email : undefined,
     phone: typeof o.phone === 'string' ? o.phone : undefined,
     createdAt: Number.isFinite(Number(o.createdAt)) ? Number(o.createdAt) : undefined,
+    hasPassword: typeof o.hasPassword === 'boolean' ? o.hasPassword : undefined,
     usage: {
       items: Number(usage.items) || 0,
       bytes: Number(usage.bytes) || 0,

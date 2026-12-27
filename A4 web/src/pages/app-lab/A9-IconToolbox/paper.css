@@ -1,0 +1,89 @@
+/* Real A4 pages (595 x 842 pt) scaled into place. Black only, like a thermal print. Scoped to this direction. */
+.ap-a9 .pg-wrap { position: relative; overflow: hidden; background: #fff; flex: none; display: block; padding: 0; border: 0; margin: 0; }
+.ap-a9 .pg-btn { cursor: zoom-in; }
+.ap-a9 .pg { position: absolute; left: 0; top: 0; width: 595px; height: 842px; transform-origin: 0 0; background: #fff; color: #000; font-family: Switzer, Inter, system-ui, sans-serif; text-align: left; }
+.ap-a9 .pg b { font-weight: 700; border-radius: 3px; }
+.ap-a9 .pg .pg-blank { color: #777; font-weight: 400; }
+
+/* affidavit */
+.ap-a9 .pg-aff { padding: 56px 62px; font-family: 'Times New Roman', Times, Georgia, serif; font-size: 14px; line-height: 1.58; }
+.ap-a9 .pg-stamp { height: 150px; margin: -20px -10px 22px; border: 1.5px dashed #999; display: grid; place-items: center; color: #888; font-family: Switzer, Inter, sans-serif; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.ap-a9 .pg-aff h1 { margin: 0; text-align: center; font-size: 22px; letter-spacing: 0.18em; text-decoration: underline; text-underline-offset: 4px; }
+.ap-a9 .pg-aff h2 { margin: 16px 0 4px; text-align: center; font-size: 15px; letter-spacing: 0.12em; text-decoration: underline; }
+.ap-a9 .pg-sub { margin: 2px 0 14px; text-align: center; font-style: italic; }
+.ap-a9 .pg-aff p { margin: 0 0 8px; text-align: justify; }
+.ap-a9 .pg-aff ol { margin: 0 0 6px; padding-left: 22px; }
+.ap-a9 .pg-aff li { margin-bottom: 4px; text-align: justify; }
+.ap-a9 .pg-sign { display: grid; justify-items: end; margin: 18px 0 4px; font-weight: 700; letter-spacing: 0.08em; }
+.ap-a9 .pg-sign div { width: 150px; border-top: 1px solid #000; margin-bottom: 2px; }
+.ap-a9 .pg-aff footer { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-family: Switzer, Inter, sans-serif; font-size: 9px; color: #999; letter-spacing: 0.1em; text-transform: uppercase; }
+.ap-a9 .pg-noc h2 { margin: 26px 0 16px; }
+.ap-a9 .pg-noc p { margin-bottom: 14px; }
+.ap-a9 .pg-noc-r { text-align: right !important; }
+
+/* rent receipt: two slips */
+.ap-a9 .pg-rr { padding: 40px; display: grid; gap: 34px; }
+.ap-a9 .pg-rr-slip { border: 2px solid #000; border-radius: 10px; padding: 22px 26px; font-size: 14px; line-height: 1.6; }
+.ap-a9 .pg-rr-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+.ap-a9 .pg-rr-head strong { font-size: 22px; letter-spacing: 0.12em; }
+.ap-a9 .pg-rr-row { display: flex; justify-content: space-between; margin-top: 10px; font-weight: 600; }
+.ap-a9 .pg-rr-foot { display: flex; justify-content: space-between; align-items: end; margin-top: 22px; }
+.ap-a9 .pg-rr-rev { width: 80px; height: 80px; border: 1.5px dashed #000; display: grid; place-items: center; text-align: center; font-size: 11px; }
+.ap-a9 .pg-rr-sig { text-align: right; font-size: 12.5px; }
+.ap-a9 .pg-rr-sig div { width: 170px; border-top: 1px solid #000; margin: 0 0 4px auto; }
+
+/* certificate */
+.ap-a9 .pg-cert { padding: 34px; height: 100%; box-sizing: border-box; }
+.ap-a9 .pg-cert-in { height: 100%; box-sizing: border-box; border: 8px double #000; outline: 2px solid #000; outline-offset: 6px; padding: 70px 40px; text-align: center; display: grid; align-content: start; gap: 18px; font-family: Georgia, serif; }
+.ap-a9 .pg-cert-k { font-family: Switzer, sans-serif; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: 13px; }
+.ap-a9 .pg-cert h1 { margin: 20px 0 0; font-size: 44px; font-style: italic; }
+.ap-a9 .pg-cert h2 { margin: 0; font-size: 40px; border-bottom: 2px solid #000; padding-bottom: 6px; }
+.ap-a9 .pg-cert p { margin: 0; font-size: 17px; line-height: 1.6; }
+.ap-a9 .pg-cert-seal { margin: 40px auto 0; width: 110px; height: 110px; border-radius: 50%; border: 4px solid #000; display: grid; place-items: center; font-size: 54px; }
+.ap-a9 .pg-cert-sigs { display: flex; justify-content: space-between; margin-top: 90px; font-family: Switzer, sans-serif; font-weight: 600; }
+.ap-a9 .pg-cert-sigs span { border-top: 1.5px solid #000; padding-top: 6px; width: 150px; }
+
+/* worksheet */
+.ap-a9 .pg-ws { padding: 44px 50px; font-size: 18px; }
+.ap-a9 .pg-ws-top { display: flex; justify-content: space-between; font-size: 14px; border-bottom: 2px solid #000; padding-bottom: 10px; }
+.ap-a9 .pg-ws h1 { font-size: 30px; margin: 24px 0 26px; }
+.ap-a9 .pg-ws-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px 34px; font-size: 22px; font-weight: 600; }
+.ap-a9 .pg-ws-grid i { font-style: normal; font-weight: 400; margin-right: 6px; }
+.ap-a9 .pg-ws-grid u { display: inline-block; width: 70px; border-bottom: 2px solid #000; vertical-align: bottom; }
+.ap-a9 .pg-ws h2 { margin: 44px 0 8px; font-size: 22px; }
+.ap-a9 .pg-ws p { margin: 0; line-height: 1.5; }
+.ap-a9 .pg-ws-box { height: 150px; border: 2px dashed #000; border-radius: 12px; margin-top: 16px; }
+.ap-a9 .pg-ws-stars { margin-top: 20px; text-align: right; font-size: 34px; }
+
+/* tracing */
+.ap-a9 .pg-tr { padding: 40px 44px; }
+.ap-a9 .pg-tr h1 { font-size: 34px; margin: 0 0 22px; }
+.ap-a9 .pg-tr-row { display: flex; align-items: center; gap: 14px; height: 128px; border-top: 2px solid #000; border-bottom: 2px solid #000; margin-bottom: 18px; background: linear-gradient(transparent 49%, #bbb 49%, #bbb 51%, transparent 51%); }
+.ap-a9 .pg-tr-row b { font-size: 92px; width: 84px; text-align: center; line-height: 1; }
+.ap-a9 .pg-tr-row span { font-size: 92px; width: 72px; text-align: center; line-height: 1; color: transparent; -webkit-text-stroke: 2px #000; font-weight: 300; opacity: 0.55; }
+
+/* timetable */
+.ap-a9 .pg-tt { padding: 50px 40px; }
+.ap-a9 .pg-tt h1 { font-size: 30px; margin: 0 0 24px; text-align: center; }
+.ap-a9 .pg-tt table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ap-a9 .pg-tt th, .ap-a9 .pg-tt td { border: 2px solid #000; height: 82px; text-align: center; }
+.ap-a9 .pg-tt thead th { height: 44px; }
+.ap-a9 .pg-tt p { text-align: center; margin-top: 18px; font-size: 14px; }
+
+/* visiting cards sheet */
+.ap-a9 .pg-vc { padding: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ap-a9 .pg-vc div { border: 1.5px dashed #000; height: 140px; padding: 20px; display: grid; align-content: center; gap: 4px; box-sizing: border-box; }
+.ap-a9 .pg-vc strong { font-size: 20px; }
+.ap-a9 .pg-vc span { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.ap-a9 .pg-vc small { font-size: 12px; }
+
+/* labels */
+.ap-a9 .pg-lb { padding: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ap-a9 .pg-lb div { border: 2px solid #000; border-radius: 12px; height: 118px; padding: 18px; display: grid; align-content: center; gap: 6px; box-sizing: border-box; }
+.ap-a9 .pg-lb strong { font-size: 22px; }
+.ap-a9 .pg-lb span { font-size: 14px; }
+
+/* colouring */
+.ap-a9 .pg-col { padding: 50px; text-align: center; }
+.ap-a9 .pg-col h1 { font-size: 36px; margin: 0 0 30px; }
+.ap-a9 .pg-col svg { width: 100%; }

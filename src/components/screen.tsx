@@ -12,8 +12,12 @@ import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Colors, Glass, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
 
 /** Lets a part of the page (the form section jump bar) bring another part into view. */
-type ScreenScroll = { scrollToView: (view: ViewInstance | null) => void };
-const ScreenScrollContext = createContext<ScreenScroll>({ scrollToView: () => undefined });
+type ScreenScroll = {
+  scrollToView: (view: ViewInstance | null) => void;
+  /** Hold the page still while a finger draws on it (signature pad, PDF pen). */
+  holdScroll: (hold: boolean) => void;
+};
+const ScreenScrollContext = createContext<ScreenScroll>({ scrollToView: () => undefined, holdScroll: () => undefined });
 export function useScreenScroll() {
   return use(ScreenScrollContext);
 }
@@ -51,7 +55,10 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
+  /** Height of the pinned footer: it sits on top of the keyboard, so a field must clear it too. */
+  const footerHeight = useRef(0);
   const [keyboard, setKeyboard] = useState(0);
+  const [held, setHeld] = useState(false);
 
   // The window does not resize for the keyboard (edge-to-edge), so lift the screen by its height
   // and scroll the field being typed in back into view.
@@ -62,7 +69,7 @@ export function Screen({
       const field = TextInput.State.currentlyFocusedInput?.();
       if (!field || !scrollRef.current) return;
       field.measureInWindow((_x, y, _w, h) => {
-        const visibleBottom = Dimensions.get('window').height - height - 24;
+        const visibleBottom = Dimensions.get('window').height - height - footerHeight.current - 24;
         const overlap = y + h - visibleBottom;
         if (overlap > 0) scrollRef.current?.scrollTo({ y: scrollY.current + overlap, animated: true });
       });
@@ -100,11 +107,11 @@ export function Screen({
                 {eyebrow}
               </ThemedText>
             ) : null}
-            <ThemedText type="heading" accessibilityRole="header">
+            <ThemedText type="heading" accessibilityRole="header" numberOfLines={2}>
               {title}
             </ThemedText>
             {subtitle ? (
-              <ThemedText type="small" themeColor="textSecondary">
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={3}>
                 {subtitle}
               </ThemedText>
             ) : null}
@@ -113,7 +120,7 @@ export function Screen({
         </View>
       ) : null}
       <ScreenErrorBoundary>
-        <ScreenScrollContext value={{ scrollToView }}>{children}</ScreenScrollContext>
+        <ScreenScrollContext value={{ scrollToView, holdScroll: setHeld }}>{children}</ScreenScrollContext>
       </ScreenErrorBoundary>
     </FadeIn>
   );
@@ -123,6 +130,7 @@ export function Screen({
   const body = scroll ? (
     <ScrollView
       ref={scrollRef}
+      scrollEnabled={!held}
       style={styles.scroll}
       contentContainerStyle={{ paddingBottom, flexGrow: 1 }}
       onScroll={(event) => {
@@ -147,7 +155,12 @@ export function Screen({
       {/* Content scrolls under the status bar otherwise: keep the clock and battery on solid ground. */}
       <View pointerEvents="none" style={[styles.statusStrip, { height: insets.top }]} />
       {footer ? (
-        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footer}>
+        <SafeAreaView
+          edges={['bottom', 'left', 'right']}
+          style={styles.footer}
+          onLayout={(event) => {
+            footerHeight.current = event.nativeEvent.layout.height;
+          }}>
           <View style={styles.footerInner}>{footer}</View>
         </SafeAreaView>
       ) : null}

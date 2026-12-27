@@ -1,9 +1,9 @@
-import { ImageFormat, PaintStyle, Skia, StrokeCap, StrokeJoin } from '@shopify/react-native-skia';
+import { FontWeight, ImageFormat, PaintStyle, Skia, StrokeCap, StrokeJoin } from '@shopify/react-native-skia';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { shareBridge } from 'thermal-printer';
 
-import type { PdfImage } from '@/lib/convert/pdf-tools';
+import type { PdfImage, TextRaster } from '@/lib/convert/pdf-tools';
 
 /**
  * Files for the phone's PDF & Convert tools: reading picked files, writing results to the cache, HTML → PDF
@@ -27,7 +27,7 @@ let seq = 0;
 
 /** A safe file name: letters, numbers, spaces, dashes. */
 export function safeName(name: string, ext = 'pdf') {
-  const base = name.replace(/\.[^./\\]+$/, '').replace(/[^\p{L}\p{N} _.-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'document';
+  const base = name.replace(/\.[^./\\]+$/, '').replace(/[^\p{L}\p{M}\p{N} _.-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'document';
   return `${base}.${ext}`;
 }
 
@@ -166,6 +166,35 @@ export function toBase64(bytes: Uint8Array) {
   }
   return out;
 }
+
+/**
+ * Words the PDF fonts cannot write (Hindi and other scripts), drawn by Skia with the phone's own fonts at 4 px per
+ * point. Same box as the website's canvasTextRaster: 1.3 lines high, baseline at 78 percent.
+ */
+export const skiaTextRaster: TextRaster = async (text, style) => {
+  const k = 4;
+  const builder = Skia.ParagraphBuilder.Make({ maxLines: 1 });
+  builder.pushStyle({
+    color: Skia.Color(style.color),
+    fontFamilies: ['sans-serif'],
+    fontSize: style.sizePt * k,
+    fontStyle: { weight: style.bold ? FontWeight.Bold : FontWeight.Normal },
+  });
+  builder.addText(text);
+  builder.pop();
+  const paragraph = builder.build();
+  paragraph.layout(100_000);
+  const line = paragraph.getLineMetrics()[0];
+  const w = Math.max(1, Math.ceil(line?.width ?? paragraph.getLongestLine()) + 2);
+  const h = Math.max(1, Math.ceil(style.sizePt * k * 1.3));
+  const surface = Skia.Surface.MakeOffscreen(w, h) ?? Skia.Surface.Make(w, h);
+  if (!surface) return null;
+  surface.getCanvas().clear(Skia.Color('transparent'));
+  paragraph.paint(surface.getCanvas(), 1, Math.round(h * 0.78) - (line?.baseline ?? h * 0.78));
+  surface.flush();
+  const png = surface.makeImageSnapshot().encodeToBytes(ImageFormat.PNG, 100);
+  return png?.length ? { png, widthPt: w / k, heightPt: h / k } : null;
+};
 
 /** A signature drawn on the pad (SVG paths in a 300×120 box) as a cropped transparent PNG data URI. */
 export function signatureDataUri(strokes: string[], color: string): { src: string; width: number; height: number } | null {

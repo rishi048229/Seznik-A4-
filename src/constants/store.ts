@@ -5,10 +5,17 @@ import type { AppIconName } from '@/components/app-icon';
  *
  * EDIT HERE before release:
  * - STORE_WHATSAPP: the business WhatsApp number with country code, digits only (e.g. '919876543210').
- *   While it is empty, "Order on WhatsApp" opens WhatsApp with the order text and lets the person pick the chat.
+ *   While it is empty the "Order on WhatsApp" button is hidden; the cart offers STORE_EMAIL, or the
+ *   website's shop (EXPO_PUBLIC_WEBSITE_URL + /store), instead.
+ * - STORE_EMAIL: where orders go by email (also settable with EXPO_PUBLIC_STORE_EMAIL at build time).
  * - Prices below are sample prices in rupees. `mrp` is optional and shows as a struck-through price.
  */
 export const STORE_WHATSAPP = '';
+
+export const STORE_EMAIL: string = (process.env.EXPO_PUBLIC_STORE_EMAIL ?? '').trim();
+
+/** True once a real shop number is set: only then does the shop talk about WhatsApp. */
+export const ORDERS_ON_WHATSAPP = /^\d{10,15}$/.test(STORE_WHATSAPP);
 
 /** Orders at or above this total ship free; below it, DELIVERY_FEE is added. */
 export const FREE_DELIVERY_FROM = 499;

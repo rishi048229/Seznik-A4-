@@ -1,8 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
-import { A4_MM } from '@/lib/documents/html';
-import { rasterPagesToPdf, type TextRaster } from '@/lib/convert/pdf-tools';
-import { MODELS, type PrinterModel } from '~/lib/printer/protocol';
+import { type TextRaster } from '@/lib/convert/pdf-tools';
+import { MODELS } from '~/lib/printer/protocol';
 
 /**
  * Browser helpers for the PDF tools: pdf.js (Apache-2.0, already used by the site; loaded only here) to draw
@@ -90,25 +89,164 @@ export const canvasTextRaster: TextRaster = async (text, style) => {
   return { png, widthPt: width / k, heightPt: height / k };
 };
 
-/** A model that is really "A4 at 12 dots per mm" (305 dpi): sharp enough for a downloaded PDF. */
-const HI_RES: PrinterModel = { ...MODELS.A80, dotsPerMm: 12, pageWidthDots: A4_MM.width * 12 };
+/** Pictures in a converted PDF: 8 dots per mm (203 dpi, the Seznik print head's own resolution). */
+const SHEET_DOTS_PER_MM = 8;
+const PT_PER_MM = 72 / 25.4;
+
+/** Whether a page picture has any ink at all (a page of only text needs no picture). */
+function hasInk(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return true;
+  // A band at a time keeps memory flat; any non-white dot means the page needs its picture.
+  const band = 256;
+  for (let y = 0; y < canvas.height; y += band) {
+    const { data } = ctx.getImageData(0, y, canvas.width, Math.min(band, canvas.height - y));
+    for (let i = 0; i < data.length; i += 4) if (data[i] < 250 || data[i + 1] < 250 || data[i + 2] < 250) return true;
+  }
+  return false;
+}
 
 /**
- * HTML → a PDF file, laid out exactly like Print on Seznik (same page breaks). The pages are images
- * (305 dpi), so the text is not selectable; "Save with sharp text" (the print dialog) gives a text PDF.
+ * The image data of an 8-bit, non-interlaced RGB or grey PNG (what the browser writes for an opaque canvas).
+ * Its compressed rows can go into a PDF unchanged (Flate with PNG predictors), skipping pdf-lib's slow
+ * decode and re-compress. null for any other PNG.
+ */
+export function pngParts(png: Uint8Array): { width: number; height: number; colors: 1 | 3; data: Uint8Array } | null {
+  const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (png.length < 33 || SIG.some((b, i) => png[i] !== b)) return null;
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let width = 0;
+  let height = 0;
+  let colors: 1 | 3 | 0 = 0;
+  const idat: Uint8Array[] = [];
+  for (let at = 8; at + 8 <= png.length; ) {
+    const length = view.getUint32(at);
+    const type = String.fromCharCode(png[at + 4], png[at + 5], png[at + 6], png[at + 7]);
+    const body = png.subarray(at + 8, at + 8 + length);
+    if (type === 'IHDR') {
+      width = view.getUint32(at + 8);
+      height = view.getUint32(at + 12);
+      const depth = body[8];
+      const colorType = body[9];
+      const interlace = body[12];
+      if (depth !== 8 || interlace !== 0 || (colorType !== 2 && colorType !== 0)) return null;
+      colors = colorType === 2 ? 3 : 1;
+    } else if (type === 'PLTE' || type === 'tRNS') {
+      return null;
+    } else if (type === 'IDAT') {
+      idat.push(body);
+    } else if (type === 'IEND') {
+      break;
+    }
+    at += 12 + length;
+  }
+  if (!width || !height || !colors || !idat.length) return null;
+  const data = new Uint8Array(idat.reduce((n, d) => n + d.length, 0));
+  let off = 0;
+  for (const d of idat) {
+    data.set(d, off);
+    off += d.length;
+  }
+  return { width, height, colors, data };
+}
+
+/**
+ * HTML → a PDF file, laid out exactly like Print on Seznik (same page breaks, sideways pages for documents
+ * that ask for them, wide content scaled to fit). The words are real PDF text (selectable, searchable, sharp
+ * at any zoom) set in the standard PDF fonts at the browser's positions; what those fonts cannot write
+ * (Hindi and other scripts), lines, shading and pictures are a 203 dpi picture behind the text, left out
+ * where a page has none.
  */
 export async function htmlToPdfBytes(html: string, onPage?: (done: number, total: number) => void, title?: string) {
-  const { htmlPages } = await import('~/lib/printer/render');
-  const pages = await htmlPages(html, HI_RES);
+  const [{ htmlPages }, lib] = await Promise.all([import('~/lib/printer/render'), import('pdf-lib')]);
+  const { PDFDocument, StandardFonts, pushGraphicsState, popGraphicsState, beginText, endText, setFontAndSize, setTextMatrix, setFillingRgbColor, showText, concatTransformationMatrix, drawObject } = lib;
+  const doc = await PDFDocument.create();
+  doc.setProducer('Seznik A4');
+  doc.setCreator('Seznik A4');
+  if (title) doc.setTitle(title);
+  const FONTS = {
+    sans: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique, StandardFonts.HelveticaBoldOblique],
+    serif: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic],
+    mono: [StandardFonts.Courier, StandardFonts.CourierBold, StandardFonts.CourierOblique, StandardFonts.CourierBoldOblique],
+  } as const;
+  const fonts = new Map<string, Awaited<ReturnType<typeof doc.embedFont>>>();
+  const font = async (family: keyof typeof FONTS, bold: boolean, italic: boolean) => {
+    const key = `${family}${bold ? 'b' : ''}${italic ? 'i' : ''}`;
+    let f = fonts.get(key);
+    if (!f) fonts.set(key, (f = await doc.embedFont(FONTS[family][(bold ? 1 : 0) + (italic ? 2 : 0)])));
+    return f;
+  };
+  // Every standard font writes the same characters (WinAnsi): what Helvetica can encode, they all can.
+  const probe = await font('sans', false, false);
+  const writable = (text: string) => {
+    try {
+      probe.encodeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const pages = await htmlPages(html, MODELS.A80, { vector: writable });
   try {
-    const out: { jpeg: Uint8Array; widthPt: number; heightPt: number }[] = [];
+    const widthPt = pages.paper.width * PT_PER_MM;
+    const heightPt = pages.paper.height * PT_PER_MM;
     for (let i = 0; i < pages.count; i += 1) {
-      const canvas = await pages.render(i);
-      out.push({ jpeg: await canvasBytes(canvas, 'image/jpeg', 0.9), widthPt: (A4_MM.width * 72) / 25.4, heightPt: (A4_MM.height * 72) / 25.4 });
+      const page = doc.addPage([widthPt, heightPt]);
+      const canvas = await pages.renderSheet(i, SHEET_DOTS_PER_MM);
+      if (hasInk(canvas)) {
+        // Lines and flat shading are smaller as PNG; a page with photos is tried as JPEG too, keeping the smaller.
+        const png = await canvasBytes(canvas, 'image/png');
+        const jpeg = png.length > 160_000 ? await canvasBytes(canvas, 'image/jpeg', 0.85) : null;
+        const parts = !jpeg || png.length <= jpeg.length * 1.1 ? pngParts(png) : null;
+        if (parts) {
+          const ref = doc.context.register(
+            doc.context.stream(parts.data, {
+              Type: 'XObject',
+              Subtype: 'Image',
+              Width: parts.width,
+              Height: parts.height,
+              ColorSpace: parts.colors === 3 ? 'DeviceRGB' : 'DeviceGray',
+              BitsPerComponent: 8,
+              Filter: 'FlateDecode',
+              DecodeParms: { Predictor: 15, Colors: parts.colors, BitsPerComponent: 8, Columns: parts.width },
+            })
+          );
+          const name = page.node.newXObject('Im', ref);
+          page.pushOperators(pushGraphicsState(), concatTransformationMatrix(widthPt, 0, 0, heightPt, 0, 0), drawObject(name), popGraphicsState());
+        } else {
+          const image = jpeg && (png.length > jpeg.length * 1.1) ? await doc.embedJpg(jpeg) : await doc.embedPng(png);
+          page.drawImage(image, { x: 0, y: 0, width: widthPt, height: heightPt });
+        }
+      }
       canvas.width = canvas.height = 0;
+      const runs = pages.textRuns(i);
+      if (runs.length) {
+        const ops = [pushGraphicsState(), beginText()];
+        const names = new Map<string, string>();
+        for (const run of runs) {
+          const f = await font(run.family, run.bold, run.italic);
+          let name = names.get(f.name);
+          if (!name) {
+            name = page.node.newFontDictionary(f.name, f.ref).asString().replace(/^\//, '');
+            names.set(f.name, name);
+          }
+          const size = run.size * PT_PER_MM;
+          const natural = f.widthOfTextAtSize(run.text, size);
+          const k = natural > 0 ? Math.min(3, Math.max(0.3, (run.width * PT_PER_MM) / natural)) : 1;
+          ops.push(
+            setFillingRgbColor(run.color[0] / 255, run.color[1] / 255, run.color[2] / 255),
+            setFontAndSize(name, size),
+            setTextMatrix(k, 0, 0, 1, run.x * PT_PER_MM, heightPt - run.baseline * PT_PER_MM),
+            showText(f.encodeText(run.text))
+          );
+        }
+        ops.push(endText(), popGraphicsState());
+        page.pushOperators(...ops);
+      }
       onPage?.(i + 1, pages.count);
     }
-    return { bytes: await rasterPagesToPdf(out, title), pageCount: out.length };
+    return { bytes: await doc.save({ useObjectStreams: true }), pageCount: pages.count };
   } finally {
     pages.dispose();
   }

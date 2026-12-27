@@ -1,4 +1,4 @@
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
@@ -6,7 +6,7 @@ import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-rea
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
-import { FormField } from '@/components/form';
+import { FormField, NumberField } from '@/components/form';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -38,7 +38,6 @@ const num = (value: string) => {
   const n = Number.parseFloat(value.replace(/[^\d.]/g, ''));
   return Number.isFinite(n) ? n : 0;
 };
-const text = (n: number) => (n ? String(n) : '');
 
 /**
  * Clients & sessions: one record per session (client, design, placement, size, date, price, notes), saved on
@@ -53,6 +52,36 @@ export default function ClientsScreen() {
     params.name ? newSession({ designId: params.design, designName: params.name, widthCm: num(params.cm ?? '') }) : null
   );
   const [studio, setStudio] = useState<StudioProfile | null>(null);
+  /** What the open form started from, to tell whether something typed would be lost. */
+  const [opened, setOpened] = useState('');
+
+  function edit(session: TattooSession) {
+    setEditing(session);
+    setOpened(JSON.stringify(session));
+  }
+
+  function editStudio() {
+    setStudio(data.studio);
+    setOpened(JSON.stringify(data.studio));
+  }
+
+  function closeForm() {
+    const form = studio ?? editing;
+    const close = () => {
+      setEditing(null);
+      setStudio(null);
+    };
+    if (!form || JSON.stringify(form) === opened) {
+      close();
+      return;
+    }
+    void confirm({ title: 'Discard your changes?', message: 'What you typed is not saved yet.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', tone: 'danger' }).then((yes) => {
+      if (yes) close();
+    });
+  }
+
+  // Both forms are part of this screen: Back closes the form (asking first) instead of leaving with the typing lost.
+  usePreventRemove(Boolean(editing || studio), closeForm);
 
   const words = query.trim().toLowerCase();
   const visible = data.items.filter(
@@ -82,18 +111,34 @@ export default function ClientsScreen() {
   async function remove(session: TattooSession) {
     const yes = await confirm({ title: 'Delete this session?', message: `${session.client} · ${formatDate(session.date)}`, confirmLabel: 'Delete', tone: 'danger' });
     if (!yes) return;
-    await update((current) => removeSession(current, session.id));
-    setEditing(null);
+    try {
+      await update((current) => removeSession(current, session.id));
+      setEditing(null);
+    } catch (error) {
+      showError('Could not delete the session', error, 'Try again.');
+    }
   }
 
   async function saveStudio() {
     if (!studio) return;
-    await update((current) => ({ ...current, studio }));
-    setStudio(null);
-    toast({ message: 'Studio details saved', tone: 'success' });
+    try {
+      await update((current) => ({ ...current, studio }));
+      setStudio(null);
+      toast({ message: 'Studio details saved', tone: 'success' });
+    } catch (error) {
+      showError('Could not save the studio details', error, 'Try again.');
+    }
   }
 
-  function papers(session: TattooSession, doc: 'consent' | 'appointment' | 'estimate') {
+  async function papers(session: TattooSession, doc: 'consent' | 'appointment' | 'estimate') {
+    // The papers read the saved record: save what is on screen first, so the print matches it.
+    try {
+      await update((current) => upsertSession(current, session));
+      setOpened(JSON.stringify(session));
+    } catch (error) {
+      showError('Could not save the session', error, 'Try again.');
+      return;
+    }
     router.push(`/tattoo/papers?session=${session.id}&doc=${doc}` as Href);
   }
 
@@ -108,10 +153,10 @@ export default function ClientsScreen() {
           <FormField label="Artist" value={studio.artist} onChangeText={(artist) => setStudio({ ...studio, artist })} kind="name" />
           <FormField label="Phone" value={studio.phone} onChangeText={(phone) => setStudio({ ...studio, phone })} kind="phone" />
           <FormField label="Address" value={studio.address} onChangeText={(address) => setStudio({ ...studio, address })} kind="multiline" />
-          <FormField
+          <NumberField
             label="Hourly rate (₹)"
-            value={text(studio.hourlyRate)}
-            onChangeText={(value) => setStudio({ ...studio, hourlyRate: num(value) })}
+            value={studio.hourlyRate}
+            onChange={(hourlyRate) => setStudio({ ...studio, hourlyRate })}
             kind="currency"
             hint="Fills in estimates"
           />
@@ -131,7 +176,7 @@ export default function ClientsScreen() {
         backdrop="flat"
         footer={
           <View style={styles.footer}>
-            <PrimaryButton label="Cancel" variant="ghost" onPress={() => setEditing(null)} style={styles.cancel} />
+            <PrimaryButton label="Cancel" variant="ghost" onPress={closeForm} style={styles.cancel} />
             <PrimaryButton label="Save session" icon="checkmark-circle" onPress={() => void save()} style={styles.flex} />
           </View>
         }>
@@ -162,12 +207,12 @@ export default function ClientsScreen() {
             </ScrollView>
           </SettingGroup>
           <View style={styles.row}>
-            <FormField label="Width (cm)" value={text(editing.widthCm)} onChangeText={(value) => set('widthCm', num(value))} kind="decimal" style={styles.flex} />
-            <FormField label="Height (cm)" value={text(editing.heightCm)} onChangeText={(value) => set('heightCm', num(value))} kind="decimal" style={styles.flex} />
+            <NumberField label="Width (cm)" value={editing.widthCm} onChange={(value) => set('widthCm', value)} style={styles.flex} />
+            <NumberField label="Height (cm)" value={editing.heightCm} onChange={(value) => set('heightCm', value)} style={styles.flex} />
           </View>
           <View style={styles.row}>
-            <FormField label="Price (₹)" value={text(editing.price)} onChangeText={(value) => set('price', num(value))} kind="currency" style={styles.flex} />
-            <FormField label="Deposit (₹)" value={text(editing.deposit)} onChangeText={(value) => set('deposit', num(value))} kind="currency" style={styles.flex} />
+            <NumberField label="Price (₹)" value={editing.price} onChange={(value) => set('price', value)} kind="currency" style={styles.flex} />
+            <NumberField label="Deposit (₹)" value={editing.deposit} onChange={(value) => set('deposit', value)} kind="currency" style={styles.flex} />
           </View>
           <ToggleRow title="Consent form signed" hint="Tick once the signed form is in your file" icon="document-text" value={editing.consentSigned} onChange={(value) => set('consentSigned', value)} />
           <FormField label="Notes" value={editing.notes} onChangeText={(value) => set('notes', value)} kind="multiline" placeholder="Needle, ink, skin reaction, touch-up date…" />
@@ -177,9 +222,9 @@ export default function ClientsScreen() {
           <View style={controlStyles.card}>
             <ThemedText type="subheading">Print for this session</ThemedText>
             <View style={styles.paperRow}>
-              <PaperButton icon="create" label="Consent" onPress={() => papers(editing, 'consent')} />
-              <PaperButton icon="calendar" label="Appointment" onPress={() => papers(editing, 'appointment')} />
-              <PaperButton icon="calculator" label="Estimate" onPress={() => papers(editing, 'estimate')} />
+              <PaperButton icon="create" label="Consent" onPress={() => void papers(editing, 'consent')} />
+              <PaperButton icon="calendar" label="Appointment" onPress={() => void papers(editing, 'appointment')} />
+              <PaperButton icon="calculator" label="Estimate" onPress={() => void papers(editing, 'estimate')} />
             </View>
             <PrimaryButton label="Delete session" icon="trash" variant="danger" onPress={() => void remove(editing)} />
           </View>
@@ -207,13 +252,13 @@ export default function ClientsScreen() {
       eyebrow="Tattoo studio"
       tabBar={false}
       backdrop="flat"
-      footer={<PrimaryButton label="New session" icon="add-circle" onPress={() => setEditing(newSession())} />}>
+      footer={<PrimaryButton label="New session" icon="add-circle" onPress={() => edit(newSession())} />}>
       <InkHero
         eyebrow="Your book"
         title={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'}`}
         body={`${upcoming} booked · saved on this phone and synced when cloud sync is on.`}
         right={
-          <AnimatedPressable accessibilityLabel="Studio details" onPress={() => setStudio(data.studio)} style={styles.studioButton}>
+          <AnimatedPressable accessibilityLabel="Studio details" onPress={editStudio} style={styles.studioButton}>
             <AppIcon name="storefront" size={22} color={Ink.purple} />
             <ThemedText type="caption" style={{ color: Ink.text }}>
               Studio
@@ -243,10 +288,12 @@ export default function ClientsScreen() {
       ) : (
         visible.map((item, index) => (
           <Animated.View key={item.id} entering={index < 8 ? FadeInDown.delay(index * 40).duration(220) : FadeIn} layout={LinearTransition.duration(200)}>
-            <AnimatedPressable accessibilityLabel={`${item.client}, ${formatDate(item.date)}`} onPress={() => setEditing(item)} style={styles.session}>
+            <AnimatedPressable accessibilityLabel={`${item.client}, ${formatDate(item.date)}`} onPress={() => edit(item)} style={styles.session}>
               <View style={[styles.statusDot, item.status === 'done' ? styles.done : item.status === 'touch-up' ? styles.touch : styles.booked]} />
               <View style={styles.flex}>
-                <ThemedText type="smallBold">{item.client || 'Client'}</ThemedText>
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {item.client || 'Client'}
+                </ThemedText>
                 <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
                   {formatDate(item.date)}
                   {item.time ? ` · ${item.time}` : ''} · {item.designName || 'Tattoo'}

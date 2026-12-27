@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as Print from 'expo-print';
-import { type Href, router } from 'expo-router';
+import { type Href, router, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
@@ -11,6 +11,7 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
 import { LevelPicker, Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
+import { PaperPicker } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -18,6 +19,8 @@ import { useThermalNotice } from '@/components/thermal-notice';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { getPreview } from '@/lib/preview-session';
 import { printer } from '@/lib/printer';
+import { usePaperSetup } from '@/lib/printer/paper-store';
+import type { PaperSetup } from '@/lib/printer/paper';
 import {
   CONTENT_OPTIONS,
   FEED_OPTIONS,
@@ -26,6 +29,8 @@ import {
   QUALITY_OPTIONS,
   loadPrintSettings,
   nativePrintOptions,
+  pagesInRange,
+  printedPageMm,
   savePrintSettings,
   settingsGroup,
   type PrintSettings,
@@ -36,6 +41,7 @@ import { isPrintableFile } from '@/lib/printer/thermal-driver';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
 import {
   addPrintProgressListener,
+  isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
   type DocumentInfo,
@@ -68,8 +74,13 @@ export default function PreviewScreen() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [more, setMore] = useState(false);
-  const [printing, setPrinting] = useState<{ page: number; total: number } | null>(null);
+  const [printing, setPrinting] = useState<{ page: number; total: number; waiting?: boolean } | null>(null);
+  const [stopping, setStopping] = useState(false);
+  /** Set at once on tap, before the notice and before the button is redrawn: two taps must not print twice. */
+  const busy = useRef(false);
+  const navigation = useNavigation();
   const status = usePrinterStatus();
+  const paper = usePaperSetup();
   const notice = useThermalNotice();
   const native = isThermalPrinterAvailable();
   const renderToken = useRef(0);
@@ -121,7 +132,7 @@ export default function PreviewScreen() {
 
   // Redraw the dots preview whenever something that changes the printed look changes.
   const look = settings
-    ? `${settings.mirrored}|${settings.orientation}|${settings.content}|${settings.contrast}|${page}`
+    ? `${settings.mirrored}|${settings.orientation}|${settings.content}|${settings.contrast}|${page}|${settings.paper}|${settings.paper === 'roll' ? JSON.stringify(paper) : ''}`
     : '';
   useEffect(() => {
     if (!native || !fileUri || !settings || !isPrintableFile(fileUri)) return;
@@ -129,7 +140,7 @@ export default function PreviewScreen() {
     const timer = setTimeout(() => {
       setRendering(true);
       thermalPrinter
-        .renderPreview(fileUri, page, nativePrintOptions(settings))
+        .renderPreview(fileUri, page, { ...nativePrintOptions(settings), fitPage: true })
         .then((image) => {
           if (token !== renderToken.current) return;
           setPreview(image);
@@ -148,18 +159,19 @@ export default function PreviewScreen() {
 
   useEffect(() => {
     const subscription = addPrintProgressListener((progress) => {
-      setPrinting(progress.done ? null : { page: progress.page, total: progress.total });
+      setPrinting(progress.done ? null : { page: progress.page, total: progress.total, waiting: progress.waiting });
     });
     return () => subscription.remove();
   }, []);
 
   const pageCount = info?.pageCount ?? preview?.pageCount ?? 1;
   const selectedPages = useMemo(
-    () => (settings ? countPages(pageCount, settings.pageRange) : pageCount),
+    () => (settings ? pagesInRange(pageCount, settings.pageRange).length : pageCount),
     [pageCount, settings]
   );
 
-  if (!payload) {
+  // Nothing was picked, or it came with neither a file nor a page: there is nothing to wait for.
+  if (!payload || (!payload.uri && !payload.html)) {
     return (
       <Screen title="Print preview" tabBar={false} backdrop="flat">
         <EmptyState icon="document-text" title="Nothing to print yet" message="Pick a file, a photo or a tattoo first." />
@@ -178,16 +190,35 @@ export default function PreviewScreen() {
   }
 
   async function printNow() {
-    if (!payload || !settings || printing) return;
+    if (!payload || !settings || printing || busy.current) return;
+    if (!fileUri && previewError) {
+      Alert.alert('Nothing to print', `This page could not be prepared. ${previewError}`, [
+        { text: 'Stay here', style: 'cancel' },
+        { text: 'Go back', onPress: () => router.back() },
+      ]);
+      return;
+    }
     if (!fileUri) {
       Alert.alert('One moment', 'The page is still being prepared. Try again in a second.');
       return;
     }
+    if (!selectedPages) {
+      Alert.alert('No pages to print', `This file has ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}. Check the pages you typed.`);
+      return;
+    }
+    busy.current = true;
     // Official papers (and the very first print) get the "thermal prints fade" notice first.
-    if (!(await notice.ask(payload.official, payload.officialMeta))) return;
+    const agreed = await notice.ask(payload.official, payload.officialMeta).catch(() => false);
+    if (!agreed) {
+      busy.current = false;
+      return;
+    }
+    setStopping(false);
     setPrinting({ page: 0, total: selectedPages });
+    // Remembered under what it was printed as, so tattoo paper picked once does not become the default for bills.
+    void savePrintSettings(preset, settings).catch(() => undefined);
+    let failure: unknown = null;
     try {
-      await savePrintSettings(group, settings);
       await printer.print(
         {
           id: `job-${Date.now()}`,
@@ -203,9 +234,20 @@ export default function PreviewScreen() {
         },
         settings
       );
-      Alert.alert('Printed', `${payload.title} is done. Tear it off gently.`);
-      router.back();
     } catch (error) {
+      failure = error ?? new Error('Try again.');
+    }
+    busy.current = false;
+    setPrinting(null);
+    setStopping(false);
+    if (failure === null) {
+      Alert.alert('Printed', `${payload.title} is done. Tear it off gently.`);
+      // The header's back button works while printing: only close this screen if it is still the one showing.
+      if (navigation.isFocused()) router.back();
+    } else if (isPrintStopped(failure)) {
+      Alert.alert('Printing stopped', 'The rest was not printed.');
+    } else {
+      const error = failure;
       const message = error instanceof Error ? error.message : 'Try again.';
       showError(
         'Could not print',
@@ -218,19 +260,25 @@ export default function PreviewScreen() {
             ]
           : undefined
       );
-    } finally {
-      setPrinting(null);
     }
+  }
+
+  function stopPrinting() {
+    if (thermalPrinter.cancelPrint()) setStopping(true);
+    else Alert.alert('Cannot stop now', 'Nothing more is waiting to print, or the app needs an update to stop a print.');
   }
 
   const battery = batteryLabel(status.info);
   const lowBattery = battery?.endsWith('%') && Number.parseInt(battery, 10) <= 15;
-  const paperMm = settings ? estimatePaperMm(info, settings, selectedPages) : 0;
+  const paperMm = settings ? estimatePaperMm(info, settings, paper, selectedPages) : 0;
+  const onSheets = settings?.paper === 'roll' && paper.kind === 'sheet';
+  const sheetCount = settings ? selectedPages * settings.copies : 0;
   const summary = settings
     ? [
         `${settings.copies} ${settings.copies === 1 ? 'copy' : 'copies'}`,
         `${selectedPages} ${selectedPages === 1 ? 'page' : 'pages'}`,
         QUALITY_OPTIONS.find((option) => option.value === settings.quality)?.label,
+        onSheets && sheetCount ? `${sheetCount} A4 ${sheetCount === 1 ? 'sheet' : 'sheets'}` : null,
         paperMm ? `about ${(paperMm / 10).toFixed(0)} cm of paper` : null,
       ]
         .filter(Boolean)
@@ -247,7 +295,9 @@ export default function PreviewScreen() {
       <PrimaryButton
         label={
           printing
-            ? printing.page > 0
+            ? printing.waiting
+              ? `Put in A4 sheet ${printing.page} of ${printing.total}`
+              : printing.page > 0
               ? `Printing page ${printing.page} of ${printing.total}…`
               : 'Getting ready…'
             : status.connected
@@ -259,6 +309,15 @@ export default function PreviewScreen() {
         disabled={!settings || Boolean(printing)}
         onPress={() => (status.connected ? void printNow() : router.push('/connect' as Href))}
       />
+      {printing && settings && (printing.total > 1 || settings.copies > 1 || printing.waiting) ? (
+        <PrimaryButton
+          label={printing.waiting ? 'Stop printing' : stopping ? 'Stopping after this page…' : 'Stop after this page'}
+          variant="secondary"
+          compact
+          disabled={stopping}
+          onPress={stopPrinting}
+        />
+      ) : null}
     </>
   );
 
@@ -290,7 +349,7 @@ export default function PreviewScreen() {
             </Animated.View>
           ) : !native ? (
             <FallbackPreview uri={payload.uri} html={payload.html} mimeType={payload.mimeType} />
-          ) : (
+          ) : previewError ? null : (
             <View style={styles.paperLoading}>
               <ActivityIndicator color={Colors.light.primaryInk} />
             </View>
@@ -325,6 +384,7 @@ export default function PreviewScreen() {
               note={preset === 'tattoo' ? 'Mirrored so it reads right on skin. Uses tattoo paper mode.' : undefined}>
               <Segmented options={PRESETS} value={preset} onChange={choosePreset} />
             </SettingGroup>
+            {settings.paper === 'roll' ? <PaperPicker /> : null}
             <View style={styles.copiesRow}>
               <View style={styles.flex}>
                 <ThemedText type="smallBold">Copies</ThemedText>
@@ -357,7 +417,7 @@ export default function PreviewScreen() {
               <SettingGroup title="Contrast" note="Raise it if text looks faint, lower it if it looks blotchy.">
                 <LevelPicker value={settings.contrast} onChange={(contrast) => update({ contrast })} />
               </SettingGroup>
-              <SettingGroup title="Paper">
+              <SettingGroup title="Paper type">
                 <Segmented options={PAPER_OPTIONS} value={settings.paper} onChange={(paper) => update({ paper })} columns={2} />
               </SettingGroup>
               {pageCount > 1 ? (
@@ -443,27 +503,14 @@ function FallbackPreview({ uri, html, mimeType }: { uri?: string; html?: string;
   );
 }
 
-function countPages(count: number, range: string) {
-  const text = range.trim().toLowerCase();
-  if (!text || text === 'all') return count;
-  const pages = new Set<number>();
-  for (const part of text.split(',')) {
-    const [a, b] = part.split('-').map((value) => Number.parseInt(value.trim(), 10));
-    if (Number.isFinite(a) && Number.isFinite(b)) {
-      for (let n = a; n <= b; n += 1) if (n >= 1 && n <= count) pages.add(n);
-    } else if (Number.isFinite(a) && a >= 1 && a <= count) {
-      pages.add(a);
-    }
-  }
-  return pages.size || 0;
-}
-
-/** Roll length: each page prints A4-wide (210 mm), so its length follows the page's shape; then one feed. */
-function estimatePaperMm(info: DocumentInfo | null, settings: PrintSettings, pages: number) {
-  if (!info) return 0;
-  const ratio = settings.orientation === 'landscape' ? info.width / info.height : info.height / info.width;
+/** Roll length: every page (judged by the first one), then one feed. */
+function estimatePaperMm(info: DocumentInfo | null, settings: PrintSettings, paper: PaperSetup, pages: number) {
+  if (!info || !pages) return 0;
+  // Sheets are counted, and "Fit the page" depends on what is on each page.
+  if (settings.paper === 'roll' && (paper.kind === 'sheet' || paper.rollLength === 'fit')) return 0;
   const feedMm = nativePrintOptions(settings).feedDots / PRINTER_DOTS_PER_MM;
-  return 210 * ratio * pages * settings.copies + feedMm;
+  const pageMm = settings.paper === 'roll' && paper.rollLength === 'custom' ? paper.rollMm : printedPageMm(info, settings.orientation === 'landscape');
+  return pageMm * pages * settings.copies + feedMm;
 }
 
 const styles = themedStyles(() =>

@@ -30,6 +30,10 @@ export function Account() {
   const [showPassword, setShowPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  // A code sent to the account's own email or phone: instead of a password for deleting, or to set a first one.
+  const [proofPassword, setProofPassword] = useState('');
+  const [proofCode, setProofCode] = useState('');
+  const [codeTo, setCodeTo] = useState<string | null>(null);
   const cloud = sync.mode === 'cloud' && sync.user !== null;
   const lastSyncAt = sync.sync.lastSyncAt;
 
@@ -84,6 +88,31 @@ export function Account() {
       navigate('/account', { replace: true });
     });
   };
+
+  const hasPassword = me?.hasPassword !== false;
+  const codeReady = codeTo !== null && /^\d{6}$/.test(proofCode);
+  const sendCode = () =>
+    void action.run(async () => {
+      setCodeTo((await syncController().sendConfirmCode()).to);
+      setProofCode('');
+    });
+  const resetProof = () => {
+    setProofPassword('');
+    setProofCode('');
+    setCodeTo(null);
+  };
+  const codeStep = codeTo === null ? (
+    <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={sendCode}>
+      {hasPassword ? 'Use a code instead' : 'Send me a code'}
+    </button>
+  ) : (
+    <>
+      <TextField label="6-digit code" value={proofCode} onChange={(v) => setProofCode(v.replace(/\D/g, '').slice(0, 6))} hint={`sent to ${codeTo}`} autoComplete="one-time-code" />
+      <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={sendCode}>
+        Send a new code
+      </button>
+    </>
+  );
 
   const planProblem = sync.sync.status === 'plan-required';
   const newProblem = newPassword ? passwordProblem(newPassword) : null;
@@ -330,12 +359,16 @@ export function Account() {
                 <KeyRound size={22} />
               </span>
               <div className="grow">
-                <b>Change password</b>
+                <b>{hasPassword ? 'Change password' : 'Set a password'}</b>
                 <p className="small muted">Your other devices are signed out when you change it.</p>
                 {!showPassword ? (
                   <div className="account-actions">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword(true)}>
-                      Change password…
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
+                        resetProof();
+                        setConfirmDelete(false);
+                        setShowPassword(true);
+                      }}>
+                      {hasPassword ? 'Change password…' : 'Set a password…'}
                     </button>
                   </div>
                 ) : (
@@ -344,18 +377,24 @@ export function Account() {
                     onSubmit={(event) => {
                       event.preventDefault();
                       void action.run(async () => {
-                        await syncController().changePassword(currentPassword || undefined, newPassword);
+                        await syncController().changePassword(hasPassword ? currentPassword : undefined, newPassword, hasPassword ? undefined : proofCode);
+                        resetProof();
+                        setMe((value) => (value ? { ...value, hasPassword: true } : value));
                         setCurrentPassword('');
                         setNewPassword('');
                         setShowPassword(false);
-                        toast({ message: 'Password changed', tone: 'success' });
+                        toast({ message: hasPassword ? 'Password changed' : 'Password set', tone: 'success' });
                       });
                     }}>
-                    <TextField label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} hint="leave empty if you sign in with Google or SMS and have no password yet" autoComplete="current-password" />
+                    {hasPassword ? (
+                      <TextField label="Current password" type="password" value={currentPassword} onChange={setCurrentPassword} autoComplete="current-password" />
+                    ) : (
+                      codeStep
+                    )}
                     <TextField label="New password" type="password" value={newPassword} onChange={setNewPassword} hint={newProblem ?? 'at least 8 characters'} autoComplete="new-password" />
                     <div className="account-actions">
-                      <button type="submit" className="btn btn-primary btn-sm" disabled={action.busy || !newPassword || !!newProblem}>
-                        {action.busy ? 'Saving…' : 'Change password'}
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={action.busy || !newPassword || !!newProblem || (hasPassword ? !currentPassword : !codeReady)}>
+                        {action.busy ? 'Saving…' : hasPassword ? 'Change password' : 'Set password'}
                       </button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword(false)}>
                         Cancel
@@ -403,7 +442,11 @@ export function Account() {
                 <b>Delete my account</b>
                 <p className="small muted">Erases your account and every item stored in the cloud. Copies on this browser and on your phone are kept.</p>
                 {!confirmDelete ? (
-                  <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => setConfirmDelete(true)}>
+                  <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => {
+                    resetProof();
+                    setShowPassword(false);
+                    setConfirmDelete(true);
+                  }}>
                     Delete account…
                   </button>
                 ) : (
@@ -412,14 +455,19 @@ export function Account() {
                       I understand the cloud copy will be gone for good
                       <input type="checkbox" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} />
                     </label>
+                    {hasPassword && codeTo === null ? (
+                      <TextField label="Your password" type="password" value={proofPassword} onChange={setProofPassword} autoComplete="current-password" />
+                    ) : null}
+                    {codeStep}
                     <div className="account-actions">
                       <button
                         type="button"
                         className="btn btn-sm danger-solid"
-                        disabled={!understood || action.busy}
+                        disabled={!understood || action.busy || (codeTo === null ? !proofPassword : !codeReady)}
                         onClick={() =>
                           void action.run(async () => {
-                            await syncController().signOut({ deleteCloud: true });
+                            await syncController().signOut({ deleteCloud: codeTo === null ? { password: proofPassword } : { code: proofCode } });
+                            resetProof();
                             setConfirmDelete(false);
                             setUnderstood(false);
                             navigate('/account', { replace: true });
@@ -433,6 +481,7 @@ export function Account() {
                         onClick={() => {
                           setConfirmDelete(false);
                           setUnderstood(false);
+                          resetProof();
                         }}>
                         Cancel
                       </button>

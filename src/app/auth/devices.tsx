@@ -73,6 +73,7 @@ export default function DevicesScreen() {
   return (
     <Screen title="My devices" subtitle="Where you are signed in." tabBar={false}>
       <ErrorText message={error ?? loadError} />
+      {loadError ? <PrimaryButton label="Try again" icon="refresh" variant="secondary" onPress={load} /> : null}
       {devices === null && !loadError ? (
         <ThemedText type="small" themeColor="textSecondary">
           Loading…

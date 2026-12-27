@@ -82,7 +82,7 @@ export function sanitizeHtml(html: string) {
 export function textToHtml(text: string, options: DocOptions & { mono?: boolean; title?: string } = {}) {
   const clean = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
   const title = options.title ? `<p class="doc-title">${escapeHtml(options.title)}</p>` : '';
-  const css = `.plain { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; ${
+  const css = `.plain { white-space: pre-wrap; overflow-wrap: break-word; margin: 0; ${
     options.mono ? `font-family: "JetBrains Mono", Consolas, "Courier New", monospace; font-size: 0.92em;` : ''
   } }`;
   return docHtml(`${title}<div class="plain">${escapeHtml(clean)}</div>`, options, css);

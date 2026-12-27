@@ -12,6 +12,7 @@
  * Field kinds and their checks live in src/lib/forms/fields.ts and are shared with the website.
  */
 export { FieldRow, FormField, type FormFieldProps } from './form-field';
+export { NumberField, NumberInput } from './number-field';
 export { FormJumpBar, FormSection, FormSections, type JumpItem } from './form-section';
 export { ClearFormButton, FormActionBar } from './form-actions';
 export { RepeatRows, moveItem } from './repeat-rows';

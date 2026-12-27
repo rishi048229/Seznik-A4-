@@ -1,0 +1,45 @@
+/* Phone app redesign lab: gallery, big device view and the bare screen. */
+
+.alab { min-height: 100vh; background: #eef1ef; color: #141b18; font-family: Switzer, Inter, system-ui, sans-serif; padding: 28px clamp(16px, 3vw, 40px) 60px; }
+.alab-head { display: flex; flex-wrap: wrap; gap: 18px; align-items: end; justify-content: space-between; margin-bottom: 24px; }
+.alab-head h1 { margin: 0 0 6px; font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.02em; }
+.alab-head p { margin: 0; color: #4f5753; max-width: 720px; }
+.alab-tabs { display: flex; flex-wrap: wrap; gap: 6px; background: #fff; padding: 5px; border-radius: 999px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+.alab-tabs button { border: 0; background: none; padding: 9px 16px; border-radius: 999px; font: inherit; font-weight: 600; color: #4f5753; cursor: pointer; }
+.alab-tabs button.on { background: #00652d; color: #fff; }
+
+.alab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+.alab-card { background: #fff; border-radius: 24px; padding: 18px; display: grid; gap: 14px; align-content: start; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 12px 30px -16px rgba(0, 0, 0, 0.18); border: 2px solid transparent; }
+.alab-card.picked { border-color: #00b451; }
+.alab-card-top { display: flex; gap: 12px; align-items: flex-start; }
+.alab-num { flex: none; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: #d9f1e3; color: #00652d; font-weight: 800; }
+.alab-card h2 { margin: 0 0 4px; font-size: 18px; }
+.alab-card p { margin: 0; color: #4f5753; font-size: 13.5px; line-height: 1.45; }
+
+/* 390 x 844 phone scaled into the card */
+.alab-phone { --s: 0.62; width: calc(390px * var(--s) + 16px); height: calc(844px * var(--s) + 16px); margin: 0 auto; padding: 8px; border-radius: 34px; background: #111; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.5); overflow: hidden; }
+.alab-phone iframe { width: 390px; height: 844px; border: 0; border-radius: 26px; transform: scale(var(--s)); transform-origin: top left; background: #fff; display: block; }
+.alab-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.alab-btn { border: 1px solid #d7ddd9; background: #fff; color: #141b18; padding: 9px 14px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.alab-btn.pick.on, .alab-btn.pick:hover { background: #00652d; border-color: #00652d; color: #fff; }
+.alab-wait { height: 200px; display: grid; place-items: center; color: #8a938e; border: 2px dashed #d7ddd9; border-radius: 18px; }
+
+/* Big view: one device centred, toolbar under it */
+.alab-stage { min-height: 100vh; background: radial-gradient(ellipse at 50% 20%, #e3f3ea, #e9ecea 60%); display: grid; justify-items: center; align-content: start; gap: 18px; padding: 24px 12px 32px; font-family: Switzer, Inter, system-ui, sans-serif; }
+.alab-device { --s: 1; width: calc(390px * var(--s) + 24px); height: calc(844px * var(--s) + 24px); padding: 12px; border-radius: 52px; background: #0d0f0e; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.55), inset 0 0 0 2px #2a2f2c; }
+.alab-device .alab-screen { transform: scale(var(--s)); transform-origin: top left; border-radius: 40px; }
+@media (max-height: 1000px) { .alab-device { --s: 0.86; } }
+@media (max-height: 860px) { .alab-device { --s: 0.72; } }
+@media (max-height: 720px) { .alab-device { --s: 0.6; } }
+
+.alab-screen { position: relative; width: 390px; height: 844px; overflow: hidden; background: #fff; isolation: isolate; contain: layout paint; }
+body:has(> #root > .alab-screen) { margin: 0; overflow: hidden; }
+
+.alab-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; background: #fff; padding: 6px; border-radius: 999px; box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.3); }
+.alab-bar button, .alab-bar a { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: #4f5753; padding: 8px 12px; border-radius: 999px; cursor: pointer; text-decoration: none; }
+.alab-bar button.on { background: #00652d; color: #fff; }
+.alab-bar strong { padding: 0 6px; font-size: 14px; }
+.alab-bar-sep { width: 1px; height: 22px; background: #e1e5e2; margin: 0 4px; }
+
+.alab-crash, .alab-loading { padding: 24px; font-family: system-ui, sans-serif; color: #9a3f24; }
+.alab-loading { color: #4f5753; }

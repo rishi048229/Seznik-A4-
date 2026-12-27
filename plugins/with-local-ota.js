@@ -1,18 +1,16 @@
 const { withAndroidManifest } = require('expo/config-plugins');
+const { needsCleartext } = require('../app.config.js');
 
 /**
- * The local update server (scripts/ota/server.js) speaks plain HTTP on the Wi-Fi network, and
- * Android blocks plain HTTP in release builds unless the app allows it. Only a developer build
- * whose update URL is http:// gets that allowance; a production build (https update server, or
- * updates off, see app.config.js) keeps cleartext traffic off.
+ * Android blocks plain HTTP unless the app allows it. Only an explicit developer / test build
+ * (A4_OTA=lan, see app.config.js) gets that allowance, for the LAN update server
+ * (scripts/ota/server.js) and a LAN sync API. Every other build keeps cleartext traffic off.
  */
 module.exports = function withLocalOta(config) {
   return withAndroidManifest(config, (cfg) => {
     const application = cfg.modResults.manifest.application?.[0];
     if (application) {
-      const url = cfg.updates && cfg.updates.enabled !== false ? cfg.updates.url : undefined;
-      const cleartext = typeof url === 'string' && url.startsWith('http://');
-      application.$['android:usesCleartextTraffic'] = cleartext ? 'true' : 'false';
+      application.$['android:usesCleartextTraffic'] = needsCleartext(cfg.updates) ? 'true' : 'false';
     }
     return cfg;
   });

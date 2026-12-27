@@ -84,6 +84,10 @@ Keep both in a password manager. Never commit them.
 5. Console -> the app -> **Settings -> App-Level Environment Variables**: set the real values (tick *Encrypt*):
    `DATABASE_URL`, `DATABASE_URL_DIRECT`, `JWT_KEYS`, `SPACES_KEY`, `SPACES_SECRET`, `RESEND_API_KEY`.
    Save; it redeploys.
+   **Writing migrations:** the old version keeps serving while `migrate` runs, so only add things (new tables, nullable
+   or defaulted columns, wider checks). Rename or drop a column in a later release, once no running version uses it.
+   An index on a big table locks writes while it builds: create it by hand with `create index concurrently` first and
+   use `if not exists` in the file. Before a risky one, make a Neon branch: it is the way back (there are no down files).
 6. Each deploy runs the `migrate` job first (migrations + role password + row-level-security check). If it fails,
    the deploy stops and the old version keeps running. Logs: the app -> **Activity** / **Runtime Logs**.
 7. The API refuses to start with a missing or unsafe setting and lists every problem in the runtime log
@@ -117,7 +121,7 @@ of the `api` component and run:
 ```
 node dist/server/admin.js set-plan someone@example.com plus        # no end date
 node dist/server/admin.js set-plan someone@example.com plus 30     # 30 days
-node dist/server/admin.js show someone@example.com
+node dist/server/admin.js show someone@example.com       # a phone number (+91...) or the account id works too
 node dist/server/admin.js stats
 ```
 

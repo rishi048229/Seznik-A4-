@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Clock3, FilePlus2, FileSearch, Image as ImageIcon, LoaderCircle, Printer, ShieldCheck, Sparkles, WifiOff, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, BadgeCheck, Check, Clock3, FilePlus2, FileSearch, Image as ImageIcon, LoaderCircle, Monitor, Printer, ShieldAlert, ShieldCheck, Sparkles, WifiOff, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
@@ -42,6 +42,7 @@ export function Authorize() {
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [actionProblem, setActionProblem] = useState<Problem | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [trusted, setTrusted] = useState(false);
   const ready = account.state === 'ready';
 
   useEffect(() => {
@@ -53,6 +54,7 @@ export function Authorize() {
       (value) => {
         if (!alive) return;
         setRequest(value);
+        setTrusted(false);
         const asked = value.scopes.length ? value.scopes : MCP_SCOPES;
         setChosen(DEFAULT_SCOPES.filter((s) => asked.includes(s)));
       },
@@ -72,7 +74,7 @@ export function Authorize() {
     setBusy(allow ? 'allow' : 'deny');
     setActionProblem(null);
     try {
-      const redirect = allow ? await approveOAuthRequest(request.id, chosen) : await denyOAuthRequest(request.id);
+      const redirect = allow ? await approveOAuthRequest(request.id, chosen, { confirmUnverified: unverified && trusted }) : await denyOAuthRequest(request.id);
       window.location.href = redirect;
       // Keep the button busy: the browser is on its way back to the AI app.
     } catch (error) {
@@ -88,7 +90,11 @@ export function Authorize() {
     navigate(signInHref(), { replace: true });
   };
 
-  const client = request?.client.name ?? 'An AI app';
+  // The name is whatever the app registered itself as; only the return address says who really gets access.
+  const kind = request?.client.redirectKind ?? 'unverified';
+  const unverified = kind === 'unverified';
+  const returnHost = request?.client.redirectHost || 'an unknown address';
+  const client = kind === 'verified' && request?.client.knownApp ? request.client.knownApp : (request?.client.name ?? 'An AI app');
   const toggle = (scope: McpScope) => setChosen((list) => (list.includes(scope) ? list.filter((s) => s !== scope) : [...list, scope]));
 
   return (
@@ -121,12 +127,22 @@ export function Authorize() {
             </div>
 
             <h1>
-              <b>{client}</b> wants to access your Seznik account
+              {unverified ? (
+                <>
+                  An app calling itself <b>“{client}”</b> wants to access your Seznik account
+                </>
+              ) : (
+                <>
+                  <b>{client}</b> wants to access your Seznik account
+                </>
+              )}
             </h1>
             <p className="cz-sub">
-              It can use Seznik tools for you in chats. You approve every print yourself.
+              It can use Seznik tools for you in chats. Its print jobs go to the print inbox in the Seznik app on your phone: you tap Print, unless you
+              turned on auto-print there, which prints them without asking.
             </p>
-            {request.client.uri ? <p className="cz-from">Request from {hostOf(request.client.uri)}</p> : null}
+
+            <ReturnAddress kind={kind} host={returnHost} app={request.client.knownApp} name={client} />
 
             <div className="cz-acct">
               <span className="cz-ava">{initialsOf(account.user)}</span>
@@ -162,6 +178,15 @@ export function Authorize() {
               })}
             </fieldset>
 
+            {unverified ? (
+              <label className="cz-trust">
+                <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} disabled={!!busy} />
+                <span>
+                  I started this from <b>{returnHost}</b> myself and I trust it with my Seznik documents.
+                </span>
+              </label>
+            ) : null}
+
             {actionProblem ? <ActionProblem problem={actionProblem} /> : null}
 
             <p className="cz-note">
@@ -175,7 +200,7 @@ export function Authorize() {
               <button type="button" className="cz-btn" onClick={() => void decide(false)} disabled={!!busy}>
                 {busy === 'deny' ? <LoaderCircle size={15} className="cz-spin" /> : null} Cancel
               </button>
-              <button type="button" className="cz-btn cz-btn-primary" onClick={() => void decide(true)} disabled={!!busy || chosen.length === 0}>
+              <button type="button" className="cz-btn cz-btn-primary" onClick={() => void decide(true)} disabled={!!busy || chosen.length === 0 || (unverified && !trusted)}>
                 {busy === 'allow' ? (
                   <>
                     <LoaderCircle size={15} className="cz-spin" /> Connecting…
@@ -199,12 +224,49 @@ export function Authorize() {
   );
 }
 
-function hostOf(uri: string) {
-  try {
-    return new URL(uri).host;
-  } catch {
-    return uri;
+/**
+ * Where the browser goes after Allow (and who receives access). Shown big, because a phishing app can register any
+ * name it likes, but it cannot fake this address.
+ */
+function ReturnAddress({ kind, host, app, name }: { kind: NonNullable<OAuthRequest['client']['redirectKind']>; host: string; app?: string; name: string }) {
+  if (kind === 'verified') {
+    return (
+      <div className="cz-return" data-kind="verified">
+        <BadgeCheck size={18} />
+        <span>
+          <b>Verified: {app ?? name}</b>
+          <em>
+            Allow sends you back to <code>{host}</code>
+          </em>
+        </span>
+      </div>
+    );
   }
+  if (kind === 'local' || kind === 'app') {
+    return (
+      <div className="cz-return" data-kind="local">
+        <Monitor size={18} />
+        <span>
+          <b>{kind === 'local' ? 'An app on this computer' : `${app ?? 'An app'} on this device`}</b>
+          <em>
+            Allow returns to <code>{host}</code>. Continue only if you just connected Seznik in {app ?? 'that app'} yourself.
+          </em>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="cz-return" data-kind="unverified" role="alert">
+      <ShieldAlert size={18} />
+      <span>
+        <b>Unverified app</b>
+        <em>
+          Allow sends you, and access to your account, to <code>{host}</code>. This is not a known AI app. Its name “{name}” is chosen by the
+          app itself and proves nothing. If you did not start this from {host}, press Cancel.
+        </em>
+      </span>
+    </div>
+  );
 }
 
 function Loading() {

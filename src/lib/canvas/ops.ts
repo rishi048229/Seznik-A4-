@@ -1,3 +1,5 @@
+import { fixDocCodes } from './code';
+import { aabb } from './geometry';
 import { newPage } from './pages';
 import { clamp, uid, type DocSummary, type Doc, type El, type ElType, type Page, type SketchBox } from './types';
 
@@ -17,6 +19,15 @@ export function findEl(doc: Doc, pageIndex: number, id: string): El | undefined 
 
 export function addElement(doc: Doc, pageIndex: number, el: El): Doc {
   return mapPage(doc, pageIndex, (page) => ({ ...page, elements: [...page.elements, el] }));
+}
+
+/** Adds the element at a layer index (0 = behind everything; -1 or past the end = on top). */
+export function insertElement(doc: Doc, pageIndex: number, el: El, index: number): Doc {
+  return mapPage(doc, pageIndex, (page) => {
+    const elements = page.elements.slice();
+    elements.splice(index < 0 ? elements.length : Math.min(index, elements.length), 0, el);
+    return { ...page, elements };
+  });
 }
 
 export function patchElement(doc: Doc, pageIndex: number, id: string, patch: Partial<El>): Doc {
@@ -112,11 +123,33 @@ export function movePage(doc: Doc, from: number, to: number): Doc {
   return { ...doc, pages };
 }
 
-/** Scales every element when the page size changes, so the design keeps its look. */
-export function resizeDoc(doc: Doc, w: number, h: number, presetId: string): Doc {
+/**
+ * Scales every element when the page size changes, so the design keeps its look. QR codes and
+ * barcodes never shrink below what the printer can draw and a phone can scan (fixDocCodes).
+ * `keepSizes`: text, pictures and codes keep their real size and only move with the page.
+ */
+export function resizeDoc(doc: Doc, w: number, h: number, presetId: string, keepSizes = false): Doc {
+  return fixDocCodes(scaleDoc(doc, w, h, presetId, keepSizes));
+}
+
+/** Text smaller than this is hard to read once printed on a thermal printer. */
+export const MIN_READABLE_PT = 6;
+
+/** Elements that came out too small to read or scan after a page-size change (for a warning). */
+export function tooSmallAfterResize(doc: Doc): { page: number; id: string; what: string }[] {
+  const out: { page: number; id: string; what: string }[] = [];
+  doc.pages.forEach((page, index) => {
+    for (const el of page.elements) {
+      if (el.type === 'text' && el.text.trim() && el.size < MIN_READABLE_PT) out.push({ page: index + 1, id: el.id, what: `text "${el.text.trim().slice(0, 18)}" is ${el.size.toFixed(1)} pt` });
+    }
+  });
+  return out;
+}
+
+function scaleDoc(doc: Doc, w: number, h: number, presetId: string, keepSizes: boolean): Doc {
   const sx = w / doc.w;
   const sy = h / doc.h;
-  const s = Math.min(sx, sy);
+  const fitted = Math.min(sx, sy);
   return {
     ...doc,
     w,
@@ -125,10 +158,18 @@ export function resizeDoc(doc: Doc, w: number, h: number, presetId: string): Doc
     pages: doc.pages.map((page) => ({
       ...page,
       elements: page.elements.map((el) => {
+        // Backgrounds and frames as big as the page always follow the page.
+        const s = keepSizes && !(el.w >= doc.w * 0.9 && el.h >= doc.h * 0.9) ? 1 : fitted;
         const nw = el.w * s;
         const nh = el.h * s;
-        const cx = (el.x + el.w / 2) * sx;
-        const cy = (el.y + el.h / 2) * sy;
+        let cx = (el.x + el.w / 2) * sx;
+        let cy = (el.y + el.h / 2) * sy;
+        if (keepSizes) {
+          // What was on the page stays on it, when it fits.
+          const b = aabb({ x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh, rot: el.rot });
+          if (b.w <= w) cx += Math.max(0, -b.x) - Math.max(0, b.x + b.w - w);
+          if (b.h <= h) cy += Math.max(0, -b.y) - Math.max(0, b.y + b.h - h);
+        }
         const base = { ...el, x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh };
         if (el.type === 'text') return { ...base, size: el.size * s } as El;
         if (el.type === 'shape') return { ...base, strokeW: el.strokeW * s, radius: el.radius * s } as El;

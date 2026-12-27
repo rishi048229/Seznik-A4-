@@ -4,7 +4,7 @@
  * crop and "tile copies on the page".
  */
 import { useState } from 'react';
-import { Pressable, ScrollView as RNScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView as RNScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
@@ -12,7 +12,7 @@ import { PALETTE } from '@/lib/canvas/factory';
 import { LENGTH_UNITS, SVG_LOOK_RESET, fromUnit, svgColors, svgCrop, svgLockAspect, svgLookChanged, svgResize, toUnit, type LengthUnit } from '@/lib/canvas/svg';
 import type { El, SvgEl } from '@/lib/canvas/types';
 
-import { Segmented, StepSlider, Stepper, Swatches, ToolButton } from './ui';
+import { Segmented, StepSlider, Stepper, Swatches, ToolButton, Text, TextInput } from './ui';
 
 type Patch = (patch: Partial<El>, key?: string) => void;
 

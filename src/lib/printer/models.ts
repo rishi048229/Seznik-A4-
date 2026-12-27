@@ -3,15 +3,37 @@ import type { ImageSourcePropType } from 'react-native';
 import type { PrinterModel } from 'thermal-printer';
 
 /**
- * Printer families as people know them. The SDK's 'A4 Lite' (A80) is the A4 Lite; its 'TEJ' (Y50) family, and any
- * printer whose Bluetooth name says HD, is sold as the A4 HD.
+ * Printer families as people know them, told apart by the printer's Bluetooth name:
+ *   A4 Lite: names start with "seznik_A4lite_" (any capitalisation), then a number.
+ *   A4 HD:   names start with "A80" (A80…, A80H…).
+ * Both print with the SDK's A80 command set; only the name and photo differ. Only these two families are
+ * listed on the Connect screen.
  */
 export type PrinterFamily = 'a4-lite' | 'a4-hd' | 'label';
 
-export function printerFamily(model?: PrinterModel | null, btName?: string | null): PrinterFamily | null {
-  if (btName && /(^|[^a-z])hd([^a-z]|$)/i.test(btName)) return 'a4-hd';
-  if (model === 'TEJ') return 'a4-hd';
-  if (model === 'A4 Lite') return 'a4-lite';
+export type SeznikFamily = 'a4-lite' | 'a4-hd';
+
+export const SEZNIK_FAMILIES: readonly SeznikFamily[] = ['a4-lite', 'a4-hd'];
+
+/** Which Seznik printer a Bluetooth name belongs to, or null for any other device. */
+export function seznikFamily(...names: (string | null | undefined)[]): SeznikFamily | null {
+  for (const raw of names) {
+    const name = (raw ?? '').trim();
+    if (/^seznik_a4lite_/i.test(name)) return 'a4-lite';
+    if (/^a80/i.test(name)) return 'a4-hd';
+  }
+  return null;
+}
+
+/** Hint under each family button: how its Bluetooth names look. */
+export const FAMILY_NAME_HINT: Record<SeznikFamily, string> = {
+  'a4-lite': 'Seznik_A4lite_…',
+  'a4-hd': 'A80… / A80H…',
+};
+
+export function printerFamily(model?: PrinterModel | null, ...names: (string | null | undefined)[]): PrinterFamily | null {
+  const byName = seznikFamily(...names);
+  if (byName) return byName;
   if (model === 'Label printer') return 'label';
   return null;
 }

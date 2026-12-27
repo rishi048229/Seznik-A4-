@@ -1,0 +1,352 @@
+/* A5 "My Profession": warm paper background, persona-tinted headers, chunky duotone icons. All scoped. */
+
+.ap-a5 {
+  --ink: #141b18;
+  --ink-2: #4f5753;
+  --ink-3: #6b716d;
+  --paper: #fbf7f1;
+  --line: #ece4d8;
+  --green: #007a36;
+  --shadow: 0 1px 0 rgba(20, 27, 24, 0.03), 0 10px 22px -16px rgba(80, 50, 10, 0.4);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Switzer, Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+.ap-a5 * { box-sizing: border-box; scrollbar-width: none; -webkit-tap-highlight-color: transparent; }
+.ap-a5 *::-webkit-scrollbar { display: none; }
+.ap-a5 button { font: inherit; color: inherit; cursor: pointer; }
+.ap-a5 h1, .ap-a5 h2, .ap-a5 h3, .ap-a5 p { margin: 0; }
+
+/* ------------------------------------------------------------------ chrome */
+.ap-a5 .a5-status { position: absolute; top: 0; left: 0; right: 0; height: 47px; display: flex; align-items: center; justify-content: space-between; padding: 4px 24px 0 34px; font-weight: 600; font-size: 15px; z-index: 45; pointer-events: none; background: color-mix(in srgb, var(--a5-tint) 82%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: background-color 0.5s; }
+.ap-a5 .a5-status-r { display: flex; gap: 6px; align-items: center; }
+.ap-a5 .a5-homebar { position: absolute; bottom: 8px; left: 50%; margin-left: -67px; width: 134px; height: 5px; border-radius: 3px; background: var(--ink); z-index: 70; pointer-events: none; }
+.ap-a5 .a5-main { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
+.ap-a5 .a5-main.flow { overflow: hidden; }
+.ap-a5 .a5-page { min-height: 100%; padding-bottom: 116px; }
+
+.ap-a5 .a5-tabs { position: absolute; left: 14px; right: 14px; bottom: 28px; height: 64px; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px; border-radius: 24px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(14px); box-shadow: 0 14px 30px -12px rgba(80, 50, 10, 0.4), 0 0 0 1px rgba(20, 27, 24, 0.05); }
+.ap-a5 .a5-tab { position: relative; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); border-radius: 18px; }
+.ap-a5 .a5-tab.on { color: var(--ink); }
+.ap-a5 .a5-tab-pill { position: absolute; inset: 0; background: var(--a5-tint); border-radius: 18px; }
+.ap-a5 .a5-tab-ico, .ap-a5 .a5-tab-label { position: relative; }
+
+.ap-a5 .a5-toast { position: absolute; left: 22px; right: 22px; bottom: 108px; z-index: 60; background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 16px; font-size: 13.5px; font-weight: 500; text-align: center; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.5); }
+
+/* ------------------------------------------------------------------ icons */
+.ap-a5 .a5i { display: block; overflow: visible; color: var(--ink); flex: none; }
+.ap-a5 .a5i .w { fill: #fff; }
+.ap-a5 .a5i .f, .ap-a5 .a5i .ff { fill: var(--a5-fill); }
+.ap-a5 .a5i .af, .ap-a5 .a5i .acf { fill: var(--a5-acc); }
+.ap-a5 .a5i .a { stroke: var(--a5-acc); }
+.ap-a5 .a5i .glow { fill: var(--a5-acc); opacity: 0.16; }
+.ap-a5 .a5i .red { stroke: #d9432b; }
+.ap-a5 .a5i .redf { fill: #d9432b; }
+.ap-a5 .a5-printer.is-off { color: #8b918d; }
+
+/* ------------------------------------------------------------------ shared bits */
+.ap-a5 .a5-stack { padding: 16px 16px 0; display: flex; flex-direction: column; gap: 16px; }
+.ap-a5 .a5-card { background: #fff; border: 0; border-radius: 24px; padding: 16px; box-shadow: var(--shadow); text-align: left; width: 100%; }
+.ap-a5 .a5-h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.ap-a5 .a5-h2 h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+.ap-a5 .a5-h2 button { border: 0; background: none; color: var(--a5-acc); font-weight: 700; font-size: 14px; padding: 0; }
+.ap-a5 .a5-count { font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+.ap-a5 .a5-chev { margin-left: auto; font-size: 22px; line-height: 1; opacity: 0.55; display: inline-block; }
+.ap-a5 .a5-round { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.75); display: grid; place-items: center; }
+.ap-a5 .a5-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ap-a5 .a5-chip { border: 0; background: var(--a5-tint); border-radius: 999px; padding: 6px 11px; font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.ap-a5 .a5-chip.ghost { background: transparent; box-shadow: inset 0 0 0 1.5px #ddd3c4; color: var(--ink-2); }
+.ap-a5 .a5-chip.pick { background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); padding: 8px 13px; }
+.ap-a5 .a5-chip.pick.on { background: var(--ink); color: #fff; box-shadow: none; }
+.ap-a5 .a5-doc-ico { flex: none; width: 50px; height: 50px; border-radius: 16px; background: var(--a5-tint); display: grid; place-items: center; }
+.ap-a5 .a5-doc-ico.big { width: 62px; height: 62px; border-radius: 20px; }
+.ap-a5 .a5-inline-ico { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--a5-tint); }
+.ap-a5 .a5-btn { border: 0; border-radius: 18px; padding: 14px 18px; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ap-a5 .a5-btn.main { background: var(--green); color: #fff; flex: 1; box-shadow: 0 10px 20px -10px rgba(0, 122, 54, 0.7); }
+.ap-a5 .a5-btn.main .a5i { color: #fff; }
+.ap-a5 .a5-btn.ghost { background: #fff; box-shadow: inset 0 0 0 1.5px #e4dccf; }
+.ap-a5 .a5-btn.wide { width: 100%; }
+.ap-a5 .a5-link { background: none; border: 0; color: var(--ink-3); font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; align-self: center; padding: 6px; }
+.ap-a5 .a5-center { text-align: center; color: var(--ink-2); font-size: 14px; padding: 0 10px; }
+.ap-a5 .a5-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #f1ebe2; border-radius: 14px; padding: 4px; gap: 2px; }
+.ap-a5 .a5-seg button { position: relative; border: 0; background: none; padding: 9px 4px; border-radius: 11px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.ap-a5 .a5-seg button.on { color: var(--ink); }
+.ap-a5 .a5-seg button span:not(.a5-seg-bg) { position: relative; }
+.ap-a5 .a5-seg-bg { position: absolute; inset: 0; background: #fff; border-radius: 11px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.ap-a5 .a5-seg.small { width: 180px; }
+.ap-a5 .a5-seg.small button { padding: 7px 4px; }
+
+/* ------------------------------------------------------------------ home */
+.ap-a5 .a5-hero { padding: 58px 18px 18px; border-radius: 0 0 34px 34px; position: relative; }
+.ap-a5 .a5-hero-row { display: flex; align-items: center; gap: 12px; }
+.ap-a5 .a5-avatar { flex: none; width: 56px; height: 56px; border-radius: 20px; background: #fff; display: grid; place-items: center; box-shadow: var(--shadow); }
+.ap-a5 .a5-hero-txt { min-width: 0; position: relative; }
+.ap-a5 .a5-hello { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+.ap-a5 .a5-hero h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.05; }
+.ap-a5 .a5-hero .a5-round { margin-left: auto; }
+.ap-a5 .a5-hero-row2 { margin-top: 16px; display: flex; }
+.ap-a5 .a5-hero-note { margin-top: 10px; font-size: 13.5px; color: var(--ink-2); }
+
+.ap-a5 .a5-switch { display: inline-flex; border: 0; background: #fff; padding: 6px 14px 6px 6px; box-shadow: var(--shadow); font-size: 14.5px; color: var(--ink); }
+.ap-a5 .a5-switch-in { display: flex; align-items: center; gap: 8px; }
+.ap-a5 .a5-switch-in b { font-weight: 700; }
+.ap-a5 .a5-switch-ico { width: 32px; height: 32px; border-radius: 50%; background: var(--a5-tint); display: grid; place-items: center; }
+.ap-a5 .a5-scrim { position: absolute; inset: 0; z-index: 50; background: rgba(20, 27, 24, 0.38); backdrop-filter: blur(3px); }
+.ap-a5 .a5-sheet { position: absolute; left: 12px; right: 12px; top: 54px; z-index: 51; background: #fff; padding: 18px; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.45); }
+.ap-a5 .a5-sheet-head h3 { font-size: 21px; letter-spacing: -0.02em; }
+.ap-a5 .a5-sheet-head p { color: var(--ink-2); font-size: 13.5px; margin-top: 4px; }
+.ap-a5 .a5-sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.ap-a5 .a5-persona { position: relative; border: 0; border-radius: 20px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 15px; color: var(--ink); text-align: left; height: 94px; }
+.ap-a5 .a5-persona.on { box-shadow: inset 0 0 0 2.5px var(--ink); }
+.ap-a5 .a5-persona:last-child:nth-child(odd) { grid-column: span 2; flex-direction: row; align-items: center; justify-content: flex-start; height: 64px; }
+.ap-a5 .a5-persona-tick { position: absolute; top: 10px; right: 12px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 12px; display: grid; place-items: center; }
+
+.ap-a5 .a5-inbox-pill { display: flex; align-items: center; gap: 10px; background: var(--ink); color: #fff; border: 0; border-radius: 20px; padding: 9px 14px 9px 9px; text-align: left; font-size: 13.5px; line-height: 1.3; }
+.ap-a5 .a5-inbox-pill b { font-weight: 600; display: block; }
+.ap-a5 .a5-inbox-ico { flex: none; width: 40px; height: 40px; border-radius: 13px; background: #fff; display: grid; place-items: center; }
+
+.ap-a5 .a5-docs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ap-a5 .a5-doc { background: #fff; border: 0; border-radius: 22px; padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow); min-height: 130px; }
+.ap-a5 .a5-doc .a5-doc-ico { margin-bottom: 8px; }
+.ap-a5 .a5-doc b { font-size: 15.5px; letter-spacing: -0.01em; }
+.ap-a5 .a5-doc small, .ap-a5 .a5-tile small { font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
+
+.ap-a5 .a5-bar { height: 6px; background: #f1ebe2; border-radius: 9px; overflow: hidden; margin-bottom: 4px; }
+.ap-a5 .a5-bar i { display: block; height: 100%; background: var(--a5-acc); transform-origin: left; border-radius: 9px; }
+.ap-a5 .a5-check-row { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 10px 0; text-align: left; font-size: 14.5px; border-bottom: 1px dashed var(--line); }
+.ap-a5 .a5-check-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.ap-a5 .a5-check-row span { transition: color 0.3s; }
+.ap-a5 .a5-check-row.done span { text-decoration: line-through; color: #959b97; }
+
+.ap-a5 .a5-quick-top { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.ap-a5 .a5-quick h2 { font-size: 16.5px; }
+.ap-a5 .a5-quick p { font-size: 13px; color: var(--ink-3); }
+.ap-a5 .a5-quick .a5-chips { margin-bottom: 12px; }
+.ap-a5 .a5-cta { width: 100%; border: 0; border-radius: 16px; background: var(--green); color: #fff; padding: 13px 16px; font-weight: 600; font-size: 14.5px; display: flex; justify-content: space-between; text-align: left; }
+
+.ap-a5 .a5-shelf { display: flex; gap: 12px; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 8px; }
+.ap-a5 .a5-tpl { flex: none; border: 0; background: none; padding: 0; display: flex; flex-direction: column; gap: 7px; position: relative; font-size: 12.5px; font-weight: 600; text-align: left; max-width: 104px; }
+.ap-a5 .a5-plus { position: absolute; top: 6px; right: 6px; background: var(--ink); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; }
+.ap-a5 .a5-printer-strip { display: flex; align-items: center; gap: 12px; }
+.ap-a5 .a5-ps-txt { display: flex; flex-direction: column; flex: 1; }
+.ap-a5 .a5-ps-txt b { font-size: 15px; }
+.ap-a5 .a5-ps-txt small { font-size: 12.5px; color: var(--green); font-weight: 600; }
+.ap-a5 .a5-ps-bat { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13px; }
+
+/* ------------------------------------------------------------------ A4 pages */
+.ap-a5 .a5-a4 { position: relative; overflow: hidden; background: #fff; border-radius: 5px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 20px -12px rgba(60, 40, 10, 0.45); flex: none; }
+.ap-a5 .a5-a4-in { position: absolute; top: 0; left: 0; width: 794px; height: 1123px; transform-origin: top left; color: #111; }
+
+.ap-a5 .mp { height: 100%; padding: 70px; font-family: Georgia, 'Times New Roman', serif; }
+.ap-a5 .mp h1 { font-size: 66px; text-align: center; font-weight: 800; letter-spacing: 5px; margin: 34px 0 10px; }
+.ap-a5 .mp h2 { font-size: 34px; text-align: center; font-weight: 400; margin-bottom: 44px; color: #444; font-style: italic; }
+.ap-a5 .mp .mp-left { text-align: left; font-size: 54px; letter-spacing: 1px; margin-top: 0; font-family: Switzer, sans-serif; }
+.ap-a5 .mp-line { display: block; height: 16px; background: #cfd2d0; border-radius: 8px; margin: 24px 0; }
+.ap-a5 .mp-gap { height: 44px; }
+.ap-a5 .mp-stamp { border: 6px double #333; padding: 22px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 2px; font-family: Switzer, sans-serif; }
+.ap-a5 .mp-sign { margin-top: 70px; text-align: right; font-size: 32px; font-weight: 700; letter-spacing: 3px; }
+.ap-a5 .mp-cert { border: 22px double #141b18; height: 100%; padding: 90px 60px; text-align: center; }
+.ap-a5 .mp-cert h1 { font-size: 84px; margin: 0; }
+.ap-a5 .mp-cert p { font-size: 34px; margin-top: 50px; }
+.ap-a5 .mp-name { font-size: 74px; font-style: italic; border-bottom: 5px solid #141b18; margin: 30px 50px 40px; padding-bottom: 10px; }
+.ap-a5 .mp-seal { width: 170px; height: 170px; border-radius: 50%; border: 12px dotted #141b18; margin: 70px auto 0; }
+.ap-a5 .mp-table { margin-top: 40px; border: 4px solid #333; }
+.ap-a5 .mp-table div { display: grid; grid-template-columns: 0.8fr 3fr 1.6fr 1.6fr 1.2fr; border-bottom: 3px solid #666; }
+.ap-a5 .mp-table span { height: 62px; border-right: 3px solid #666; }
+.ap-a5 .mp-table span:last-child { border-right: 0; }
+.ap-a5 .mp-table .th span { background: #262b29; height: 74px; border-color: #262b29; }
+.ap-a5 .mp-trace div { font-family: Switzer, sans-serif; font-size: 128px; font-weight: 700; color: #c7cbc9; letter-spacing: 14px; line-height: 1.55; border-bottom: 5px dashed #9aa09d; white-space: nowrap; }
+.ap-a5 .mp-trace div:first-child { color: #141b18; }
+.ap-a5 .mp-rows div { display: flex; gap: 20px; font-size: 34px; margin: 40px 0; font-family: Switzer, sans-serif; }
+.ap-a5 .mp-rows b { white-space: nowrap; }
+.ap-a5 .mp-rows i { flex: 1; border-bottom: 5px dotted #555; }
+.ap-a5 .mp-amt { border: 6px solid #141b18; font-size: 64px; font-weight: 800; padding: 22px 44px; display: inline-block; margin-top: 30px; font-family: Switzer, sans-serif; }
+.ap-a5 .mp-revenue { float: right; width: 180px; height: 200px; border: 5px dashed #555; font-size: 24px; padding: 16px; margin-top: 30px; font-family: Switzer, sans-serif; }
+.ap-a5 .mp-sums div { font-size: 54px; margin: 52px 0; font-family: Switzer, sans-serif; font-weight: 500; }
+.ap-a5 .mp-poster { text-align: center; font-family: Switzer, sans-serif; }
+.ap-a5 .mp-poster h1 { font-size: 150px; letter-spacing: 6px; margin: 0; font-family: Switzer, sans-serif; font-weight: 900; }
+.ap-a5 .mp-photo { width: 400px; height: 430px; margin: 30px auto; background: repeating-linear-gradient(45deg, #d5d8d6 0 22px, #ebedec 22px 44px); border: 8px solid #141b18; }
+.ap-a5 .mp-bar { background: #141b18; color: #fff; font-size: 40px; font-weight: 700; padding: 26px; margin-top: 44px; }
+.ap-a5 .mp-head { background: #141b18; color: #fff; font-size: 46px; font-weight: 800; padding: 34px; text-align: center; margin-bottom: 44px; letter-spacing: 3px; font-family: Switzer, sans-serif; }
+
+.ap-a5 .aff { height: 100%; padding: 60px 76px; font-family: 'Times New Roman', Georgia, serif; font-size: 19px; line-height: 1.75; color: #111; }
+.ap-a5 .aff-estamp { border: 4px double #333; padding: 14px 18px; text-align: center; display: grid; gap: 2px; font-family: Switzer, sans-serif; font-size: 14px; line-height: 1.4; margin-bottom: 26px; }
+.ap-a5 .aff-estamp b { font-size: 21px; letter-spacing: 4px; }
+.ap-a5 .aff h1 { text-align: center; font-size: 34px; letter-spacing: 9px; font-weight: 700; text-decoration: underline; text-underline-offset: 6px; }
+.ap-a5 .aff h2 { text-align: center; font-size: 19px; font-weight: 400; font-style: italic; margin-bottom: 20px; }
+.ap-a5 .aff p, .ap-a5 .aff li { text-align: justify; }
+.ap-a5 .aff ol { padding-left: 26px; margin: 12px 0; }
+.ap-a5 .aff li { margin: 8px 0; }
+.ap-a5 .aff h3 { text-align: center; text-decoration: underline; letter-spacing: 5px; font-size: 21px; margin: 6px 0 8px; }
+.ap-a5 .aff-dep { text-align: right; font-weight: 700; letter-spacing: 3px; margin: 34px 0 18px; }
+.ap-a5 .aff-blank { display: inline-block; border-bottom: 2px solid #444; height: 1.05em; vertical-align: baseline; }
+.ap-a5 .aff-val { font-weight: 700; padding: 0 3px; border-radius: 4px; }
+
+/* ------------------------------------------------------------------ create */
+.ap-a5 .a5-create-head { padding: 58px 16px 14px; border-radius: 0 0 30px 30px; }
+.ap-a5 .a5-create-head h1 { font-size: 30px; letter-spacing: -0.025em; margin-bottom: 12px; }
+.ap-a5 .a5-search { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 16px; padding: 9px 12px; box-shadow: var(--shadow); }
+.ap-a5 .a5-search input { border: 0; outline: 0; flex: 1; min-width: 0; font: inherit; font-size: 14.5px; background: transparent; }
+.ap-a5 .a5-pchips { display: flex; gap: 6px; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 2px; }
+.ap-a5 .a5-pchip { position: relative; flex: none; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(255, 255, 255, 0.65); border-radius: 99px; padding: 6px 12px 6px 7px; font-size: 13px; font-weight: 600; }
+.ap-a5 .a5-pchip .a5i, .ap-a5 .a5-pchip span { position: relative; }
+.ap-a5 .a5-pchip-bg { position: absolute !important; inset: 0; background: var(--ink); border-radius: 99px; }
+.ap-a5 .a5-pchip.on span { color: #fff; }
+.ap-a5 .a5-pchip.on .a5i { color: #fff; }
+.ap-a5 .a5-for-title { display: flex; flex-direction: column; gap: 6px; margin-bottom: 2px; }
+.ap-a5 .a5-tag { align-self: flex-start; background: var(--a5-acc); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px; letter-spacing: 0.02em; }
+.ap-a5 .a5-for-title h2 { font-size: 23px; letter-spacing: -0.02em; }
+.ap-a5 .a5-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); margin: 14px 0 8px; }
+.ap-a5 .a5-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ap-a5 .a5-tile { position: relative; background: #fff; border: 0; border-radius: 18px; padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); min-height: 106px; }
+.ap-a5 .a5-tile b { font-size: 14px; letter-spacing: -0.01em; }
+.ap-a5 .a5-tile-ico { width: 44px; height: 44px; border-radius: 14px; background: var(--a5-tint); display: grid; place-items: center; margin-bottom: 6px; }
+.ap-a5 .a5-tile-lock { position: absolute; top: 10px; right: 10px; }
+.ap-a5 .a5-shelf-in { margin-top: 14px; }
+.ap-a5 .a5-row { background: #fff; border-radius: 18px; margin-bottom: 8px; box-shadow: var(--shadow); overflow: hidden; }
+.ap-a5 .a5-row-btn { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 10px 12px; text-align: left; }
+.ap-a5 .a5-row-ico { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; flex: none; }
+.ap-a5 .a5-row-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ap-a5 .a5-row-txt b { font-size: 14.5px; }
+.ap-a5 .a5-row-txt small { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-a5 .a5-row-n { font-weight: 700; font-size: 12.5px; background: #f4efe7; padding: 3px 9px; border-radius: 99px; }
+.ap-a5 .a5-row .a5-chev { margin-left: 0; }
+.ap-a5 .a5-row-items { overflow: hidden; }
+.ap-a5 .a5-row-items > div { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 14px 70px; }
+
+/* ------------------------------------------------------------------ tool */
+.ap-a5 .a5-tool { height: 100%; display: flex; flex-direction: column; padding-top: 47px; }
+.ap-a5 .a5-bar-top { display: flex; align-items: center; gap: 10px; padding: 4px 14px 10px; flex: none; }
+.ap-a5 .a5-bar-top .a5-round { background: #fff; box-shadow: var(--shadow); }
+.ap-a5 .a5-bar-title b { font-size: 17px; display: block; letter-spacing: -0.01em; }
+.ap-a5 .a5-bar-title small { font-size: 12.5px; color: var(--ink-3); }
+.ap-a5 .a5-saved { margin-left: auto; display: flex; flex-direction: column; align-items: center; font-size: 10.5px; color: var(--ink-3); font-weight: 600; width: 48px; }
+.ap-a5 .a5-stage { flex: none; margin: 0 14px; background: var(--a5-tint); border-radius: 26px; padding: 14px; display: flex; gap: 14px; height: 226px; overflow: hidden; cursor: zoom-in; position: relative; }
+.ap-a5 .a5-stage.big { flex: 1; height: auto; justify-content: center; cursor: zoom-out; margin-bottom: 12px; }
+.ap-a5 .a5-stage-page { flex: none; align-self: flex-start; border-radius: 6px; }
+.ap-a5 .a5-stage.big .a5-stage-side { position: absolute; right: 14px; bottom: 12px; }
+.ap-a5 .a5-stage.big .a5-stage-side > :not(.a5-zoom) { display: none; }
+.ap-a5 .a5-stage-side { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.ap-a5 .a5-stage-side > small { font-size: 12px; color: var(--ink-2); }
+.ap-a5 .a5-live { display: inline-flex; align-items: center; gap: 6px; background: #fff; border-radius: 99px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+.ap-a5 .a5-live i { width: 8px; height: 8px; border-radius: 50%; background: #00b451; animation: a5-pulse 1.4s ease-in-out infinite; }
+@keyframes a5-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
+.ap-a5 .a5-meter { position: relative; width: 64px; height: 64px; margin-top: 4px; }
+.ap-a5 .a5-meter b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ap-a5 .a5-zoom { margin-top: auto; font-size: 11.5px; color: var(--ink-2); background: rgba(255, 255, 255, 0.7); padding: 3px 9px; border-radius: 99px; font-weight: 600; }
+.ap-a5 .a5-form { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ap-a5 .a5-fillfrom { display: flex; gap: 8px; align-items: center; overflow-x: auto; margin: 0 -16px; padding: 0 16px; flex: none; }
+.ap-a5 .a5-ff-label { font-size: 12px; font-weight: 700; color: var(--ink-3); flex: none; }
+.ap-a5 .a5-person { display: flex; align-items: center; gap: 8px; background: #fff; border: 0; box-shadow: inset 0 0 0 1.5px var(--line); border-radius: 16px; padding: 7px 12px 7px 8px; text-align: left; flex: none; }
+.ap-a5 .a5-person b { font-size: 13px; display: block; }
+.ap-a5 .a5-person small { font-size: 11.5px; color: var(--ink-3); }
+.ap-a5 .a5-person.on { box-shadow: inset 0 0 0 2px var(--a5-acc); background: var(--a5-tint); }
+.ap-a5 .a5-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: none; }
+.ap-a5 .a5-label { font-size: 12.5px; font-weight: 600; color: var(--ink-2); display: flex; gap: 8px; }
+.ap-a5 .a5-typing { font-style: normal; color: var(--a5-acc); font-weight: 700; }
+.ap-a5 .a5-field input, .ap-a5 .a5-field textarea { border: 0; box-shadow: inset 0 0 0 1.5px var(--line); background: #fff; border-radius: 14px; padding: 11px 13px; font: inherit; font-size: 15px; outline: none; resize: none; width: 100%; transition: box-shadow 0.25s; }
+.ap-a5 .a5-field input:focus, .ap-a5 .a5-field textarea:focus { box-shadow: inset 0 0 0 2px var(--a5-acc); }
+.ap-a5 .a5-field.live input, .ap-a5 .a5-field.live textarea { box-shadow: inset 0 0 0 2px var(--a5-acc), 0 0 0 4px var(--a5-tint); }
+.ap-a5 .a5-two { display: grid; grid-template-columns: 0.7fr 1.3fr; gap: 10px; flex: none; }
+.ap-a5 .a5-actionbar { flex: none; display: flex; gap: 10px; padding: 10px 16px 40px; background: #fff; box-shadow: 0 -1px 0 var(--line); }
+
+/* ------------------------------------------------------------------ print */
+.ap-a5 .a5-print-head { padding: 58px 18px 4px; display: flex; align-items: center; justify-content: space-between; }
+.ap-a5 .a5-print-head h1 { font-size: 30px; letter-spacing: -0.025em; }
+.ap-a5 .a5-conn { display: inline-flex; align-items: center; gap: 6px; background: #fff; padding: 5px 12px 5px 7px; border-radius: 99px; font-size: 13px; font-weight: 700; box-shadow: var(--shadow); }
+.ap-a5 .a5-conn.off { color: #b23a22; }
+.ap-a5 .a5-radar { position: relative; height: 160px; display: grid; place-items: center; }
+.ap-a5 .a5-radar i { position: absolute; width: 140px; height: 140px; border-radius: 50%; border: 2px solid var(--a5-acc); }
+.ap-a5 .a5-radar span { width: 80px; height: 80px; border-radius: 28px; background: #fff; display: grid; place-items: center; box-shadow: var(--shadow); position: relative; }
+.ap-a5 .a5-pcard { display: flex; align-items: center; gap: 12px; }
+.ap-a5 .a5-pcard-txt { display: flex; flex-direction: column; flex: 1; gap: 1px; }
+.ap-a5 .a5-pcard-txt b { font-size: 15.5px; }
+.ap-a5 .a5-pcard-txt small { font-size: 12.5px; color: var(--ink-3); }
+.ap-a5 .a5-pcard-bat { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; }
+.ap-a5 .a5-pill-btn { background: var(--green); color: #fff; border-radius: 99px; padding: 8px 14px; font-size: 13px; font-weight: 700; }
+.ap-a5 .a5-connecting { align-items: center; padding-top: 50px; text-align: center; }
+.ap-a5 .a5-connecting h2 { font-size: 21px; letter-spacing: -0.01em; }
+.ap-a5 .a5-bt { position: relative; height: 230px; width: 100%; display: grid; place-items: center; }
+.ap-a5 .a5-bt i { position: absolute; width: 150px; height: 150px; border-radius: 50%; background: var(--a5-tint); }
+.ap-a5 .a5-art { position: relative; display: block; overflow: visible; z-index: 2; }
+.ap-a5 .a5-job { display: flex; gap: 14px; align-items: center; }
+.ap-a5 .a5-job b { font-size: 16px; display: block; }
+.ap-a5 .a5-job small { font-size: 12.5px; color: var(--ink-3); }
+.ap-a5 .a5-ok { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--green); margin-top: 6px; flex-wrap: wrap; }
+.ap-a5 .a5-opts { display: flex; flex-direction: column; gap: 14px; }
+.ap-a5 .a5-opt { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 14.5px; }
+.ap-a5 .a5-opt.col { flex-direction: column; align-items: stretch; gap: 8px; }
+.ap-a5 .a5-stepper { display: flex; align-items: center; gap: 6px; background: #f1ebe2; border-radius: 14px; padding: 4px; overflow: hidden; }
+.ap-a5 .a5-stepper button { width: 36px; height: 36px; border: 0; border-radius: 11px; background: #fff; font-size: 20px; font-weight: 600; }
+.ap-a5 .a5-stepper b { width: 28px; text-align: center; font-size: 18px; display: inline-block; }
+.ap-a5 .a5-papers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ap-a5 .a5-papers button { border: 0; box-shadow: inset 0 0 0 1.5px var(--line); background: #fff; border-radius: 16px; padding: 11px 12px; text-align: left; display: flex; flex-direction: column; gap: 2px; position: relative; }
+.ap-a5 .a5-papers button.on { box-shadow: inset 0 0 0 2px var(--a5-acc); background: var(--a5-tint); }
+.ap-a5 .a5-papers b { font-size: 14px; }
+.ap-a5 .a5-papers small { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+.ap-a5 .a5-papers .a5i { position: absolute; top: 8px; right: 8px; }
+.ap-a5 .a5-printing { align-items: center; padding-top: 18px; }
+.ap-a5 .a5-feed { display: flex; flex-direction: column; align-items: center; }
+.ap-a5 .a5-feed-slot { width: 210px; height: 252px; overflow: hidden; margin-top: -20px; display: flex; justify-content: center; position: relative; z-index: 1; padding-top: 2px; }
+.ap-a5 .a5-feed-sheet { height: 249px; }
+.ap-a5 .a5-prog { display: flex; align-items: center; gap: 12px; background: #fff; padding: 10px 20px 10px 10px; border-radius: 22px; box-shadow: var(--shadow); margin-top: 8px; }
+.ap-a5 .a5-prog b { font-size: 22px; display: block; font-variant-numeric: tabular-nums; }
+.ap-a5 .a5-prog small { font-size: 12.5px; color: var(--ink-3); display: block; }
+.ap-a5 .a5-done { align-items: center; text-align: center; padding-top: 30px; }
+.ap-a5 .a5-done h2 { font-size: 24px; letter-spacing: -0.02em; }
+.ap-a5 .a5-burst { position: relative; width: 160px; height: 160px; display: grid; place-items: center; }
+.ap-a5 .a5-burst i { position: absolute; left: calc(50% - 2.5px); top: 0; width: 5px; height: 50%; transform-origin: 50% 100%; background: linear-gradient(to top, transparent 62%, var(--a5-acc) 62%); border-radius: 4px; }
+.ap-a5 .a5-burst span { width: 96px; height: 96px; border-radius: 50%; background: #00b451; display: grid; place-items: center; box-shadow: 0 16px 30px -12px rgba(0, 180, 81, 0.8); position: relative; }
+.ap-a5 .a5-tip { display: flex; gap: 12px; align-items: center; text-align: left; font-size: 13.5px; background: #eef9f2; box-shadow: none; }
+.ap-a5 .a5-row-btns { display: flex; gap: 10px; width: 100%; }
+
+/* ------------------------------------------------------------------ me */
+.ap-a5 .a5-me-head { padding: 58px 18px 18px; border-radius: 0 0 34px 34px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.ap-a5 .a5-me-id { display: flex; gap: 16px; align-items: center; }
+.ap-a5 .a5-me-id h1 { font-size: 23px; letter-spacing: -0.02em; }
+.ap-a5 .a5-me-id p { font-size: 13px; color: var(--ink-2); }
+.ap-a5 .a5-avatar.big { width: 66px; height: 66px; border-radius: 22px; position: relative; }
+.ap-a5 .a5-initials { font-size: 23px; font-weight: 700; color: var(--a5-acc); }
+.ap-a5 .a5-avatar-badge { position: absolute; right: -7px; bottom: -7px; width: 32px; height: 32px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: var(--shadow); }
+.ap-a5 .a5-details dl { margin: 0; display: grid; gap: 8px; }
+.ap-a5 .a5-details dl div { display: grid; grid-template-columns: 72px 1fr; gap: 8px; font-size: 13.5px; }
+.ap-a5 .a5-details dt { color: var(--ink-3); }
+.ap-a5 .a5-details dd { margin: 0; font-weight: 600; }
+.ap-a5 .a5-people { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; font-size: 12.5px; color: var(--ink-3); }
+.ap-a5 .a5-sync-top { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+.ap-a5 .a5-sync-top h2 { font-size: 17px; }
+.ap-a5 .a5-sync-top p { font-size: 12.5px; color: var(--ink-3); }
+.ap-a5 .a5-sync .a5-link { display: block; margin: 6px auto 0; }
+.ap-a5 .a5-sub { font-size: 12.5px; color: var(--ink-3); margin: -4px 0 6px; }
+.ap-a5 .a5-job-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px dashed var(--line); }
+.ap-a5 .a5-from { flex: none; font-size: 11px; font-weight: 700; background: var(--ink); color: #fff; padding: 4px 6px; border-radius: 8px; width: 64px; text-align: center; }
+.ap-a5 .a5-job-txt { flex: 1; min-width: 0; }
+.ap-a5 .a5-job-txt b { font-size: 13.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-a5 .a5-job-txt small { font-size: 12px; color: var(--ink-3); }
+.ap-a5 .a5-job-btn { width: 46px; height: 46px; border-radius: 15px; border: 0; background: var(--a5-tint); display: grid; place-items: center; flex: none; }
+.ap-a5 .a5-job-btn.is-done { background: #d9f1e3; }
+.ap-a5 .a5-ais { font-size: 12.5px; color: var(--ink-3); margin-top: 6px; }
+.ap-a5 .a5-ais b { color: var(--ink); }
+.ap-a5 .a5-ais button { border: 0; background: none; color: var(--a5-acc); font-weight: 700; font-size: 12.5px; padding: 0; }
+.ap-a5 .a5-plus-card { background: linear-gradient(140deg, #141b18, #24302a); color: #fff; }
+.ap-a5 .a5-plus-card p { color: rgba(255, 255, 255, 0.72); font-size: 13px; }
+.ap-a5 .a5-plus-top { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.ap-a5 .a5-plus-top h2 { font-size: 17px; }
+.ap-a5 .a5-lockbox { border: 0; flex: none; width: 60px; height: 60px; border-radius: 20px; background: #fff; display: grid; place-items: center; }
+.ap-a5 .a5-soon { font-size: 10.5px; background: #fff1c7; color: #7a5300; padding: 2px 8px; border-radius: 99px; vertical-align: 2px; margin-left: 6px; font-weight: 700; }
+.ap-a5 .a5-plus-card .a5-btn.ghost { background: rgba(255, 255, 255, 0.1); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2); }
+.ap-a5 .a5-plus-card .a5-btn .a5i { color: #fff; }
+.ap-a5 .a5-settings { padding: 4px 16px; }
+.ap-a5 .a5-set { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; padding: 13px 0; border-bottom: 1px solid #f1ebe2; font-size: 14.5px; font-weight: 600; text-align: left; }
+.ap-a5 .a5-set small { color: var(--ink-3); font-weight: 500; font-size: 13px; }
+.ap-a5 .a5-set.danger { color: #b23a22; border-bottom: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-a5 .a5-live i { animation: none; }
+}

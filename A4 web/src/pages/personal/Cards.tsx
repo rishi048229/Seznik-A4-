@@ -15,6 +15,7 @@ import {
   type CardStyle,
   type InviteDetails,
 } from '@/lib/printables/cards';
+import { DesignPicker } from '~/components/DesignPicker';
 import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
 import { fileToDataUri } from '~/lib/print';
 
@@ -109,7 +110,7 @@ export function Cards() {
 
       <Group title="Design">
         <p className="caption">Every design works for every occasion and card size.</p>
-        <ChoiceGrid value={style} onChange={setStyle} options={CARD_STYLES.map((item) => ({ value: item.id, label: item.label, hint: item.hint }))} />
+        <DesignPicker kind="greeting" value={style} onChange={setStyle} options={CARD_STYLES.map((item) => ({ value: item.id, label: item.label, hint: item.hint, premium: item.premium }))} />
       </Group>
 
       <Group title="Language and size">

@@ -28,7 +28,7 @@ export async function streamRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) 
   const pending = new Map<string, number>(); // sockets that have not sent a valid ticket yet, per IP
   app.get('/v1/stream', { websocket: true }, (socket, req) => {
     let authed = false;
-    const ip = req.ip;
+    const ip = ctx.ipKey(req);
     const n = (pending.get(ip) ?? 0) + 1;
     if (n > 20) return void socket.close(4429, 'too many connections');
     pending.set(ip, n);

@@ -104,7 +104,7 @@ describe('websocket nudges', () => {
   test('deleting the account closes its sockets', async () => {
     const s = await h.plusUser('ws-del@example.com', 'p');
     const c = await connect(s, 'p');
-    await h.req('DELETE', '/v1/me', undefined, s.accessToken);
+    await h.req('DELETE', '/v1/me', { password: 'correct horse battery' }, s.accessToken);
     expect(await c.closed).toBe(4401);
   });
 });

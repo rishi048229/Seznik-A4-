@@ -30,7 +30,16 @@ export function isScope(value: unknown): value is McpScope {
 /** GET /v1/oauth/requests/:id */
 export type OAuthRequest = {
   id: string;
-  client: { name: string; uri?: string };
+  client: {
+    name: string;
+    uri?: string;
+    /** Where Allow sends the person back to (host, or "scheme://" for an installed app). This is who gets access. */
+    redirectHost?: string;
+    /** verified: a known AI app's own domain; local: this computer; app: an app installed here; unverified: any other site. */
+    redirectKind?: 'verified' | 'local' | 'app' | 'unverified';
+    /** The known AI app that owns the return address (verified, or a known app scheme). */
+    knownApp?: string;
+  };
   scopes: McpScope[];
   /** ISO time or epoch ms. */
   expiresAt: string | number;

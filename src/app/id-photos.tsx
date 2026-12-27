@@ -6,6 +6,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { attempt } from '@/lib/attempt';
 import { showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
@@ -16,6 +17,7 @@ import { SHEET_MARGIN_MM, SheetCanvas } from '@/components/sheet-canvas';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
+import { handedOver } from '@/lib/hand-off';
 import { openPreview } from '@/lib/open-preview';
 import {
   clampCrop,
@@ -51,7 +53,7 @@ export default function IdPhotosScreen() {
 
   // A photo handed over from another screen (e.g. shared from WhatsApp).
   useEffect(() => {
-    const uri = params.uri;
+    const uri = handedOver(params.uri);
     if (!uri) return;
     const name = uri.split('/').pop() ?? 'Photo';
     const mimeType = /\.png$/i.test(name) ? 'image/png' : 'image/jpeg';
@@ -91,12 +93,17 @@ export default function IdPhotosScreen() {
   }
 
   async function pickPassport(camera: boolean) {
-    const [picked] = await pickPhotos({ camera });
-    if (!picked) return;
-    const size = await measurePhoto(picked.uri, picked);
-    setPhoto({ ...picked, aspect: size.width / size.height });
-    setWhiteBg(false);
-    resetCrop();
+    const done = await attempt(async () => {
+      const [picked] = await pickPhotos({ camera });
+      if (!picked) return;
+      const size = await measurePhoto(picked.uri, picked);
+      setPhoto({ ...picked, aspect: size.width / size.height });
+      setWhiteBg(false);
+      resetCrop();
+    });
+    if (!done.ok) {
+      showError(camera ? 'Could not open the camera' : 'Could not open this photo', done.error, 'Try another photo.');
+    }
   }
 
   async function toggleWhite(next: boolean) {
@@ -111,23 +118,28 @@ export default function IdPhotosScreen() {
     const vision = getVision();
     if (!vision) return;
     setRemoving(true);
-    try {
+    const done = await attempt(async () => {
       const result = await vision.removeBackground(photo.uri, { background: '#FFFFFF' });
       setCleaned({ source: photo.uri, uri: result.uri });
       setWhiteBg(true);
-    } catch (error) {
-      showError('Could not clean the background', error, 'Try a photo with a plainer background.');
-    } finally {
-      setRemoving(false);
+    });
+    if (!done.ok) {
+      showError('Could not clean the background', done.error, 'Try a photo with a plainer background.');
     }
+    setRemoving(false);
   }
 
   async function pickSide(which: 'front' | 'back', camera: boolean) {
-    const [picked] = await pickPhotos({ camera });
-    if (!picked) return;
-    const next = { photo: picked, rotation: 0 };
-    if (which === 'front') setFront(next);
-    else setBack(next);
+    const done = await attempt(async () => {
+      const [picked] = await pickPhotos({ camera });
+      if (!picked) return;
+      const next = { photo: picked, rotation: 0 };
+      if (which === 'front') setFront(next);
+      else setBack(next);
+    });
+    if (!done.ok) {
+      showError(camera ? 'Could not open the camera' : 'Could not open this photo', done.error, 'Try another photo.');
+    }
   }
 
   function turnSide(which: 'front' | 'back') {
@@ -139,8 +151,9 @@ export default function IdPhotosScreen() {
   async function previewPassport() {
     if (!photo || !displayUri || busy) return;
     setBusy(true);
-    try {
-      const dataUri = await toDataUri(displayUri, displayUri === photo.uri ? photo.mimeType : undefined);
+    const done = await attempt(async () => {
+      // A passport photo is a few cm wide: 1200 px leaves room for the crop and is still sharp at 200 dpi.
+      const dataUri = await toDataUri(displayUri, displayUri === photo.uri ? photo.mimeType : undefined, 1200);
       openPreview({
         title: `${presetKey === 'custom' ? `${w} × ${h} mm` : preset.label} photos`,
         kind: 'image',
@@ -156,20 +169,20 @@ export default function IdPhotosScreen() {
         }),
         preset: { content: 'photo' },
       });
-    } catch (error) {
-      showError('Could not prepare the photos', error, 'Try another photo.');
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the photos', done.error, 'Try another photo.');
     }
+    setBusy(false);
   }
 
   async function previewIdCard() {
     if (sides.length === 0 || busy) return;
     setBusy(true);
-    try {
-      const data = await Promise.all(
-        sides.map(async (side) => ({ dataUri: await toDataUri(side.photo.uri, side.photo.mimeType), rotation: side.rotation }))
-      );
+    const done = await attempt(async () => {
+      // One side at a time, at ID-card size (86 mm ≈ 700 px at 200 dpi), so full-size photos never pile up in memory.
+      const data: { dataUri: string; rotation: (typeof sides)[number]['rotation'] }[] = [];
+      for (const side of sides) data.push({ dataUri: await toDataUri(side.photo.uri, side.photo.mimeType, 1200), rotation: side.rotation });
       openPreview({
         title: 'ID card copy',
         kind: 'image',
@@ -177,11 +190,11 @@ export default function IdPhotosScreen() {
         html: idCardHtml({ sides: data, sets: twoSets ? 2 : 1, guides }),
         preset: { content: 'photo' },
       });
-    } catch (error) {
-      showError('Could not prepare the card', error, 'Try another photo.');
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the card', done.error, 'Try another photo.');
     }
+    setBusy(false);
   }
 
   const footer =

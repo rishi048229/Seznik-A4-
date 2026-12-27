@@ -1,25 +1,33 @@
 import { useSyncExternalStore } from 'react';
 
+import { DEFAULT_PAPER, placeOptions, readPaperSetup, type PaperSetup, type PlaceOptions } from '@/lib/printer/paper';
+import { loading } from '~/lib/dialog';
 import { createStore } from '~/lib/store';
 
-import { compressRaster, escPageJob, labelHeightMm, toRaster, tsplLabelJob, type Raster } from './encode';
+// The rasteriser (pako) and the HTML renderer (modern-screenshot) are only needed while printing: they load on the
+// first print, so the status, connect and settings code that every page shows stays small.
+import type { Raster } from './encode';
 import {
   ESC,
   MODELS,
   TSPL,
   canPrintIn,
   classifyReply,
+  FAMILY_LABEL,
   concat,
-  isPageDone,
+  familyFor,
   modelFor,
+  pageAnswered,
   parseReport,
-  parseStatus,
+  statusAnswer,
   type ModelId,
   type PaperType,
+  type PrinterFamily,
   type PrinterModel,
   type PrinterState,
 } from './protocol';
-import { htmlPages, imagePages, type ImageInput, type PageSet } from './render';
+import { placeOnPaper } from './place';
+import type { ImageInput, PageSet } from './render';
 import { PrinterError, connectBle, connectSerial, errorText, sleep, type Transport, type TransportKind } from './transport';
 import { webBluetooth, webSerial } from './web-apis';
 
@@ -57,8 +65,13 @@ export type PrinterSettings = {
   density: number;
   /** Model to assume when the browser gives no Bluetooth name (Web Serial), or to override the name. */
   model: ModelId;
+  /** A4 Lite or A4 HD: the last printer button pressed. Used when the browser gives no Bluetooth name (Web Serial). */
+  family: PrinterFamily;
+  /** Label printers: the label paper. A4 printers: 'continuous' follows `paperSetup`, anything else is special paper. */
   paper: PaperType;
-  /** Paper fed after each page on continuous paper, in dots. */
+  /** A4 printers: roll or A4 sheets, the roll's page length, and the calibration. Read it with getPaperSetup. */
+  paperSetup: PaperSetup;
+  /** Paper fed once, after the last page, on continuous paper, in dots. */
   feedDots: number;
   /** 0–255; darker prints more as black. */
   threshold: number;
@@ -68,7 +81,9 @@ export type PrinterSettings = {
 const settingsStore = createStore<PrinterSettings>('seznik.printer.settings', {
   density: 7,
   model: 'A80',
+  family: 'a4-lite',
   paper: 'continuous',
+  paperSetup: DEFAULT_PAPER,
   feedDots: 80,
   threshold: 128,
   dither: false,
@@ -76,11 +91,21 @@ const settingsStore = createStore<PrinterSettings>('seznik.printer.settings', {
 
 export const usePrinterSettings = () => settingsStore.use();
 export const getPrinterSettings = () => settingsStore.get();
+/** The saved paper setup, with anything missing or damaged replaced by the defaults (settings saved before it existed). */
+export const getPaperSetup = () => readPaperSetup(settingsStore.get().paperSetup);
+export const usePaperSetup = () => readPaperSetup(settingsStore.use().paperSetup);
+export function setPaperSetup(patch: Partial<PaperSetup>) {
+  setPrinterSettings({ paperSetup: readPaperSetup({ ...getPaperSetup(), ...patch }) });
+}
 export function setPrinterSettings(patch: Partial<PrinterSettings>) {
   settingsStore.set((previous) => ({ ...previous, ...patch }));
   // A model change applies to the open connection too.
   if (patch.model && link && link.transport.kind === 'serial') {
     link.model = MODELS[patch.model];
+    update({ device: deviceOf(link) });
+  }
+  if (patch.family && link && link.transport.kind === 'serial') {
+    link.family = patch.family;
     update({ device: deviceOf(link) });
   }
 }
@@ -92,7 +117,9 @@ export type PrinterStatus = 'unsupported' | 'idle' | 'connecting' | 'connected' 
 export type PrinterDevice = {
   name: string;
   model: ModelId;
-  /** "A4 Lite", "A4 HD" (TEJ / Y50) or "Label printer". */
+  /** A4 Lite or A4 HD, from the Bluetooth name (or the printer button pressed, on Web Serial). */
+  family?: PrinterFamily;
+  /** "A4 Lite", "A4 HD" or "Label printer". */
   modelLabel: string;
   transport: TransportKind;
 };
@@ -103,7 +130,8 @@ export type PrintProgress = {
   pages: number;
   copy: number;
   copies: number;
-  phase: 'preparing' | 'sending' | 'printing';
+  /** 'waiting': A4 sheets, the next one is not in yet. */
+  phase: 'preparing' | 'waiting' | 'sending' | 'printing';
   /** 0–1 across the whole job. */
   fraction: number;
 };
@@ -113,6 +141,8 @@ export type PrinterSnapshot = {
   device?: PrinterDevice;
   error?: string;
   progress?: PrintProgress;
+  /** Stop was pressed: the page that started is being finished. */
+  cancelling?: boolean;
 };
 
 const listeners = new Set<() => void>();
@@ -147,6 +177,7 @@ export const getPrinter = current;
 type Link = {
   transport: Transport;
   model: PrinterModel;
+  family?: PrinterFamily;
   /** Whether the printer has sent anything yet. If it never does, replies are not reaching us. */
   heard: boolean;
   /** TSPL: when the next label may be sent. */
@@ -156,12 +187,14 @@ type Link = {
 
 let link: Link | null = null;
 let printing: AbortController | null = null;
+let connecting = false;
 
 function deviceOf(value: Link): PrinterDevice {
   return {
     name: value.transport.name ?? value.model.label,
     model: value.model.id,
-    modelLabel: value.model.label,
+    family: value.family,
+    modelLabel: value.family ? FAMILY_LABEL[value.family] : value.model.label,
     transport: value.transport.kind,
   };
 }
@@ -171,6 +204,8 @@ export type ConnectOptions = {
   model?: ModelId;
   /** BLE: list every nearby device, not just names that look like Seznik printers. */
   anyDevice?: boolean;
+  /** The printer button pressed: A4 Lite or A4 HD. BLE lists only that printer's names; Web Serial assumes it. */
+  family?: PrinterFamily;
 };
 
 /**
@@ -181,6 +216,8 @@ export async function connectPrinter(kind?: TransportKind, options: ConnectOptio
   const support = printerSupport();
   const chosen: TransportKind = kind ?? (support.ble ? 'ble' : 'serial');
   if (printing) throw new PrinterError('The printer is still printing.');
+  // A second click before the page redraws: the first one's chooser is already open.
+  if (connecting) throw new PrinterError('Already connecting.', 'cancelled');
   if (!(chosen === 'ble' ? support.ble : support.serial)) {
     const error = new PrinterError(
       chosen === 'ble' ? 'This browser has no Web Bluetooth.' : 'This browser has no Web Serial.',
@@ -190,21 +227,44 @@ export async function connectPrinter(kind?: TransportKind, options: ConnectOptio
     throw error;
   }
 
+  connecting = true;
+  try {
+    return await openPrinter(chosen, options);
+  } finally {
+    connecting = false;
+  }
+}
+
+/** Connects if no printer is connected yet, the way this device reaches it. Must be called from a click or tap. */
+export async function ensureConnected(): Promise<void> {
+  if (link) return;
+  const support = printerSupport();
+  // Computers reach the printer as a paired Bluetooth serial port; Android Chrome only has Web Bluetooth.
+  await connectPrinter(support.platform === 'desktop' && support.serial ? 'serial' : undefined);
+}
+
+async function openPrinter(chosen: TransportKind, options: ConnectOptions): Promise<PrinterDevice> {
   await disconnectPrinter();
   update({ status: 'connecting', error: undefined, device: undefined, progress: undefined });
   try {
-    const transport = chosen === 'ble' ? await connectBle({ anyDevice: options.anyDevice }) : await connectSerial();
-    const model = MODELS[options.model ?? (transport.kind === 'serial' ? settingsStore.get().model : modelFor(transport.name).id)];
-    const next: Link = { transport, model, heard: false, tsplReadyAt: 0, offs: [] };
+    if (options.family) settingsStore.set((previous) => ({ ...previous, family: options.family as PrinterFamily, model: 'A80' }));
+    const transport = chosen === 'ble' ? await connectBle({ anyDevice: options.anyDevice, family: options.family }) : await connectSerial();
+    // Both Seznik A4 printers use the A80 command set; the name (or the button pressed) says which one it is.
+    // "Show every device" can pick another model than the button says: a TEJ or label printer keeps its own command set.
+    const known = modelFor(transport.name).id;
+    const family =
+      familyFor(transport.name) ??
+      (transport.kind === 'serial' ? (options.family ?? settingsStore.get().family) : known === 'Y50' ? undefined : options.family);
+    const model = MODELS[options.model ?? (transport.kind === 'serial' ? settingsStore.get().model : family ? 'A80' : known)];
+    const next: Link = { transport, model, family, heard: false, tsplReadyAt: 0, offs: [] };
     next.offs.push(
       transport.onData(() => {
         next.heard = true;
       }),
       transport.onDisconnect(() => {
         if (link !== next) return;
-        printing?.abort();
-        link = null;
-        next.offs.forEach((off) => off());
+        // A print in progress hears this too and fails with the reason. Closing frees the port for the next connect.
+        dropLink(next);
         update({ status: 'idle', device: undefined, progress: undefined, error: 'The printer disconnected.' });
       })
     );
@@ -217,6 +277,12 @@ export async function connectPrinter(kind?: TransportKind, options: ConnectOptio
     update({ status: cancelled ? 'idle' : 'error', error: cancelled ? undefined : errorText(error, 'Could not connect.') });
     throw error instanceof PrinterError ? error : new PrinterError(errorText(error, 'Could not connect.'), 'connection');
   }
+}
+
+function dropLink(active: Link) {
+  if (link === active) link = null;
+  active.offs.forEach((off) => off());
+  void active.transport.close().catch(() => undefined);
 }
 
 export async function disconnectPrinter(): Promise<void> {
@@ -242,8 +308,13 @@ export type PrintOptions = {
   dither?: boolean;
   /** 1–254. Default: the saved setting (128). */
   threshold?: number;
+  /** Special paper for this job (labels, black mark, tattoo): printed as it is, without the paper setup. */
   paper?: PaperType;
-  /** Continuous paper: dots fed after each page. */
+  /** A4 printers: use this paper setup instead of the saved one. */
+  paperSetup?: PaperSetup;
+  /** Plans and posters that are joined together: never shrink a page to fit the paper. */
+  keepScale?: boolean;
+  /** Continuous paper: dots fed after the last page. */
   feedDots?: number;
   /** Label printers, images only: cut a long image into labels this long. */
   labelLengthMm?: number;
@@ -260,13 +331,13 @@ function requireLink(): Link {
 /** Renders the HTML on A4 (honouring its @page margins and page breaks) and prints every page. */
 export async function printHtmlToPrinter(html: string, options: PrintOptions = {}): Promise<void> {
   const active = requireLink();
-  return runJob(active, options, () => htmlPages(html, active.model));
+  return runJob(active, options, async () => (await import('./render')).htmlPages(html, active.model));
 }
 
 /** Prints an image or canvas scaled to the paper width (A4-high pages on the A80 and Y50). */
 export async function printImageToPrinter(image: ImageInput, options: PrintOptions = {}): Promise<void> {
   const active = requireLink();
-  return runJob(active, options, () => imagePages(image, active.model, { labelLengthMm: options.labelLengthMm }));
+  return runJob(active, options, async () => (await import('./render')).imagePages(image, active.model, { labelLengthMm: options.labelLengthMm }));
 }
 
 /** The printer's own built-in self-test page. */
@@ -275,23 +346,42 @@ export async function printSelfTest(): Promise<void> {
   await active.transport.write(active.model.language === 'tspl' ? TSPL.selfTest : ESC.selfTest);
 }
 
+/** What paper a job prints on, and how its pages are placed (null: as rendered). */
+function paperFor(model: PrinterModel, options: PrintOptions, saved: PaperType): { paper: PaperType; place: PlaceOptions | null; sheets: boolean } {
+  if (model.language === 'tspl') return { paper: options.paper ?? saved, place: null, sheets: false };
+  const special = options.paper ?? (options.paperSetup ? 'continuous' : saved);
+  if (special !== 'continuous') return { paper: special, place: null, sheets: false };
+  const setup = options.paperSetup ?? getPaperSetup();
+  const place = { ...placeOptions(options.paper ? { ...setup, kind: 'roll' } : setup), keepScale: options.keepScale };
+  const sheets = place.kind === 'sheet';
+  return { paper: sheets ? 'gap' : 'continuous', place, sheets };
+}
+
 type Payload = { raster: Raster; data: Uint8Array };
 
 async function runJob(active: Link, options: PrintOptions, makePages: () => Promise<PageSet>) {
   const controller = new AbortController();
   printing = controller;
   const outer = options.signal;
-  const onOuterAbort = () => controller.abort();
+  const onOuterAbort = () => {
+    controller.abort();
+    update({ cancelling: true });
+  };
+  // Closing the tab mid-page leaves half a page out and the printer waiting for the rest.
+  const onLeave = (event: BeforeUnloadEvent) => event.preventDefault();
+  window.addEventListener('beforeunload', onLeave);
   if (outer?.aborted) controller.abort();
   outer?.addEventListener('abort', onOuterAbort, { once: true });
   const signal = controller.signal;
 
   const saved = settingsStore.get();
+  const { paper, place, sheets } = paperFor(active.model, options, saved.paper);
   const settings = {
     density: options.density ?? saved.density,
     dither: options.dither ?? saved.dither,
     threshold: options.threshold ?? saved.threshold,
-    paper: options.paper ?? saved.paper,
+    paper,
+    place,
     feedDots: options.feedDots ?? saved.feedDots,
   };
   const copies = Math.max(1, Math.min(99, Math.round(options.copies ?? 1)));
@@ -302,11 +392,14 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
     options.onProgress?.(progress);
   };
 
-  update({ status: 'printing', error: undefined, progress: undefined });
+  update({ status: 'printing', error: undefined, progress: undefined, cancelling: false });
   try {
     report({ page: 1, pages: 1, copy: 1, copies, phase: 'preparing', fraction: 0 });
     pages = await makePages();
+    const encode = await import('./encode');
+    const { escPageJob, labelHeightMm, tsplLabelJob } = encode;
     if (signal.aborted) throw new PrinterError('Printing was cancelled.', 'cancelled');
+    if (pages.count < 1) throw new PrinterError('There is nothing to print.');
     const total = pages.count * copies;
     const cache = new Map<number, Payload>();
     let job = 0;
@@ -320,15 +413,17 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         at('preparing', 0);
         let payload = cache.get(page);
         if (!payload) {
-          payload = await preparePage(pages, page, active.model, settings);
+          payload = await preparePage(encode, pages, page, active.model, settings);
           if (copies > 1) cache.set(page, payload);
         }
+        // Stop works between pages only: the printer has been told how many bytes the page has, so a page cut short
+        // would swallow the start of the next print.
         if (signal.aborted) throw new PrinterError('Printing was cancelled.', 'cancelled');
 
         if (active.model.language === 'tspl') {
           await sleep(Math.max(0, active.tsplReadyAt - Date.now()), signal);
           const bytes = tsplLabelJob(active.model, payload.raster, payload.data, { paper: settings.paper, density: settings.density });
-          await active.transport.write(bytes, { signal, onSent: (sent) => at('sending', 0.1 + (0.85 * sent) / bytes.length) });
+          await sendPage(active, bytes, (sent) => at('sending', 0.1 + (0.85 * sent) / bytes.length));
           // TSPL printers send no "done"; space the labels out like the vendor demo.
           active.tsplReadyAt = Date.now() + Math.max(labelHeightMm(active.model, payload.raster) * 30, 8000);
           at('printing', 1);
@@ -336,9 +431,22 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         }
 
         // A80 / Y50: status, then the page, then wait for the printer to say the page is out.
-        const status = await ask(active, ESC.status, (chunk) => (chunk.length <= 2 ? parseStatus(chunk) : undefined), 1500, signal, false);
+        let status = await askStatus(active, signal);
+        let lineUp = false;
+        // Loose sheets: "no paper" means the next one is not in yet. Asked twice, because the end of the last sheet can
+        // still be reporting itself (FF 01).
+        if (sheets && status === 'no-paper') status = await askStatus(active, signal);
+        if (sheets && status === 'no-paper') {
+          at('waiting', 0);
+          status = await nextSheet(active, job > 1, signal);
+          lineUp = true;
+        }
         if (status !== null && !canPrintIn(status)) throw new PrinterError(stateMessage(status));
         if (status === null && active.heard) throw new PrinterError('The printer did not answer.', 'timeout');
+        // A serial port always carries replies: silence means it is off or this is another port, and the page would be lost.
+        if (status === null && active.transport.kind === 'serial') {
+          throw new PrinterError('The printer did not answer. Check that it is on and that you picked its port, then connect again.', 'timeout');
+        }
 
         const last = job === total;
         const bytes = escPageJob(active.model, payload.raster, payload.data, {
@@ -348,33 +456,34 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
           feedDots: last ? settings.feedDots : 0,
           copyIndex: job,
           copies: total,
+          lineUp,
         });
-        const done = listen(
-          active,
-          (chunk, all) =>
-            isPageDone(chunk, settings.paper) || isPageDone(all, settings.paper) || (last && classifyReply(chunk) === 'other') ? true : undefined,
-          true
-        );
+        const done = listen(active, (chunk, all) => (pageAnswered(chunk, all, last) ? true : undefined), true, sheets);
         try {
-          await active.transport.write(bytes, { signal, onSent: (sent) => at('sending', 0.05 + (0.75 * sent) / bytes.length) });
+          await sendPage(active, bytes, (sent) => at('sending', 0.05 + (0.75 * sent) / bytes.length));
         } catch (error) {
           done.stop();
-          throw error;
+          // "Out of paper" says more than "stopped taking data".
+          throw done.problem() ?? error;
         }
         at('printing', 0.85);
-        const finished = await done.wait(Math.max(payload.raster.height * 30, 10_000), signal);
+        const finished = await done.wait(Math.max(payload.raster.height * 30, 10_000));
         // No reply at all on this link (e.g. BLE without notifications): carry on blind.
-        if (finished === null && active.heard) throw new PrinterError('The printer timed out while printing.', 'timeout');
+        // A loose sheet that has left the printer has no next edge to find and say "OK" for: it is printed.
+        if (finished === null && active.heard && !done.sheetOut()) throw new PrinterError('The printer timed out while printing.', 'timeout');
         at('printing', 1);
       }
     }
     update({ status: link === active ? 'connected' : 'idle', progress: undefined, error: undefined });
   } catch (error) {
-    const cancelled = signal.aborted || (error instanceof PrinterError && error.code === 'cancelled');
+    // Not signal.aborted: a print that broke after Stop was pressed still has to say so.
+    const cancelled = error instanceof PrinterError && error.code === 'cancelled';
     const message = cancelled ? 'Printing was cancelled.' : errorText(error, 'Printing failed.');
     const connected = link === active;
     update({
-      status: cancelled ? (connected ? 'connected' : 'idle') : 'error',
+      // Still connected after, say, an empty roll: the next print must not ask to pick the printer again.
+      status: connected ? 'connected' : 'idle',
+      device: connected ? deviceOf(active) : undefined,
       progress: undefined,
       error: cancelled ? undefined : message,
     });
@@ -382,22 +491,99 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
   } finally {
     pages?.dispose();
     outer?.removeEventListener('abort', onOuterAbort);
+    window.removeEventListener('beforeunload', onLeave);
     if (printing === controller) printing = null;
+    update({ cancelling: false });
   }
 }
 
-/** Stops the print in progress. Bytes already sent still print. */
+async function askStatus(active: Link, signal: AbortSignal) {
+  return (await ask(active, ESC.status, statusAnswer, 1500, signal, false)) ?? (await ask(active, ESC.status, statusAnswer, 1500, signal, false));
+}
+
+/** Loose sheets: how long to wait for the next one, how often to look, and the time to let the printer take hold of it. */
+const SHEET_WAIT_MS = 180_000;
+const SHEET_POLL_MS = 1000;
+const SHEET_SETTLE_MS = 1500;
+/** Loose sheets: how long after the sheet's end passed the sensor to wait for "OK". */
+const SHEET_OUT_MS = 8000;
+
+/** Asks for a sheet and waits until it is in. Resolves with the printer's state then (which may be a fault). */
+async function nextSheet(active: Link, another: boolean, signal: AbortSignal): Promise<PrinterState> {
+  const until = Date.now() + SHEET_WAIT_MS;
+  // On top of whatever page started the print, with its own Cancel.
+  const note = loading(another ? 'Put in the next A4 sheet' : 'Put in an A4 sheet', { delayMs: 0, onCancel: cancelPrint });
+  try {
+    while (Date.now() < until) {
+      await sleep(SHEET_POLL_MS, signal);
+      const status = await ask(active, ESC.status, statusAnswer, 1500, signal, false);
+      if (status === null || status === 'no-paper') continue;
+      note.close();
+      if (canPrintIn(status)) await sleep(SHEET_SETTLE_MS, signal);
+      return status;
+    }
+    throw new PrinterError('No sheet was put in. Put in an A4 sheet, then print again.');
+  } finally {
+    note.close();
+  }
+}
+
+/**
+ * A4 printers: lets the printer measure where a sheet starts and ends (SDK LEARN_LABEL). It may feed a sheet or two.
+ * Not every firmware answers, so silence counts as sent.
+ */
+export async function findSheetEdge(): Promise<void> {
+  const active = requireLink();
+  if (active.model.language === 'tspl') throw new PrinterError('This is only for the A4 printers.');
+  const controller = new AbortController();
+  printing = controller;
+  update({ status: 'printing', error: undefined, progress: undefined, cancelling: false });
+  let problem: string | undefined;
+  try {
+    const reply = listen(active, (chunk) => (classifyReply(chunk) === 'other' ? true : undefined), true, true);
+    try {
+      await active.transport.write(concat([ESC.enable, ESC.setPaperType('gap'), ESC.learnLabel, ESC.disable]));
+    } catch (error) {
+      reply.stop();
+      throw error;
+    }
+    await reply.wait(6000, controller.signal);
+  } catch (error) {
+    if (!(error instanceof PrinterError && error.code === 'cancelled')) problem = errorText(error, 'The printer did not take the command.');
+    throw error;
+  } finally {
+    if (printing === controller) printing = null;
+    const connected = link === active;
+    update({ status: connected ? 'connected' : 'idle', device: connected ? deviceOf(active) : undefined, error: problem, cancelling: false });
+  }
+}
+
+/** Stops the print in progress once the page that has started is out. */
 export function cancelPrint() {
-  printing?.abort();
+  if (!printing || printing.signal.aborted) return;
+  printing.abort();
+  update({ cancelling: true });
+}
+
+/** Sends a whole page. If it breaks off, the printer is left waiting for the rest, so the link cannot be used again. */
+async function sendPage(active: Link, bytes: Uint8Array, onSent: (sent: number) => void) {
+  try {
+    await active.transport.write(bytes, { onSent });
+  } catch (error) {
+    dropLink(active);
+    throw error;
+  }
 }
 
 async function preparePage(
+  { toRaster, compressRaster }: typeof import('./encode'),
   pages: PageSet,
   index: number,
   model: PrinterModel,
-  settings: { dither: boolean; threshold: number }
+  settings: { dither: boolean; threshold: number; place: PlaceOptions | null }
 ): Promise<Payload> {
-  const canvas = await pages.render(index);
+  const page = await pages.render(index);
+  const canvas = settings.place ? placeOnPaper(page, settings.place, model.dotsPerMm) : page;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new PrinterError('Canvas is not available.');
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
@@ -435,14 +621,25 @@ function replyProblem(chunk: Uint8Array, duringPage: boolean): PrinterError | nu
 /**
  * Starts collecting replies now (before the command is sent, so a fast answer is not missed).
  * `test` gets each chunk and everything so far; the first non-undefined result wins.
+ * With `looseSheet`, "no paper" is the end of the sheet being printed passing the sensor, not a fault: the wait then
+ * goes on for SHEET_OUT_MS.
  */
-function listen<T>(active: Link, test: (chunk: Uint8Array, all: Uint8Array) => T | undefined, duringPage: boolean) {
+function listen<T>(active: Link, test: (chunk: Uint8Array, all: Uint8Array) => T | undefined, duringPage: boolean, looseSheet = false) {
   let all = new Uint8Array(0);
   let outcome: { value: T } | { error: PrinterError } | null = null;
   let wake: (() => void) | null = null;
+  let outAt = 0;
+  let sheetLeft: (() => void) | null = null;
   const off = active.transport.onData((chunk) => {
     if (outcome) return;
     all = concat([all, chunk]);
+    if (looseSheet && parseReport(chunk) === 'no-paper') {
+      if (!outAt) {
+        outAt = Date.now();
+        sheetLeft?.();
+      }
+      return;
+    }
     const problem = replyProblem(chunk, duringPage);
     if (problem) outcome = { error: problem };
     else {
@@ -461,15 +658,23 @@ function listen<T>(active: Link, test: (chunk: Uint8Array, all: Uint8Array) => T
   };
   return {
     stop,
+    /** Loose sheet: its end has passed the paper sensor. */
+    sheetOut: () => outAt > 0,
+    /** The fault the printer reported so far, if any. */
+    problem: () => (outcome && 'error' in outcome && outcome.error.code === 'printer' ? outcome.error : null),
     /** The result, or null if nothing matched within `ms`. */
-    async wait(ms: number, signal: AbortSignal): Promise<T | null> {
+    async wait(ms: number, signal?: AbortSignal): Promise<T | null> {
       try {
         if (!outcome) {
           await new Promise<void>((resolve, reject) => {
-            const timer = setTimeout(finish, ms);
+            let timer = setTimeout(finish, outAt ? SHEET_OUT_MS : ms);
+            sheetLeft = () => {
+              clearTimeout(timer);
+              timer = setTimeout(finish, SHEET_OUT_MS);
+            };
             function finish() {
               clearTimeout(timer);
-              signal.removeEventListener('abort', onAbort);
+              signal?.removeEventListener('abort', onAbort);
               resolve();
             }
             function onAbort() {
@@ -477,7 +682,7 @@ function listen<T>(active: Link, test: (chunk: Uint8Array, all: Uint8Array) => T
               reject(new PrinterError('Printing was cancelled.', 'cancelled'));
             }
             wake = finish;
-            signal.addEventListener('abort', onAbort, { once: true });
+            signal?.addEventListener('abort', onAbort, { once: true });
           });
         }
         const result = outcome as { value: T } | { error: PrinterError } | null;

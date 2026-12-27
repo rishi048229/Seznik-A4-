@@ -152,7 +152,7 @@ try {
   ws.close();
 
   // ---- clean up through the app's own delete-account route
-  const del = await call('DELETE', '/v1/me', undefined, A);
+  const del = await call('DELETE', '/v1/me', { password }, A);
   check('account deletion works', del.status === 204, JSON.stringify(del.json));
   const after = await call('POST', '/v1/auth/login', { identifier: email, password, deviceId: webId, platform: 'web' });
   check('deleted account can no longer sign in', after.status === 401, JSON.stringify(after.json));

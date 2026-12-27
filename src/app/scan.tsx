@@ -1,6 +1,7 @@
+import { attempt } from '@/lib/attempt';
 import { Alert, showError } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -17,13 +18,48 @@ import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { mergePdfs } from '@/lib/convert/pdf-tools';
 import { safeFileName, saveToPhone } from '@/lib/extract/save';
+import { handOff } from '@/lib/hand-off';
 import { openPreview } from '@/lib/open-preview';
+import { toDataUri } from '@/lib/printables/image-data';
 
 const SIGNATURE_KEY = 'a4.print.signature.v1';
 
 type Place = 'right' | 'center' | 'left';
 type Pages = 'last' | 'all';
+
+/** The scanner's limit per session, and for all batches together. */
+const MAX_PAGES = 30;
+
+/** A saved signature is a list of SVG path strings; anything else (a damaged synced value) is ignored. */
+function parseStrokes(raw: string | null): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every((s) => typeof s === 'string') ? (parsed as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Appends a new scan batch to the pages already scanned, joining the two PDFs into one. */
+async function appendScan(prev: ScanResult, next: ScanResult): Promise<ScanResult> {
+  const pages = [...prev.pages, ...next.pages];
+  let pdf: string | null = null;
+  if (prev.pdf && next.pdf) {
+    try {
+      const merged = await mergePdfs([await new File(prev.pdf).bytes(), await new File(next.pdf).bytes()], 'Scan');
+      const out = new File(Paths.cache, `scan-${Date.now()}.pdf`);
+      out.create({ overwrite: true });
+      out.write(merged);
+      pdf = out.uri;
+    } catch {
+      pdf = null; // Printing then goes through the page images (the HTML path), which covers every page.
+    }
+  }
+  return { pages, pdf, pageCount: pages.length };
+}
 
 export default function ScanScreen() {
   const [scan, setScan] = useState<ScanResult | null>(null);
@@ -37,17 +73,36 @@ export default function ScanScreen() {
   const available = vision.isAvailable();
 
   useEffect(() => {
-    void AsyncStorage.getItem(SIGNATURE_KEY).then((raw) => {
-      if (raw) setStrokes(JSON.parse(raw) as string[]);
-    });
+    AsyncStorage.getItem(SIGNATURE_KEY)
+      .then((raw) => {
+        const saved = parseStrokes(raw);
+        if (saved) setStrokes(saved);
+      })
+      .catch(() => undefined);
   }, []);
 
-  async function startScan() {
-    try {
-      const result = await vision.scanDocuments({ pageLimit: 30 });
-      if (result && result.pages.length > 0) setScan(result);
-    } catch (error) {
-      showError('Scanner', error, 'Could not open the scanner.');
+  /** `add`: keep the pages already scanned and append the new ones ("Add pages"). */
+  async function startScan(add = false) {
+    const have = add && scan ? scan.pages.length : 0;
+    if (have >= MAX_PAGES) {
+      Alert.alert('That’s 30 pages', 'Print or save these pages first, then start a new scan.');
+      return;
+    }
+    const done = await attempt(async () => {
+      const result = await vision.scanDocuments({ pageLimit: MAX_PAGES - have });
+      if (!result || result.pages.length === 0) return;
+      if (add && scan) {
+        setBusy(true);
+        const merged = await appendScan(scan, result);
+        setScan(merged);
+        setBusy(false);
+      } else {
+        setScan(result);
+      }
+    });
+    if (!done.ok) {
+      setBusy(false);
+      showError('Scanner', done.error, 'Could not open the scanner.');
     }
   }
 
@@ -58,7 +113,12 @@ export default function ScanScreen() {
 
   async function print() {
     if (!scan) return;
-    if (!sign || strokes.length === 0) {
+    if (sign && strokes.length === 0) {
+      Alert.alert('No signature yet', '“Sign it” is on. Draw your signature first, or turn it off to print without one.');
+      return;
+    }
+    const signing = sign;
+    if (!signing && (scan.pdf || scan.pages.length === 1)) {
       if (scan.pdf) {
         openPreview({ title: 'Scan', kind: 'document', uri: scan.pdf, mimeType: 'application/pdf', pageCount: scan.pageCount, preset: { content: 'text', contrast: 3 } });
       } else {
@@ -67,17 +127,18 @@ export default function ScanScreen() {
       return;
     }
     setBusy(true);
-    try {
+    const done = await attempt(async () => {
       const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-      const stamp = `<div class="sig ${place}">${signatureSvg(strokes, 48)}${dated ? `<div class="date">${escapeHtml(date)}</div>` : ''}</div>`;
+      const stamp = signing ? `<div class="sig ${place}">${signatureSvg(strokes, 48)}${dated ? `<div class="date">${escapeHtml(date)}</div>` : ''}</div>` : '';
       const blocks: string[] = [];
       for (let index = 0; index < scan.pages.length; index += 1) {
-        const data = await new File(scan.pages[index]).base64();
+        // Scaled to print resolution one page at a time: 30 full-size scans as base64 can run a phone out of memory.
+        const data = await toDataUri(scan.pages[index], 'image/jpeg');
         const signed = pages === 'all' || index === scan.pages.length - 1;
-        blocks.push(`<div class="page"><img src="data:image/jpeg;base64,${data}" alt="" />${signed ? stamp : ''}</div>`);
+        blocks.push(`<div class="page"><img src="${data}" alt="" />${signed ? stamp : ''}</div>`);
       }
       openPreview({
-        title: 'Signed scan',
+        title: signing ? 'Signed scan' : 'Scan',
         kind: 'document',
         pageCount: scan.pages.length,
         html: wrapPrintHtml(
@@ -95,21 +156,23 @@ export default function ScanScreen() {
         ),
         preset: { content: 'text', contrast: 3 },
       });
-    } catch (error) {
-      showError('Could not prepare the pages', error, 'Try again.');
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the pages', done.error, 'Try again.');
     }
+    setBusy(false);
   }
 
   async function savePdf() {
-    if (!scan?.pdf) return;
-    try {
-      const bytes = await new File(scan.pdf).bytes();
+    const pdf = scan?.pdf;
+    if (!pdf) return;
+    const done = await attempt(async () => {
+      const bytes = await new File(pdf).bytes();
       const ok = await saveToPhone(safeFileName(`Scan ${new Date().toISOString().slice(0, 10)}`, 'pdf'), 'application/pdf', bytes);
       if (ok) Alert.alert('Saved', 'The PDF is in the folder you picked.');
-    } catch (error) {
-      showError('Could not save', error, 'Try another folder.');
+    });
+    if (!done.ok) {
+      showError('Could not save', done.error, 'Try another folder.');
     }
   }
 
@@ -155,14 +218,15 @@ export default function ScanScreen() {
           </ScrollView>
 
           <View style={styles.actions}>
-            <PrimaryButton label="Add pages" icon="add" variant="secondary" onPress={() => void startScan()} style={styles.flex} />
+            <PrimaryButton label="Add pages" icon="add" variant="secondary" compact disabled={busy} onPress={() => void startScan(true)} style={styles.flex} />
             <PrimaryButton
-              label="Read text"
+              label={!scan.pdf && scan.pages.length > 1 ? 'Read page 1' : 'Read text'}
               icon="text"
               variant="secondary"
+              compact
               onPress={() =>
                 router.push(
-                  `/extract?uri=${encodeURIComponent(scan.pdf ?? scan.pages[0])}&name=Scan&kind=${scan.pdf ? 'pdf' : 'image'}` as Href
+                  `/extract?uri=${handOff(scan.pdf ?? scan.pages[0])}&name=Scan&kind=${scan.pdf ? 'pdf' : 'image'}` as Href
                 )
               }
               style={styles.flex}
@@ -178,8 +242,8 @@ export default function ScanScreen() {
                   <View style={styles.padWrap}>
                     <SignaturePad strokes={strokes} onChange={(next) => void saveSignature(next)} />
                     <View style={styles.actions}>
-                      <PrimaryButton label="Clear" icon="trash" variant="ghost" onPress={() => void saveSignature([])} style={styles.flex} />
-                      <PrimaryButton label="Done" icon="checkmark" variant="secondary" disabled={strokes.length === 0} onPress={() => setEditing(false)} style={styles.flex} />
+                      <PrimaryButton label="Clear" icon="trash" variant="ghost" compact onPress={() => void saveSignature([])} style={styles.flex} />
+                      <PrimaryButton label="Done" icon="checkmark" variant="secondary" compact disabled={strokes.length === 0} onPress={() => setEditing(false)} style={styles.flex} />
                     </View>
                   </View>
                 ) : (

@@ -11,6 +11,8 @@ import { LENGTH_UNITS, SVG_LOOK_RESET, fromUnit, svgColors, svgCrop, svgLockAspe
 import type { El, SvgEl } from '@/lib/canvas/types';
 
 import { Field, IconBtn, Seg, Slider, Swatches } from './controls';
+import { NumberInput } from '~/components/form';
+
 import './templates.css';
 
 type Patch = (patch: Partial<El>, key?: string) => void;
@@ -30,16 +32,11 @@ function UnitBox({ label, mm, unit, onChange }: { label: string; mm: number; uni
   return (
     <label className="cv-num">
       <span>{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
+      <NumberInput
         step={step}
         min={0}
         value={toUnit(mm, unit)}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (Number.isFinite(next) && next > 0) onChange(fromUnit(next, unit));
-        }}
+        onChange={(next) => next > 0 && onChange(fromUnit(next, unit))}
       />
       <em>{unit}</em>
     </label>
@@ -173,14 +170,12 @@ function TileSection({ onTile }: { onTile: (count: number, gap: number) => void 
       <div className="cv-nums">
         <label className="cv-num">
           <span>Copies</span>
-          <input
-            type="number"
+          <NumberInput
+            integer
             min={2}
             max={200}
-            step={1}
             value={count}
-            onChange={(event) => {
-              const v = Math.max(2, Math.min(200, Math.round(Number(event.target.value) || 2)));
+            onChange={(v) => {
               lastCount = v;
               setCountState(v);
             }}

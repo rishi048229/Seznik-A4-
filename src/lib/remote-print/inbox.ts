@@ -7,7 +7,7 @@ import { billPdf } from '@/lib/bills/print';
 import { getBill, loadBusiness } from '@/lib/bills/store';
 import { printer } from '@/lib/printer';
 import { loadPrintSettings } from '@/lib/printer/settings';
-import { printJobPlan, type PrintJob as RemoteJob, type PrintJobHint } from '@/lib/sync/core';
+import { ApiError, copyBatches, offerJob, printJobPlan, type PrintJob as RemoteJob, type PrintJobHint, type PrintJobStatus } from '@/lib/sync/core';
 import { syncController } from '@/lib/sync/manager';
 import * as Print from 'expo-print';
 import { thermalPrinter } from 'thermal-printer';
@@ -44,8 +44,13 @@ const MAX_COPIES = 9;
 
 let state: InboxState = { available: false, jobs: [], active: null, autoPrint: false };
 const listeners = new Set<() => void>();
-/** Jobs the person dismissed or that failed here: never offered again in this session. */
-const handled = new Set<string>();
+/** Jobs printed, dismissed or failed here, with their `updatedAt` then: offered again only if sent again since. */
+const handled = new Map<string, number>();
+/** Results the server has not heard yet (the phone was offline when printing ended): sent with the next refresh. */
+const unreported = new Map<string, { status: PrintJobStatus; error?: string }>();
+/** Auto-print could not take these jobs: not tried again before this time, or it would ask the server in a tight loop. */
+const autoRetryAt = new Map<string, number>();
+const AUTO_RETRY_MS = 60_000;
 let started = false;
 let refreshing: Promise<void> | null = null;
 let again = false;
@@ -108,8 +113,9 @@ export function refresh(): Promise<void> {
         continue;
       }
       try {
+        await flushReports();
         const jobs = await controller.incomingPrintJobs();
-        const waiting = jobs.filter((j) => !handled.has(j.id) && (j.status === 'queued' || j.claimedBy === controller.deviceId())).sort((a, b) => a.createdAt - b.createdAt);
+        const waiting = jobs.filter((j) => offerJob(j, controller.deviceId(), handled.get(j.id))).sort((a, b) => a.createdAt - b.createdAt);
         set({ jobs: waiting });
       } catch {
         // Offline or the server is busy: the next nudge or poll tries again.
@@ -121,6 +127,24 @@ export function refresh(): Promise<void> {
   return refreshing;
 }
 
+/** Tells the sender how it ended; kept for the next refresh when there is no network now. */
+async function report(id: string, status: PrintJobStatus, error?: string): Promise<void> {
+  unreported.set(id, { status, error });
+  await flushReports();
+}
+
+async function flushReports(): Promise<void> {
+  for (const [id, result] of [...unreported]) {
+    try {
+      await syncController().setPrintJobStatus(id, result.status, result.error);
+      unreported.delete(id);
+    } catch (error) {
+      // A refusal (the job expired or was cancelled) is final; anything else is tried again.
+      if (error instanceof ApiError && [400, 403, 404, 409].includes(error.status)) unreported.delete(id);
+    }
+  }
+}
+
 export async function setAutoPrint(on: boolean) {
   set({ autoPrint: on });
   await AsyncStorage.setItem(AUTO_KEY, on ? '1' : '0').catch(() => undefined);
@@ -129,7 +153,7 @@ export async function setAutoPrint(on: boolean) {
 
 function maybeAutoPrint() {
   if (!state.autoPrint || state.active || !thermalPrinter.isConnected()) return;
-  const next = state.jobs.find((j) => j.status === 'queued');
+  const next = state.jobs.find((j) => j.status === 'queued' && Date.now() >= (autoRetryAt.get(j.id) ?? 0));
   if (next) void printRemoteJob(next).catch(() => undefined);
 }
 
@@ -152,39 +176,46 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
   if (plan.kind !== 'unsupported' && !thermalPrinter.isConnected()) throw new Error('Connect your printer first. Open Connect and tap it.');
   set({ active: { id: job.id, step: plan.kind === 'pdf' ? 'downloading' : 'preparing' } });
   let claimed = false;
+  let seenAt = job.updatedAt;
   try {
     const taken = await controller.setPrintJobStatus(job.id, 'received');
     claimed = true;
+    seenAt = taken.updatedAt;
+    autoRetryAt.delete(job.id);
     if (plan.kind === 'unsupported') throw new Error(plan.reason);
     const pages = plan.kind === 'bill' ? await renderBill(plan.billId) : plan.kind === 'design' ? await renderDesign(plan.designId) : await downloadPdf(job.id, taken);
     await controller.setPrintJobStatus(job.id, 'printing');
     set({ active: { id: job.id, step: 'printing' } });
     const saved = await loadPrintSettings('document', plan.kind === 'bill' || (plan.kind === 'design' && !pages.photos) ? { content: 'text' } : undefined);
     // loadPrintSettings always starts copies at 1; the sender's copies apply here.
-    const settings = { ...saved, copies: Math.max(1, Math.min(MAX_COPIES, Math.round(taken.copies) || 1)), pageRange: 'all' };
-    await printer.print(
-      {
-        id: `remote-${job.id}`,
-        title: job.title,
-        kind: plan.kind === 'bill' ? 'invoice' : 'document',
-        uriOrHtml: pages.uri,
-        copies: settings.copies,
-        orientation: settings.orientation,
-        pageRange: 'all',
-        mirrored: settings.mirrored,
-        createdAt: Date.now(),
-        status: 'queued',
-      },
-      settings,
-    );
-    await controller.setPrintJobStatus(job.id, 'done').catch(() => undefined);
-    handled.add(job.id);
+    for (const copies of copyBatches(taken.copies, MAX_COPIES)) {
+      const settings = { ...saved, copies, pageRange: 'all' };
+      await printer.print(
+        {
+          id: `remote-${job.id}`,
+          title: job.title,
+          kind: plan.kind === 'bill' ? 'invoice' : 'document',
+          uriOrHtml: pages.uri,
+          copies: settings.copies,
+          orientation: settings.orientation,
+          pageRange: 'all',
+          mirrored: settings.mirrored,
+          createdAt: Date.now(),
+          status: 'queued',
+        },
+        settings,
+      );
+    }
+    handled.set(job.id, seenAt);
+    await report(job.id, 'done');
     pages.cleanup();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not print';
     if (claimed) {
-      handled.add(job.id);
-      await controller.setPrintJobStatus(job.id, 'failed', message).catch(() => undefined);
+      handled.set(job.id, seenAt);
+      await report(job.id, 'failed', message);
+    } else {
+      autoRetryAt.set(job.id, Date.now() + AUTO_RETRY_MS);
     }
     throw error instanceof Error ? error : new Error(message);
   } finally {
@@ -276,7 +307,7 @@ async function pullLatest(): Promise<void> {
 
 /** Not printing this one: the sender sees "Dismissed on the phone". */
 export async function dismissRemoteJob(job: RemoteJob): Promise<void> {
-  handled.add(job.id);
+  handled.set(job.id, job.updatedAt);
   set({ jobs: state.jobs.filter((j) => j.id !== job.id) });
   const controller = syncController();
   try {

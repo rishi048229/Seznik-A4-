@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ImageIcon, MessageCircle, Palette } from 'lucide-react';
+import { ImageIcon, MessageCircle, Palette, Sparkles } from 'lucide-react';
 
 import {
   BIODATA_LABELS,
@@ -11,22 +11,17 @@ import {
   type BiodataTemplate,
 } from '@/lib/printables/biodata';
 import { ClearFormButton, Field, FieldRow } from '~/components/form';
-import { ChoiceGrid, EditorPage, Group, Segmented, Toggle, useStoredState } from '~/components/ui';
+import { DesignPicker } from '~/components/DesignPicker';
+import { BIODATA_OPTIONS } from '@/lib/printables/template-options';
+import { SAMPLE_BIODATA } from '@/lib/printables/template-previews';
+import { confirm } from '~/lib/dialog';
+import { EditorPage, Group, Segmented, Toggle, useStoredState } from '~/components/ui';
 import { type FieldKind, anyFilled, filledCount } from '@/lib/forms/fields';
 import { fileToDataUri } from '~/lib/print';
 
 import { PhotoPicker } from './shared';
 
 const DEFAULT_HEADER = EMPTY_BIODATA.header;
-
-const DESIGNS: { value: BiodataTemplate; label: string; hint: string }[] = [
-  { value: 'classic', label: 'Classic', hint: 'Double border' },
-  { value: 'royal', label: 'Royal', hint: 'Ornate corners' },
-  { value: 'modern', label: 'Modern', hint: 'Two columns' },
-  { value: 'two-column', label: 'Side panel', hint: 'Photo on the side' },
-  { value: 'boxed', label: 'Boxed', hint: 'Each part framed' },
-  { value: 'simple', label: 'Simple', hint: 'Plain' },
-];
 
 const LANGUAGES: { value: BiodataLanguage; label: string }[] = [
   { value: 'en', label: 'English' },
@@ -87,6 +82,13 @@ export function Biodata() {
   const [photo, setPhoto] = useState<string | null>(null);
 
   const set = (key: keyof BiodataData) => (value: string) => setData((current) => ({ ...current, [key]: value }));
+
+  /** Fills the form with a worked example to edit (asks first if something is typed). */
+  async function fillExample() {
+    const typed = (Object.keys(data) as (keyof BiodataData)[]).some((key) => key !== 'header' && String(data[key] ?? '').trim() !== '');
+    if (typed && !(await confirm({ title: 'Replace what you typed?', message: 'Every field gets the example text. You can change any of it after.', confirmLabel: 'Fill example' }))) return;
+    setData(SAMPLE_BIODATA);
+  }
   const html = marriageBiodataHtml(data, { template, language, photo: photo ?? undefined });
   const name = data.name.trim();
 
@@ -96,8 +98,11 @@ export function Biodata() {
       caption="Fill what you want to show. Empty fields are left out, and it always fits on one A4 page."
       html={html}
       fileName={name ? `Biodata · ${name}` : 'Biodata'}>
+      <button type="button" className="btn btn-ghost" onClick={() => void fillExample()}>
+        <Sparkles size={16} /> Fill with an example
+      </button>
       <Group title="Design" icon={<Palette />} hint="How the page looks. You can change it any time." done>
-        <ChoiceGrid value={template} onChange={setTemplate} options={DESIGNS} />
+        <DesignPicker kind="biodata" value={template} onChange={setTemplate} options={BIODATA_OPTIONS} />
         <Segmented label="Language" value={language} options={LANGUAGES} onChange={setLanguage} />
         <Toggle label="Blessing line on top" checked={Boolean(data.header.trim())} onChange={(on) => set('header')(on ? DEFAULT_HEADER : '')} />
         {data.header.trim() ? <Field label="Blessing line" value={data.header} onChange={set('header')} hint="Change it to your own, e.g. || ॐ ||" /> : null}

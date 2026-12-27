@@ -27,7 +27,7 @@ export function PrinterPill() {
   return (
     <AnimatedPressable onPress={() => router.push('/connect' as Href)} style={styles.pill}>
       {photo ? (
-        <PrinterPhoto family={family} width={44} />
+        <PrinterPhoto family={family} width={48} height={28} />
       ) : (
         <AppIcon name="print" size={20} color={Colors.light.text} />
       )}

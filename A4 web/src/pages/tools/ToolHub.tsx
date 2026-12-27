@@ -3,6 +3,8 @@ import { ChevronRight, Clock, Search, X } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { KIDS_SECTIONS, KIDS_TOOLS, STUDY_SECTIONS, STUDY_TOOLS, searchTools, type SectionDef, type ToolDef, type ToolGroup } from '@/lib/tools/registry';
+import type { TemplateCategory } from '@/lib/canvas/templates';
+import { SectionTemplates } from '~/components/SectionTemplates';
 import { Rise } from '~/components/studio/SectionCard';
 import { PageHead } from '~/components/ui';
 import { useRecentTools } from '~/lib/toolStore';
@@ -13,7 +15,7 @@ import './tools.css';
 
 const TONES = ['mint', 'peach', 'lilac', 'sun', 'sky'] as const;
 
-type HubProps = { group: ToolGroup; title: string; eyebrow: string; caption: string; sections: SectionDef[]; tools: ToolDef[] };
+type HubProps = { group: ToolGroup; title: string; eyebrow: string; caption: string; sections: SectionDef[]; tools: ToolDef[]; templates?: readonly TemplateCategory[] };
 
 export function KidsHub() {
   return (
@@ -23,6 +25,7 @@ export function KidsHub() {
       eyebrow="For little ones"
       caption="Tracing, mazes, puzzles, party kits and charts for home and school."
       sections={KIDS_SECTIONS}
+      templates={['Kids']}
       tools={KIDS_TOOLS}
     />
   );
@@ -36,6 +39,7 @@ export function StudyHub() {
       eyebrow="School and exams"
       caption="Worksheets, exam papers, notes, planners and reference sheets, true to size on A4."
       sections={STUDY_SECTIONS}
+      templates={['Study']}
       tools={STUDY_TOOLS}
     />
   );
@@ -44,7 +48,7 @@ export function StudyHub() {
 const hrefOf = (tool: ToolDef) => tool.href ?? `/${tool.group}/${tool.id}`;
 
 /** A hub: search, section chips, recently used, and every tool as a card under its section. */
-function ToolHub({ group, title, eyebrow, caption, sections, tools }: HubProps) {
+function ToolHub({ group, title, eyebrow, caption, sections, tools, templates }: HubProps) {
   const [query, setQuery] = useState('');
   const [section, setSection] = useState('all');
   const recent = useRecentTools(group);
@@ -93,6 +97,8 @@ function ToolHub({ group, title, eyebrow, caption, sections, tools }: HubProps) 
             })}
           </div>
         ) : null}
+
+        {!searching && section === 'all' && templates ? <SectionTemplates categories={templates} /> : null}
 
         {!searching && section === 'all' && recentTools.length > 0 ? (
           <Rise>

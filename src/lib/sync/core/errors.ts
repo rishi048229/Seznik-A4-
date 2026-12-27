@@ -99,6 +99,7 @@ export function authErrorFrom(status: number, code: string, serverMessage: strin
   }
   if (code === 'email_not_verified') return new AuthError('not_confirmed', 'Verify your email first. We can send the code again.');
   if (code === 'wrong_password') return new AuthError('wrong_password', 'Your current password is not right.');
+  if (code === 'confirm_required') return new AuthError('other', msg ?? 'Confirm it is you first.');
   if (code === 'plan_required' || status === 402) return new AuthError('plan_required', 'Cloud sync is part of the Plus plan.');
   if (code === 'sms_not_configured') return new AuthError('sms_not_configured', 'Phone sign-in is not available right now. Use your email instead.');
   if (code === 'google_not_configured') return new AuthError('google_not_configured', 'Google sign-in is not available right now. Use your email instead.');

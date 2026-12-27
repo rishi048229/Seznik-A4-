@@ -51,6 +51,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   });
   const ctx = new Ctx(deps);
   ctx.logError = (e, msg) => app.log.error({ code: (e as any)?.code, name: (e as any)?.name }, msg);
+  ctx.logWarn = (data, msg) => app.log.warn(data, msg);
   app.decorate('ctx', ctx);
 
   // Strict CORS: only the listed website origins. Native apps send no Origin header and are unaffected.
@@ -95,8 +96,9 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
     if (req.url === '/healthz' || req.url === '/readyz') return;
     const now = ctx.now();
     if (ipHits.size > 20_000) ipHits.clear();
-    let h = ipHits.get(req.ip);
-    if (!h || h.reset <= now) ipHits.set(req.ip, (h = { n: 0, reset: now + 60_000 }));
+    const ip = ctx.ipKey(req);
+    let h = ipHits.get(ip);
+    if (!h || h.reset <= now) ipHits.set(ip, (h = { n: 0, reset: now + 60_000 }));
     if (++h.n > 600) throw E.rateLimited((h.reset - now) / 1000, 600, (h.reset - now) / 1000);
   });
 
@@ -123,9 +125,28 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   // Liveness: the process answers (no database call, so a Neon hiccup never restarts healthy containers).
   app.get('/healthz', async () => ({ ok: true }));
   // Readiness: the database answers within 3 s. DigitalOcean routes traffic only to ready instances.
+  // The platform probes every 15 s; pinging Neon on each probe would keep the database awake around the clock
+  // (it suspends after ~5 idle minutes). So: the first check must reach the database; after that a probe is
+  // answered from memory while a real request succeeded in the last 60 s, or while the API has been idle for
+  // 5 minutes (nothing to route, let Neon sleep; the next real request wakes it). Otherwise it pings.
+  const READY_CACHE_MS = 60_000;
+  const IDLE_MS = 5 * 60_000;
+  let everReady = false;
+  let lastOk = 0;
+  let lastTraffic = 0;
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.url === '/healthz' || req.url === '/readyz') return;
+    const now = ctx.now();
+    lastTraffic = now;
+    if (reply.statusCode < 500) lastOk = now;
+  });
   app.get('/readyz', async (_req, reply) => {
+    const now = ctx.now();
+    if (everReady && (now - lastOk < READY_CACHE_MS || now - lastTraffic > IDLE_MS)) return { ready: true };
     try {
       await Promise.race([deps.db.ping(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000).unref())]);
+      everReady = true;
+      lastOk = ctx.now();
       return { ready: true };
     } catch {
       return reply.status(503).send({ ready: false });

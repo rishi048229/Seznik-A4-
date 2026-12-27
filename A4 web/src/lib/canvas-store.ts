@@ -68,7 +68,7 @@ export const localCanvasStore: CanvasStore = {
   async loadDoc(id) {
     try {
       const db = await openDb();
-      return ((await done(db.transaction(DOCS).objectStore(DOCS).get(id))) as Doc | undefined) ?? null;
+      return ((await done(db.transaction(DOCS).objectStore(DOCS).get(id))) as Doc | undefined) ?? memoryDocs.get(id) ?? null;
     } catch {
       return memoryDocs.get(id) ?? null;
     }
@@ -79,8 +79,14 @@ export const localCanvasStore: CanvasStore = {
     return next;
   },
   async putDoc(next) {
+    let db: IDBDatabase;
     try {
-      const db = await openDb();
+      db = await openDb();
+    } catch {
+      memoryDocs.set(next.id, next);
+      return;
+    }
+    try {
       const tx = db.transaction([DOCS, INDEX], 'readwrite');
       tx.objectStore(DOCS).put(next);
       tx.objectStore(INDEX).put(summaryOf(next));
@@ -89,8 +95,11 @@ export const localCanvasStore: CanvasStore = {
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
       });
-    } catch {
+      memoryDocs.delete(next.id);
+    } catch (error) {
+      // The storage is there but refused the write (full): keep it for this visit, and say that it was not saved.
       memoryDocs.set(next.id, next);
+      throw error;
     }
   },
   async deleteDoc(id) {
@@ -143,12 +152,35 @@ export async function deleteDoc(id: string) {
 export async function putDocFromSync(doc: Doc) {
   await store.putDoc(doc);
   notify();
+  remoteListeners.forEach((listener) => listener(doc));
+}
+
+const remoteListeners = new Set<(doc: Doc) => void>();
+
+/** An open editor hears about a newer copy of a design that came from another device. */
+export function onRemoteDoc(listener: (doc: Doc) => void) {
+  remoteListeners.add(listener);
+  return () => {
+    remoteListeners.delete(listener);
+  };
 }
 
 /** Cloud sync: a design deleted on another device. Sync is not told. */
 export async function removeDocFromSync(id: string) {
   await store.deleteDoc(id);
   notify();
+}
+
+/** Keeps the other device's version as its own design, so a clash never loses work. */
+export async function saveConflictCopy(doc: Doc, from = 'other device') {
+  const copy: Doc = {
+    ...doc,
+    id: uid('d'),
+    name: `${doc.name} (from ${from})`,
+    pages: doc.pages.map((page) => ({ ...page, id: uid('p'), elements: page.elements.map((el) => ({ ...el, id: uid() })) })),
+    createdAt: Date.now(),
+  };
+  return saveDoc(copy);
 }
 
 /** Open lists reload (another tab or cloud sync changed the saved designs). */

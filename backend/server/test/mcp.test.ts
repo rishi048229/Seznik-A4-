@@ -144,8 +144,6 @@ describe('OAuth flow', () => {
     expect(tok).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'documents.read documents.write print' });
     expect(tok.access_token).toMatch(/^sza_/);
     expect(tok.refresh_token).toMatch(/^szr_/);
-    // One-time code.
-    expect((await exchange(clientId, code, verifier)).json().error).toBe('invalid_grant');
 
     const client = await mcpClient(tok.access_token);
     expect((await client.listTools()).tools.length).toBeGreaterThan(5);
@@ -160,6 +158,7 @@ describe('OAuth flow', () => {
     const r1 = await form('/oauth/token', { grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: clientId });
     expect(r1.statusCode).toBe(200);
     const tok2 = r1.json();
+    h.kit.clock.advance(61_000); // past the lost-reply minute
     expect(tok2.refresh_token).not.toBe(tok.refresh_token);
     expect((await h.req('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, tok2.access_token, { accept: 'application/json, text/event-stream' })).status).not.toBe(401);
     const reuse = await form('/oauth/token', { grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: clientId });

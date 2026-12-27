@@ -8,11 +8,12 @@ import { syncController, useSync } from '~/lib/sync/manager';
 
 import { PAGE_PRESETS } from '@/lib/canvas/pages';
 import { canUsePremium } from '@/lib/canvas/plan';
-import { templateById, type CanvasTemplate } from '@/lib/canvas/templates';
+import { PROFESSION_KEY, PROFESSIONS, professionByKey, templatesFor } from '@/lib/canvas/professions';
+import { templateById, type Audience, type CanvasTemplate } from '@/lib/canvas/templates';
 
 import { Sketch } from './Sketch';
 import { SvgPrintDialog } from './SvgPrint';
-import { TemplateBrowser } from './TemplateBrowser';
+import { TemplateBrowser, TemplateCard } from './TemplateBrowser';
 import { TemplatePreview, UpgradePanel } from './TemplatePreview';
 import './canvas.css';
 
@@ -23,6 +24,63 @@ function ago(time: number) {
   const hours = Math.round(mins / 60);
   if (hours < 24) return `${hours} h ago`;
   return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function readProfession(): Audience | '' {
+  try {
+    return professionByKey(localStorage.getItem(PROFESSION_KEY))?.key ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** "I am a…": asked once, then that group's most useful templates come first. */
+function ForYou({ premiumOk, onPreview, onUse }: { premiumOk: boolean; onPreview: (tpl: CanvasTemplate) => void; onUse: (tpl: CanvasTemplate) => void }) {
+  const [who, setWho] = useState<Audience | ''>(readProfession);
+  const [changing, setChanging] = useState(false);
+  const pick = (key: Audience) => {
+    setWho(key);
+    setChanging(false);
+    try {
+      localStorage.setItem(PROFESSION_KEY, key);
+    } catch {
+      // Remembered for this visit.
+    }
+  };
+  const chosen = professionByKey(who);
+  if (!chosen || changing) {
+    return (
+      <section className="cv-hub-section">
+        <h2>What do you make most? I am a…</h2>
+        <div className="cv-who">
+          {PROFESSIONS.map((p) => (
+            <button key={p.key} type="button" className={`cv-who-card${p.key === who ? ' on' : ''}`} onClick={() => pick(p.key)}>
+              <span aria-hidden>{p.emoji}</span>
+              <b>{p.label}</b>
+              <small>{p.hint}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className="cv-hub-section">
+      <div className="cv-between">
+        <h2>
+          Top picks for {chosen.label === 'Something else' ? 'you' : `${chosen.label.toLowerCase().startsWith('a') ? 'an' : 'a'} ${chosen.label.toLowerCase()}`}
+        </h2>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChanging(true)}>
+          Change
+        </button>
+      </div>
+      <div className="tb-grid">
+        {templatesFor(chosen.key, 8).map((tpl) => (
+          <TemplateCard key={tpl.id} tpl={tpl} locked={!!tpl.premium && !premiumOk} onPreview={onPreview} onUse={onUse} />
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export function CanvasHub() {
@@ -73,9 +131,8 @@ export function CanvasHub() {
       else setNote('Still on the Free plan. It can take a minute after paying.');
     } catch {
       setNote('Could not check. Check your internet connection and try again.');
-    } finally {
-      setChecking(false);
     }
+    setChecking(false);
   }
 
   return (
@@ -90,6 +147,8 @@ export function CanvasHub() {
           </Link>
         </span>
       } />
+
+      <ForYou premiumOk={premiumOk} onPreview={(tpl) => setParam('preview', tpl.id)} onUse={startTemplate} />
 
       <section className="cv-hub-section">
         <h2>Start with a page size</h2>
@@ -114,7 +173,7 @@ export function CanvasHub() {
         {index === null ? (
           <p className="muted">Loading…</p>
         ) : index.length === 0 ? (
-          <p className="muted">Nothing yet. Pick a page size or a template to begin; your designs are saved here in this browser.</p>
+          <p className="muted">Nothing yet. Pick a page size or a template to begin; {signedIn ? 'your designs are saved here and synced to your account.' : 'your designs are saved here in this browser.'}</p>
         ) : (
           <div className="cv-grid">
             {index.map((entry) => (
@@ -130,7 +189,7 @@ export function CanvasHub() {
                         void renameDoc(entry.id, draft.trim() || entry.name);
                         setRenaming(null);
                       }}>
-                      <input className="input" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => setRenaming(null)} aria-label="Design name" />
+                      <input className="input" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && setRenaming(null)} onBlur={() => { if (draft.trim() && draft.trim() !== entry.name) void renameDoc(entry.id, draft); setRenaming(null); }} aria-label="Design name" />
                     </form>
                   ) : (
                     <Link to={`/canvas/${entry.id}`}>
@@ -175,7 +234,9 @@ export function CanvasHub() {
         <SvgPrintDialog
           onClose={() => setParam('svg', null)}
           onOpen={(doc) => {
-            void saveDoc(doc).then(() => navigate(`/canvas/${doc.id}`));
+            const open = () => navigate(`/canvas/${doc.id}`);
+            // A full storage still opens it (kept for this visit); the editor then says it is not saved.
+            saveDoc(doc).then(open, open);
           }}
         />
       ) : null}

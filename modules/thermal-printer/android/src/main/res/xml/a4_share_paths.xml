@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Only copies made for sharing (ShareModule.shareOutCopy) can be handed to another app. -->
 <paths>
-  <cache-path name="cache" path="." />
-  <files-path name="files" path="." />
+  <cache-path name="share_out" path="share-out/" />
 </paths>

@@ -1,9 +1,22 @@
-import { ScrollView, StyleSheet, View, type DimensionValue } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { type Href, router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type DimensionValue } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
+import { UpgradeSheet } from '@/components/canvas/template-browser';
+import { PrimaryButton } from '@/components/primary-button';
+import { TEMPLATE_PREVIEW_IMAGES } from '@/components/template-preview-images';
 import { ThemedText } from '@/components/themed-text';
-import { A4_RATIO, Brand, Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
+import { A4_RATIO, Brand, BrandFonts, Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
+import { canUsePremium } from '@/lib/canvas/plan';
+import { Alert } from '@/lib/dialog';
+import { previewKey, previewDoc, type PreviewKind } from '@/lib/printables/template-previews';
+import { syncController, useSync } from '@/lib/sync/manager';
 
 /**
  * A drawn miniature of an A4 template, so people pick a design by its look.
@@ -28,61 +41,224 @@ export type TemplateOption<T extends string> = {
   value: T;
   label: string;
   hint?: string;
+  /** Drawn fallback, used only when no real preview image exists yet. */
   thumb: ThumbSpec;
   tag?: string;
+  /** A Plus template: everyone can preview it, Plus and Business can choose it. */
+  premium?: boolean;
 };
 
 type Props<T extends string> = {
   options: TemplateOption<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** Which document the entries are designs of: shows real thumbnails and a large live preview. */
+  kind?: PreviewKind;
+  /** Refines the preview, e.g. the id of the agreement being edited. */
+  context?: string;
 };
 
-/** A horizontal row of drawn A4 thumbnails. The chosen one gets a green frame and a tick. */
-export function TemplatePicker<T extends string>({ options, value, onChange }: Props<T>) {
+/**
+ * A horizontal row of design thumbnails: the real document with sample data (pre-made images,
+ * see scripts/template-previews), or a drawn sketch where none exists. The chosen one gets a green
+ * frame and a tick. Plus designs carry a badge; on a Free account they show a lock, open in the
+ * large preview, and offer the upgrade. The eye button (or a long look) opens any design big.
+ */
+export function TemplatePicker<T extends string>({ options, value, onChange, kind, context }: Props<T>) {
+  const sync = useSync();
+  const signedIn = sync.configured && sync.mode === 'cloud' && !!sync.user;
+  const premiumOk = canUsePremium(sync.user?.plan);
+  const [previewing, setPreviewing] = useState<TemplateOption<T> | null>(null);
+  const [upgradeFor, setUpgradeFor] = useState<TemplateOption<T> | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  function choose(option: TemplateOption<T>) {
+    setPreviewing(null);
+    if (option.premium && !premiumOk) {
+      setUpgradeFor(option);
+      return;
+    }
+    onChange(option.value);
+  }
+
+  async function checkPlan() {
+    if (checking) return;
+    setChecking(true);
+    // Refreshes the saved plan, so an upgrade made on the website shows up here.
+    const me = await syncController()
+      .me()
+      .catch(() => null);
+    setChecking(false);
+    const option = upgradeFor;
+    if (option && me && canUsePremium(me.plan)) {
+      setUpgradeFor(null);
+      onChange(option.value);
+    } else if (me) {
+      Alert.alert('Still on the Free plan', 'We could not see Plus on your account yet. It can take a minute after paying.');
+    } else {
+      Alert.alert('Could not check', 'Check your internet connection and try again.');
+    }
+  }
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-      accessibilityRole="radiogroup">
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <AnimatedPressable
-            key={option.value}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
-            accessibilityLabel={option.hint ? `${option.label}. ${option.hint}` : option.label}
-            onPress={() => onChange(option.value)}
-            style={styles.item}>
-            <View style={[styles.frame, selected && styles.frameOn]}>
-              <TemplateThumb spec={option.thumb} />
-              {selected ? (
-                <View style={styles.tick}>
-                  <AppIcon name="checkmark" size={14} color={Colors.light.white} accent={Colors.light.white} />
-                </View>
-              ) : null}
-              {option.tag ? (
-                <View style={styles.tag}>
-                  <ThemedText type="caption" style={styles.tagText}>
-                    {option.tag}
-                  </ThemedText>
-                </View>
-              ) : null}
-            </View>
-            <ThemedText type="smallBold" numberOfLines={1} style={[styles.label, selected && styles.labelOn]}>
-              {option.label}
-            </ThemedText>
-            {option.hint ? (
-              <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1} style={styles.label}>
-                {option.hint}
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="radiogroup">
+        {options.map((option) => {
+          const selected = option.value === value;
+          const locked = !!option.premium && !premiumOk;
+          const image = kind ? TEMPLATE_PREVIEW_IMAGES[previewKey(kind, option.value)] : undefined;
+          return (
+            <AnimatedPressable
+              key={option.value}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${option.label}${option.hint ? `. ${option.hint}` : ''}${option.premium ? '. Plus design' : ''}`}
+              onPress={() => (locked && kind ? setPreviewing(option) : choose(option))}
+              style={styles.item}>
+              <View style={[styles.frame, selected && styles.frameOn]}>
+                {image ? (
+                  <Image source={image} style={styles.image} contentFit="contain" transition={120} accessibilityIgnoresInvertColors />
+                ) : (
+                  <TemplateThumb spec={option.thumb} />
+                )}
+                {selected ? (
+                  <View style={styles.tick}>
+                    <AppIcon name="checkmark" size={14} color={Colors.light.white} accent={Colors.light.white} />
+                  </View>
+                ) : null}
+                {option.premium ? (
+                  <View style={styles.plus}>
+                    <Ionicons name={locked ? 'lock-closed' : 'star'} size={9} color={PLUS_INK} />
+                    <Text style={styles.plusText}>PLUS</Text>
+                  </View>
+                ) : option.tag ? (
+                  <View style={styles.tag}>
+                    <ThemedText type="caption" style={styles.tagText}>
+                      {option.tag}
+                    </ThemedText>
+                  </View>
+                ) : null}
+                {kind ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Preview ${option.label} large`}
+                    hitSlop={8}
+                    onPress={() => setPreviewing(option)}
+                    style={styles.eye}>
+                    <Ionicons name="expand" size={13} color={Colors.light.white} />
+                  </Pressable>
+                ) : null}
+              </View>
+              <ThemedText type="smallBold" numberOfLines={1} style={[styles.label, selected && styles.labelOn]}>
+                {option.label}
               </ThemedText>
-            ) : null}
-          </AnimatedPressable>
-        );
-      })}
-    </ScrollView>
+              {option.hint ? (
+                <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1} style={styles.label}>
+                  {option.hint}
+                </ThemedText>
+              ) : null}
+            </AnimatedPressable>
+          );
+        })}
+      </ScrollView>
+      {kind ? (
+        <DesignPreview
+          kind={kind}
+          context={context}
+          option={previewing}
+          selected={previewing?.value === value}
+          locked={!!previewing?.premium && !premiumOk}
+          onClose={() => setPreviewing(null)}
+          onUse={choose}
+        />
+      ) : null}
+      <UpgradeSheet
+        tpl={upgradeFor}
+        noun="design"
+        signedIn={signedIn}
+        checking={checking}
+        onClose={() => setUpgradeFor(null)}
+        onSignIn={() => {
+          setUpgradeFor(null);
+          router.push('/auth' as Href);
+        }}
+        onCheck={() => void checkPlan()}
+      />
+    </>
+  );
+}
+
+/** The document at true layout width, zoomed to fit the phone, in a WebView: sharp and scrollable. */
+function fitHtml(html: string, docWidthMm: number, viewWidth: number) {
+  const zoom = Math.max(0.2, viewWidth / ((docWidthMm * 96) / 25.4));
+  return html.replace('</head>', `<style>html{zoom:${zoom.toFixed(4)};background:#fff}</style></head>`);
+}
+
+function PreviewLoading() {
+  return (
+    <View style={styles.previewLoading}>
+      <ActivityIndicator color={Colors.light.primary} />
+    </View>
+  );
+}
+
+function DesignPreview<T extends string>({
+  kind,
+  context,
+  option,
+  selected,
+  locked,
+  onClose,
+  onUse,
+}: {
+  kind: PreviewKind;
+  context?: string;
+  option: TemplateOption<T> | null;
+  selected: boolean;
+  locked: boolean;
+  onClose: () => void;
+  onUse: (option: TemplateOption<T>) => void;
+}) {
+  const { width } = useWindowDimensions();
+  const viewWidth = Math.min(width, 640) - Spacing.three * 2;
+  const doc = option ? previewDoc(kind, option.value, context) : null;
+  const html = doc ? fitHtml(doc.html, doc.width, viewWidth) : '';
+  return (
+    <Modal visible={!!option} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <SafeAreaView style={styles.previewRoot} edges={['top', 'bottom']}>
+        <View style={styles.previewTop}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={onClose} style={styles.closeBtn}>
+            <Ionicons name="close" size={22} color="#FFFFFF" />
+          </Pressable>
+          <View style={styles.flex}>
+            <Text style={styles.previewTitle} numberOfLines={1}>
+              {option?.label}
+            </Text>
+            <Text style={styles.previewSub} numberOfLines={1}>
+              {option?.hint ? `${option.hint} · ` : ''}Sample details, yours go in their place
+            </Text>
+          </View>
+          {option?.premium ? (
+            <View style={styles.plusInline}>
+              <Ionicons name="star" size={11} color={PLUS_INK} />
+              <Text style={styles.plusText}>PLUS</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={[styles.previewPaper, { width: viewWidth }]}>
+          {html ? <WebView originWhitelist={['*']} source={{ html }} style={styles.flex} showsVerticalScrollIndicator={false} startInLoadingState renderLoading={() => <PreviewLoading />} /> : null}
+        </View>
+        <View style={styles.previewBottom}>
+          {option ? (
+            <PrimaryButton
+              label={locked ? 'Use this design · Plus' : selected ? 'Chosen · close' : 'Use this design'}
+              icon={locked ? 'lock-closed' : 'checkmark-circle'}
+              onPress={() => (selected ? onClose() : onUse(option))}
+            />
+          ) : null}
+        </View>
+      </SafeAreaView>
+    </Modal>
   );
 }
 
@@ -282,45 +458,63 @@ export function TemplateThumb({ spec, width = 96 }: { spec: ThumbSpec; width?: n
   );
 }
 
+const PLUS_GOLD = '#F4C152';
+const PLUS_INK = '#3B2500';
+
 const styles = themedStyles(() =>
   StyleSheet.create({
-  row: { gap: Spacing.two, paddingRight: Spacing.three, paddingVertical: 2 },
-  item: { width: 108, gap: 2 },
-  frame: {
-    padding: 5,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: Colors.light.border,
-    backgroundColor: Brand.grey100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 148,
-  },
-  frameOn: { borderColor: Colors.light.primaryInk, backgroundColor: Brand.mint },
-  tick: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: Colors.light.primaryInk,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tag: {
-    position: 'absolute',
-    left: 6,
-    bottom: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 8,
-    backgroundColor: Brand.peach,
-  },
-  tagText: { color: Brand.ink, fontSize: 10, lineHeight: 14 },
-  label: { textAlign: 'center' },
-  labelOn: { color: Colors.light.primaryDark },
-})
+    flex: { flex: 1 },
+    row: { gap: Spacing.two, paddingRight: Spacing.three, paddingVertical: 2 },
+    item: { width: 112, gap: 2 },
+    frame: {
+      padding: 5,
+      borderRadius: 14,
+      borderWidth: 2,
+      borderColor: Colors.light.border,
+      backgroundColor: Brand.grey100,
+      alignItems: 'center',
+      justifyContent: 'center',
+      height: 156,
+      overflow: 'hidden',
+    },
+    frameOn: { borderColor: Colors.light.primaryInk, backgroundColor: Brand.mint },
+    image: { width: '100%', height: '100%', borderRadius: 3 },
+    tick: {
+      position: 'absolute',
+      top: 6,
+      right: 6,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: Colors.light.primaryInk,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tag: {
+      position: 'absolute',
+      left: 6,
+      bottom: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 8,
+      backgroundColor: Brand.peach,
+    },
+    tagText: { color: Brand.ink, fontSize: 10, lineHeight: 14 },
+    plus: { position: 'absolute', left: 6, top: 6, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PLUS_GOLD, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1.5 },
+    plusInline: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: PLUS_GOLD, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+    plusText: { fontFamily: BrandFonts.bold, fontSize: 9, letterSpacing: 0.5, color: PLUS_INK },
+    eye: { position: 'absolute', right: 6, bottom: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+    label: { textAlign: 'center' },
+    labelOn: { color: Colors.light.primaryDark },
+    previewRoot: { flex: 1, backgroundColor: '#1C1F1E', alignItems: 'center' },
+    previewTop: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+    closeBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
+    previewTitle: { fontFamily: BrandFonts.semibold, fontSize: 16, color: '#FFFFFF' },
+    previewSub: { fontFamily: BrandFonts.regular, fontSize: 12, color: 'rgba(255,255,255,0.7)' },
+    previewLoading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+    previewPaper: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 4, overflow: 'hidden' },
+    previewBottom: { alignSelf: 'stretch', padding: Spacing.three },
+  })
 );
 
 const thumb = themedStyles(() =>

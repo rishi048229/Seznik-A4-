@@ -68,6 +68,11 @@
   border: 0; background: transparent; cursor: pointer; transition: background 0.15s, color 0.15s;
 }
 .sx-toggle:hover, .sx-menu:hover, .sx-theme:hover { background: var(--sx-hover); color: var(--text); }
+/* Touch screens: the round buttons get a full-size tap target. */
+@media (pointer: coarse) {
+  .sx-toggle, .sx-menu, .sx-theme { width: 44px; height: 44px; }
+  .sx-top .sx-brand { min-height: 44px; min-width: 44px; }
+}
 
 .sx-create {
   display: flex; align-items: center; gap: 11px; height: 50px; padding: 0 14px 0 6px; border-radius: 17px; width: 100%;
@@ -103,7 +108,7 @@
 .sx-link > .sx-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sx-link.is-active { background: var(--sx-glass-strong); color: var(--text); box-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 8px 18px -12px rgba(0, 84, 38, 0.4); }
 .sx-link.is-active .sx-link-ico { background: var(--sx-green); color: #fff; --li-accent: #d4ffe4; box-shadow: 0 6px 12px -6px rgba(0, 133, 60, 0.65); }
-.sx-count { font-style: normal; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #fff; }
+.sx-count { font-style: normal; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--green-solid); color: #fff; }
 .sx-unpin {
   width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted);
   cursor: pointer; opacity: 0; transition: opacity 0.15s, background 0.15s;
@@ -243,6 +248,13 @@
   .sx-dock-btn.is-plus .sx-dock-label { display: none; }
   .studio.sx .jump-preview { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .studio.sx .toast { bottom: 100px; }
+  /* Typing in a tool's form: the tab bar steps aside so it never covers the field (and the keyboard has room). */
+  .studio.sx:has(.editor-form :is(input, select, textarea):focus) .sx-dock-wrap { transform: translateY(calc(100% + 30px)) !important; opacity: 0 !important; pointer-events: none; }
+}
+/* Wide windows with a stacked editor (the sidebar leaves under 780 px): a compact button at the bottom right,
+   clear of the sidebar, instead of the phones' full-width bar. */
+@media (min-width: 1000px) {
+  .studio.sx .jump-preview { left: auto; right: 28px; bottom: 24px; padding-inline: 22px; }
 }
 @media (max-width: 380px) {
   .sx-top .sx-brand span { display: none; }

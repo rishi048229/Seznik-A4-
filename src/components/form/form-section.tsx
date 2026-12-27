@@ -38,6 +38,7 @@ export function FormJumpBar({ items }: { items: JumpItem[] }) {
           key={item.id}
           accessibilityRole="button"
           accessibilityLabel={`${item.title}${item.done ? ', filled' : ''}`}
+          hitSlop={{ top: 2, bottom: 2 }}
           onPress={() => scrollToView(registry.get(item.id) ?? null)}
           style={[styles.jumpChip, item.done && styles.jumpChipDone]}>
           <View style={[styles.jumpDot, item.done && styles.jumpDotDone]}>
@@ -143,6 +144,7 @@ export function FormSection({ id, title, hint, icon, badge, optional, children }
             accessibilityRole="button"
             accessibilityLabel={`Hide ${title}`}
             accessibilityHint="What you typed is kept"
+            hitSlop={4}
             onPress={() => setChosen(false)}
             style={styles.hide}>
             <AppIcon name="chevron-up" size={18} color={Colors.light.textSecondary} />

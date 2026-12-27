@@ -12,7 +12,11 @@ import {
   type ResumeTemplate,
 } from '@/lib/printables/resume';
 import { ClearFormButton, Field, FieldRow, RepeatRows } from '~/components/form';
-import { ChoiceGrid, EditorPage, Group, useStoredState } from '~/components/ui';
+import { DesignPicker } from '~/components/DesignPicker';
+import { RESUME_OPTIONS } from '@/lib/printables/template-options';
+import { SAMPLE_RESUME } from '@/lib/printables/template-previews';
+import { confirm } from '~/lib/dialog';
+import { EditorPage, Group, useStoredState } from '~/components/ui';
 import { fileToDataUri } from '~/lib/print';
 
 import { anyFilled } from '@/lib/forms/fields';
@@ -22,15 +26,6 @@ import { PhotoPicker } from './shared';
 const MAX_ROWS = 6;
 
 type TextKey = Exclude<keyof ResumeData, 'experience' | 'education'>;
-
-const DESIGNS: { value: ResumeTemplate; label: string; hint: string }[] = [
-  { value: 'clean', label: 'Clean', hint: 'Classic' },
-  { value: 'executive', label: 'Executive', hint: 'Bold name bar' },
-  { value: 'sidebar', label: 'Sidebar', hint: 'Two columns' },
-  { value: 'timeline', label: 'Timeline', hint: 'Dates on a line' },
-  { value: 'elegant', label: 'Elegant', hint: 'Centred serif' },
-  { value: 'compact', label: 'Compact', hint: 'Fits more' },
-];
 
 export function Resume() {
   const [data, setData] = useStoredState<ResumeData>('resume.data', EMPTY_RESUME);
@@ -44,6 +39,13 @@ export function Resume() {
   const setJobs = (next: ResumeJob[]) => setData((current) => ({ ...current, experience: next }));
   const setSchools = (next: ResumeSchool[]) => setData((current) => ({ ...current, education: next }));
 
+  /** Fills the form with a worked example to edit (asks first if something is typed). */
+  async function fillExample() {
+    const typed = Object.values(data).some((v) => (typeof v === 'string' ? v.trim() !== '' : (v ?? []).some((row) => Object.values(row).some((cell) => cell.trim() !== ''))));
+    if (typed && !(await confirm({ title: 'Replace what you typed?', message: 'Every field gets the example text. You can change any of it after.', confirmLabel: 'Fill example' }))) return;
+    setData(SAMPLE_RESUME);
+  }
+
   const html = resumeHtml({ ...data, experience, education }, { template, photo: photo ?? undefined });
   const name = data.name.trim();
 
@@ -53,8 +55,11 @@ export function Resume() {
       caption="A clean one-page resume in black and white. Empty parts are left out."
       html={html}
       fileName={name ? `Resume · ${name}` : 'Resume'}>
+      <button type="button" className="btn btn-ghost" onClick={() => void fillExample()}>
+        <Sparkles size={16} /> Fill with an example
+      </button>
       <Group title="Design" icon={<Palette />} hint="Pick a layout. Everything prints in black and white." done>
-        <ChoiceGrid value={template} onChange={setTemplate} options={DESIGNS} />
+        <DesignPicker kind="resume" value={template} onChange={setTemplate} options={RESUME_OPTIONS} />
       </Group>
 
       <Group title="Photo" icon={<ImageIcon />} hint="Optional. Many jobs do not need one. The photo is not saved when you leave." optional={{ addLabel: 'Add a photo', filled: Boolean(photo) }}>

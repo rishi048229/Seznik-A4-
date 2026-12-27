@@ -1,4 +1,5 @@
-import { Alert } from '@/lib/dialog';
+import { attempt } from '@/lib/attempt';
+import { Alert, confirm, showError } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -8,9 +9,12 @@ import { ClearFormButton, FieldRow, FormActionBar, FormField, FormJumpBar, FormS
 import { SettingGroup } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
-import { TemplatePicker, type TemplateOption } from '@/components/template-picker';
+import { TemplatePicker } from '@/components/template-picker';
+import { RESUME_OPTIONS } from '@/lib/printables/template-options';
+import { SAMPLE_RESUME } from '@/lib/printables/template-previews';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
+import { keepFileOr } from '@/lib/keep-file';
 import { pickPhotos, toDataUri } from '@/lib/printables/image-data';
 import { anyFilled } from '@/lib/forms/fields';
 import {
@@ -29,15 +33,6 @@ const MAX_ROWS = 6;
 
 type Saved = { data: ResumeData; template: ResumeTemplate; photo: { uri: string; mimeType?: string } | null };
 type TextKey = Exclude<keyof ResumeData, 'experience' | 'education'>;
-
-const RESUME_DESIGNS: TemplateOption<ResumeTemplate>[] = [
-  { value: 'clean', label: 'Clean', hint: 'Classic', thumb: { header: 'left', photo: 'right', rules: true } },
-  { value: 'executive', label: 'Executive', hint: 'Bold name bar', thumb: { header: 'bar', photo: 'right', rules: true }, tag: 'New' },
-  { value: 'sidebar', label: 'Sidebar', hint: 'Two columns', thumb: { header: 'none', layout: 'sidebar-left', photo: 'center', rules: true } },
-  { value: 'timeline', label: 'Timeline', hint: 'Dates on a line', thumb: { header: 'left', layout: 'sidebar-left', photo: 'left' }, tag: 'New' },
-  { value: 'elegant', label: 'Elegant', hint: 'Centred serif', thumb: { header: 'center', photo: 'center', rules: true }, tag: 'New' },
-  { value: 'compact', label: 'Compact', hint: 'Fits more', thumb: { header: 'left', layout: 'two-col', rules: true } },
-];
 
 export default function ResumeScreen() {
   const [data, setData] = useState<ResumeData>(EMPTY_RESUME);
@@ -71,13 +66,26 @@ export default function ResumeScreen() {
     void AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => undefined);
   }, [loaded, data, template, photo]);
 
+  /** Fills the form with a worked example to edit (asks first if something is typed). */
+  async function fillExample() {
+    const typed = Object.values(data).some((v) => (typeof v === 'string' ? v.trim() !== '' : v.some((row) => Object.values(row).some((cell) => cell.trim() !== ''))));
+    if (typed && !(await confirm({ title: 'Replace what you typed?', message: 'Every field gets the example text. You can change any of it after.', confirmLabel: 'Fill example' }))) return;
+    setData(SAMPLE_RESUME);
+  }
+
   const set = (key: TextKey) => (value: string) => setData((current) => ({ ...current, [key]: value }));
   const setJobs = (experience: ResumeJob[]) => setData((current) => ({ ...current, experience }));
   const setSchools = (education: ResumeSchool[]) => setData((current) => ({ ...current, education }));
 
   async function choosePhoto() {
-    const [picked] = await pickPhotos();
-    if (picked) setPhoto({ uri: picked.uri, mimeType: picked.mimeType });
+    const done = await attempt(async () => {
+      const [picked] = await pickPhotos();
+      // The picker's file is in the cache, which Android may clear: keep our own copy so the photo is still there later.
+      if (picked) setPhoto({ uri: keepFileOr(picked.uri, 'photos', `resume-${Date.now()}`, photo?.uri), mimeType: picked.mimeType });
+    });
+    if (!done.ok) {
+      showError('Could not add the photo', done.error, 'Try another photo.');
+    }
   }
 
   async function print() {
@@ -86,7 +94,7 @@ export default function ResumeScreen() {
       return;
     }
     setBusy(true);
-    try {
+    const done = await attempt(async () => {
       let photoData: string | undefined;
       if (photo) {
         try {
@@ -102,9 +110,11 @@ export default function ResumeScreen() {
         html: resumeHtml(data, { template, photo: photoData }),
         preset: { content: photoData ? 'photo' : 'text' },
       });
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the page', done.error, 'Try again.');
     }
+    setBusy(false);
   }
 
   const footer = <FormActionBar primary={{ label: 'Preview & print', icon: 'print', busy, onPress: () => void print() }} />;
@@ -114,6 +124,7 @@ export default function ResumeScreen() {
   return (
     <Screen title="Resume" eyebrow="Documents" subtitle="A clean one-page resume in black and white. Empty parts are left out." tabBar={false} footer={footer}>
       <FormSections>
+        <PrimaryButton label="Fill with an example" icon="sparkles" variant="secondary" onPress={() => void fillExample()} />
         <FormJumpBar
           items={[
             { id: 'design', title: 'Design', done: true },
@@ -126,7 +137,7 @@ export default function ResumeScreen() {
 
         <FormSection id="design" title="Design" hint="Pick a layout. Everything prints in black and white." icon="color-palette-outline">
           <SettingGroup title="Layout">
-            <TemplatePicker options={RESUME_DESIGNS} value={template} onChange={setTemplate} />
+            <TemplatePicker kind="resume" options={RESUME_OPTIONS} value={template} onChange={setTemplate} />
           </SettingGroup>
         </FormSection>
 

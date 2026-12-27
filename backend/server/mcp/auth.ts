@@ -75,30 +75,33 @@ export async function authenticateMcp(ctx: Ctx, req: FastifyRequest): Promise<Pr
   const hash = sha256(token);
   const now = ctx.now();
 
-  const row = await ctx.db.tx(
+  // One transaction for the token and its account (the database is a network hop away: fewer round trips).
+  const found = await ctx.db.tx(
     async (q) => {
-      if (token.startsWith(KEY_PREFIX)) {
-        const r = await q.query(
-          `select user_id, id, kind, name, client_id, scopes, last_used_at, null::timestamptz as expires_at
-             from mcp_connections where key_hash = $1 and kind = 'key' and revoked_at is null`,
-          [hash],
-        );
-        return r.rows[0];
-      }
-      const r = await q.query(
-        `select c.user_id, c.id, c.kind, c.name, c.client_id, t.scopes, c.last_used_at, t.expires_at
-           from oauth_tokens t join mcp_connections c on c.user_id = t.user_id and c.id = t.connection_id
-          where t.token_hash = $1 and t.kind = 'access' and t.revoked_at is null and c.revoked_at is null`,
-        [hash],
-      );
-      return r.rows[0];
+      const r = token.startsWith(KEY_PREFIX)
+        ? await q.query(
+            `select user_id, id, kind, name, client_id, scopes, last_used_at, expires_at
+               from mcp_connections where key_hash = $1 and kind = 'key' and revoked_at is null`,
+            [hash],
+          )
+        : await q.query(
+            `select c.user_id, c.id, c.kind, c.name, c.client_id, t.scopes, c.last_used_at, t.expires_at
+               from oauth_tokens t join mcp_connections c on c.user_id = t.user_id and c.id = t.connection_id
+              where t.token_hash = $1 and t.kind = 'access' and t.revoked_at is null and c.revoked_at is null`,
+            [hash],
+          );
+      const row = r.rows[0];
+      if (!row || (row.expires_at && new Date(row.expires_at).getTime() <= now)) return { row };
+      return { row, user: await ctx.loadUser(q, row.user_id) };
     },
     { privileged: true },
   );
+  const row = found.row;
   if (!row) throw mcpUnauthorized(ctx, 'This AI connection was removed or its token is not valid. Connect again.', true);
-  if (row.expires_at && new Date(row.expires_at).getTime() <= now) throw mcpUnauthorized(ctx, 'The access token has expired.', true);
-
-  const user = await ctx.db.tx((q) => ctx.loadUser(q, row.user_id), { userId: row.user_id });
+  if (row.expires_at && new Date(row.expires_at).getTime() <= now) {
+    throw mcpUnauthorized(ctx, row.kind === 'key' ? 'This personal key has expired. Make a new one in Seznik (Connected AIs).' : 'The access token has expired.', true);
+  }
+  const user = found.user;
   if (!user) throw mcpUnauthorized(ctx, 'This Seznik A4 account is no longer active.', true);
 
   // last_used_at at most once a minute (no write per request).

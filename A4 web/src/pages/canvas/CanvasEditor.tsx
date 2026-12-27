@@ -1,11 +1,15 @@
-import { ArrowLeft, Check, Hand, Lock, LockOpen, Maximize, Minus, Plus, Printer, Redo2, Ruler, Undo2, Contrast } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, Cloud, Contrast, Download, Hand, Lock, LockOpen, Maximize, Minus, MoreHorizontal, Plus, Printer, Redo2, Ruler, Undo2, UserRound } from 'lucide-react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { getTattooById } from '@/constants/tattoos/catalog';
-import { codeProblems, fixDocCodes, normalizeCode } from '@/lib/canvas/code';
-import { centred, estimateTextHeight, makeDraw, makeImage, makeSvg } from '@/lib/canvas/factory';
+import { cellAt, cellTextSize, textForCell, textInCell } from '@/lib/canvas/cells';
+import { fixDocCodes, normalizeCode } from '@/lib/canvas/code';
+import { estimateTextHeight, makeCode, makeDraw, makeImage, makeSvg, makeText, placeNew } from '@/lib/canvas/factory';
+import type { PageFurniture } from '@/lib/canvas/furniture';
+import { safeInset } from '@/lib/canvas/html';
+import { fillMyDetails, hasDetails, type MyDetails } from '@/lib/canvas/my-details';
 import { canRedo, canUndo, commit, makeHistory, redo, undo, type History } from '@/lib/canvas/history';
 import {
   addElement,
@@ -15,12 +19,14 @@ import {
   duplicateElement,
   duplicatePage,
   findEl,
+  insertElement,
   movePage,
   patchElement,
   removeElement,
   reorder,
   resizeDoc,
   setPage,
+  tooSmallAfterResize,
   type AlignTo,
   type Order,
 } from '@/lib/canvas/ops';
@@ -31,16 +37,18 @@ import { TEMPLATES, blankDoc, templateById } from '@/lib/canvas/templates';
 import { tileElement } from '@/lib/canvas/tile';
 import type { Doc, El, ImageEl, Page, TextEl } from '@/lib/canvas/types';
 import { clamp, uid } from '@/lib/canvas/types';
+import { sanitizeDoc } from '@/lib/canvas/validate';
 
 import { isImageFile, readPhoto } from '~/lib/canvas-export';
-import { loadDoc, saveDoc } from '~/lib/canvas-store';
-import { useSync } from '~/lib/sync/manager';
+import { loadDoc, onRemoteDoc, saveConflictCopy, saveDoc } from '~/lib/canvas-store';
+import { startSync, useSync } from '~/lib/sync/manager';
+import { storedMode } from '~/lib/sync/status';
 
 import { Inspector } from './Inspector';
-import { PrintDialog, SizeDialog } from './Dialogs';
+import { MyDetailsDialog, loadMyDetails, PrintDialog, SizeDialog } from './Dialogs';
 import { PageStrip } from './Sketch';
 import { Scene, type CommitInfo, type SceneApi } from './Scene';
-import { Tray, summary, type Brush, type TouchDrag } from './Tray';
+import { Tray, type Brush, type TouchDrag } from './Tray';
 import { getTile, type TrayTab } from './tiles';
 import { measureTextHeightMm, useFontEpoch } from './render';
 import './canvas.css';
@@ -52,9 +60,12 @@ function measure(el: TextEl) {
   return h > 0 ? h : estimateTextHeight(el);
 }
 
-async function startDoc(id: string, search: URLSearchParams): Promise<Doc> {
+/** `null`: a design link whose design is not in this browser. */
+async function startDoc(id: string, search: URLSearchParams): Promise<Doc | null> {
   if (id !== 'new') {
-    const saved = await loadDoc(id);
+    const raw = await loadDoc(id);
+    // A design synced from another device or an older version may be damaged: repair what can be, or fail clearly.
+    const saved = raw ? sanitizeDoc(raw) : null;
     if (saved) {
       // Flash designs live in the site's bundle; their file name changes between builds, so look it up again.
       for (const page of saved.pages) {
@@ -67,6 +78,7 @@ async function startDoc(id: string, search: URLSearchParams): Promise<Doc> {
       }
       return saved;
     }
+    return null;
   }
   const template = TEMPLATES.find((t) => t.id === search.get('template'));
   if (template) return template.build();
@@ -80,6 +92,9 @@ export const isSvgFile = (file: File) => file.type === 'image/svg+xml' || /\.svg
 
 const hasContent = (doc: Doc) => doc.pages.some((page) => page.elements.length > 0) || doc.name !== 'Untitled design';
 
+/** How long a premium link waits for the account to load before treating the visitor as Free. */
+const ACCOUNT_WAIT_MS = 6000;
+
 export function CanvasEditor() {
   const { id = 'new' } = useParams();
   const [search] = useSearchParams();
@@ -87,14 +102,26 @@ export function CanvasEditor() {
   const sync = useSync();
   const [hist, setHist] = useState<History<Doc> | null>(null);
   const [failed, setFailed] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [waitedOut, setWaitedOut] = useState(false);
   const loadedFor = useRef('');
+  const premium = id === 'new' ? templateById(search.get('template')) : undefined;
+  // Without cloud mode there is no signed-in account, so a premium link never waits for one.
+  const cloud = storedMode().mode === 'cloud';
+  const needsAccount = !!premium?.premium && cloud && !sync.ready && !waitedOut;
+
+  useEffect(() => {
+    if (!needsAccount) return;
+    void startSync().catch(() => undefined);
+    const timer = window.setTimeout(() => setWaitedOut(true), ACCOUNT_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [needsAccount]);
 
   useEffect(() => {
     // A premium template opened by link on a Free (or signed-out) account goes to its preview and the upgrade offer.
-    const premium = id === 'new' ? templateById(search.get('template')) : undefined;
     if (premium?.premium) {
-      if (!sync.ready) return;
-      if (!canUsePremium(sync.user?.plan)) {
+      if (needsAccount) return;
+      if (!cloud || !canUsePremium(sync.user?.plan)) {
         navigate(`/canvas?preview=${premium.id}`, { replace: true });
         return;
       }
@@ -107,13 +134,28 @@ export function CanvasEditor() {
     let alive = true;
     loadedFor.current = id;
     startDoc(id, search)
-      .then((doc) => alive && setHist(makeHistory(fixDocCodes(doc))))
+      .then((doc) => {
+        if (!alive) return;
+        setMissing(!doc);
+        if (doc) setHist(makeHistory(fixDocCodes(doc)));
+      })
       .catch(() => alive && setFailed(true));
+    // A design made on another device can still be on its way: open it as soon as sync brings it.
+    const stop = onRemoteDoc((remote) => {
+      if (!alive || remote.id !== id) return;
+      try {
+        const doc = fixDocCodes(sanitizeDoc(remote));
+        setHist((current) => current ?? makeHistory(doc));
+      } catch {
+        setFailed(true);
+      }
+    });
     return () => {
       alive = false;
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, sync.ready]);
+  }, [id, needsAccount]);
 
   useLayoutEffect(() => {
     const previous = document.body.style.overflow;
@@ -128,8 +170,21 @@ export function CanvasEditor() {
       <div className="cv-editor cv-loading">
         {failed ? (
           <p>
-            Could not open this design. <Link to="/canvas">Back to Canvas</Link>
+            This design could not be opened: it may be damaged. <Link to="/canvas">Back to Canvas</Link>
           </p>
+        ) : missing ? (
+          <div className="cv-missing">
+            <b>Design not found</b>
+            <p>It is not in this browser. It may have been deleted, or it was made on another device and has not synced here yet.</p>
+            <div>
+              <Link to="/canvas" className="btn btn-primary">
+                My designs
+              </Link>
+              <a href="/canvas/new" className="btn btn-ghost">
+                New design
+              </a>
+            </div>
+          </div>
         ) : (
           <p>Opening…</p>
         )}
@@ -140,9 +195,12 @@ export function CanvasEditor() {
   return <Editor hist={hist} setHist={setHist as (next: (h: History<Doc>) => History<Doc>) => void} />;
 }
 
+type Notice = { text: string; action?: { label: string; run: () => void } };
+
 function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: History<Doc>) => History<Doc>) => void }) {
   const doc = hist.present;
   const epoch = useFontEpoch();
+  const sync = useSync();
 
   const [pageIndex, setPageIndex] = useState(0);
   const [selectedId, setSelectedId] = useState('');
@@ -151,13 +209,17 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
   const [previewBW, setPreviewBW] = useState(false);
   const [hand, setHand] = useState(false);
   const [viewLocked, setViewLocked] = useState(false);
+  const [safeGuide, setSafeGuide] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [printOpen, setPrintOpen] = useState(false);
   const [sizeOpen, setSizeOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [focusText, setFocusText] = useState(0);
   const [ghost, setGhost] = useState<TouchDrag>(null);
-  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [message, setMessage] = useState('');
+  const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [clash, setClash] = useState('');
   const sceneRef = useRef<SceneApi>(null);
   const clipboard = useRef<El | null>(null);
 
@@ -166,45 +228,80 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
   const selected = selectedId ? findEl(doc, pi, selectedId) : undefined;
   const tool: 'select' | 'draw' = tab === 'draw' ? 'draw' : 'select';
   const sceneTool: 'select' | 'draw' | 'hand' = tool === 'draw' ? 'draw' : hand ? 'hand' : 'select';
-  const modalOpen = printOpen || sizeOpen;
+  const modalOpen = printOpen || sizeOpen || detailsOpen;
+  // The page strip and the tray follow the design a beat behind, so typing stays quick in big designs.
+  const lazyDoc = useDeferredValue(doc);
+  const lazyPage = lazyDoc.pages[clamp(pi, 0, lazyDoc.pages.length - 1)] ?? page;
+  const hasPhotos = useMemo(() => doc.pages.some((p) => p.elements.some((el) => el.type === 'image')), [doc.pages]);
 
   const apply = useCallback((fn: (d: Doc) => Doc, key = '') => setHist((h) => commit(h, fn(h.present), key)), [setHist]);
 
-  const flash = useCallback((text: string) => {
-    setMessage(text);
-    window.setTimeout(() => setMessage((current) => (current === text ? '' : current)), 2200);
+  const flash = useCallback((text: string, action?: Notice['action']) => {
+    setNotice({ text, action });
+    window.setTimeout(() => setNotice((current) => (current?.text === text ? null : current)), action ? 6000 : 2600);
   }, []);
 
-  /* ---------- saving ---------- */
+  /* ---------- saving, and changes from other devices ---------- */
   const latest = useRef(doc);
-  latest.current = doc;
+  useLayoutEffect(() => {
+    latest.current = doc;
+  }, [doc]);
   const dirty = useRef(false);
   const first = useRef(true);
+  /** updatedAt of the version this editor started from (or last saved): newer ones came from elsewhere. */
+  const base = useRef(doc.updatedAt);
+  /** Already in storage: from then on every change is saved, emptying the page too. */
+  const kept = useRef(useParams().id === doc.id);
+  /** The next change is a newer copy loaded from another device: it is already saved. */
+  const skipSave = useRef(false);
+
+  const persist = useCallback(async (next: Doc) => {
+    // Another device may have saved a newer version since this one was opened: keep it as a copy, never overwrite it.
+    const stored = await loadDoc(next.id).catch(() => null);
+    if (stored && stored.updatedAt > base.current + 1) {
+      await saveConflictCopy(sanitizeDoc(stored));
+      setClash(stored.name);
+    }
+    const out = await saveDoc(next);
+    base.current = out.updatedAt;
+    kept.current = true;
+    return out;
+  }, []);
+
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
     dirty.current = true;
-    if (!hasContent(doc)) return;
+    if (!hasContent(doc) && !kept.current) return;
     setSaved('saving');
     const timer = window.setTimeout(() => {
-      void saveDoc(doc).then(() => {
-        dirty.current = false;
-        setSaved('saved');
-        // Show the design's own address without a router navigation: the shell remounts a page whenever the path changes.
-        const path = `/canvas/${doc.id}`;
-        if (window.location.pathname !== path) window.history.replaceState(window.history.state, '', path);
-      });
+      persist(doc)
+        .then(() => {
+          // Edited again while this was being written: that change still has to be saved.
+          if (latest.current === doc) dirty.current = false;
+          setSaved('saved');
+          // Show the design's own address without a router navigation: the shell remounts a page whenever the path changes.
+          const path = `/canvas/${doc.id}`;
+          if (window.location.pathname !== path) window.history.replaceState(window.history.state, '', path);
+        })
+        .catch(() => setSaved('failed'));
     }, 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);
   useEffect(() => {
     const flushNow = () => {
-      if (dirty.current && hasContent(latest.current)) {
+      if (dirty.current && (hasContent(latest.current) || kept.current)) {
         dirty.current = false;
-        void saveDoc(latest.current);
+        persist(latest.current).catch(() => {
+          dirty.current = true;
+        });
       }
     };
     window.addEventListener('pagehide', flushNow);
@@ -212,7 +309,34 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       window.removeEventListener('pagehide', flushNow);
       flushNow();
     };
-  }, []);
+  }, [persist]);
+
+  // A newer copy synced in from the phone (or another tab): load it when nothing here is unsaved,
+  // otherwise keep both (theirs as a copy) so neither side's work is lost.
+  useEffect(
+    () =>
+      onRemoteDoc((remote) => {
+        if (remote.id !== latest.current.id || remote.updatedAt <= base.current) return;
+        let fresh: Doc;
+        try {
+          fresh = fixDocCodes(sanitizeDoc(remote));
+        } catch {
+          return;
+        }
+        base.current = remote.updatedAt;
+        if (!dirty.current) {
+          skipSave.current = true;
+          setHist(() => makeHistory(fresh));
+          setSelectedId('');
+          flash('Updated with the changes made on your other device');
+        } else {
+          void saveConflictCopy(fresh)
+            .then(() => setClash(fresh.name))
+            .catch(() => setSaved('failed'));
+        }
+      }),
+    [flash, setHist],
+  );
 
   /* ---------- editing ---------- */
   const patchById = useCallback(
@@ -238,16 +362,15 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
 
   const insert = useCallback(
     (el: El, at?: { x: number; y: number }) => {
-      let placed: El = el.type === 'text' ? ({ ...el, h: Math.max(2, measure(el)) } as El) : el;
-      placed = centred(placed, doc.w, doc.h, page.elements.length);
-      if (at) {
-        placed = { ...placed, x: clamp(at.x - placed.w / 2, 0, Math.max(0, doc.w - placed.w)), y: clamp(at.y - placed.h / 2, 0, Math.max(0, doc.h - placed.h)) };
-      }
-      apply((d) => addElement(d, clamp(pageIndex, 0, d.pages.length - 1), placed));
+      const sized: El = el.type === 'text' ? ({ ...el, h: Math.max(2, measure(el)) } as El) : el;
+      // Frames go to the back where they were made; the rest lands where it is visible and not on top of other things.
+      const around = at ?? sceneRef.current?.visibleCentre() ?? undefined;
+      const { el: placed, index } = at && sized.w < doc.w * 0.8 ? { el: { ...sized, x: clamp(at.x - sized.w / 2, 0, Math.max(0, doc.w - sized.w)), y: clamp(at.y - sized.h / 2, 0, Math.max(0, doc.h - sized.h)) }, index: -1 } : placeNew(sized, doc.w, doc.h, page.elements, around);
+      apply((d) => insertElement(d, clamp(pageIndex, 0, d.pages.length - 1), placed, index));
       setSelectedId(placed.id);
       if (placed.type === 'text' || placed.type === 'code') setFocusText((n) => n + 1);
     },
-    [apply, doc.w, doc.h, page.elements.length, pageIndex],
+    [apply, doc.w, doc.h, page.elements, pageIndex],
   );
 
   const addTile = useCallback(
@@ -256,6 +379,28 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       if (el) insert(el, at);
     },
     [doc.w, doc.h, insert],
+  );
+
+  const addQr = useCallback(
+    (value: string, caption: string) => {
+      const side = Math.min(44, doc.w * 0.5, doc.h * 0.5);
+      const code = makeCode({ kind: 'qr', value, w: side, h: side });
+      const fixed = { ...code, ...normalizeCode(code) };
+      if (!caption) {
+        insert(fixed);
+        return;
+      }
+      const { el: placed } = placeNew(fixed, doc.w, doc.h, page.elements, sceneRef.current?.visibleCentre() ?? undefined);
+      const size = Math.max(7, Math.min(12, placed.w / 4));
+      const text = makeText({ text: caption, x: placed.x - 10, y: placed.y + placed.h + 1.5, w: placed.w + 20, size, align: 'center' });
+      const label = { ...text, h: Math.max(2, measure(text)) };
+      apply((d) => {
+        const index = clamp(pageIndex, 0, d.pages.length - 1);
+        return addElement(addElement(d, index, placed), index, label);
+      });
+      setSelectedId(placed.id);
+    },
+    [apply, doc.w, doc.h, insert, page.elements, pageIndex],
   );
 
   const addPhotos = useCallback(
@@ -295,6 +440,26 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       }
     },
     [doc.w, doc.h, insert, flash],
+  );
+
+  /** Double-click on an empty table cell or a blank "Name: ____" line: a text box that fits it. */
+  const typeAt = useCallback(
+    (at: { x: number; y: number }) => {
+      const cell = cellAt(page, at.x, at.y);
+      if (!cell) return false;
+      const existing = textInCell(page, cell);
+      if (existing) {
+        setSelectedId(existing.id);
+        setFocusText((n) => n + 1);
+        return true;
+      }
+      const el = textForCell(cell, cellTextSize(page, cell));
+      apply((d) => addElement(d, clamp(pageIndex, 0, d.pages.length - 1), el));
+      setSelectedId(el.id);
+      setFocusText((n) => n + 1);
+      return true;
+    },
+    [apply, page, pageIndex],
   );
 
   const onCommit = useCallback(
@@ -392,15 +557,45 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
     input.click();
   }, [patchById, selectedId, flash]);
 
+  const exportPng = useCallback(() => {
+    setMenuOpen(false);
+    const url = sceneRef.current?.exportPng();
+    if (!url) {
+      flash('Could not make the picture. Try again.');
+      return;
+    }
+    const link = document.createElement('a');
+    const base = (doc.name || 'design').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'design';
+    link.download = doc.pages.length > 1 ? `${base} - page ${pi + 1}.png` : `${base}.png`;
+    link.href = url;
+    link.click();
+    flash('Saved a PNG of this page: share it on WhatsApp or anywhere');
+  }, [doc.name, doc.pages.length, flash, pi]);
+
+  const fillDetails = useCallback(
+    (details: MyDetails) => {
+      setDetailsOpen(false);
+      if (!hasDetails(details)) return;
+      const result = fillMyDetails(doc, details);
+      if (result.filled === 0) {
+        flash('No blanks for your details here (Name: ____, Designation: ____ …)');
+        return;
+      }
+      apply(() => result.doc);
+      flash(`Filled ${result.filled} blank${result.filled > 1 ? 's' : ''} with your details`);
+    },
+    [apply, doc, flash],
+  );
+
   /* ---------- pages ---------- */
   const goPage = (index: number) => {
     setPageIndex(index);
     setSelectedId('');
   };
 
-  /* ---------- keyboard ---------- */
+  /* ---------- keyboard and clipboard ---------- */
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
-  keys.current = (event) => {
+  const onKeys = (event: KeyboardEvent) => {
     if (modalOpen) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
@@ -417,12 +612,6 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       duplicate();
     } else if (mod && key === 'c' && selected) {
       clipboard.current = selected;
-    } else if (mod && key === 'v' && clipboard.current) {
-      event.preventDefault();
-      const copy = { ...clipboard.current, id: uid(), x: clipboard.current.x + 4, y: clipboard.current.y + 4 } as El;
-      clipboard.current = copy;
-      apply((d) => addElement(d, clamp(pageIndex, 0, d.pages.length - 1), copy));
-      setSelectedId(copy.id);
     } else if ((key === 'delete' || key === 'backspace') && selected) {
       event.preventDefault();
       if (!selected.locked) remove(selected.id);
@@ -443,10 +632,39 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       patchById(selected.id, { x: selected.x + dx, y: selected.y + dy }, 'nudge');
     }
   };
+  // Ctrl+V: a picture on the clipboard (a screenshot, a copied logo) goes in as a photo; otherwise the copied element.
+  const paste = useRef<(event: ClipboardEvent) => void>(() => {});
+  const onPasteNow = (event: ClipboardEvent) => {
+    if (modalOpen) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    const files = [...(event.clipboardData?.files ?? [])].filter((file) => isImageFile(file) || isSvgFile(file));
+    if (files.length > 0) {
+      event.preventDefault();
+      void addPhotos(files);
+      return;
+    }
+    if (clipboard.current) {
+      event.preventDefault();
+      const copy = { ...clipboard.current, id: uid(), x: clipboard.current.x + 4, y: clipboard.current.y + 4, locked: false } as El;
+      clipboard.current = copy;
+      apply((d) => addElement(d, clamp(pageIndex, 0, d.pages.length - 1), copy));
+      setSelectedId(copy.id);
+    }
+  };
+  useLayoutEffect(() => {
+    keys.current = onKeys;
+    paste.current = onPasteNow;
+  });
   useEffect(() => {
-    const handler = (event: KeyboardEvent) => keys.current(event);
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    const onKey = (event: KeyboardEvent) => keys.current(event);
+    const onPaste = (event: ClipboardEvent) => paste.current(event);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('paste', onPaste);
+    };
   }, []);
 
   const inspectorActions = useMemo(
@@ -475,6 +693,33 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
   );
 
   const preset = presetById(doc.presetId);
+  const cloudOn = sync.mode === 'cloud';
+  const syncTrouble = cloudOn && (sync.sync.status === 'error' || sync.sync.status === 'signed-out' || sync.sync.status === 'plan-required');
+  const savedLabel =
+    saved === 'saving'
+      ? 'Saving…'
+      : saved === 'failed'
+        ? 'Not saved: browser storage is full'
+        : saved === 'saved'
+          ? !cloudOn
+            ? 'Saved in this browser'
+            : syncTrouble
+              ? 'Saved in this browser · sync paused'
+              : sync.sync.pending > 0 || sync.sync.status === 'syncing' || sync.sync.status === 'waiting'
+                ? 'Saved · syncing to cloud…'
+                : 'Saved to cloud'
+          : 'Not saved yet';
+
+  const toggles = (
+    <>
+      <button type="button" className={`cv-icon-btn cv-wide-only${hand ? ' on' : ''}`} aria-label="Hand tool: drag to move the page" aria-pressed={hand} title="Hand tool: drag to move the page (or hold Space)" onClick={() => setHand((v) => !v)}>
+        <Hand size={17} />
+      </button>
+      <button type="button" className={`cv-icon-btn cv-wide-only${viewLocked ? ' on' : ''}`} aria-label="Lock the view" aria-pressed={viewLocked} title={viewLocked ? 'View locked: the page cannot move' : 'Lock the view so the page cannot move'} onClick={() => setViewLocked((v) => !v)}>
+        {viewLocked ? <Lock size={17} /> : <LockOpen size={17} />}
+      </button>
+    </>
+  );
 
   return createPortal(
     <div className={`cv-editor${selected ? ' has-sel' : ''}`} data-bw={previewBW || undefined}>
@@ -484,14 +729,8 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
         </Link>
         <div className="cv-name-box">
           <input className="cv-name" value={doc.name} onChange={(event) => apply((d) => ({ ...d, name: event.target.value }), 'name')} onBlur={() => !doc.name.trim() && apply((d) => ({ ...d, name: 'Untitled design' }))} aria-label="Design name" />
-          <span className="cv-sub">
-            {saved === 'saving' ? 'Saving…' : saved === 'saved' ? (
-              <>
-                <Check size={12} /> Saved in this browser
-              </>
-            ) : (
-              'Not saved yet'
-            )}
+          <span className={`cv-sub${saved === 'saved' && cloudOn && !syncTrouble ? ' cloud' : ''}${saved === 'failed' || syncTrouble ? ' warn' : ''}`} title={savedLabel}>
+            {saved === 'saved' ? cloudOn && !syncTrouble ? <Cloud size={12} /> : <Check size={12} /> : null} {savedLabel}
           </span>
         </div>
         <button type="button" className="cv-size-btn" onClick={() => setSizeOpen(true)} title="Change page size">
@@ -507,17 +746,12 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
         <button type="button" className="cv-icon-btn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!canRedo(hist)} onClick={() => setHist((h) => redo(h))}>
           <Redo2 size={17} />
         </button>
-        <button type="button" className={`cv-icon-btn${hand ? ' on' : ''}`} aria-label="Hand tool: drag to move the page" aria-pressed={hand} title="Hand tool: drag to move the page (or hold Space)" onClick={() => setHand((v) => !v)}>
-          <Hand size={17} />
-        </button>
-        <button type="button" className={`cv-icon-btn${viewLocked ? ' on' : ''}`} aria-label="Lock the view" aria-pressed={viewLocked} title={viewLocked ? 'View locked: the page cannot move' : 'Lock the view so the page cannot move'} onClick={() => setViewLocked((v) => !v)}>
-          {viewLocked ? <Lock size={17} /> : <LockOpen size={17} />}
-        </button>
+        {toggles}
         <div className="cv-zoom">
           <button type="button" className="cv-icon-btn" aria-label="Zoom out" onClick={() => sceneRef.current?.zoomBy(1 / 1.25)}>
             <Minus size={16} />
           </button>
-          <button type="button" className="cv-zoom-pct" onClick={() => sceneRef.current?.fit()} title="Fit the page">
+          <button type="button" className="cv-zoom-pct" onClick={() => sceneRef.current?.fit()} title="Fit the page (100% = real size on screen)">
             {zoom}%
           </button>
           <button type="button" className="cv-icon-btn" aria-label="Zoom in" onClick={() => sceneRef.current?.zoomBy(1.25)}>
@@ -527,10 +761,50 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
             <Maximize size={16} />
           </button>
         </div>
-        <button type="button" className={`cv-icon-btn${previewBW ? ' on' : ''}`} aria-label="Black and white preview" aria-pressed={previewBW} title="Preview how it prints (black & white)" onClick={() => setPreviewBW((v) => !v)}>
+        <button type="button" className={`cv-icon-btn cv-wide-only${previewBW ? ' on' : ''}`} aria-label="Black and white preview" aria-pressed={previewBW} title="Preview how it prints (black & white)" onClick={() => setPreviewBW((v) => !v)}>
           <Contrast size={17} />
         </button>
-        <button type="button" className="btn btn-primary btn-sm cv-print-btn" onClick={() => setPrintOpen(true)}>
+        <button type="button" className="cv-icon-btn cv-wide-only" aria-label="Fill my details" title="Fill my details into the blanks (Name, Designation, Office…)" onClick={() => setDetailsOpen(true)}>
+          <UserRound size={17} />
+        </button>
+        <button type="button" className="cv-icon-btn cv-wide-only" aria-label="Save as PNG" title="Save this page as a PNG picture" onClick={exportPng}>
+          <Download size={17} />
+        </button>
+        <div className="cv-more">
+          <button type="button" className={`cv-icon-btn${menuOpen ? ' on' : ''}`} aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+            <MoreHorizontal size={18} />
+          </button>
+          {menuOpen ? (
+            <div className="cv-menu" role="menu">
+              <button type="button" role="menuitemcheckbox" aria-checked={previewBW} className={previewBW ? 'on' : ''} onClick={() => setPreviewBW((v) => !v)}>
+                <Contrast size={17} /> Printer view (black &amp; white)
+              </button>
+              <button type="button" role="menuitemcheckbox" aria-checked={hand} className={hand ? 'on' : ''} onClick={() => setHand((v) => !v)}>
+                <Hand size={17} /> Hand: drag to move the page
+              </button>
+              <button type="button" role="menuitemcheckbox" aria-checked={viewLocked} className={viewLocked ? 'on' : ''} onClick={() => setViewLocked((v) => !v)}>
+                {viewLocked ? <Lock size={17} /> : <LockOpen size={17} />} Lock the view
+              </button>
+              <button type="button" role="menuitem" onClick={() => sceneRef.current?.fit()}>
+                <Maximize size={17} /> Fit the page
+              </button>
+              <hr />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setDetailsOpen(true);
+                }}>
+                <UserRound size={17} /> Fill my details
+              </button>
+              <button type="button" role="menuitem" onClick={exportPng}>
+                <Download size={17} /> Save page as PNG
+              </button>
+            </div>
+          ) : null}
+        </div>
+        <button type="button" className="btn btn-primary btn-sm cv-print-btn" aria-label="Print" onClick={() => setPrintOpen(true)}>
           <Printer size={16} /> <span>Print</span>
         </button>
       </header>
@@ -538,32 +812,37 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
       <div className="cv-body">
         <aside className="cv-left">
           <Tray
-              doc={doc}
-              page={page}
-              selectedId={selectedId}
-              tab={tab}
-              onTab={(next) => {
-                setTab(next);
-                if (next === 'draw') setSelectedId('');
-              }}
-              brush={brush}
-              onBrush={setBrush}
-              onAdd={(tileId) => addTile(tileId)}
-              onUpload={(files) => void addPhotos(files)}
-              onPage={(patch) => apply((d) => setPage(d, clamp(pageIndex, 0, d.pages.length - 1), patch), 'page')}
-              onSize={() => setSizeOpen(true)}
-              onSelect={setSelectedId}
-              onToggleLock={toggleLock}
-              onDelete={remove}
-              onTouchDrag={setGhost}
-              onDropAt={(tileId, x, y) => {
-                const at = sceneRef.current?.locate(x, y);
-                if (at) addTile(tileId, at);
-              }}
-            />
+            doc={lazyDoc}
+            page={lazyPage}
+            selectedId={selectedId}
+            tab={tab}
+            onTab={(next) => {
+              setTab(next);
+              if (next === 'draw') setSelectedId('');
+            }}
+            brush={brush}
+            onBrush={setBrush}
+            onAdd={(tileId) => addTile(tileId)}
+            onUpload={(files) => void addPhotos(files)}
+            onPage={(patch) => apply((d) => setPage(d, clamp(pageIndex, 0, d.pages.length - 1), patch), 'page')}
+            onSize={() => setSizeOpen(true)}
+            onSelect={setSelectedId}
+            onToggleLock={toggleLock}
+            onDelete={remove}
+            onTouchDrag={setGhost}
+            onDropAt={(tileId, x, y) => {
+              const at = sceneRef.current?.locate(x, y);
+              if (at) addTile(tileId, at);
+            }}
+            onAddQr={addQr}
+            onFurniture={(patch: Partial<PageFurniture>) => apply((d) => ({ ...d, furniture: { ...d.furniture, ...patch } }), 'furniture')}
+            safeGuide={safeGuide}
+            onSafeGuide={setSafeGuide}
+            onMyDetails={() => setDetailsOpen(true)}
+          />
         </aside>
 
-        <main className="cv-main">
+        <main className="cv-main" onPointerDown={() => menuOpen && setMenuOpen(false)}>
           <div className="cv-stage-wrap">
             <Scene
               doc={doc}
@@ -573,6 +852,8 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
               viewLocked={viewLocked}
               brush={brush}
               previewBW={previewBW}
+              ditherPreview={hasPhotos}
+              safeInset={safeGuide ? safeInset(doc) : 0}
               epoch={epoch}
               apiRef={sceneRef}
               onSelect={setSelectedId}
@@ -582,19 +863,25 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
                 setSelectedId(elId);
                 setFocusText((n) => n + 1);
               }}
+              onDoubleEmpty={typeAt}
               onDropTile={(tileId, at) => addTile(tileId, at)}
               onDropFiles={(files, at) => void addPhotos(files, at)}
               onZoom={setZoom}
             />
             {tool === 'draw' ? <p className="cv-hint">Draw on the page with your finger or mouse.</p> : null}
-            {selected ? (
-              <p className="cv-hint subtle" aria-live="polite">
-                {summary(selected)}
-              </p>
+            {clash ? (
+              <div className="cv-banner" role="alert">
+                <p>
+                  “{clash}” was also changed on another device. Their version is kept as a separate design in Canvas, so nothing is lost.
+                </p>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setClash('')}>
+                  OK
+                </button>
+              </div>
             ) : null}
           </div>
           <PageStrip
-            doc={doc}
+            doc={lazyDoc}
             index={pi}
             onSelect={goPage}
             onAdd={() => {
@@ -608,6 +895,7 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
             onDelete={() => {
               apply((d) => deletePage(d, pi));
               goPage(Math.max(0, pi - 1));
+              flash(`Page ${pi + 1} deleted`, { label: 'Undo', run: () => setHist((h) => undo(h)) });
             }}
             onMove={(to) => {
               apply((d) => movePage(d, pi, to));
@@ -621,7 +909,8 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
           ) : (
             <div className="cv-empty">
               <b>Nothing selected</b>
-              <p>Tap or click something on the page to change it. Drag with two fingers (or hold Space) to move around; pinch or Ctrl + scroll to zoom.</p>
+              <p>Click something on the page to change it. Double-click an empty table cell or a blank line (Name: ____) to type into it.</p>
+              <p>Drag with two fingers (or hold Space) to move around; pinch or Ctrl + scroll to zoom. Paste a screenshot or logo with Ctrl + V.</p>
               <p className="cv-keys">Delete removes · Ctrl+Z undoes · Ctrl+D copies · arrows nudge</p>
             </div>
           )}
@@ -633,15 +922,46 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
           {ghost.label}
         </div>
       ) : null}
-      {message ? <div className="toast cv-toast">{message}</div> : null}
-      {printOpen ? <PrintDialog doc={doc} pageIndex={pi} onClose={() => setPrintOpen(false)} /> : null}
+      {notice ? (
+        <div className="toast cv-toast" role="status">
+          {notice.text}
+          {notice.action ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                notice.action?.run();
+                setNotice(null);
+              }}>
+              {notice.action.label}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {printOpen ? (
+        <PrintDialog
+          doc={doc}
+          pageIndex={pi}
+          onClose={() => setPrintOpen(false)}
+          onShow={(pageNo, elId) => {
+            setPrintOpen(false);
+            goPage(pageNo - 1);
+            setSelectedId(elId);
+          }}
+          onPng={exportPng}
+        />
+      ) : null}
+      {detailsOpen ? <MyDetailsDialog initial={loadMyDetails()} onClose={() => setDetailsOpen(false)} onFill={fillDetails} /> : null}
       {sizeOpen ? (
         <SizeDialog
           doc={doc}
           onClose={() => setSizeOpen(false)}
-          onPick={(w, h, presetId) => {
-            apply((d) => resizeDoc(d, w, h, presetId));
+          onPick={(w, h, presetId, keepSizes) => {
+            const next = resizeDoc(doc, w, h, presetId, keepSizes);
+            apply(() => next);
             setSizeOpen(false);
+            const small = tooSmallAfterResize(next);
+            if (small.length > 0) flash(`Some text is now too small to read in print (${small[0].what}). Make it bigger, or undo.`);
             window.setTimeout(() => sceneRef.current?.fit(), 60);
           }}
         />

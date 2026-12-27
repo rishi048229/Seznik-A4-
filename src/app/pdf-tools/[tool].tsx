@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams } from 'expo-router';
+import { type Href, Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { isThermalPrinterAvailable, thermalPrinter } from 'thermal-printer';
@@ -12,16 +12,18 @@ import { EmptyState } from '@/components/empty-state';
 import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { GlassCard } from '@/components/glass-card';
 import { TOOL_ICONS } from '@/components/pdf-tools/icons';
+import { imagesOnA4, textOnA4, useMoreTool, type MoreResult } from '@/components/pdf-tools/more-tools';
 import { SignInCard, UsageStrip, useChargeOnce, useToolsUsage } from '@/components/pdf-tools/usage';
+import { WebsiteButton } from '@/components/pdf-tools/website-link';
 import { PrimaryButton } from '@/components/primary-button';
 import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
-import { attempt } from '@/lib/assistant/attempt';
+import { attempt } from '@/lib/attempt';
 import { htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
 import { docxToHtml, isLegacyDoc, markdownToHtml, readSheetBook, sheetsToHtml } from '@/lib/convert/documents';
-import { htmlToPdfFile, photoForPdf, readBytes, readText, safeName, sharePdf, writeFile } from '@/lib/convert/phone-files';
+import { htmlToPdfFile, photoForPdf, readBytes, readText, safeName, shareFileAny, sharePdf, skiaTextRaster, writeFile } from '@/lib/convert/phone-files';
 import {
   A4_PT,
   addPageNumbers,
@@ -40,7 +42,6 @@ import {
 } from '@/lib/convert/pdf-tools';
 import { toolById, type ConvertTool } from '@/lib/convert/tools';
 import { friendlyError, toast, withLoading } from '@/lib/dialog';
-import { ensurePermission } from '@/lib/permissions';
 import { loadPrintSettings, nativePrintOptions } from '@/lib/printer/settings';
 import { openPreview } from '@/lib/open-preview';
 import { useSync } from '@/lib/sync/manager';
@@ -52,10 +53,11 @@ import { useSync } from '@/lib/sync/manager';
  */
 
 type Picked = { uri: string; name: string; mimeType?: string; size?: number };
-type Result = { uri: string; name: string; pages: number; bytes: number; thumb?: string };
+type Result = { uri: string; name: string; pages: number; bytes: number; thumb?: string; locked?: boolean };
+type FilesResult = Extract<MoreResult, { kind: 'files' }>;
 type OrgPage = { key: string; index: number | null; rotate: number };
 
-const HTML_TOOLS = new Set(['word', 'markdown', 'text', 'sheet', 'html']);
+const HTML_TOOLS = new Set(['word', 'markdown', 'text', 'sheet', 'html', 'pptx', 'odt', 'rtf', 'epub', 'svg']);
 const PASTE_TOOLS = new Set(['markdown', 'text', 'html']);
 
 const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -69,10 +71,14 @@ async function firstPageThumb(uri: string): Promise<string | undefined> {
 export default function PdfToolScreen() {
   const { tool: id } = useLocalSearchParams<{ tool: string }>();
   const tool = toolById(String(id ?? ''));
+  // Scan uses the camera scanner screen; Sign opens the editor with the signature tool.
+  if (tool?.id === 'scan') return <Redirect href="/scan" />;
+  if (tool?.id === 'sign') return <Redirect href={'/pdf-tools/edit?tool=sign' as Href} />;
   if (!tool || !tool.app || tool.id === 'edit') {
     return (
       <Screen title="PDF & Convert" tabBar={false}>
-        <EmptyState title="Not on the phone yet" message="This tool is on the website: seznik.in/pdf." icon="laptop" />
+        <EmptyState title="Not on the phone yet" message="This tool is on the website for now." icon="laptop" />
+        <WebsiteButton path={tool ? `/pdf/${tool.id}` : '/pdf'} />
       </Screen>
     );
   }
@@ -87,6 +93,8 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   const [pasted, setPasted] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   const [parts, setParts] = useState<Result[]>([]);
+  const [outFiles, setOutFiles] = useState<FilesResult | null>(null);
+  const more = useMoreTool(tool.id, files);
   const [notes, setNotes] = useState<string[]>([]);
   // options
   const [margin, setMargin] = useState<DocMargin>('normal');
@@ -114,11 +122,16 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   function clearResult() {
     setResult(null);
     setParts([]);
+    setOutFiles(null);
   }
 
   async function pick() {
+    const r = await attempt(pickFiles);
+    if (!r.ok) toast({ message: friendlyError(r.error, 'Could not open the file.').message, tone: 'danger' });
+  }
+
+  async function pickFiles() {
     if (isImages) {
-      if (!(await ensurePermission('photos', 'to turn your photos into a PDF'))) return;
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 60, quality: 1, orderedSelection: true });
       if (r.canceled) return;
       setFiles((cur) => [...cur, ...r.assets.map((a, i) => ({ uri: a.uri, name: a.fileName ?? `Photo ${cur.length + i + 1}`, mimeType: a.mimeType ?? undefined, size: a.fileSize ?? undefined }))]);
@@ -136,6 +149,14 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
     }
     if (tool.multiple) setFiles((cur) => [...cur, ...picked]);
     else setFiles(picked.slice(0, 1));
+    if (more.handles) {
+      const read = await attempt(() => more.onPicked(picked[0]));
+      if (!read.ok) {
+        toast({ message: friendlyError(read.error).message, tone: 'danger' });
+        setFiles([]);
+        return;
+      }
+    }
     if (tool.id === 'organize') {
       const read = await attempt(async () => pdfInfo(await readBytes(picked[0].uri)));
       if (!read.ok) {
@@ -160,6 +181,28 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
     if (tool.id === 'markdown') return { html: await markdownToHtml(await text(), docOptions), name };
     if (tool.id === 'text') return { html: textToHtml(await text(), { ...docOptions, mono, title: file?.name }), name };
     if (tool.id === 'html') return { html: htmlToPrintHtml(await text(), docOptions), name };
+    if (tool.id === 'pptx') {
+      const { pptxToHtml } = await import('@/lib/convert/pptx');
+      const out = await pptxToHtml(await readBytes(file.uri));
+      setNotes(out.notes);
+      return { html: out.html, landscape: true, name };
+    }
+    if (tool.id === 'odt' || tool.id === 'rtf' || tool.id === 'epub' || tool.id === 'svg') {
+      const open = await import('@/lib/convert/open-docs');
+      if (tool.id === 'odt') {
+        const out = await open.odtToHtml(await readBytes(file.uri), docOptions);
+        setNotes(out.notes);
+        return { html: out.html, name };
+      }
+      if (tool.id === 'rtf') return { html: open.rtfToHtml(open.rtfText(await readBytes(file.uri)), docOptions), name };
+      if (tool.id === 'epub') {
+        const out = await open.epubToHtml(await readBytes(file.uri), docOptions);
+        setNotes(out.notes);
+        return { html: out.html, name };
+      }
+      const out = open.svgToHtml(await readText(file.uri), docOptions);
+      return { html: out.html, landscape: out.landscape, name };
+    }
     // sheet
     const isCsv = /\.(csv|txt)$/i.test(file.name) || /csv|text\/plain/.test(file.mimeType ?? '');
     const book = await readSheetBook(isCsv ? { text: await readText(file.uri) } : { bytes: await readBytes(file.uri) });
@@ -217,11 +260,58 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
       const bytes = await addPageNumbers(all[0], { position, format, skipFirst });
       return one(bytes, ' numbered', (await pdfInfo(bytes)).pageCount);
     }
-    const bytes = await addWatermark(all[0], { text: mark, layout: tiled ? 'tiled' : 'center' });
+    const bytes = await addWatermark(all[0], { text: mark, layout: tiled ? 'tiled' : 'center' }, skiaTextRaster);
     return one(bytes, ' watermark', (await pdfInfo(bytes)).pageCount);
   }
 
+  async function makeMore() {
+    const reading = tool.id === 'pdf-word' || tool.id === 'pdf-text' || tool.id === 'ocr';
+    const stop = { now: false };
+    const r = await attempt(() =>
+      withLoading(
+        reading ? 'Reading the pages…' : 'Working…',
+        (handle) => more.produce({ update: handle.update, cancelled: () => stop.now }),
+        reading
+          ? {
+              onCancel: () => {
+                stop.now = true;
+              },
+            }
+          : undefined
+      )
+    );
+    if (!r.ok) {
+      toast({ message: friendlyError(r.error, 'Could not finish this PDF.').message, tone: 'danger' });
+      return;
+    }
+    if (r.value.kind === 'files') {
+      setOutFiles(r.value);
+      return;
+    }
+    const pdf = r.value.pdf;
+    setResult({ ...pdf, thumb: pdf.locked ? undefined : await firstPageThumb(pdf.uri) });
+  }
+
+  /** Prints the files result as A4: the pictures, or the text. Counted (with the result's own key) once the pages exist. */
+  async function printFiles(out: FilesResult) {
+    const base = out.files[0].name.replace(/\.[^.]+$/, '').replace(/ \d+$/, '');
+    const r = await attempt(() => withLoading('Making A4 pages…', () => (out.images ? imagesOnA4(out.images, base) : textOnA4(out.printHtml ?? '', base))));
+    if (!r.ok) {
+      toast({ message: friendlyError(r.error).message, tone: 'danger' });
+      return;
+    }
+    if (!(await pay(out.files[0].uri))) return;
+    openPreview({ title: r.value.name.replace(/\.pdf$/, ''), kind: 'document', uri: r.value.uri, mimeType: 'application/pdf', pageCount: r.value.pages });
+  }
+
+  async function shareOut(f: FilesResult['files'][number], key: string) {
+    if (!(await pay(key))) return;
+    const r = await attempt(() => shareFileAny(f.uri, f.type, f.name));
+    if (!r.ok) toast({ message: friendlyError(r.error).message, tone: 'danger' });
+  }
+
   async function make() {
+    if (more.handles) return makeMore();
     const r = await attempt(() => withLoading('Making your PDF…', () => produce()));
     if (!r.ok) {
       toast({ message: friendlyError(r.error, 'Could not make the PDF.').message, tone: 'danger' });
@@ -248,22 +338,33 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   }
 
   const ready =
-    usage.access === 'ready' || usage.access === 'local'
-      ? (PASTE_TOOLS.has(tool.id) && pasted.trim().length > 0) ||
+    usage.access !== 'loading'
+      ? more.handles
+        ? more.ready
+        : (PASTE_TOOLS.has(tool.id) && pasted.trim().length > 0) ||
         (tool.id === 'merge' ? files.length >= 2 : files.length > 0) &&
           !(tool.id === 'split' && splitMode === 'extract' && !ranges.trim()) &&
           !(tool.id === 'watermark' && !mark.trim())
       : false;
 
-  const footer = result ? (
+  const footer = result?.locked ? (
+    <FormActionBar primary={{ label: 'Share', icon: 'share-social', onPress: () => void share(result, result.uri) }} />
+  ) : result ? (
     <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: () => void print(result, result.uri) }} secondary={[{ label: 'Share', icon: 'share-social', onPress: () => void share(result, result.uri) }]} />
+  ) : outFiles ? (
+    outFiles.images ? (
+      <FormActionBar primary={{ label: 'Print on A4', icon: 'print', onPress: () => void printFiles(outFiles) }} />
+    ) : (
+      <FormActionBar primary={{ label: 'Share', icon: 'share-social', onPress: () => void shareOut(outFiles.files[0], outFiles.files[0].uri) }} secondary={[{ label: 'Print', icon: 'print', onPress: () => void printFiles(outFiles) }]} />
+    )
   ) : (
-    <FormActionBar primary={{ label: tool.id === 'merge' ? 'Merge PDFs' : tool.id === 'split' ? 'Split' : 'Make PDF', icon: 'document', onPress: () => void make(), disabled: !ready }} />
+    <FormActionBar primary={{ label: more.handles ? more.actionLabel : tool.id === 'merge' ? 'Merge PDFs' : tool.id === 'split' ? 'Split' : 'Make PDF', icon: 'document', onPress: () => void make(), disabled: !ready }} />
   );
 
   return (
-    <Screen title={tool.title} eyebrow="PDF & Convert" subtitle={tool.caption} tabBar={false} footer={usage.access === 'signin' ? undefined : footer}>
-      {usage.access === 'signin' ? <SignInCard configured={sync.configured} /> : <UsageStrip usage={usage.usage} kind="convert" />}
+    <Screen title={tool.title} eyebrow="PDF & Convert" subtitle={tool.caption} tabBar={false} footer={footer}>
+      <UsageStrip usage={usage.usage} kind="convert" />
+      {usage.access === 'guest' && !result ? <SignInCard configured={sync.configured} /> : null}
 
       {result ? (
         <GlassCard style={styles.result}>
@@ -279,7 +380,44 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
           </View>
           {result.thumb ? <Image source={{ uri: result.thumb }} style={styles.thumb} contentFit="contain" /> : null}
           <ThemedText type="caption" themeColor="textSecondary">
-            Printing or sharing counts as one conversion today. Looking is free.
+            {result.locked ? 'This copy opens only with your password. Share it, and send the password separately. To print, use the original.' : 'Printing or sharing counts as one conversion today. Looking is free.'}
+          </ThemedText>
+        </GlassCard>
+      ) : null}
+
+      {outFiles ? (
+        <GlassCard style={styles.result}>
+          <View style={styles.row}>
+            <AppIcon name="checkmark-circle" size={26} color={Colors.light.primary} />
+            <ThemedText type="smallBold" style={styles.flex}>
+              {outFiles.title}
+            </ThemedText>
+            <PrimaryButton label="Change" variant="ghost" onPress={clearResult} />
+          </View>
+          {outFiles.files.map((f) => (
+            <View key={f.uri} style={styles.fileRow}>
+              {f.type.startsWith('image/') ? <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" /> : <AppIcon name="document-text" size={22} color={Colors.light.text} />}
+              <View style={styles.flex}>
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {f.name}
+                </ThemedText>
+                <ThemedText type="caption" themeColor="textSecondary">
+                  {f.width ? `${f.width}×${f.height} · ` : ''}
+                  {kb(f.bytes)}
+                </ThemedText>
+              </View>
+              <AnimatedPressable accessibilityLabel={`Share ${f.name}`} onPress={() => void shareOut(f, outFiles.files[0].uri)} style={styles.iconBtn}>
+                <AppIcon name="share-social" size={20} color={Colors.light.text} />
+              </AnimatedPressable>
+            </View>
+          ))}
+          {outFiles.preview ? (
+            <ThemedText type="caption" style={styles.preview} numberOfLines={12}>
+              {outFiles.preview}
+            </ThemedText>
+          ) : null}
+          <ThemedText type="caption" themeColor="textSecondary">
+            Sharing or printing counts as one conversion today.
           </ThemedText>
         </GlassCard>
       ) : null}
@@ -307,7 +445,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
         </FormSection>
       ) : null}
 
-      {!result && !parts.length ? (
+      {!result && !parts.length && !outFiles ? (
         <>
           <FormSection id="files" title={isImages ? 'Photos' : tool.multiple ? 'Files' : 'File'} hint={isImages ? 'In the order they will print. Up to 60.' : tool.id === 'merge' ? 'Two or more PDFs, in order.' : undefined} icon={TOOL_ICONS[tool.id]}>
             {files.map((f, i) => (
@@ -355,7 +493,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
             ) : null}
           </FormSection>
 
-          {HTML_TOOLS.has(tool.id) && tool.id !== 'sheet' ? (
+          {HTML_TOOLS.has(tool.id) && tool.id !== 'sheet' && tool.id !== 'pptx' ? (
             <FormSection id="page" title="Page" icon="document-outline">
               <SettingGroup title="Margins">
                 <Segmented options={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} value={margin} onChange={setMargin} />
@@ -474,11 +612,14 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
 
           {tool.id === 'watermark' && files.length ? (
             <FormSection id="mark" title="Watermark" icon="water-outline">
-              <FormField label="Text" value={mark} onChangeText={setMark} placeholder="COPY" hint="English letters and numbers. For Hindi words, use the website." />
+              <FormField label="Text" value={mark} onChangeText={setMark} placeholder="COPY" hint="Any language, Hindi too." />
               <Segmented options={['COPY', 'CONFIDENTIAL', 'DRAFT', 'ORIGINAL'].map((v) => ({ value: v, label: v }))} value={mark} onChange={setMark} columns={2} />
               <ToggleRow title="Repeat across the page" value={tiled} onChange={setTiled} />
             </FormSection>
           ) : null}
+
+          {more.options}
+          {more.note}
 
           {tool.id === 'word' ? (
             <ThemedText type="caption" themeColor="textSecondary" style={styles.note}>
@@ -490,7 +631,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
               {n}
             </ThemedText>
           ))}
-          {isPdfIn ? (
+          {isPdfIn || (more.handles && !['protect', 'unlock', 'repair'].includes(tool.id)) ? (
             <ThemedText type="caption" themeColor="textSecondary" style={styles.note}>
               Text in your PDF stays selectable. Password-protected PDFs need the password removed first.
             </ThemedText>
@@ -509,8 +650,9 @@ const styles = themedStyles(() =>
     thumb: { width: '100%', aspectRatio: 1 / 1.414, borderRadius: 8, backgroundColor: Colors.light.paper },
     fileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 6 },
     fileThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: Colors.light.backgroundElement },
-    iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.backgroundElement },
+    iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.backgroundElement },
     dim: { opacity: 0.35 },
     note: { marginTop: Spacing.two },
+    preview: { padding: Spacing.two, borderRadius: 8, backgroundColor: Colors.light.backgroundElement },
   }),
 );

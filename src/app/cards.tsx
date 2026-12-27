@@ -13,13 +13,13 @@ import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSecti
 import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
-import { TemplatePicker, type TemplateOption, type ThumbSpec } from '@/components/template-picker';
+import { TemplatePicker } from '@/components/template-picker';
+import { greetingOptions } from '@/lib/printables/template-options';
 import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import {
   CARD_OCCASIONS,
-  CARD_STYLES,
   cardHtml,
   cardOccasion,
   defaultCardMessage,
@@ -74,26 +74,6 @@ const EMPTY_INVITE = { names: '', date: '', time: '', venue: '', rsvp: '' };
 
 const STYLE_KEY = 'a4.cards.style.v1';
 
-/** Drawn thumbnails for each card style. */
-const STYLE_THUMBS: Record<CardStyle, ThumbSpec> = {
-  classic: { layout: 'card', header: 'none', border: 'double' },
-  royal: { layout: 'card', header: 'none', border: 'ornate' },
-  modern: { layout: 'single', header: 'bar', border: undefined },
-  minimal: { layout: 'card', header: 'none', border: 'thin' },
-  floral: { layout: 'card', header: 'center', border: 'double' },
-  festive: { layout: 'card', header: 'band', border: 'thick' },
-};
-
-function styleOptions(format: CardFormat): TemplateOption<CardStyle>[] {
-  const landscape = format === 'folded' || format === 'two';
-  return CARD_STYLES.map((item) => ({
-    value: item.id,
-    label: item.label,
-    hint: item.hint,
-    thumb: { ...STYLE_THUMBS[item.id], landscape },
-  }));
-}
-
 export default function CardsScreen() {
   const params = useLocalSearchParams<{ occasion?: string }>();
   const [occasionId, setOccasionId] = useState<CardOccasionId>(() => (isCardOccasionId(params.occasion) ? params.occasion : 'diwali'));
@@ -133,7 +113,8 @@ export default function CardsScreen() {
     setOccasionId(id);
     setHeading(next.en);
     setHeadingHi(next.hi);
-    setMessage(defaultCardMessage(next, language));
+    // Only swap the message while it is still a default: a message someone wrote is kept.
+    if (!message.trim() || message === defaultCardMessage(occasion, language)) setMessage(defaultCardMessage(next, language));
     setWithInvite(next.invitation);
   }
 
@@ -156,9 +137,8 @@ export default function CardsScreen() {
       setPhoto(await toDataUri(picked.uri, picked.mimeType));
     } catch (error) {
       showError('Could not add the photo', error, 'Try again.');
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   function print() {
@@ -213,7 +193,7 @@ export default function CardsScreen() {
 
         <FormSection id="design" title="Design & size" hint="Every design works for every occasion and card size." icon="color-palette-outline">
           <SettingGroup title="Design">
-            <TemplatePicker options={styleOptions(format)} value={style} onChange={pickStyle} />
+            <TemplatePicker kind="greeting" options={greetingOptions(format)} value={style} onChange={pickStyle} />
           </SettingGroup>
           <SettingGroup title="Language">
             <Segmented options={LANGUAGE_OPTIONS} value={language} onChange={pickLanguage} />

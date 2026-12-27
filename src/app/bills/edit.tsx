@@ -1,12 +1,12 @@
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import { Alert, showError } from '@/lib/dialog';
+import { Alert, confirm, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { ChipRow, StatePicker } from '@/components/bill-fields';
-import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections, RepeatRows } from '@/components/form';
+import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections, NumberField, NumberInput, RepeatRows } from '@/components/form';
 import { Segmented, controlStyles } from '@/components/print-controls';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -50,15 +50,6 @@ function blankBill(type: BillType): Bill {
   };
 }
 
-function num(text: string) {
-  const value = Number(text.replace(/[^\d.]/g, ''));
-  return Number.isFinite(value) ? value : 0;
-}
-
-/** Shows a number in a text box without "0" getting in the way of typing. */
-function shown(value: number) {
-  return value ? String(value) : '';
-}
 
 export default function EditBillScreen() {
   const params = useLocalSearchParams<{ id?: string; copy?: string; type?: BillType; convert?: string }>();
@@ -71,6 +62,9 @@ export default function EditBillScreen() {
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
+  /** The bill as loaded (or last saved), to tell whether there is unsaved work. */
+  const [baseline, setBaseline] = useState('');
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -83,6 +77,10 @@ export default function EditBillScreen() {
 
       const sourceId = params.id ?? params.copy ?? params.convert;
       const source = sourceId ? await getBill(sourceId) : null;
+      if (!alive) return;
+      if (params.id && !source) {
+        Alert.alert('Bill not found', 'It may have been deleted on another device. This starts a new bill.');
+      }
       let next: Bill;
       if (source && params.id) {
         next = source;
@@ -94,21 +92,41 @@ export default function EditBillScreen() {
         next = blankBill(params.type ?? (business.composition ? 'supply' : 'tax'));
         next.placeOfSupply = business.state;
       }
-      if (!params.id) {
+      const fresh = !params.id || !source;
+      if (fresh) {
         next.number = next.type === 'estimate' ? await nextEstimateNumber(next.date) : await peekBillNumber(next.date);
         if (!next.placeOfSupply) next.placeOfSupply = business.state;
       }
       if (!alive) return;
-      setIsNew(!params.id);
+      setIsNew(fresh);
       setBill(next);
+      setBaseline(JSON.stringify(next));
       setReady(true);
-    })();
+    })().catch((error: unknown) => {
+      if (alive) showError('Could not open the bill book', error, 'Go back and try again.');
+    });
     return () => {
       alive = false;
     };
   }, [params.id, params.copy, params.type, params.convert]);
 
   const totals = useMemo(() => billTotals(bill, profile.state), [bill, profile.state]);
+  const dirty = ready && !leaving && JSON.stringify(bill) !== baseline;
+
+  // Back (hardware key, gesture or header) with unsaved changes asks first instead of throwing the bill away.
+  const allowLeave = usePreventRemove(dirty, ({ repeat }) => {
+    void confirm({
+      title: 'Discard this bill?',
+      message: 'You have changes that are not saved. Leave without saving?',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      tone: 'danger',
+    }).then((discard) => {
+      if (!discard) return;
+      setLeaving(true);
+      repeat();
+    });
+  });
   const taxed = bill.type !== 'supply';
 
   function patch(next: Partial<Bill>) {
@@ -129,8 +147,12 @@ export default function EditBillScreen() {
   }
 
   async function changeType(type: BillType) {
-    const number = isNew ? (type === 'estimate' ? await nextEstimateNumber(bill.date) : await peekBillNumber(bill.date)) : bill.number;
-    patch({ type, number });
+    try {
+      const number = isNew ? (type === 'estimate' ? await nextEstimateNumber(bill.date) : await peekBillNumber(bill.date)) : bill.number;
+      patch({ type, number });
+    } catch (error) {
+      showError('Could not change the bill type', error, 'Try again.');
+    }
   }
 
   function applyProduct(index: number, product: Product) {
@@ -144,6 +166,7 @@ export default function EditBillScreen() {
     : [];
 
   async function save(then: 'print' | 'view') {
+    if (saving) return;
     const lines = bill.lines.filter((line) => line.name.trim() && line.qty > 0);
     if (lines.length === 0) {
       Alert.alert('Add an item', 'A bill needs at least one item with a name and quantity.');
@@ -161,17 +184,17 @@ export default function EditBillScreen() {
     try {
       const saved: Bill = { ...bill, lines, updatedAt: Date.now(), paid: bill.status === 'paid' ? totals.total : bill.status === 'partial' ? bill.paid : 0 };
       await saveBill(saved, isNew);
+      setLeaving(true);
+      allowLeave();
+      // The bill takes this form's place first; the preview then opens on top of it (Back returns to the bill).
+      router.replace(`/bills/${saved.id}` as Href);
       if (then === 'print') {
         openPreview({ title: `${saved.number} ${saved.customer.name}`.trim(), kind: 'invoice', html: billHtml(saved, profile), preset: { content: 'text' } });
-        router.replace(`/bills/${saved.id}` as Href);
-      } else {
-        router.replace(`/bills/${saved.id}` as Href);
       }
     } catch (error) {
       showError('Could not save', error, 'Try again.');
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   }
 
   const footer = (
@@ -346,9 +369,9 @@ export default function EditBillScreen() {
                     </View>
                   ) : null}
                   <View style={styles.row}>
-                    <Mini label="Qty" value={shown(line.qty)} onChange={(v) => update({ qty: num(v) })} />
-                    <Mini label={`Rate (₹/${line.unit})`} value={shown(line.rate)} onChange={(v) => update({ rate: num(v) })} wide />
-                    <Mini label="Disc %" value={shown(line.discount)} onChange={(v) => update({ discount: Math.min(100, num(v)) })} />
+                    <Mini label="Qty" value={line.qty} onChange={(qty) => update({ qty })} />
+                    <Mini label={`Rate (₹/${line.unit})`} value={line.rate} onChange={(rate) => update({ rate })} wide />
+                    <Mini label="Disc %" value={line.discount} onChange={(discount) => update({ discount })} max={100} />
                   </View>
                   <ChipRow options={UNITS.slice(0, 6)} value={(UNITS.slice(0, 6) as readonly string[]).includes(line.unit) ? line.unit : 'pcs'} onChange={(unit) => update({ unit })} />
                   {taxed ? (
@@ -362,12 +385,12 @@ export default function EditBillScreen() {
                         onChange={(gstRate) => update({ gstRate })}
                         format={(rate) => `${rate}%`}
                       />
-                      <TextInput
-                        value={GST_RATES.includes(line.gstRate as (typeof GST_RATES)[number]) ? '' : String(line.gstRate)}
-                        onChangeText={(v) => update({ gstRate: Math.min(100, num(v)) })}
+                      <NumberInput
+                        value={GST_RATES.includes(line.gstRate as (typeof GST_RATES)[number]) ? 0 : line.gstRate}
+                        onChange={(gstRate) => update({ gstRate })}
+                        max={100}
                         placeholder="Other %"
                         placeholderTextColor={Colors.light.muted}
-                        keyboardType="decimal-pad"
                         accessibilityLabel={`Item ${index + 1} other GST rate`}
                         style={[controlStyles.input, styles.otherRate]}
                       />
@@ -424,10 +447,10 @@ export default function EditBillScreen() {
               onChange={(status) => patch({ status })}
             />
             {bill.status === 'partial' ? (
-              <FormField
+              <NumberField
                 label="Amount received"
-                value={shown(bill.paid)}
-                onChangeText={(v) => patch({ paid: num(v) })}
+                value={bill.paid}
+                onChange={(paid) => patch({ paid })}
                 kind="currency"
                 validate={() => (bill.paid > totals.total ? 'More than the bill total.' : undefined)}
               />
@@ -443,13 +466,13 @@ export default function EditBillScreen() {
   );
 }
 
-function Mini({ label, value, onChange, wide }: { label: string; value: string; onChange: (value: string) => void; wide?: boolean }) {
+function Mini({ label, value, onChange, wide, max }: { label: string; value: number; onChange: (value: number) => void; wide?: boolean; max?: number }) {
   return (
     <View style={[styles.mini, wide && styles.miniWide]}>
       <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
-      <TextInput value={value} onChangeText={onChange} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={Colors.light.muted} style={controlStyles.input} />
+      <NumberInput value={value} onChange={onChange} max={max} accessibilityLabel={label} placeholder="0" placeholderTextColor={Colors.light.muted} style={controlStyles.input} />
     </View>
   );
 }

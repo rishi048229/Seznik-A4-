@@ -12,9 +12,15 @@ export interface ObjectStore {
   /** Presigned PUT. The caller must send exactly `headers`. */
   presignPut(key: string, contentType: string, size: number, ttlSec: number): Promise<{ url: string; headers: Record<string, string> }>;
   presignGet(key: string, ttlSec: number): Promise<string>;
-  /** Size and SHA-256 (hex) of the stored object, or null if it is not there. */
-  stat(key: string): Promise<{ size: number; sha256: string } | null>;
+  /**
+   * Size and SHA-256 (hex) of the stored object, or null if it is not there. `expectedSize`: when the stored size
+   * differs, answer at once without downloading (sha256 is then ''); the hash is never computed past it.
+   */
+  stat(key: string, expectedSize?: number): Promise<{ size: number; sha256: string } | null>;
+  /** Deletes the objects. Throws if any of them could not be deleted (the caller retries or records them). */
   delete(keys: string[]): Promise<void>;
+  /** Every key under a prefix (account deletion sweeps `<userId>/`). */
+  list?(prefix: string): Promise<string[]>;
 }
 
 export interface GoogleProfile { sub: string; email?: string; emailVerified: boolean; name?: string }

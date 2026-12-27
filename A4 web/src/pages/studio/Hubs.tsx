@@ -2,6 +2,7 @@ import { ChevronRight, CreditCard, FileText, Heart, House, Megaphone, QrCode, Re
 import { Link } from 'react-router';
 
 import { PageHead } from '~/components/ui';
+import { SectionTemplates } from '~/components/SectionTemplates';
 import { Rise } from '~/components/studio/SectionCard';
 
 type HubTool = { icon: LucideIcon; title: string; hint: string; to: string };
@@ -61,6 +62,7 @@ export function OfficeHub() {
           </Rise>
         ))}
       </div>
+      <SectionTemplates categories={['Certificates', 'Letterheads & office', 'Forms & registers', 'Notices & orders']} title="Office templates" />
     </>
   );
 }
@@ -87,6 +89,7 @@ export function ShopHub() {
           <HubTile tool={{ icon: Receipt, title: 'Need a bill?', hint: 'The GST bill maker makes tax invoices with your UPI QR.', to: '/bills' }} />
         </Rise>
       </div>
+      <SectionTemplates categories={['Shop & offers']} title="Offer & menu templates" />
     </>
   );
 }

@@ -29,7 +29,7 @@
 .biz-chips button {
   padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 13.5px; font-weight: 600; color: var(--text-2); cursor: pointer;
 }
-.biz-chips button[aria-pressed='true'] { background: var(--green-ink); border-color: var(--green-ink); color: #fff; }
+.biz-chips button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
 
 .biz-money-row { display: grid; grid-template-columns: 1fr 130px 32px; gap: 8px; align-items: center; }
 
@@ -44,3 +44,9 @@
 .biz-note-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .biz-note-item svg.code { flex: none; }
 .repeat .biz-money-row { grid-template-columns: minmax(0, 1fr) 150px; align-items: end; }
+
+/* Touch screens: remove buttons and chips get a full-size tap target. */
+@media (pointer: coarse) {
+  .biz-remove { width: 40px; height: 40px; }
+  .biz-chips button { min-height: 40px; }
+}

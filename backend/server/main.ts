@@ -7,7 +7,7 @@ async function main() {
   const { deps, close } = await buildProdDeps(cfg);
   const { app } = await buildApp(deps);
   let closing = false;
-  const shutdown = async (sig: string) => {
+  const shutdown = async (sig: string, code = 0) => {
     if (closing) return;
     closing = true;
     app.log.info({ sig }, 'shutting down');
@@ -16,13 +16,20 @@ async function main() {
     try {
       await app.close(); // stops accepting, drains requests, closes websockets
       await close();
-      process.exit(0);
+      process.exit(code);
     } catch {
       process.exit(1);
     }
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+  // One forgotten promise must not take every user's request down; an unknown throw leaves unknown state: restart.
+  process.on('unhandledRejection', (e: any) => app.log.error({ name: e?.name, code: e?.code, stack: String(e?.stack ?? '').slice(0, 2000) }, 'unhandled rejection'));
+  process.on('uncaughtException', (e: any) => {
+    app.log.fatal({ name: e?.name, code: e?.code, stack: String(e?.stack ?? '').slice(0, 2000) }, 'uncaught exception');
+    process.exitCode = 1;
+    void shutdown('uncaughtException', 1);
+  });
   await app.listen({ host: cfg.host, port: cfg.port });
 }
 

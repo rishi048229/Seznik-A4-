@@ -213,6 +213,7 @@
   transition: background 0.2s, transform 0.2s;
 }
 .as-back:hover { background: var(--as-paper-2); transform: translateX(-2px); }
+@media (pointer: coarse) { .as-back { width: 44px; height: 44px; margin: 0 0 4px -10px; } }
 .as-title { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spacing: -0.03em; color: var(--as-ink); }
 .as-sub { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--as-sub); overflow-wrap: anywhere; }
 .as-content { display: flex; flex-direction: column; flex: 1; }
@@ -379,7 +380,7 @@
   margin-top: 18px;
   border: 0;
   border-radius: 12px;
-  background: linear-gradient(135deg, #00994a, #006b33);
+  background: linear-gradient(135deg, #00843f, #006b33);
   color: #fff;
   font: 800 15px/1 var(--as-font);
   letter-spacing: 0.01em;

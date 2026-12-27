@@ -1,0 +1,61 @@
+/* Design pickers with real document previews (components/DesignPicker.tsx). */
+.dp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 10px; }
+.dp-card { position: relative; display: grid; gap: 2px; align-content: start; text-align: center; }
+.dp-card b { font-size: 13.5px; margin-top: 4px; }
+.dp-card small { font-size: 12px; color: var(--text-2); line-height: 1.3; }
+.dp-card.on b { color: var(--primary-text); }
+
+.dp-art {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; height: 186px; padding: 8px; container-type: inline-size; border-radius: var(--radius);
+  border: 2px solid var(--border); background: var(--surface-2); cursor: pointer; overflow: hidden;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+.dp-art:hover { border-color: var(--border-strong); transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0, 60, 30, 0.1); }
+.dp-card.on .dp-art { border-color: var(--green); background: var(--mint); }
+.dp-paper { position: relative; display: block; overflow: hidden; background: #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.08); }
+/* Narrow columns: wide documents (certificates, cards, slips) shrink to fit instead of losing their right edge. */
+@container (max-width: 167px) { .dp-paper.is-wide { zoom: 0.79; } }
+@container (max-width: 132px) { .dp-paper.is-wide { zoom: 0.69; } }
+.dp-paper iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
+
+.dp-plus {
+  position: absolute; left: 7px; top: 7px; display: inline-flex; align-items: center; gap: 3px;
+  background: linear-gradient(135deg, #f8d27a, #e7ad35); color: #3b2500; font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+  border-radius: 999px; padding: 2px 7px; box-shadow: 0 2px 6px rgba(160, 110, 0, 0.3);
+}
+.dp-plus.static { position: static; }
+.dp-tag { position: absolute; left: 7px; bottom: 7px; background: #ffe2cc; color: #3a2414; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 7px; }
+.dp-tick { position: absolute; right: 7px; top: 7px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--green-solid); color: #fff; }
+.dp-zoom {
+  position: absolute; right: 8px; top: 150px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.6); color: #fff; opacity: 0; transition: opacity 0.15s;
+}
+.dp-card:hover .dp-zoom, .dp-zoom:focus-visible { opacity: 1; }
+/* Touch screens have no hover: the Preview button always shows, at a size a finger can hit. */
+@media (hover: none) { .dp-zoom { opacity: 1; } }
+@media (pointer: coarse) { .dp-zoom { width: 40px; height: 40px; right: 6px; top: 138px; } }
+
+.dp-modal { position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: auto 1fr auto; background: rgba(20, 24, 22, 0.96); color: #fff; font-family: var(--font); }
+.dp-top { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+.dp-title { flex: 1; display: grid; min-width: 0; }
+.dp-title b { font-size: 17px; }
+.dp-title small { color: rgba(255, 255, 255, 0.7); font-size: 13px; }
+.dp-close { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.dp-stage { overflow: auto; display: grid; justify-items: center; align-items: start; padding: 4px 20px 16px; }
+.dp-sheet { position: relative; overflow: hidden; background: #fff; border-radius: 4px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.dp-sheet iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #fff; }
+.dp-bottom { display: flex; justify-content: center; padding: 12px 20px 20px; }
+.dp-bottom .btn { min-width: 240px; justify-content: center; }
+.dp-locked { background: linear-gradient(135deg, #f8d27a, #e7ad35); color: #3b2500; border-color: transparent; }
+
+/* Ready-made templates row on section hubs (components/SectionTemplates.tsx). */
+.st { margin-top: 24px; display: grid; gap: 10px; }
+.st-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.st-all { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 2px; font-weight: 600; font-size: 14px; color: var(--primary-text); white-space: nowrap; }
+.st-row { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+.st-card { display: grid; gap: 3px; align-content: start; color: inherit; text-decoration: none; scroll-snap-align: start; }
+.st-card b { font-size: 13px; margin-top: 4px; }
+.st-card small { font-size: 11.5px; color: var(--text-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.st-art { position: relative; height: 168px; display: grid; place-items: center; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); overflow: hidden; transition: transform 0.15s, box-shadow 0.15s; }
+.st-art > :first-child { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.08); background: #fff; }
+.st-card:hover .st-art { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 60, 30, 0.12); }

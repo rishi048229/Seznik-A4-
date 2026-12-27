@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { confirmBlob } from '../blobstore';
 import type { AuthUser, Ctx } from '../context';
-import { E } from '../errors';
+import { ApiError, E } from '../errors';
 import { requireSync, writeLimit } from '../gate';
 import { ITEM_SELECT, deriveMeta, pullPage, seqOf, toWire, type WireItem } from '../items';
 import { BASE_ID, BLOB_KEY, CURSOR, DEVICE_ID, hasUnstorableText } from '../util';
@@ -116,7 +116,8 @@ export async function pushItems(ctx: Ctx, user: AuthUser, deviceId: string, item
       row: {
         collection: it.collection,
         id: it.id,
-        base_rev: it.baseRev ?? 0,
+        // null = the client did not say which version it edited (older apps, first uploads): see sync_push().
+        base_rev: it.baseRev ?? null,
         client_updated_at: it.updatedAt,
         deleted: !!it.deleted,
         meta: it.deleted ? {} : deriveMeta(it.collection, it.id, it.data),
@@ -131,9 +132,15 @@ export async function pushItems(ctx: Ctx, user: AuthUser, deviceId: string, item
   // 2. Blob references must be registered and confirmed (confirmed here on first use).
   const allShas = [...new Set(prepared.flatMap((p) => p.shas))];
   if (allShas.length) {
-    const known = await ctx.db.tx((q) => q.query('select sha256 from blobs where user_id = $1 and sha256 = any($2::text[])', [user.id, allShas]), { userId: user.id });
+    // One query for all of them; only the ones not confirmed yet need a storage check (a few at a time).
+    const known = await ctx.db.tx((q) => q.query('select sha256, confirmed_at from blobs where user_id = $1 and sha256 = any($2::text[])', [user.id, allShas]), { userId: user.id });
     const ok = new Set<string>(known.rows.map((r: any) => r.sha256 as string));
-    for (const sha of [...ok]) if (!(await confirmBlob(ctx, user.id, sha))) ok.delete(sha);
+    const unconfirmed = known.rows.filter((r: any) => !r.confirmed_at).map((r: any) => r.sha256 as string);
+    for (let i = 0; i < unconfirmed.length; i += 4) {
+      const part = unconfirmed.slice(i, i + 4);
+      const done = await Promise.all(part.map((sha) => confirmBlob(ctx, user.id, sha).catch((e) => (e instanceof ApiError ? false : Promise.reject(e)))));
+      part.forEach((sha, n) => !done[n] && ok.delete(sha));
+    }
     for (let n = prepared.length - 1; n >= 0; n--) {
       if (prepared[n].shas.some((s) => !ok.has(s))) {
         reject(prepared[n].idx, 'unknown blob; upload it first');

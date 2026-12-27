@@ -15,16 +15,19 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { friendlyError } from '@/lib/convert/sniff';
 import type { ToolKind } from '@/lib/convert/usage';
 import { SendToPhone } from '~/components/SendToPhone';
 import { PageHead, useDirectPrint } from '~/components/ui';
 import { addJob } from '~/lib/jobs';
 import { signInHref } from '~/lib/mcp/account';
 import { downloadBytes, openPdfjs, pdfToPrintHtml, renderPdfPage, revokePrintHtml, sizeLabel } from '~/lib/pdf/render';
-import { cancelPrint } from '~/lib/printer';
+import { PaperBar } from '~/components/PaperSetup';
+import { cancelPrint, ensureConnected, PrinterError, printerSupport } from '~/lib/printer';
 import { printHtml } from '~/lib/print';
-import { useToolUsage, type ToolAccess } from '~/lib/tools-usage';
-import { NotSetUp } from '~/pages/account/authUi';
+import { syncController } from '~/lib/sync/manager';
+import { useStoredMode } from '~/lib/sync/status';
+import { dismissSessionExpired, useChargeStatus, useToolUsage, type ToolAccess } from '~/lib/tools-usage';
 
 import './pdf.css';
 
@@ -32,19 +35,46 @@ import { LimitPanel, UsageChip } from './usage-ui';
 
 export { LimitPanel, UsageChip, UsageMeter } from './usage-ui';
 
-/** Signed-out (or loading) state of every PDF & Convert page. */
+/**
+ * The loading state of every PDF & Convert page. Nobody is asked to sign in before using a tool: signed out
+ * (or on a site without cloud) the uses are counted in this browser (tools-usage.ts).
+ */
 export function AccessGate({ access, children }: { access: ToolAccess; children: ReactNode }) {
-  if (access.state === 'ready') return <>{children}</>;
   if (access.state === 'loading') {
     return (
       <div className="pdf-panel" role="status">
         <LoaderCircle className="pdf-spin" size={26} />
-        <p>Checking your account…</p>
+        <p>Getting ready…</p>
       </div>
     );
   }
-  if (access.state === 'not-configured') return <NotSetUp />;
-  return <SignInPanel />;
+  return <>{children}</>;
+}
+
+/** "Getting your file ready…" while a slow count runs, and the "sign in again" note after a rejected session. */
+export function ChargeNotices() {
+  const status = useChargeStatus();
+  return (
+    <>
+      {status.charging > 0 && status.slow ? (
+        <div className="pdf-toast" role="status" aria-live="polite">
+          <LoaderCircle size={16} className="pdf-spin" style={{ verticalAlign: '-3px', marginRight: 8 }} />
+          Getting your file ready… this is taking longer than usual. Your file is safe.
+        </div>
+      ) : null}
+      {status.sessionExpired ? (
+        <div className="notice pdf-session" role="alert">
+          <LogIn size={17} />
+          <span className="grow">
+            Your sign-in has expired. That one went through and your work is still here. <a href={signInHref()} target="_blank" rel="noopener">Sign in again</a> (opens a new tab) to keep counting on your account.
+          </span>
+          <button type="button" className="icon-btn" aria-label="Dismiss" onClick={dismissSessionExpired}>
+            <X size={16} />
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
 }
 
 export function SignInPanel() {
@@ -84,6 +114,7 @@ export function ToolFrame({ title, caption, eyebrow = 'PDF & Convert', kind, too
   return (
     <div className={`pdf-page${wide ? ' wide' : ''}`}>
       <PageHead back="/pdf" eyebrow={eyebrow} title={title} caption={caption} right={<UsageChip usage={tool.usage} kind={kind} />} />
+      <ChargeNotices />
       <AccessGate access={tool.access}>{children}</AccessGate>
       {tool.limit ? <LimitPanel kind={tool.limit.kind} usage={tool.limit.usage} message={tool.limit.message} onClose={tool.clearLimit} /> : null}
     </div>
@@ -98,9 +129,10 @@ export function DropArea({
   onFiles,
   title,
   hint,
-  icon = <Upload size={28} />,
+  icon,
   types,
   compact,
+  capture,
 }: {
   accept: string;
   multiple?: boolean;
@@ -110,6 +142,8 @@ export function DropArea({
   icon?: ReactNode;
   types?: string[];
   compact?: boolean;
+  /** Opens the camera on phones ('environment' = the back camera). */
+  capture?: 'environment' | 'user';
 }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -136,7 +170,7 @@ export function DropArea({
         const files = Array.from(e.dataTransfer.files ?? []);
         if (files.length) onFiles(multiple ? files : files.slice(0, 1));
       }}>
-      <span className="ico">{icon}</span>
+      <span className="ico">{icon ?? <Upload size={28} />}</span>
       <div>
         <b>{title}</b>
         {hint && !compact ? <div className="small">{hint}</div> : null}
@@ -153,6 +187,7 @@ export function DropArea({
         type="file"
         accept={accept}
         multiple={multiple}
+        capture={capture}
         hidden
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -205,69 +240,129 @@ export function Progress({ label, done, total }: { label: string; done?: number;
   );
 }
 
-export function useToastLine(): [ReactNode, (m: string) => void] {
-  const [text, setText] = useState<string | null>(null);
+export type Tone = 'ok' | 'error';
+export type Say = (message: string, tone?: Tone) => void;
+
+/** Short confirmations ("Saved", "Copied") vanish; anything else is a problem and stays until closed. */
+const OK_WORDS = /^(saved|copied|printed|sent|done|choose “save as pdf”)/i;
+
+/**
+ * The message line of a tool page. Confirmations show for a few seconds; errors and "nothing to do"
+ * outcomes stay on screen (with a close button) until the next message or until closed.
+ */
+export function useToastLine(): [ReactNode, Say] {
+  const [line, setLine] = useState<{ text: string; tone: Tone; n: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = useCallback((m: string) => {
-    setText(m);
+  const show = useCallback<Say>((m, tone) => {
+    const t: Tone = tone ?? (OK_WORDS.test(m.trim()) ? 'ok' : 'error');
+    setLine((cur) => ({ text: m, tone: t, n: (cur?.n ?? 0) + 1 }));
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setText(null), 3600);
+    timer.current = t === 'ok' ? setTimeout(() => setLine(null), 3600) : null;
   }, []);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  return [text ? <div className="pdf-toast" role="status">{text}</div> : null, show];
+  let node: ReactNode = null;
+  if (line?.tone === 'ok') {
+    node = (
+      <div key={line.n} className="pdf-toast" role="status">
+        {line.text}
+      </div>
+    );
+  } else if (line) {
+    node = (
+      <div key={line.n} className="pdf-toast pdf-toast-error" role="alert">
+        <span className="grow">{line.text}</span>
+        <button type="button" className="icon-btn" aria-label="Close" onClick={() => setLine(null)}>
+          <X size={16} />
+        </button>
+      </div>
+    );
+  }
+  return [node, show];
 }
 
 /* ------------------------------------------------------------------ charging once per result */
 
 /**
  * Counts one use the first time a result is saved, printed or sent; later actions on the same result are free.
- * `key` changes when a new result is made.
+ * `key` changes when a new result is made. Single flight: clicks while the count is on its way share it, so
+ * one result is never counted twice. A failing or slow server never blocks (tools-usage.ts lets it through).
  */
-export function useCharge(tool: ReturnType<typeof useToolUsage>, kind: ToolKind, key: string, say: (m: string) => void, count = 1) {
+export function useCharge(tool: ReturnType<typeof useToolUsage>, kind: ToolKind, key: string, say: Say, count = 1) {
   const paid = useRef<string | null>(null);
-  return useCallback(async () => {
-    if (paid.current === key) return true;
-    const r = await tool.run(kind, count);
-    if (r.ok) {
-      paid.current = key;
-      return true;
-    }
-    if (r.signin) window.location.assign(signInHref());
-    else if (!/today|plan|offline/i.test(r.message)) say(r.message);
-    return false;
-  }, [tool, kind, key, say, count]);
+  const pending = useRef<{ key: string; promise: Promise<boolean> } | null>(null);
+  const run = tool.run;
+  return useCallback((): Promise<boolean> => {
+    if (!key) return Promise.resolve(false);
+    if (paid.current === key) return Promise.resolve(true);
+    if (pending.current?.key === key) return pending.current.promise;
+    const promise = run(kind, count).then(
+      (r) => {
+        if (r.ok) {
+          paid.current = key;
+          return true;
+        }
+        // Over the limit: the limit panel is already showing.
+        if (!r.limit) say(r.message, 'error');
+        return false;
+      },
+      () => {
+        // Never lose a result to a counting failure.
+        paid.current = key;
+        return true;
+      }
+    );
+    pending.current = { key, promise };
+    void promise.then(() => {
+      if (pending.current?.promise === promise) pending.current = null;
+    });
+    return promise;
+  }, [run, kind, key, say, count]);
 }
 
 /* ------------------------------------------------------------------ page thumbnails of a PDF */
 
+type Thumb = { url: string; w: number; h: number };
+
+/** Draws the first `max` pages one at a time; `onPage` gets each as it is ready. */
+async function drawPageThumbs(bytes: Uint8Array, max: number, width: number, alive: () => boolean, onCount: (n: number) => void, onPage: (t: Thumb) => void) {
+  const pdf = await openPdfjs(bytes);
+  try {
+    onCount(pdf.numPages);
+    for (let i = 0; i < Math.min(max, pdf.numPages) && alive(); i += 1) {
+      const { canvas, widthPt, heightPt } = await renderPdfPage(pdf, i, { maxWidth: width });
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+      if (!blob || !alive()) break;
+      onPage({ url: URL.createObjectURL(blob), w: widthPt, h: heightPt });
+    }
+  } finally {
+    void pdf.loadingTask.destroy();
+  }
+}
+
 export function PdfThumbs({ bytes, max = 12, big }: { bytes: Uint8Array; max?: number; big?: boolean }) {
-  const [pages, setPages] = useState<{ url: string; w: number; h: number }[]>([]);
-  const [count, setCount] = useState(0);
+  // Keyed by the bytes they were drawn from, so a new file never shows the old pages.
+  const [drawn, setDrawn] = useState<{ src: Uint8Array; pages: Thumb[]; count: number } | null>(null);
   useEffect(() => {
-    let cancelled = false;
+    let alive = true;
     const urls: string[] = [];
-    void (async () => {
-      const pdf = await openPdfjs(bytes);
-      try {
-        setCount(pdf.numPages);
-        for (let i = 0; i < Math.min(max, pdf.numPages) && !cancelled; i += 1) {
-          const { canvas, widthPt, heightPt } = await renderPdfPage(pdf, i, { maxWidth: big ? 440 : 300 });
-          const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
-          if (!blob || cancelled) break;
-          const url = URL.createObjectURL(blob);
-          urls.push(url);
-          setPages((p) => [...p, { url, w: widthPt, h: heightPt }]);
-        }
-      } finally {
-        void pdf.loadingTask.destroy();
-      }
-    })();
+    drawPageThumbs(
+      bytes,
+      max,
+      big ? 440 : 300,
+      () => alive,
+      (count) => setDrawn({ src: bytes, pages: [], count }),
+      (t) => {
+        urls.push(t.url);
+        setDrawn((d) => (d && d.src === bytes ? { ...d, pages: [...d.pages, t] } : d));
+      },
+    ).catch(() => undefined);
     return () => {
-      cancelled = true;
+      alive = false;
       urls.forEach((u) => URL.revokeObjectURL(u));
-      setPages([]);
     };
   }, [bytes, max, big]);
+  const pages = drawn?.src === bytes ? drawn.pages : [];
+  const count = drawn?.src === bytes ? drawn.count : 0;
   return (
     <div className={`pdf-pages${big ? ' big' : ''}`}>
       {pages.map((p, i) => (
@@ -288,50 +383,98 @@ export function PdfThumbs({ bytes, max = 12, big }: { bytes: Uint8Array; max?: n
 export type ResultFile = { bytes: Uint8Array; name: string; pageCount: number };
 
 /**
- * A finished PDF: page previews and the actions. `charge` runs before the first save, print or send.
- * Printing turns the pages into images on A4 (200 dpi), the same path every Seznik print takes.
+ * Connects the Seznik printer before a use is counted: a closed picker or a printer that is switched off costs
+ * nothing. Runs first after the click, while the browser still allows the printer picker.
+ */
+export async function connectFirst(say: Say): Promise<boolean> {
+  const support = printerSupport();
+  if (!support.any) {
+    say(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Print or Save PDF.' : 'Open this site in Chrome or Edge to print directly', 'error');
+    return false;
+  }
+  try {
+    await ensureConnected();
+    return true;
+  } catch (e) {
+    if (!(e instanceof PrinterError && e.code === 'cancelled')) say(e instanceof Error ? e.message : 'Could not connect to the printer', 'error');
+    return false;
+  }
+}
+
+/**
+ * A finished PDF: page previews and the actions. `charge` runs at the first save, print or send, once the
+ * output is ready (a failed print preparation is not counted). Printing turns the pages into images on A4
+ * (200 dpi), the same path every Seznik print takes.
  */
 export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', extra, note }: { file: ResultFile; charge: () => Promise<boolean>; onReset?: () => void; title?: string; extra?: ReactNode; note?: ReactNode }) {
   const [toast, say] = useToastLine();
   const { printer, busy, printDirect } = useDirectPrint();
-  const [printHtmlDoc, setPrintHtmlDoc] = useState<string | null>(null);
+  const charging = useChargeStatus().charging > 0;
+  // The print pages belong to one result: a new result (new bytes) starts without them.
+  const [printDoc, setPrintDoc] = useState<{ bytes: Uint8Array; html: string } | null>(null);
+  const printHtmlDoc = printDoc && printDoc.bytes === file.bytes ? printDoc.html : null;
   const [preparing, setPreparing] = useState<{ done: number; total: number } | null>(null);
+  const [acting, setActing] = useState(false);
+  const [sendFor, setSendReady] = useState<Uint8Array | null>(null);
+  const mode = useStoredMode();
 
-  useEffect(() => {
-    setPrintHtmlDoc(null);
-  }, [file.bytes]);
-  useEffect(() => () => void (printHtmlDoc && revokePrintHtml(printHtmlDoc)), [printHtmlDoc]);
+  useEffect(() => () => void (printDoc && revokePrintHtml(printDoc.html)), [printDoc]);
 
-  async function asHtml() {
+  async function asHtml(): Promise<string | null> {
     if (printHtmlDoc) return printHtmlDoc;
     setPreparing({ done: 0, total: file.pageCount });
-    try {
-      const html = await pdfToPrintHtml(file.bytes, file.name, (done, total) => setPreparing({ done, total }));
-      setPrintHtmlDoc(html);
-      return html;
-    } finally {
-      setPreparing(null);
-    }
+    const html = await pdfToPrintHtml(file.bytes, file.name, (done, total) => setPreparing({ done, total })).catch((e: unknown) => {
+      say(friendlyError(e, 'Could not prepare the pages for printing.', 'this PDF'), 'error');
+      return null;
+    });
+    setPreparing(null);
+    if (html) setPrintDoc({ bytes: file.bytes, html });
+    return html;
   }
 
-  async function download() {
-    if (!(await charge())) return;
-    downloadBytes(file.bytes, file.name.endsWith('.pdf') ? file.name : `${file.name}.pdf`);
-    say('Saved to your downloads');
+  /** One action at a time: a second click while the first runs does nothing. */
+  async function once(action: () => Promise<void>) {
+    if (acting) return;
+    setActing(true);
+    await action().catch((e: unknown) => say(friendlyError(e, 'Something went wrong. Try again.'), 'error'));
+    setActing(false);
   }
 
-  async function printSeznik() {
-    if (!(await charge())) return;
-    const html = await asHtml();
-    await printDirect(html, file.name, 'document', say);
-  }
+  const download = () =>
+    once(async () => {
+      if (!(await charge())) return;
+      downloadBytes(file.bytes, file.name.endsWith('.pdf') ? file.name : `${file.name}.pdf`);
+      say('Saved to your downloads', 'ok');
+    });
 
-  async function printDialog() {
-    if (!(await charge())) return;
-    const html = await asHtml();
-    addJob({ title: file.name, kind: 'document', html });
-    printHtml(html, file.name);
-  }
+  const printSeznik = () =>
+    once(async () => {
+      if (!(await connectFirst(say))) return;
+      const html = await asHtml();
+      if (!html || !(await charge())) return;
+      await printDirect(html, file.name, 'document', say);
+    });
+
+  const printDialog = () =>
+    once(async () => {
+      const html = await asHtml();
+      if (!html || !(await charge())) return;
+      addJob({ title: file.name, kind: 'document', html });
+      printHtml(html, file.name);
+    });
+
+  /** Send to phone needs Plus (cloud): checked before anything is counted. */
+  const prepareSend = () =>
+    once(async () => {
+      if (!syncController().canPrintRemotely()) {
+        say('Print from anywhere (send to your phone) comes with Seznik Plus. Download the PDF instead, or print it here.', 'error');
+        return;
+      }
+      const html = await asHtml();
+      if (!html || !(await charge())) return;
+      setSendReady(file.bytes);
+    });
+  const sendReady = sendFor === file.bytes && !!printHtmlDoc;
 
   function openTab() {
     const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: 'application/pdf' }));
@@ -347,6 +490,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
           ? `Printing ${printer.progress.page}/${printer.progress.pages}…`
           : 'Printing…'
         : 'Print on Seznik';
+  const blocked = acting || charging || !!preparing;
 
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
@@ -367,10 +511,10 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
         ) : null}
       </div>
       <div className="pdf-actions">
-        <button type="button" className="btn btn-primary" onClick={() => void download()}>
-          <Download size={18} /> Download PDF
+        <button type="button" className="btn btn-primary" disabled={blocked} aria-busy={acting || charging} onClick={() => void download()}>
+          {acting || charging ? <LoaderCircle size={18} className="pdf-spin" /> : <Download size={18} />} {acting || charging ? 'Preparing…' : 'Download PDF'}
         </button>
-        <button type="button" className="btn btn-ghost" disabled={busy || !!preparing} onClick={() => void printSeznik()} title="Straight to your Seznik printer (Chrome or Edge)">
+        <button type="button" className="btn btn-ghost" disabled={busy || blocked} onClick={() => void printSeznik()} title="Straight to your Seznik printer (Chrome or Edge)">
           {printer.status === 'connected' || busy ? <Printer size={18} /> : <Bluetooth size={18} />} {label}
         </button>
         {printer.status === 'printing' ? (
@@ -378,15 +522,24 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
             Stop
           </button>
         ) : null}
-        <button type="button" className="btn btn-ghost" disabled={!!preparing} onClick={() => void printDialog()} title="Any printer, through the browser's print dialog">
+        <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void printDialog()} title="Any printer, through the browser's print dialog">
           <Printer size={18} /> Print…
         </button>
-        {printHtmlDoc ? <SendToPhone html={printHtmlDoc} name={file.name} /> : <SendLater onPrepare={async () => (await charge()) && void (await asHtml())} />}
+        {mode.mode === 'cloud' ? (
+          sendReady && printHtmlDoc ? (
+            <SendToPhone html={printHtmlDoc} name={file.name} />
+          ) : (
+            <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void prepareSend()} title="Print from anywhere: send it to your phone">
+              <Upload size={18} /> Send to phone…
+            </button>
+          )
+        ) : null}
         <span className="spacer" />
         <button type="button" className="btn btn-ghost btn-sm" onClick={openTab}>
           <ExternalLink size={16} /> Open
         </button>
         {extra}
+        <PaperBar />
       </div>
       {preparing ? <Progress label="Preparing pages for printing…" done={preparing.done} total={preparing.total} /> : null}
       {note ? <div style={{ padding: '0 16px 12px' }}>{note}</div> : null}
@@ -395,24 +548,6 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
       </div>
       {toast}
     </div>
-  );
-}
-
-/** "Send to phone" needs the pages as images first; this button prepares them, then the real button shows. */
-function SendLater({ onPrepare }: { onPrepare: () => Promise<unknown> }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      className="btn btn-ghost"
-      disabled={busy}
-      onClick={() => {
-        setBusy(true);
-        void onPrepare().finally(() => setBusy(false));
-      }}
-      title="Print from anywhere: send it to your phone">
-      {busy ? <LoaderCircle size={18} className="pdf-spin" /> : <Upload size={18} />} Send to phone…
-    </button>
   );
 }
 

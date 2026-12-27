@@ -2,18 +2,21 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
-import { choose } from '@/lib/dialog';
+import { Alert, choose } from '@/lib/dialog';
 import { Chip } from '@/components/chip';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
-import { wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
 import { openPreview } from '@/lib/open-preview';
 import { barcodeSvg, qrSvg } from '@/lib/printables/codes';
 
 type Tool = 'text' | 'sticker' | 'barcode' | 'qr' | 'date';
 type CanvasItem = { id: string; type: Tool; value: string };
+
+/** What still scans: a QR any phone reads, and a Code 39 barcode that fits the page width. */
+const MAX_LENGTH: Record<Tool, number> = { text: 2000, sticker: 8, barcode: 24, qr: 500, date: 80 };
 
 const STICKERS = ['⭐', '❤️', '🔥', '✨', '🦋', '🌸', '⚡', '💎', '😊', '🎯'];
 
@@ -23,9 +26,13 @@ export default function CreateScreen() {
   const [draft, setDraft] = useState('');
 
   function add(value: string) {
-    const next = value.trim();
+    const next = value.trim().slice(0, MAX_LENGTH[tool]);
     if (!next) return;
-    setItems((current) => [...current, { id: `${Date.now()}`, type: tool, value: next }]);
+    if (tool === 'barcode' && !/^[A-Za-z0-9 .-]+$/.test(next)) {
+      Alert.alert('Not for a barcode', 'A barcode holds English letters, numbers, spaces, dots and dashes. Use a QR code for anything else.');
+      return;
+    }
+    setItems((current) => [...current, { id: `${Date.now()}-${current.length}`, type: tool, value: next }]);
     setDraft('');
   }
 
@@ -53,13 +60,13 @@ export default function CreateScreen() {
         if (item.type === 'qr') return `<div>${qrSvg(item.value, 120)}</div>`;
         if (item.type === 'barcode') return `<div>${barcodeSvg(item.value)}</div>`;
         if (item.type === 'sticker') return `<div style="font-size:42px">${item.value}</div>`;
-        return `<p style="font-size:18px">${item.value}</p>`;
+        return `<p style="font-size:18px;white-space:pre-wrap">${escapeHtml(item.value)}</p>`;
       })
       .join('');
     openPreview({
       title: 'Image & text',
       kind: 'canvas',
-      html: wrapPrintHtml(body || '<p>Empty page</p>'),
+      html: wrapPrintHtml(body),
     });
   }
 
@@ -68,7 +75,7 @@ export default function CreateScreen() {
       <View style={styles.canvas}>
         {items.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary" style={styles.placeholder}>
-            210mm A4 canvas — tap a tool below
+            Your page is empty. Pick a tool below, then tap Add.
           </ThemedText>
         ) : (
           items.map((item) => (
@@ -76,7 +83,9 @@ export default function CreateScreen() {
               {item.type === 'qr' ? (
                 <SvgXml xml={qrSvg(item.value, 96)} width={96} height={96} />
               ) : item.type === 'barcode' ? (
-                <SvgXml xml={barcodeSvg(item.value, 200, 56)} width={200} height={56} />
+                <View style={styles.codePaper}>
+                  <SvgXml xml={barcodeSvg(item.value, 200, 56)} width={200} height={56} />
+                </View>
               ) : (
                 <Text style={item.type === 'sticker' ? styles.sticker : styles.text}>{item.value}</Text>
               )}
@@ -97,6 +106,11 @@ export default function CreateScreen() {
         <TextInput
           value={draft}
           onChangeText={setDraft}
+          maxLength={MAX_LENGTH[tool]}
+          multiline={tool === 'text'}
+          autoCapitalize={tool === 'text' ? 'sentences' : tool === 'barcode' ? 'characters' : 'none'}
+          autoCorrect={tool === 'text'}
+          accessibilityLabel={tool === 'qr' ? 'QR code text' : tool === 'barcode' ? 'Barcode text' : 'Text'}
           placeholder={tool === 'qr' ? 'URL or text' : tool === 'barcode' ? 'Code text' : 'Type here'}
           placeholderTextColor={Colors.light.muted}
           style={styles.input}
@@ -105,10 +119,10 @@ export default function CreateScreen() {
 
       <View style={styles.row}>
         <PrimaryButton label="Add" icon="add" onPress={addCurrent} variant="secondary" style={styles.flex} />
-        <PrimaryButton label="Undo" icon="arrow-undo" onPress={() => setItems((current) => current.slice(0, -1))} variant="ghost" style={styles.flex} />
-        <PrimaryButton label="Clear" icon="close-circle" onPress={() => setItems([])} variant="ghost" style={styles.flex} />
+        <PrimaryButton label="Undo" icon="arrow-undo" disabled={!items.length} onPress={() => setItems((current) => current.slice(0, -1))} variant="ghost" style={styles.flex} />
+        <PrimaryButton label="Clear" icon="close-circle" disabled={!items.length} onPress={() => setItems([])} variant="ghost" style={styles.flex} />
       </View>
-      <PrimaryButton label="Print" icon="print" onPress={printCanvas} />
+      <PrimaryButton label="Print" icon="print" disabled={!items.length} onPress={printCanvas} />
     </Screen>
   );
 }
@@ -137,6 +151,12 @@ const styles = themedStyles(() =>
     color: Colors.light.text,
     fontFamily: 'Switzer-Bold',
   },
+  // Codes are black on white paper, in dark mode too.
+  codePaper: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: Colors.light.paper,
+  },
   sticker: {
     fontSize: 40,
   },
@@ -149,6 +169,8 @@ const styles = themedStyles(() =>
     minHeight: 48,
     borderRadius: 16,
     paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+    fontSize: 16,
     backgroundColor: Colors.light.card,
     borderWidth: 1,
     borderColor: Colors.light.border,

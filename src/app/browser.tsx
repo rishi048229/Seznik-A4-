@@ -1,16 +1,11 @@
-import { type ComponentType, type Ref, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { type ComponentType, type Ref, useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import {
   WebView as WebViewBase,
   type WebViewMessageEvent,
   type WebViewProps,
 } from 'react-native-webview';
-
-type WebViewHandle = { injectJavaScript: (script: string) => void };
-
-const WebView = WebViewBase as unknown as ComponentType<
-  WebViewProps & { ref?: Ref<WebViewHandle | null> }
->;
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
@@ -22,6 +17,12 @@ import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { wrapPrintHtml } from '@/lib/documents/html';
 import { openPreview } from '@/lib/open-preview';
+
+type WebViewHandle = { injectJavaScript: (script: string) => void; goBack: () => void; reload: () => void };
+
+const WebView = WebViewBase as unknown as ComponentType<
+  WebViewProps & { ref?: Ref<WebViewHandle | null> }
+>;
 
 const SHORTCUTS: {
   group: string;
@@ -44,17 +45,43 @@ const SHORTCUTS: {
   ]},
 ];
 
+/** A per-screen secret: only the page text our own "Print" script sends back carries it (not any site's postMessage). */
+function newNonce() {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+}
+
+/**
+ * Plain HTTP is turned off for the app (no cleartext traffic), so http:// addresses are opened over
+ * https://, which nearly every site serves.
+ */
+function normalize(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (/^http:\/\//i.test(trimmed)) return `https://${trimmed.slice(7)}`;
+  return `https://${trimmed}`;
+}
+
+type PrintMessage = { nonce?: unknown; html?: unknown; title?: unknown };
+
+function parseMessage(data: string): PrintMessage | null {
+  try {
+    const parsed: unknown = JSON.parse(data);
+    return parsed && typeof parsed === 'object' ? (parsed as PrintMessage) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function BrowserScreen() {
   const webRef = useRef<WebViewHandle>(null);
   const [input, setInput] = useState('https://');
   const [loadedUrl, setLoadedUrl] = useState('');
   const [failed, setFailed] = useState(false);
-
-  function normalize(value: string) {
-    const trimmed = value.trim();
-    if (!trimmed) return '';
-    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  }
+  const [loading, setLoading] = useState(false);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [pageTitle, setPageTitle] = useState('');
+  const [nonce] = useState(newNonce);
 
   function go(raw = input) {
     const next = normalize(raw);
@@ -62,6 +89,28 @@ export default function BrowserScreen() {
     setInput(next);
     setLoadedUrl(next);
     setFailed(false);
+  }
+
+  // The back key goes back in the page first, then leaves the screen.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (loadedUrl && canGoBack) {
+          webRef.current?.goBack();
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [loadedUrl, canGoBack])
+  );
+
+  function onMessage(event: WebViewMessageEvent) {
+    const payload = parseMessage(event.nativeEvent.data);
+    // Ignore messages the website itself posts: only our own print script knows the nonce.
+    if (!payload || payload.nonce !== nonce || typeof payload.html !== 'string') return;
+    const title = typeof payload.title === 'string' && payload.title.trim() ? payload.title.trim().slice(0, 80) : pageTitle || event.nativeEvent.url;
+    openPreview({ title, kind: 'web', html: wrapPrintHtml(payload.html) });
   }
 
   return (
@@ -88,15 +137,16 @@ export default function BrowserScreen() {
             source={{ uri: loadedUrl }}
             onError={() => setFailed(true)}
             onLoad={() => setFailed(false)}
-            setSupportMultipleWindows={false}
-            originWhitelist={['*']}
-            onMessage={(event: WebViewMessageEvent) => {
-              openPreview({
-                title: loadedUrl,
-                kind: 'web',
-                html: wrapPrintHtml(event.nativeEvent.data),
-              });
+            onLoadStart={() => setLoading(true)}
+            onLoadEnd={() => setLoading(false)}
+            onNavigationStateChange={(state) => {
+              setCanGoBack(state.canGoBack);
+              setPageTitle(state.title && !/^https?:/i.test(state.title) ? state.title : '');
+              if (state.url && /^https?:/i.test(state.url)) setInput(state.url);
             }}
+            setSupportMultipleWindows={false}
+            originWhitelist={['https://*']}
+            onMessage={onMessage}
             style={styles.webview}
           />
         ) : (
@@ -119,9 +169,23 @@ export default function BrowserScreen() {
             ))}
           </ScrollView>
         )}
+        {loading && !failed ? (
+          <View pointerEvents="none" style={styles.loading}>
+            <ActivityIndicator color={Colors.light.primary} />
+          </View>
+        ) : null}
         {failed ? (
           <View style={styles.overlay}>
             <EmptyState icon="warning" title="Could not load" message="Check the address or your internet." />
+            <PrimaryButton
+              label="Try again"
+              icon="refresh"
+              variant="secondary"
+              onPress={() => {
+                setFailed(false);
+                webRef.current?.reload();
+              }}
+            />
           </View>
         ) : null}
       </View>
@@ -131,7 +195,7 @@ export default function BrowserScreen() {
         icon="print"
         onPress={() =>
           webRef.current?.injectJavaScript(`
-            window.ReactNativeWebView.postMessage(document.documentElement.outerHTML);
+            window.ReactNativeWebView.postMessage(JSON.stringify({ nonce: ${JSON.stringify(nonce)}, title: document.title, html: document.documentElement.outerHTML }));
             true;
           `)
         }
@@ -207,6 +271,15 @@ const styles = themedStyles(() =>
     backgroundColor: Colors.light.card,
     justifyContent: 'center',
     padding: Spacing.three,
+    gap: Spacing.three,
+  },
+  loading: {
+    position: 'absolute',
+    top: Spacing.three,
+    alignSelf: 'center',
+    padding: Spacing.two,
+    borderRadius: 999,
+    backgroundColor: Colors.light.card,
   },
 })
 );

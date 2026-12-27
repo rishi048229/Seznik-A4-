@@ -45,7 +45,7 @@
 .side-link:hover { color: var(--text); background: var(--surface-2); }
 .side-link.is-active { color: var(--text); background: none; }
 .side-bubble { position: absolute; inset: 0; border-radius: 16px; background: var(--surface); box-shadow: 0 4px 12px rgba(0, 92, 42, 0.14); z-index: 0; }
-.side-count { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--green); color: #fff; }
+.side-count { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--green-solid); color: #fff; }
 
 .side-foot { margin-top: auto; display: grid; gap: 12px; }
 .side-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -120,7 +120,7 @@
     transition: background 0.25s, color 0.25s, transform 0.15s; -webkit-tap-highlight-color: transparent;
   }
   .dock-plus:active { transform: scale(0.94); }
-  .dock-plus.is-open { background: var(--primary-ink); color: #fff; }
+  .dock-plus.is-open { background: var(--green-solid); color: #fff; }
 
   .studio .jump-preview { bottom: 98px; right: 16px; }
   .studio .toast { bottom: 104px; }
@@ -259,7 +259,7 @@
 .round-tile:hover .round-badge { transform: translateY(-2px) scale(1.04); box-shadow: 0 8px 18px rgba(0, 84, 38, 0.16); }
 .round-tile:active .round-badge { transform: scale(0.93); }
 .round-tag {
-  position: absolute; top: -5px; right: -10px; font-style: normal; font-size: 9.5px; line-height: 12px; font-weight: 700; color: #fff;
+  position: absolute; top: -5px; right: -10px; font-style: normal; font-size: 9.5px; line-height: 12px; font-weight: 700; color: var(--surface);
   padding: 1px 5px; border-radius: 8px; background: var(--ink, var(--green)); border: 1.5px solid var(--surface);
 }
 .round-label { font-size: 12px; line-height: 14px; text-align: center; min-height: 28px; font-weight: 500; }
@@ -276,7 +276,7 @@
 .shelf-row { padding: 0 16px 6px; }
 .shelf-item { width: 176px; }
 .shelf-more { width: 112px; display: grid; justify-items: center; align-content: center; gap: 6px; text-align: center; }
-.shelf-more-disc { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-ink); color: #fff; }
+.shelf-more-disc { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--green-solid); color: #fff; }
 
 .tattoo-card {
   padding: 16px; border-radius: 28px; display: grid; gap: 14px; box-shadow: var(--shadow);
@@ -410,7 +410,7 @@
 .steps li { list-style: none; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 .steps li::before {
   counter-increment: step; content: counter(step); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--primary-ink); color: #fff; font-size: 13px; font-weight: 700;
+  background: var(--green-solid); color: #fff; font-size: 13px; font-weight: 700;
 }
 .steps { padding: 0; margin: 0; }
 .fav-btn[aria-pressed='true'] { color: #c2412a; background: var(--peach-soft); }
@@ -477,8 +477,10 @@
 .uc-bullets { display: grid; gap: 8px; margin: 0; padding: 0; }
 .uc-bullets li { list-style: none; display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; }
 .uc-bullets svg { color: var(--primary-ink); flex: none; margin-top: 1px; }
-.uc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.uc-actions .btn { flex: 1; min-width: 140px; }
+/* Scoped to the Studio: this file loads on every page, and the website's /use-cases has its own .uc-actions. */
+.studio .uc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Each button keeps its label on one line and takes its natural width; a long one wraps as a whole button. */
+.studio .uc-actions .btn { flex: 1 1 auto; max-width: 100%; white-space: nowrap; }
 .no-ink { display: grid; gap: 14px; padding: 20px; border-radius: 28px; background: linear-gradient(135deg, var(--peach-soft), var(--surface) 140%); border: 1px solid var(--glass-border); box-shadow: var(--shadow); }
 .no-ink-row { display: flex; gap: 12px; align-items: flex-start; }
 .no-ink-icon { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; background: var(--surface); color: var(--peach-text); flex: none; }
@@ -532,3 +534,9 @@ a.me-row:hover, button.me-row:hover { box-shadow: var(--shadow-strong); }
   .place small { font-size: 10.5px; }
 }
 .crop-clip { padding: 12px; }
+
+/* Touch screens: filter chips get a full-size tap target. */
+@media (pointer: coarse) { .chip-btn { min-height: 40px; } }
+
+/* Touch screens: a full-size tap target. */
+@media (pointer: coarse) { .see-all { display: inline-flex; align-items: center; min-height: 40px; } }

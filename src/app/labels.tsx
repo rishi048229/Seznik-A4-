@@ -4,9 +4,10 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Chip } from '@/components/chip';
-import { Segmented, Stepper, ToggleRow } from '@/components/print-controls';
+import { Segmented, SettingGroup, Stepper, ToggleRow } from '@/components/print-controls';
 import { FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
 import { Screen } from '@/components/screen';
+import { TemplatePicker } from '@/components/template-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
@@ -17,12 +18,14 @@ import {
   LABEL_GROUPS,
   LABEL_PAGE,
   LABEL_PRESETS,
+  LABEL_STARTERS,
   MAX_PAGES,
   buildLabelsHtml,
   countLabels,
   labelTitle,
   parseBulk,
   presetById,
+  resolveLayout,
   specFromPreset,
   type LabelGroup,
   type LabelJob,
@@ -57,6 +60,7 @@ function num(value: string, fallback = 0) {
 }
 
 export default function LabelsScreen() {
+  const [starter, setStarter] = useState('');
   const [kind, setKind] = useState<LabelKind>('address');
   const [fields, setFields] = useState<Record<LabelKind, string[]>>(() => emptyFields());
   const [source, setSource] = useState<Source>('same');
@@ -141,6 +145,32 @@ export default function LabelsScreen() {
     });
   }
 
+  /** Loads a ready-made label: its kind, size, look and sample text (all editable after). */
+  function applyStarter(id: string) {
+    const starter = LABEL_STARTERS.find((item) => item.id === id);
+    if (!starter) return;
+    const preset = presetById(starter.presetId);
+    setStarter(id);
+    setKind(starter.kind);
+    setFields((current) => ({ ...current, [starter.kind]: KIND_SLOTS[starter.kind].map((_, i) => starter.fields[i] ?? '') }));
+    if (preset) {
+      setGroup(preset.group);
+      setPresetId(preset.id);
+    }
+    setSingle(false);
+    setStartSlot(1);
+    setStyle({ ...DEFAULT_STYLE, ...starter.style });
+    if (starter.serial) {
+      const { start, pad, prefix, count } = starter.serial;
+      setSource('serial');
+      setSerial({ start: String(start), step: '1', pad: String(pad), prefix, suffix: '', count: String(count) });
+      setCopies(1);
+    } else {
+      setSource('same');
+      setCopies(preset ? resolveLayout(specFromPreset(preset)).perPage : copies);
+    }
+  }
+
   function pickKind(next: LabelKind) {
     setKind(next);
     if (source === 'serial' && KIND_INFO[next].serialSlot === null) setSource('same');
@@ -180,6 +210,14 @@ export default function LabelsScreen() {
         ]}
       />
       <FormSection id="what" title="What to print" icon="pricetag-outline">
+        <SettingGroup title="Start from a ready label">
+          <TemplatePicker
+            kind="label"
+            value={starter}
+            onChange={applyStarter}
+            options={LABEL_STARTERS.map((item) => ({ value: item.id, label: item.name, hint: item.hint, thumb: { landscape: true, layout: 'grid', header: 'none' } }))}
+          />
+        </SettingGroup>
         <View style={styles.wrap}>
           {KINDS.map((item) => (
             <Chip key={item} label={KIND_INFO[item].label} selected={item === kind} onPress={() => pickKind(item)} />

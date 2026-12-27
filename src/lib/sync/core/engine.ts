@@ -1,6 +1,6 @@
 import type { ApiClient } from './api';
 import { utf8Bytes, utf8Decode } from './base64';
-import { BlobSync, ImageTooLargeError } from './blobs';
+import { BlobSync, ImageTooLargeError, MAX_CACHE_KEY } from './blobs';
 import { ApiError, AuthError, friendlyApiError, friendlyReason, NetworkError, OfflineModeError } from './errors';
 import { embedLocalId, extractLocalId, fromCloudId, toCloudId } from './ids';
 import type { BlobPort, Clock, CryptoPort, KeyValue } from './ports';
@@ -50,6 +50,15 @@ type Meta = {
   title?: string;
 };
 
+/** A cloud change this device could not apply (missing photo, unreadable body, a write that threw). */
+type Quarantined = {
+  /** The change's seq: retried by pulling just that one change again. */
+  seq: number;
+  reason: string;
+  attempts: number;
+  nextAt: number;
+};
+
 type State = {
   v: 1;
   deviceId: string;
@@ -64,6 +73,17 @@ type State = {
   nextRetryAt: number | null;
   /** Highest change number seen from the server (reported to it as "how far I have read"). */
   lastSeq: number;
+  /**
+   * Cloud changes that failed to apply here, by cloud key (collection/cloud id). The pull moves past them so one
+   * bad item cannot stop this device's sync (and its unsent edits) forever; they are retried with backoff.
+   */
+  quarantine: Record<string, Quarantined>;
+  /** The account this position belongs to (absent in states saved before 2026-12). */
+  account?: string;
+  /** The account that was signed in here before signing out: its data may still be on this device. */
+  lastAccount?: string;
+  /** A full re-pull is under way: if the app closes halfway, it starts over so deletes elsewhere are still noticed. */
+  resync?: boolean;
 };
 
 export type EngineDeps = {
@@ -83,7 +103,12 @@ const STATE_KEY = 'a4.sync.state.v1';
 const MAX_BLOB_KEYS = 600;
 const MAX_ROUNDS = 3;
 const PLAN_RETRY_MS = 60 * 60_000;
+const MAX_QUARANTINE = 200;
+const QUARANTINE_ATTEMPTS = 8;
 const READ_ONLY_RETRY_MS = 30 * 60_000;
+
+/** Thrown inside a run whose account was signed out (or replaced) meanwhile. */
+class RunCancelled extends Error {}
 
 const keyOf = (collection: Collection, id: string) => `${collection}/${id}`;
 const splitKey = (key: string): { collection: Collection; id: string } => {
@@ -96,6 +121,8 @@ export class SyncEngine {
   private loaded = false;
   private queued: { collection: Collection; id: string; deleted: boolean }[] = [];
   private readonly applying = new Set<string>();
+  /** Bumped by reset(): a run started before it belongs to the previous account and must not touch the new state. */
+  private epoch = 0;
   private running: Promise<void> | null = null;
   private again = false;
   private saveChain: Promise<void> = Promise.resolve();
@@ -137,6 +164,9 @@ export class SyncEngine {
         const parsed = JSON.parse(raw) as Partial<State>;
         if (parsed && parsed.v === 1 && typeof parsed.deviceId === 'string' && parsed.meta && typeof parsed.meta === 'object') {
           this.state = { ...this.freshState(), ...parsed, deviceId: parsed.deviceId } as State;
+          if (!this.state.quarantine || typeof this.state.quarantine !== 'object') this.state.quarantine = {};
+          // Earlier versions used whole data: URLs as cache keys, which made the saved state too big to save.
+          for (const name of Object.keys(this.state.blobKeys ?? {})) if (name.length > MAX_CACHE_KEY) delete this.state.blobKeys[name];
         }
       }
     } catch {
@@ -197,12 +227,39 @@ export class SyncEngine {
 
   /** Forget the sync position (after signing out) so the next sign-in starts clean. Local data stays. */
   async reset(): Promise<void> {
-    this.state = { ...this.freshState(), deviceId: this.state.deviceId };
+    this.epoch += 1;
+    this.running = null;
+    this.again = false;
+    this.newConflicts = [];
+    this.state = { ...this.freshState(), deviceId: this.state.deviceId, lastAccount: this.state.account ?? this.state.lastAccount };
     this.status = 'off';
     this.planBlocked = false;
     this.readOnly = false;
     await this.save();
     this.refresh();
+  }
+
+  /**
+   * Says whose sync position this is. If it is known to belong to another account, it is forgotten first (local data
+   * stays). A position saved before accounts were recorded is kept: it nearly always is the same person.
+   */
+  async useAccount(account: string): Promise<void> {
+    if (this.state.account === account) return;
+    if (this.state.account !== undefined) await this.reset();
+    this.state.account = account;
+    await this.save();
+  }
+
+  /** Whether the data on this device was last used with a different account than this one. */
+  isOtherAccount(account: string): boolean {
+    const last = this.state.account ?? this.state.lastAccount;
+    return last !== undefined && last !== account;
+  }
+
+  /** The previous account's data was removed from this device. */
+  async forgetLastAccount(): Promise<void> {
+    delete this.state.lastAccount;
+    await this.save();
   }
 
   // ---- local changes --------------------------------------------------------------------
@@ -232,6 +289,19 @@ export class SyncEngine {
   async countLocal(): Promise<number> {
     let total = 0;
     for (const adapter of this.deps.adapters) total += (await adapter.list()).length;
+    return total;
+  }
+
+  /** Documents and designs here that the account does not hold (never uploaded, or edited since). */
+  async countUnsent(): Promise<number> {
+    let total = 0;
+    for (const adapter of this.deps.adapters) {
+      if (adapter.collection !== 'documents' && adapter.collection !== 'designs') continue;
+      for (const id of await adapter.list()) {
+        const meta = this.state.meta[keyOf(adapter.collection, id)];
+        if (!meta || meta.dirty || meta.rev <= 0) total += 1;
+      }
+    }
     return total;
   }
 
@@ -281,38 +351,59 @@ export class SyncEngine {
       this.again = true;
       return this.running;
     }
-    this.running = this.run().finally(() => {
-      this.running = null;
+    const mine: Promise<void> = this.run(this.epoch).finally(() => {
+      if (this.running === mine) this.running = null;
     });
-    return this.running;
+    this.running = mine;
+    return mine;
   }
 
-  private async run(): Promise<void> {
+  /** Call after every wait inside a run, before touching the state or the local records. */
+  private assertRun(epoch: number) {
+    if (epoch !== this.epoch) throw new RunCancelled();
+  }
+
+  private async run(epoch: number): Promise<void> {
     this.status = 'syncing';
     this.refresh();
     try {
       for (let round = 0; round < MAX_ROUNDS; round += 1) {
         this.again = false;
         this.retryAfterBlobReset = false;
-        await this.pullAll();
-        this.planBlocked = false;
+        // A pull that fails for a reason other than sign-in, plan, limits or the network (a server error, a bad
+        // page) must not keep this device's own edits from being sent: push anyway, then report the pull error.
+        let pullError: unknown = null;
         try {
-          await this.pushAll();
+          await this.pullAll(epoch);
+          await this.retryQuarantined(epoch);
+        } catch (error) {
+          this.assertRun(epoch);
+          if (isBlocking(error)) throw error;
+          pullError = error;
+        }
+        if (!pullError) this.planBlocked = false;
+        try {
+          await this.pushAll(epoch);
           this.readOnly = false;
         } catch (error) {
+          this.assertRun(epoch);
           // A lapsed plan still lets us read: keep what we pulled and wait for it to be renewed.
           if (!(error instanceof ApiError && error.code === 'plan_required')) throw error;
           this.readOnly = true;
+          if (pullError) throw pullError;
           break;
         }
+        if (pullError) throw pullError;
         if (!this.again && !this.retryAfterBlobReset && !this.hasDirty()) break;
       }
+      this.assertRun(epoch);
       this.state.lastSyncAt = this.now();
       this.state.lastError = null;
       this.state.failures = 0;
       this.state.nextRetryAt = this.readOnly ? this.now() + READ_ONLY_RETRY_MS : null;
       this.status = 'idle';
     } catch (error) {
+      if (epoch !== this.epoch) return; // that account is gone from here; its errors too
       this.fail(error);
     }
     await this.save();
@@ -370,37 +461,121 @@ export class SyncEngine {
 
   // ---- pull -----------------------------------------------------------------------------
 
-  private async pullAll(): Promise<void> {
+  private async pullAll(epoch: number): Promise<void> {
+    if (this.state.resync) this.state.cursor = null;
     try {
-      await this.pullPages(false);
+      await this.pullPages(this.state.resync === true, epoch);
     } catch (error) {
+      this.assertRun(epoch);
       if (!(error instanceof ApiError && error.code === 'resync_required')) throw error;
       // The cloud forgot deletes older than our cursor: start over and treat what it no longer lists as deleted.
       this.state.cursor = null;
+      this.state.resync = true;
       await this.save();
-      await this.pullPages(true);
+      await this.pullPages(true, epoch);
     }
   }
 
-  private async pullPages(reconcile: boolean): Promise<void> {
+  private async pullPages(reconcile: boolean, epoch: number): Promise<void> {
     const seen = new Set<string>();
     for (;;) {
       const before = this.state.cursor;
       const page = await this.deps.api.pull({ cursor: before, limit: 100, deviceId: this.state.deviceId });
+      this.assertRun(epoch);
       for (const item of page.items) {
-        const key = await this.applyRemote(item, false);
+        const key = await this.applySafely(item, epoch);
+        this.assertRun(epoch);
         if (key) seen.add(key);
         if (item.seq > this.state.lastSeq) this.state.lastSeq = item.seq;
       }
       this.state.cursor = page.cursor;
       await this.save();
+      this.assertRun(epoch);
       if (!page.hasMore || page.cursor === before) break;
     }
-    if (reconcile) await this.dropMissing(seen);
+    if (reconcile) {
+      await this.dropMissing(seen, epoch);
+      this.state.resync = undefined;
+      await this.save();
+    }
+  }
+
+  /**
+   * Applies one cloud change. If it cannot be applied here for a reason that retrying the whole sync would not fix
+   * (its photo is gone from the cloud, its body is unreadable, the local store refused it), it is set aside in the
+   * quarantine and the pull moves on. Local data is untouched, so nothing typed on this device is lost. Network,
+   * sign-in, plan and rate-limit errors still stop the run as before (the whole sync is retried).
+   */
+  private async applySafely(item: Item, epoch: number): Promise<string | null> {
+    const qk = keyOf(item.collection, item.id);
+    try {
+      const key = await this.applyRemote(item, false, epoch);
+      delete this.state.quarantine[qk];
+      return key;
+    } catch (error) {
+      this.assertRun(epoch);
+      if (isBlocking(error) || isTransient(error)) throw error;
+      this.quarantine(qk, item.seq, error);
+      // Still "seen" for a full resync: the item exists in the cloud, so it must not be treated as deleted.
+      const local = fromCloudId(item.id) ?? this.state.ids[item.id];
+      return local ? keyOf(item.collection, local) : null;
+    }
+  }
+
+  private quarantine(qk: string, seq: number, error: unknown) {
+    const prev = this.state.quarantine[qk];
+    const attempts = prev && prev.seq === seq ? prev.attempts + 1 : 1;
+    const reason = (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 160);
+    if (attempts > QUARANTINE_ATTEMPTS) {
+      // Give up on this version; a newer change to the item arrives through the normal pull.
+      delete this.state.quarantine[qk];
+      console.warn(`[sync] gave up applying ${qk} (seq ${seq}) after ${QUARANTINE_ATTEMPTS} tries: ${reason}`);
+      return;
+    }
+    console.warn(`[sync] could not apply ${qk} (seq ${seq}), will retry: ${reason}`);
+    const wait = Math.min(24 * 60 * 60_000, 60_000 * 4 ** (attempts - 1));
+    this.state.quarantine[qk] = { seq, reason, attempts, nextAt: this.now() + wait };
+    const keys = Object.keys(this.state.quarantine);
+    if (keys.length > MAX_QUARANTINE) {
+      const oldest = keys.sort((a, b) => this.state.quarantine[a].seq - this.state.quarantine[b].seq).slice(0, keys.length - MAX_QUARANTINE);
+      for (const k of oldest) delete this.state.quarantine[k];
+    }
+  }
+
+  /** Retries quarantined changes that are due, by pulling exactly that one change again. */
+  private async retryQuarantined(epoch: number): Promise<void> {
+    const due = Object.entries(this.state.quarantine).filter(([, q]) => q.nextAt <= this.now());
+    for (const [qk, q] of due) {
+      let page;
+      try {
+        page = await this.deps.api.pull({ cursor: `s${Math.max(0, q.seq - 1)}`, limit: 1 });
+        this.assertRun(epoch);
+      } catch (error) {
+        this.assertRun(epoch);
+        if (error instanceof ApiError && error.code === 'resync_required') {
+          delete this.state.quarantine[qk]; // that history is gone; a resync brings the current version
+          continue;
+        }
+        throw error;
+      }
+      const item = page.items[0];
+      if (!item || item.seq !== q.seq || keyOf(item.collection, item.id) !== qk) {
+        delete this.state.quarantine[qk]; // changed since: the newer version came (or comes) through the normal pull
+        continue;
+      }
+      await this.applySafely(item, epoch);
+      this.assertRun(epoch);
+    }
+    if (due.length) await this.save();
+  }
+
+  /** Cloud changes waiting to be applied on this device (for a "some items could not be downloaded" note). */
+  quarantined(): { key: string; reason: string; attempts: number }[] {
+    return Object.entries(this.state.quarantine).map(([key, q]) => ({ key, reason: q.reason, attempts: q.attempts }));
   }
 
   /** After a full re-pull: records we think are synced but the cloud no longer has were deleted elsewhere. */
-  private async dropMissing(seen: Set<string>): Promise<void> {
+  private async dropMissing(seen: Set<string>, epoch: number): Promise<void> {
     for (const [key, meta] of Object.entries(this.state.meta)) {
       if (meta.dirty || meta.deleted || meta.rev === 0 || seen.has(key)) continue;
       const { collection, id } = splitKey(key);
@@ -413,7 +588,8 @@ export class SyncEngine {
           this.applying.delete(key);
         }
       }
-      delete this.state.meta[key];
+      this.assertRun(epoch);
+      if (!this.state.meta[key]?.dirty) delete this.state.meta[key]; // edited while it was being removed: send it again
     }
     await this.save();
   }
@@ -422,11 +598,13 @@ export class SyncEngine {
     return this.deps.adapters.find((a) => a.collection === collection && a.handles(id));
   }
 
-  private async applyRemote(item: Item, force: boolean): Promise<string | null> {
+  private async applyRemote(item: Item, force: boolean, epoch: number): Promise<string | null> {
+    // Downloads first: they can take a while, and an edit made here meanwhile must be noticed below.
     let local = fromCloudId(item.id);
     let data: unknown = item.data;
     if (!item.deleted) {
       if (isBlobWrapper(data)) data = JSON.parse(utf8Decode(await this.blobs.downloadBytes(data.$blob)));
+      this.assertRun(epoch);
       const extracted = extractLocalId(data);
       data = extracted.data;
       local ??= extracted.local;
@@ -437,22 +615,28 @@ export class SyncEngine {
     const adapter = this.adapterFor(item.collection, local);
     if (!adapter) return null;
     const k = keyOf(item.collection, local);
-    const meta = this.state.meta[k];
-    if (!force && meta) {
-      if (meta.dirty) return k; // an unsent local edit wins until the push decides
-      if (meta.rev >= item.rev) return k; // already have it (our own write coming back)
+    // An unsent local edit wins until the push decides; an equal version is our own write coming back.
+    const skip = () => {
+      const meta = this.state.meta[k];
+      return meta !== undefined && (meta.dirty || (!force && meta.rev >= item.rev));
+    };
+    if (skip()) return k;
+    if (!item.deleted) {
+      data = await this.blobs.fromRemote(data);
+      this.assertRun(epoch);
+      if (skip()) return k; // edited while its photos were downloading
     }
     this.applying.add(k);
     try {
       if (item.deleted) {
         await adapter.remove(local);
       } else {
-        data = await this.blobs.fromRemote(data);
         await adapter.write(local, data);
       }
     } finally {
       this.applying.delete(k);
     }
+    this.assertRun(epoch);
     this.state.meta[k] = { rev: item.rev, updatedAt: item.updatedAt, dirty: false, deleted: item.deleted };
     return k;
   }
@@ -463,18 +647,27 @@ export class SyncEngine {
     return Object.values(this.state.meta).some((m) => m.dirty && !m.rejected);
   }
 
-  private async pushAll(): Promise<void> {
+  private async pushAll(epoch: number): Promise<void> {
     const keys = Object.entries(this.state.meta)
       .filter(([, m]) => m.dirty && !m.rejected)
       .sort((a, b) => a[1].updatedAt - b[1].updatedAt)
       .map(([k]) => k);
     let index = 0;
+    let itemError: unknown = null;
     while (index < keys.length) {
       const chunk: { key: string; snap: number; push: PushItem }[] = [];
       let bytes = 0;
       while (index < keys.length && chunk.length < MAX_PUSH_ITEMS) {
         const key = keys[index];
-        const built = await this.build(key);
+        let built: { key: string; snap: number; push: PushItem } | null = null;
+        try {
+          built = await this.build(key, epoch);
+        } catch (error) {
+          this.assertRun(epoch);
+          if (isBlocking(error) || isTransient(error)) throw error;
+          itemError ??= error; // one record that cannot be prepared must not hold back the others
+        }
+        this.assertRun(epoch);
         index += 1;
         if (!built) continue;
         const size = JSON.stringify(built.push).length;
@@ -486,22 +679,29 @@ export class SyncEngine {
         chunk.push(built);
       }
       if (!chunk.length) continue;
-      await this.pushChunk(chunk);
+      await this.pushChunk(chunk, epoch);
       await this.save();
+      this.assertRun(epoch);
     }
+    if (itemError) throw itemError;
   }
 
   /** Sends a batch. If the cloud refuses the whole batch as malformed, finds the bad item(s) and sends the rest. */
-  private async pushChunk(chunk: { key: string; snap: number; push: PushItem }[]): Promise<void> {
+  private async pushChunk(chunk: { key: string; snap: number; push: PushItem }[], epoch: number): Promise<void> {
     try {
       const results = await this.deps.api.push({ deviceId: this.state.deviceId, items: chunk.map((c) => c.push) });
-      for (let i = 0; i < results.length; i += 1) await this.afterPush(chunk[i], results[i]);
+      this.assertRun(epoch);
+      for (let i = 0; i < results.length; i += 1) {
+        await this.afterPush(chunk[i], results[i], epoch);
+        this.assertRun(epoch);
+      }
     } catch (error) {
+      this.assertRun(epoch);
       if (!(error instanceof ApiError) || (error.code !== 'bad_request' && error.code !== 'too_large')) throw error;
       if (chunk.length > 1) {
         const mid = Math.ceil(chunk.length / 2);
-        await this.pushChunk(chunk.slice(0, mid));
-        await this.pushChunk(chunk.slice(mid));
+        await this.pushChunk(chunk.slice(0, mid), epoch);
+        await this.pushChunk(chunk.slice(mid), epoch);
         return;
       }
       const meta = this.state.meta[chunk[0].key];
@@ -512,7 +712,7 @@ export class SyncEngine {
     }
   }
 
-  private async build(key: string): Promise<{ key: string; snap: number; push: PushItem } | null> {
+  private async build(key: string, epoch: number): Promise<{ key: string; snap: number; push: PushItem } | null> {
     const meta = this.state.meta[key];
     if (!meta) return null;
     const { collection, id } = splitKey(key);
@@ -523,6 +723,7 @@ export class SyncEngine {
     }
     const snap = meta.updatedAt;
     const wire = await toCloudId(id, this.deps.crypto);
+    this.assertRun(epoch);
     if (wire.embed) this.state.ids[wire.id] = id;
     // A clock set far ahead would be refused by the cloud: never send a time from the future.
     const base: PushItem = { collection, id: wire.id, baseRev: meta.rev > 0 ? meta.rev : undefined, updatedAt: Math.min(meta.updatedAt, this.now()) };
@@ -543,6 +744,7 @@ export class SyncEngine {
         meta.title = undefined;
       }
     }
+    this.assertRun(epoch);
     if (meta.deleted || data === null) {
       meta.deleted = true;
       return { key, snap, push: { ...base, deleted: true } };
@@ -564,7 +766,7 @@ export class SyncEngine {
         meta.dirty = false;
         return null;
       }
-      if (error instanceof ApiError && (error.code === 'quota' || error.code === 'too_large')) {
+      if (error instanceof ApiError && (error.code === 'quota' || error.code === 'too_large' || (error.code === 'bad_request' && error.status === 400))) {
         meta.rejected = friendlyApiError(error);
         meta.dirty = false;
         return null;
@@ -573,7 +775,7 @@ export class SyncEngine {
     }
   }
 
-  private async afterPush(entry: { key: string; snap: number; push: PushItem }, result: PushResult): Promise<void> {
+  private async afterPush(entry: { key: string; snap: number; push: PushItem }, result: PushResult, epoch: number): Promise<void> {
     const meta = this.state.meta[entry.key];
     if (!meta) return;
     const unchanged = meta.updatedAt === entry.snap;
@@ -596,14 +798,15 @@ export class SyncEngine {
       if (unchanged) meta.dirty = false;
       return;
     }
-    await this.resolveConflict(entry.key, meta, result.serverItem);
+    await this.resolveConflict(entry.key, meta, result.serverItem, epoch);
   }
 
   /**
    * The cloud has a newer version. It wins. For documents and designs the local version is kept as
-   * a copy so nothing a person typed is lost; settings simply take the cloud value.
+   * a copy so nothing a person typed is lost; settings simply take the cloud value. Records that cannot have a copy
+   * (there is one resume, one biodata) keep the newer edit: the local one is sent again on top of the cloud version.
    */
-  private async resolveConflict(key: string, meta: Meta, server: Item | undefined): Promise<void> {
+  private async resolveConflict(key: string, meta: Meta, server: Item | undefined, epoch: number): Promise<void> {
     const { collection, id } = splitKey(key);
     const adapter = this.adapterFor(collection, id);
     if (!server || !adapter) {
@@ -612,9 +815,14 @@ export class SyncEngine {
       return;
     }
     const info: ConflictInfo = { collection, id };
-    if ((collection === 'documents' || collection === 'designs') && !meta.deleted && adapter.copyForConflict) {
+    if ((collection === 'documents' || collection === 'designs') && !meta.deleted) {
       const local = await adapter.read(id);
-      const copy = local === null ? null : adapter.copyForConflict(id, local);
+      this.assertRun(epoch);
+      const copy = local === null ? null : (adapter.copyForConflict?.(id, local) ?? null);
+      if (!copy && local !== null && meta.updatedAt > server.updatedAt) {
+        meta.rev = server.rev; // still dirty: the next round sends it, now based on this version
+        return;
+      }
       if (copy) {
         const ck = keyOf(collection, copy.id);
         this.applying.add(ck);
@@ -623,13 +831,23 @@ export class SyncEngine {
         } finally {
           this.applying.delete(ck);
         }
+        this.assertRun(epoch);
         this.state.meta[ck] = { rev: 0, updatedAt: this.now(), dirty: true, deleted: false };
         info.copyId = copy.id;
         info.title = copy.title;
       }
     }
     meta.dirty = false;
-    await this.applyRemote(server, true);
+    try {
+      await this.applyRemote(server, true, epoch);
+    } catch (error) {
+      this.assertRun(epoch);
+      // The cloud version cannot be applied here right now (a photo is missing, or the network dropped). The local
+      // edit is safe in the copy above (or still in place). Retry the cloud version later, from the quarantine,
+      // instead of pushing again (which would only make another copy).
+      this.quarantine(keyOf(server.collection, server.id), server.seq, error);
+      if (isBlocking(error) || isTransient(error)) throw error;
+    }
     this.newConflicts.push(info);
   }
 
@@ -656,6 +874,7 @@ export class SyncEngine {
       failures: 0,
       nextRetryAt: null,
       lastSeq: 0,
+      quarantine: {},
     };
   }
 
@@ -719,6 +938,17 @@ export class SyncEngine {
   debugState(): State {
     return this.state;
   }
+}
+
+/** Errors that stop a whole run (nothing per item about them): signed out, offline mode, plan, slow down. */
+function isBlocking(error: unknown): boolean {
+  if (error instanceof AuthError || error instanceof OfflineModeError) return true;
+  return error instanceof ApiError && (error.code === 'unauthorized' || error.code === 'plan_required' || error.code === 'rate_limited' || error.code === 'resync_required');
+}
+
+/** Errors that say nothing about the item itself: retry the whole run later instead of quarantining it. */
+function isTransient(error: unknown): boolean {
+  return error instanceof NetworkError || (error instanceof ApiError && (error.status >= 500 || error.code === 'server'));
 }
 
 function isBlobWrapper(data: unknown): data is { $blob: string } {

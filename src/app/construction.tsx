@@ -20,6 +20,7 @@ import { usePrinterStatus } from '@/lib/printer/use-printer';
 import { saveJob } from '@/lib/storage/jobs';
 import {
   addPrintProgressListener,
+  isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
   unavailableMessage,
@@ -68,13 +69,13 @@ export default function ConstructionScreen() {
   const [sheetIndex, setSheetIndex] = useState(0);
   const [sheetPreview, setSheetPreview] = useState<PreviewImage | null>(null);
   const [loadedKey, setLoadedKey] = useState('');
-  const [printing, setPrinting] = useState<{ page: number; total: number } | null>(null);
+  const [printing, setPrinting] = useState<{ page: number; total: number; waiting?: boolean } | null>(null);
   const [settings, setSettings] = useState<PrintSettings | null>(null);
 
   useEffect(() => {
     void loadPrintSettings('document', { quality: 'best', content: 'text' }).then(setSettings);
     const subscription = addPrintProgressListener((progress) =>
-      setPrinting(progress.done ? null : { page: progress.page, total: progress.total })
+      setPrinting(progress.done ? null : { page: progress.page, total: progress.total, waiting: progress.waiting })
     );
     return () => subscription.remove();
   }, []);
@@ -103,13 +104,23 @@ export default function ConstructionScreen() {
 
   useEffect(() => {
     if (!source || !available) return;
+    let cancelled = false;
     thermalPrinter
       .getDocumentInfo(source.uri, page - 1)
       .then((next) => {
+        if (cancelled) return;
         setInfo(next);
         if (next.kind === 'pdf' && next.widthMm && next.widthMm > 400) setSheet('own');
       })
-      .catch((error: unknown) => showError('Could not open the plan', error, 'Try another file.'));
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        // Back to the pickers: this file can never finish "Reading…".
+        setSource(null);
+        showError('Could not open the plan', error, 'Try another file.');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [available, page, source]);
 
   useEffect(() => {
@@ -154,14 +165,22 @@ export default function ConstructionScreen() {
   }, [specKey, layout, sheetIndex, settings]);
 
   async function pickPdf() {
-    const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
-    if (result.canceled || !result.assets[0]) return;
-    choose({ uri: result.assets[0].uri, name: result.assets[0].name });
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
+      if (result.canceled || !result.assets[0]) return;
+      choose({ uri: result.assets[0].uri, name: result.assets[0].name });
+    } catch (error) {
+      showError('Could not open this file', error, 'Try another file.');
+    }
   }
 
   async function pickImage(camera: boolean) {
-    const photo = await pickPhoto(camera);
-    if (photo?.uri) choose({ uri: photo.uri, name: camera ? 'Site photo' : photo.title });
+    try {
+      const photo = await pickPhoto(camera);
+      if (photo?.uri) choose({ uri: photo.uri, name: camera ? 'Site photo' : photo.title });
+    } catch (error) {
+      showError(camera ? 'Could not open the camera' : 'Could not open this photo', error, 'Try again.');
+    }
   }
 
   function choose(next: Source) {
@@ -170,6 +189,9 @@ export default function ConstructionScreen() {
       return;
     }
     setSource(next);
+    // The last file's size and "As in PDF" do not belong to this one.
+    setInfo(null);
+    setSheet('A1');
     setPage(1);
     setRotate(false);
     setSheetIndex(0);
@@ -199,16 +221,16 @@ export default function ConstructionScreen() {
         orientation: rotate ? 'landscape' : 'portrait',
         createdAt: Date.now(),
         status: 'sent',
-      });
+        // It has printed: a history that cannot be written must not say it failed.
+      }).catch(() => undefined);
       Alert.alert(
         'Plan printed',
         mode === 'fit' ? 'Your plan is on one A4 sheet.' : `Lay out the ${total} sheets by their names (A1, A2…). Overlap each edge on the dashed line, then tape.`
       );
     } catch (error) {
-      showError('Could not print', error, 'Try again.');
-    } finally {
-      setPrinting(null);
+      if (!isPrintStopped(error)) showError('Could not print', error, 'Try again.');
     }
+    setPrinting(null);
   }
 
   const loading = Boolean(specKey) && loadedKey !== specKey;
@@ -225,13 +247,15 @@ export default function ConstructionScreen() {
       <PrimaryButton
         label={
           printing
-            ? printing.page > 0
+            ? printing.waiting
+              ? `Put in A4 sheet ${printing.page} of ${printing.total}`
+              : printing.page > 0
               ? `Printing sheet ${printing.page} of ${printing.total}…`
               : 'Getting ready…'
             : status.connected
               ? mode === 'fit'
                 ? 'Print on one A4'
-                : `Print ${sheets || ''} sheets`.replace('  ', ' ')
+                : `Print ${sheets || ''} ${sheets === 1 ? 'sheet' : 'sheets'}`.replace('  ', ' ')
               : 'Connect printer to print'
         }
         icon={status.connected ? 'print' : 'bluetooth'}
@@ -239,6 +263,7 @@ export default function ConstructionScreen() {
         disabled={!layout || Boolean(printing)}
         onPress={() => void printPlan()}
       />
+      {printing?.waiting ? <PrimaryButton label="Stop printing" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} /> : null}
     </>
   ) : undefined;
 

@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { QR_LEVELS, QUIET_OPTIONS, codeIssue, switchKind, symbologyOf } from '@/lib/canvas/code';
 import { PALETTE } from '@/lib/canvas/factory';
@@ -26,6 +26,7 @@ import type { El, ImageMode, QrLevel } from '@/lib/canvas/types';
 import { SYMBOLOGIES, sampleValue, type Symbology } from '@/lib/printables/barcodes';
 
 import { Field, IconBtn, NumberBox, Seg, Slider, Swatches } from './controls';
+import { QrWizard } from './QrWizard';
 import { SvgSections } from './SvgPanel';
 
 export type InspectorActions = {
@@ -47,6 +48,53 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3>{title}</h3>
       {children}
     </section>
+  );
+}
+
+/**
+ * The text box keeps what is typed itself and hands it to the design after a short pause, so a
+ * busy page is not re-laid out on every key press.
+ */
+function DraftText({ value, onCommit, boxRef }: { value: string; onCommit: (text: string) => void; boxRef: RefObject<HTMLTextAreaElement | null> }) {
+  const [draft, setDraft] = useState(value);
+  const [seen, setSeen] = useState(value);
+  const timer = useRef(0);
+  const pending = useRef<string | null>(null);
+  if (value !== seen) {
+    setSeen(value);
+    // Undo, redo or a change from elsewhere: show it, unless the person is mid-typing.
+    if (pending.current === null) setDraft(value);
+  }
+  const flush = () => {
+    window.clearTimeout(timer.current);
+    if (pending.current !== null) {
+      const text = pending.current;
+      pending.current = null;
+      onCommit(text);
+    }
+  };
+  const flushRef = useRef(flush);
+  useLayoutEffect(() => {
+    flushRef.current = flush;
+  });
+  // Whatever is still pending is kept when the panel closes or another element is picked.
+  useEffect(() => () => flushRef.current(), []);
+  return (
+    <textarea
+      ref={boxRef}
+      className="input cv-textarea"
+      rows={3}
+      value={draft}
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft(text);
+        pending.current = text;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(flush, 160);
+      }}
+      onBlur={flush}
+      aria-label="Text"
+    />
   );
 }
 
@@ -87,7 +135,7 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
         {el.type === 'text' ? (
           <>
             <Section title="Text">
-              <textarea ref={textBox} className="input cv-textarea" rows={3} value={el.text} onChange={(event) => patch({ text: event.target.value }, 'text')} aria-label="Text" />
+              <DraftText key={el.id} boxRef={textBox} value={el.text} onCommit={(text) => patch({ text }, 'text')} />
               <Field label="Font">
                 <div className="cv-fonts">
                   {FONTS.map((font) => (
@@ -223,6 +271,7 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
             ) : (
               <p className="cv-note">{el.kind === 'qr' ? 'A link, phone number, UPI id or any text.' : SYMBOLOGIES.find((option) => option.key === symbologyOf(el))?.hint}</p>
             )}
+            {el.kind === 'qr' ? <WizardToggle key={el.id} value={el.value} onValue={(value) => patch({ value })} /> : null}
             <Field label="Colour">
               <Swatches value={el.color} onPick={(color) => patch({ color })} colors={PALETTE.slice(0, 8)} />
             </Field>
@@ -300,5 +349,26 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
         </Section>
       </fieldset>
     </div>
+  );
+}
+
+function WizardToggle({ value, onValue }: { value: string; onValue: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>
+        QR wizard: UPI, WhatsApp, contact, Wi-Fi…
+      </button>
+    );
+  }
+  return (
+    <QrWizard
+      initial={value}
+      submitLabel="Update the code"
+      onDone={(next) => {
+        onValue(next);
+        setOpen(false);
+      }}
+    />
   );
 }

@@ -56,9 +56,8 @@ export default function StickersScreen() {
       setPhoto(await toDataUri(picked.uri, picked.mimeType));
     } catch (error) {
       showError('Could not add the photo', error, 'Try again.');
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   function print() {

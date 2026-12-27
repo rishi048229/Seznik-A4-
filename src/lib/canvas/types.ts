@@ -5,6 +5,8 @@
  */
 import type { Symbology } from '@/lib/printables/barcodes';
 
+import type { PageFurniture } from './furniture';
+
 export type FontKey = 'switzer' | 'roboto' | 'serif' | 'mono' | 'casual' | 'condensed';
 export type Align = 'left' | 'center' | 'right';
 export type ImageMode = 'color' | 'gray' | 'bw';
@@ -159,6 +161,8 @@ export type Doc = {
   createdBy?: DesignCreator;
   /** Official paper: the thermal-paper notice shows before it prints (lib/printer/thermal-notice.ts). */
   official?: boolean | string;
+  /** Header, footer and page numbers on every page (furniture.ts). */
+  furniture?: Partial<PageFurniture>;
   /** The template it came from, with its notice metadata. */
   template?: { id: string; audience?: readonly string[]; category?: string; tags?: readonly string[] };
 };

@@ -67,6 +67,7 @@ export function ProductCard({ product, width }: { product: StoreProduct; width?:
         </View>
         <AnimatedPressable
           accessibilityLabel={`Add ${product.name} to cart`}
+          hitSlop={6}
           onPress={() => addToCart(product.id, option.id)}
           style={styles.add}>
           <AppIcon name="add" size={18} color={Colors.light.white} accent={Colors.light.white} />

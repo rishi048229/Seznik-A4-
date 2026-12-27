@@ -2,8 +2,14 @@
  * Where a design goes on the A4 sheet. A page the size of the sheet fills it; smaller pages are
  * centred or repeated (business cards: 10 up); bigger ones are scaled to fit. Landscape designs
  * are turned a quarter on the sheet when that lets them print larger.
+ *
+ * - center: one copy, never larger than real size; a full-size page shrinks to fit inside the margins.
+ * - actual: one copy at exactly real size, centred; whatever falls past the sheet is cut.
+ * - repeat: as many copies as fit at real size (labels, cards).
+ * - copies: the sheet is split into `copies` equal parts (2 = halves, 4 = quarters), one copy each.
+ * - fit: one copy, as big as the sheet allows.
  */
-export type SheetMode = 'center' | 'repeat' | 'fit';
+export type SheetMode = 'center' | 'repeat' | 'fit' | 'actual' | 'copies';
 
 export type Cell = {
   /** Where the cell's top-left falls on the sheet, mm. */
@@ -25,6 +31,8 @@ export type LayoutOptions = {
   gap?: number;
   /** Allow a quarter turn when it helps. */
   turn?: boolean;
+  /** For 'copies': how many per sheet (2 or 4). */
+  copies?: number;
 };
 
 const SCALE_UP_CAP = 6;
@@ -36,6 +44,35 @@ function orientations(pw: number, ph: number, turn: boolean) {
 export function layoutOnSheet(pw: number, ph: number, options: LayoutOptions): SheetLayout {
   const { box, mode, gap = 4, turn = true } = options;
   const ors = orientations(pw, ph, turn);
+
+  if (mode === 'actual') {
+    const cw = pw;
+    const ch = ph;
+    return { cells: [{ x: (box.width - cw) / 2, y: (box.height - ch) / 2, w: cw, h: ch, scale: 1, turned: false }], scale: 1, turned: false, cols: 1, rows: 1 };
+  }
+
+  if (mode === 'copies') {
+    const n = options.copies && options.copies >= 4 ? 4 : 2;
+    const cols = n === 4 ? 2 : 1;
+    const rows = 2;
+    const slotW = (box.width - gap * (cols - 1)) / cols;
+    const slotH = (box.height - gap * (rows - 1)) / rows;
+    let best: { o: (typeof ors)[number]; scale: number } | null = null;
+    for (const o of ors) {
+      const scale = Math.min(1, slotW / o.w, slotH / o.h);
+      if (!best || scale > best.scale + 1e-6) best = { o, scale };
+    }
+    const { o, scale } = best as { o: (typeof ors)[number]; scale: number };
+    const cw = o.w * scale;
+    const ch = o.h * scale;
+    const cells: Cell[] = [];
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        cells.push({ x: c * (slotW + gap) + (slotW - cw) / 2, y: r * (slotH + gap) + (slotH - ch) / 2, w: cw, h: ch, scale, turned: o.turned });
+      }
+    }
+    return { cells, scale, turned: o.turned, cols, rows };
+  }
 
   if (mode === 'repeat') {
     let best: SheetLayout | null = null;

@@ -1,11 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Printer, Shuffle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Shuffle } from 'lucide-react';
 import { Navigate, useParams } from 'react-router';
 
 import { T, sheetHtml, type Values } from '@/lib/printables/sheet';
 import { defaultValues, findTool, toolDocTitle, type Field, type ToolDef, type ToolGroup } from '@/lib/tools/registry';
 import { A4Preview } from '~/components/A4Preview';
-import { ChoiceGrid, Group, PageHead, PrintBar, Segmented, TextField, Toggle } from '~/components/ui';
+import { ChoiceGrid, Group, JumpToPreview, PageHead, PrintBar, Segmented, TextField, Toggle } from '~/components/ui';
 import { loadToolValues, noteToolUsed, saveToolValues } from '~/lib/toolStore';
 import { Stepper } from '~/pages/kids/Stepper';
 
@@ -132,9 +132,7 @@ function ToolEditor({ tool }: { tool: ToolDef }) {
           </p>
         </div>
       </div>
-      <a href="#preview" className="btn btn-primary jump-preview">
-        <Printer size={18} /> Preview & print
-      </a>
+      <JumpToPreview />
     </>
   );
 }

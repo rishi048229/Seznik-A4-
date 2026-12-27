@@ -100,7 +100,7 @@ export function RepeatRows<T>({
 
 function Tool({ icon, label, onPress, disabled }: { icon: AppIconName; label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <AnimatedPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.tool, disabled && styles.disabled]}>
+    <AnimatedPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={{ top: 2, bottom: 2 }} style={[styles.tool, disabled && styles.disabled]}>
       <AppIcon name={icon} size={18} color={Colors.light.text} />
     </AnimatedPressable>
   );

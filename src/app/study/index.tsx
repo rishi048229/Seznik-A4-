@@ -10,6 +10,7 @@ export default function StudyScreen() {
       subtitle="Worksheets, exam papers, notes, planners and reference sheets, true to size on A4."
       tone="sky"
       sections={STUDY_SECTIONS}
+      templates={['Study']}
       tools={STUDY_TOOLS}
     />
   );

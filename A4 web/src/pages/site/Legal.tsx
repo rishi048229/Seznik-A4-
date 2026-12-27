@@ -118,7 +118,7 @@ export function Privacy() {
       <ul>
         <li>Synced data stays until you delete it or delete your account.</li>
         <li>Items you delete are removed from the cloud after a short period that lets your other devices catch up.</li>
-        <li>When you delete your account, your account and synced data are erased, normally within [7] days. Security records are kept for up to [90] days.</li>
+        <li>When you delete your account, your account and synced data are erased, normally within 7 days. Security records are kept for up to 90 days.</li>
       </ul>
 
       <h2>Your choices and rights</h2>
@@ -198,10 +198,10 @@ export function DeleteAccount() {
       <h2>Delete it yourself (fastest)</h2>
       <ol>
         <li>
-          <b>In the A4 Print app:</b> Me &gt; Storage &amp; sync &gt; Delete my account, then confirm twice.
+          <b>In the A4 Print app:</b> Me &gt; Storage &amp; sync &gt; Delete my account, then confirm with your password or a one-time code.
         </li>
         <li>
-          <b>On the website:</b> sign in, open <Link to="/account">Account</Link>, choose Delete my account and confirm.
+          <b>On the website:</b> sign in, open <Link to="/account">Account</Link>, choose Delete my account and confirm with your password or a one-time code.
         </li>
       </ol>
       <p>Before deleting, you can download a copy: &quot;Export my data&quot; in the app, &quot;Download my data&quot; on the website.</p>
@@ -215,8 +215,8 @@ export function DeleteAccount() {
       <h2>What is deleted, and when</h2>
       <ul>
         <li>Deleted at once: your sign-ins on every device stop working.</li>
-        <li>Deleted within [7] days: your account details, synced documents, designs, settings, recent prints, print jobs and photos.</li>
-        <li>Kept for up to [90] days, then deleted: security records (sign-in events with IP address), to prevent fraud and abuse.</li>
+        <li>Deleted within 7 days: your account details, synced documents, designs, settings, recent prints, print jobs and photos.</li>
+        <li>Kept for up to 90 days, then deleted: security records (sign-in events with IP address), to prevent fraud and abuse.</li>
         <li>Kept as the law requires: payment and invoice records for paid plans.</li>
         <li>Not touched: anything saved on your phone or in your browser. Remove it there (uninstall the app, or clear the site&apos;s data in your browser).</li>
       </ul>

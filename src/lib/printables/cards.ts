@@ -24,15 +24,18 @@ export type CardOccasionId =
 
 export type CardLanguage = 'en' | 'hi' | 'both';
 /** The look of the card. Every style works for every occasion and size. */
-export type CardStyle = 'classic' | 'royal' | 'modern' | 'minimal' | 'floral' | 'festive';
+export type CardStyle = 'classic' | 'royal' | 'modern' | 'minimal' | 'floral' | 'festive' | 'lace' | 'jharokha';
 
-export const CARD_STYLES: { id: CardStyle; label: string; hint: string }[] = [
+/** `premium` marks a Plus style: anyone can preview it, Plus and Business can choose it. */
+export const CARD_STYLES: { id: CardStyle; label: string; hint: string; premium?: boolean }[] = [
   { id: 'classic', label: 'Classic', hint: 'Double border' },
   { id: 'royal', label: 'Royal', hint: 'Ornate frame' },
   { id: 'modern', label: 'Modern', hint: 'Bold block' },
   { id: 'minimal', label: 'Minimal', hint: 'Thin & airy' },
   { id: 'floral', label: 'Floral', hint: 'Garland' },
   { id: 'festive', label: 'Festive', hint: 'Toran & mandala' },
+  { id: 'lace', label: 'Lace', hint: 'Scalloped edge', premium: true },
+  { id: 'jharokha', label: 'Jharokha', hint: 'Arched window', premium: true },
 ];
 
 export function isCardStyle(value: unknown): value is CardStyle {
@@ -630,6 +633,174 @@ function toran(w: number, h: number, c: number, y: number, sw: number) {
   return parts.join('');
 }
 
+/** A small flower of `count` petals around (cx, cy). */
+function blossom(cx: number, cy: number, r: number, sw: number, count = 8) {
+  const parts = [circle(cx, cy, r * 1.05, 'fill="#fff"')];
+  for (let deg = 0; deg < 360; deg += 360 / count) parts.push(path(petal(cx, cy, deg, r * 0.22, r * 0.78, r * 0.2), `${LINE} stroke-width="${n(sw)}"`));
+  parts.push(circle(cx, cy, r * 0.2, INK));
+  return parts.join('');
+}
+
+/** Lace: a scalloped edge with eyelets, a dotted and a plain rule inside, blossoms on the corners. Thin, so the text gets more room. */
+function laceFrame(w: number, h: number) {
+  const m = Math.min(w, h);
+  const inset = m * 0.035;
+  const sw = Math.max(0.28, m * 0.0045);
+  const target = m * 0.026;
+  const L = `${LINE} stroke-width="${n(sw)}"`;
+  const parts: string[] = [];
+  // One row of scallops from (x0, y0) along a side; `out` points away from the card's middle.
+  const side = (x0: number, y0: number, len: number, horizontal: boolean, out: 1 | -1) => {
+    const count = Math.max(3, Math.round(len / (target * 2)));
+    const r = len / count / 2;
+    const arcs: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const a = i * 2 * r;
+      const [sx, sy] = horizontal ? [x0 + a, y0] : [x0, y0 + a];
+      const [ex, ey] = horizontal ? [sx + 2 * r, sy] : [sx, sy + 2 * r];
+      const sweep = horizontal ? (out === -1 ? 1 : 0) : out === -1 ? 0 : 1;
+      arcs.push(`M${n(sx)} ${n(sy)}A${n(r)} ${n(r)} 0 0 ${sweep} ${n(ex)} ${n(ey)}`);
+      const [cx, cy] = horizontal ? [sx + r, sy + out * r * 0.42] : [sx + out * r * 0.42, sy + r];
+      parts.push(circle(cx, cy, r * 0.28, L));
+    }
+    parts.push(path(arcs.join(''), L));
+  };
+  const b = inset + target;
+  side(b, b, w - 2 * b, true, -1);
+  side(b, h - b, w - 2 * b, true, 1);
+  side(b, b, h - 2 * b, false, -1);
+  side(w - b, b, h - 2 * b, false, 1);
+  const rect = (at: number, attrs: string) => `<rect x="${n(at)}" y="${n(at)}" width="${n(w - 2 * at)}" height="${n(h - 2 * at)}" ${attrs}/>`;
+  parts.push(rect(b, L));
+  parts.push(rect(b + m * 0.014, `${LINE} stroke-width="${n(sw * 2)}" stroke-dasharray="0.01 ${n(sw * 4)}"`));
+  parts.push(rect(b + m * 0.026, L));
+  const br = m * 0.045;
+  for (const [x, y] of [
+    [b, b],
+    [w - b, b],
+    [b, h - b],
+    [w - b, h - b],
+  ]) {
+    parts.push(blossom(x, y, br, sw));
+  }
+  return svgWrap(w, h, parts.join(''));
+}
+
+/** Where the jharokha arch sits, and the room it leaves for the text. */
+function jharokhaGeometry(w: number, h: number) {
+  const m = Math.min(w, h);
+  const i2 = m * 0.035 + m * 0.018;
+  const gap = m * 0.025;
+  const pillar = m * 0.055;
+  const xl = i2 + gap + pillar;
+  const half = w / 2 - xl;
+  // Wide panels get a lower arch so the text keeps its room.
+  const wide = w > h * 1.2;
+  const rise = wide ? h * 0.22 : Math.min(h * 0.3, half * 0.75);
+  const apex = i2 + gap * 1.6;
+  const spring = apex + rise;
+  const base = h - i2 - gap;
+  return {
+    m, i2, gap, pillar, xl, rise, apex, spring, base, wide,
+    side: xl + pillar * 0.35,
+    top: apex + rise * (wide ? 0.16 : 0.25),
+    bottom: h - base + gap * (wide ? 0.4 : 1.2),
+  };
+}
+
+/** Jharokha: a cusped Mughal arch on two pillars, blossoms in the spandrels and a hanging bell. */
+function jharokhaFrame(w: number, h: number) {
+  const g = jharokhaGeometry(w, h);
+  const { m, i2, gap, pillar, xl, rise, apex, spring, base, wide } = g;
+  const sw = Math.max(0.3, m * 0.0055);
+  const L = (k = 1) => `${LINE} stroke-width="${n(sw * k)}"`;
+  const xr = w - xl;
+  const cx = w / 2;
+  // The left half of the arch is one cubic curve from the spring up to the pointed apex; the right half mirrors it.
+  const curve = (inset: number) => {
+    const x0 = xl + inset;
+    const top = apex + inset * 1.4;
+    const r = spring - top;
+    const span = cx - x0;
+    return [
+      [x0, spring],
+      [x0, spring - r * 0.72],
+      [cx - span * 0.36, top + r * 0.1],
+      [cx, top],
+    ] as const;
+  };
+  const at = (c: ReturnType<typeof curve>, t: number) => {
+    const u = 1 - t;
+    const k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    return [c.reduce((sum, p, i) => sum + p[0] * k[i], 0), c.reduce((sum, p, i) => sum + p[1] * k[i], 0)] as const;
+  };
+  const archPath = (inset: number, bottomY: number) => {
+    const [p0, p1, p2, p3] = curve(inset);
+    const m2 = (x: number) => n(w - x);
+    return `M${n(p0[0])} ${n(bottomY)}V${n(p0[1])}C${n(p1[0])} ${n(p1[1])} ${n(p2[0])} ${n(p2[1])} ${n(p3[0])} ${n(p3[1])}C${m2(p2[0])} ${n(p2[1])} ${m2(p1[0])} ${n(p1[1])} ${m2(p0[0])} ${n(p0[1])}V${n(bottomY)}`;
+  };
+  const d = m * 0.016;
+  const parts = [
+    `<rect x="${n(m * 0.035)}" y="${n(m * 0.035)}" width="${n(w - m * 0.07)}" height="${n(h - m * 0.07)}" ${L(2.2)}/>`,
+    `<rect x="${n(i2)}" y="${n(i2)}" width="${n(w - 2 * i2)}" height="${n(h - 2 * i2)}" ${L()}/>`,
+    path(archPath(0, base), L(1.8)),
+    path(archPath(d, base - d * 0.6), L(0.8)),
+  ];
+  // Cusps: small lobes hanging inside the inner arch, evenly spaced along it.
+  const inner = curve(d);
+  const samples = Array.from({ length: 41 }, (_, i) => at(inner, i / 40));
+  const lengths = samples.map((p, i) => (i ? Math.hypot(p[0] - samples[i - 1][0], p[1] - samples[i - 1][1]) : 0));
+  const total = lengths.reduce((sum, v) => sum + v, 0);
+  const lobes = Math.max(4, Math.round((total * 0.8) / (m * 0.045)));
+  const pts: (readonly [number, number])[] = [];
+  for (let j = 0, run = 0, i = 0; j <= lobes; j += 1) {
+    const want = total * 0.2 + (total * 0.8 * j) / lobes;
+    while (i < samples.length - 1 && run + lengths[i + 1] < want) run += lengths[++i];
+    const t = i < samples.length - 1 ? (want - run) / (lengths[i + 1] || 1) : 0;
+    const [x0, y0] = samples[i];
+    const [x1, y1] = samples[Math.min(i + 1, samples.length - 1)];
+    pts.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]);
+  }
+  for (const left of [true, false]) {
+    const segs = pts.slice(1).map(([x, y], i) => {
+      const [px, py] = pts[i];
+      const rr = Math.hypot(x - px, y - py) * 0.6;
+      const [ax, bx] = left ? [px, x] : [w - px, w - x];
+      return `M${n(ax)} ${n(py)}A${n(rr)} ${n(rr)} 0 0 ${left ? 0 : 1} ${n(bx)} ${n(y)}`;
+    });
+    parts.push(path(segs.join(''), L(0.8)));
+  }
+  // Pillars: an outer line, a chain of diamonds, a capital and a plinth.
+  for (const [x0, x1] of [
+    [i2 + gap, xl],
+    [xr, w - i2 - gap],
+  ]) {
+    const mid = (x0 + x1) / 2;
+    parts.push(path(`M${n(x0)} ${n(spring)}V${n(base)}`, L()));
+    parts.push(`<rect x="${n(x0 - pillar * 0.25)}" y="${n(spring - pillar * 0.35)}" width="${n(x1 - x0 + pillar * 0.5)}" height="${n(pillar * 0.35)}" fill="#000"/>`);
+    parts.push(`<rect x="${n(x0 - pillar * 0.25)}" y="${n(base - pillar * 0.45)}" width="${n(x1 - x0 + pillar * 0.5)}" height="${n(pillar * 0.45)}" ${L()}/>`);
+    const step = pillar * 0.9;
+    for (let y = spring + step; y < base - pillar * 0.7; y += step) {
+      const s = pillar * 0.22;
+      parts.push(path(`M${n(mid)} ${n(y - s)}L${n(mid + s)} ${n(y)}L${n(mid)} ${n(y + s)}L${n(mid - s)} ${n(y)}Z`, INK));
+    }
+  }
+  parts.push(path(`M${n(i2 + gap)} ${n(base)}H${n(w - i2 - gap)}`, L(1.4)));
+  // Spandrels: a blossom above each pillar.
+  const sx = i2 + gap + pillar / 2;
+  const sy = (i2 + spring - pillar * 0.35) / 2;
+  const bloom = Math.min(pillar * 0.62, (spring - i2) * 0.24);
+  parts.push(blossom(sx, sy, bloom, sw * 0.8), blossom(w - sx, sy, bloom, sw * 0.8));
+  // A finial above the apex and, when there is room, a bell hanging below it.
+  parts.push(path(petal(cx, apex - sw, -90, 0, apex - i2 - sw, (apex - i2) * 0.28), INK));
+  if (wide) return svgWrap(w, h, parts.join(''));
+  const bell = Math.min(rise * 0.1, m * 0.03);
+  parts.push(path(`M${n(cx)} ${n(apex + d)}V${n(apex + d + bell * 1.6)}`, L(0.7)));
+  parts.push(path(`M${n(cx - bell * 0.6)} ${n(apex + d + bell * 2.6)}Q${n(cx - bell * 0.6)} ${n(apex + d + bell * 1.5)} ${n(cx)} ${n(apex + d + bell * 1.5)}Q${n(cx + bell * 0.6)} ${n(apex + d + bell * 1.5)} ${n(cx + bell * 0.6)} ${n(apex + d + bell * 2.6)}Z`, INK));
+  parts.push(circle(cx, apex + d + bell * 2.9, bell * 0.18, INK));
+  return svgWrap(w, h, parts.join(''));
+}
+
 function styleFrame(style: CardStyle, corner: Corner, w: number, h: number) {
   const c = cornerSize(w, h);
   const m = Math.min(w, h);
@@ -646,6 +817,10 @@ function styleFrame(style: CardStyle, corner: Corner, w: number, h: number) {
       return frameSvg('floral', w, h, garland(w, h, c, i2, sw));
     case 'festive':
       return frameSvg('mandala', w, h, toran(w, h, c, i2, sw));
+    case 'lace':
+      return laceFrame(w, h);
+    case 'jharokha':
+      return jharokhaFrame(w, h);
     default:
       return frameSvg(corner, w, h);
   }
@@ -679,6 +854,28 @@ function dividerBlock(style: CardStyle, w: number, scale: number) {
         const x = mid + i * hgt * 0.9;
         parts.push(i === 0 ? path(star(x, y, hgt * 0.45, 8, 0.5), INK) : circle(x, y, hgt * (0.16 - Math.abs(i) * 0.025), INK));
       }
+      body = parts.join('');
+      break;
+    }
+    case 'lace': {
+      const parts = [circle(mid, y, hgt * 0.16, INK)];
+      for (let i = 1; i <= 4; i += 1) {
+        const r = hgt * 0.22;
+        for (const dir of [-1, 1]) {
+          const x = mid + dir * (hgt * 0.2 + (i - 1) * r * 2);
+          parts.push(path(`M${n(x)} ${n(y)}A${n(r)} ${n(r)} 0 0 ${dir === 1 ? 0 : 1} ${n(x + dir * r * 2)} ${n(y)}`, L));
+          parts.push(circle(x + dir * r, y - r * 0.4, r * 0.22, INK));
+        }
+      }
+      parts.push(path(`M${n(mid - hgt * 2.4)} ${n(y)}H${n(mid - hgt * 3.6)}M${n(mid + hgt * 2.4)} ${n(y)}H${n(mid + hgt * 3.6)}`, L));
+      body = parts.join('');
+      break;
+    }
+    case 'jharokha': {
+      const parts = [path(`M${n(width * 0.1)} ${n(y)}H${n(mid - hgt * 1.3)}M${n(mid + hgt * 1.3)} ${n(y)}H${n(width * 0.9)}`, L)];
+      parts.push(path(petal(mid, y + hgt * 0.42, -90, 0, hgt * 0.85, hgt * 0.24), INK));
+      parts.push(path(petal(mid - hgt * 0.2, y + hgt * 0.36, -150, 0, hgt * 0.6, hgt * 0.16), L), path(petal(mid + hgt * 0.2, y + hgt * 0.36, -30, 0, hgt * 0.6, hgt * 0.16), L));
+      for (const dir of [-1, 1]) parts.push(circle(mid + dir * hgt * 1.7, y, hgt * 0.12, INK), circle(width / 2 + dir * width * 0.4, y, hgt * 0.1, INK));
       body = parts.join('');
       break;
     }
@@ -990,7 +1187,12 @@ function pictureBlock(ctx: Ctx, size: number) {
 function panel(ctx: Ctx, w: number, h: number, part: PanelPart) {
   const style = ctx.input.style ?? 'classic';
   const scale = Math.min(w / 194, h / 140.5) * (part === 'full' && h > 200 ? 1.15 : 1);
-  const s = Math.max(0.6, scale);
+  // Text under the jharokha arch runs a little smaller to clear the arch and pillars; the thin
+  // lace edge leaves a fixed margin, and wide lace panels run their serif type a little smaller.
+  const arch = style === 'jharokha' ? jharokhaGeometry(w, h) : null;
+  const wide = w > h * 1.2;
+  const lace = style === 'lace' ? Math.min(w, h) * 0.105 : 0;
+  const s = Math.max(0.6, scale) * (arch ? (arch.wide ? 0.86 : 0.93) : lace && wide ? 0.88 : 1);
   // Styles without corner art need less room around the text.
   const c = style === 'modern' || style === 'minimal' ? 0 : style === 'royal' ? Math.min(Math.min(w, h) * 0.22, 32) * 0.9 : cornerSize(w, h);
   const pad = Math.min(w, h) * (style === 'minimal' ? 0.13 : 0.1);
@@ -1018,10 +1220,13 @@ function panel(ctx: Ctx, w: number, h: number, part: PanelPart) {
     blocks.push(detailsBlock(ctx, small * (busy && !tall ? 0.9 : 1)));
     blocks.push(fromBlock(ctx, small));
   }
-  const side = n(Math.max(pad, c * 0.55));
+  // The jharokha arch sets its own room: under the arch and between the pillars.
+  const side = n(arch ? arch.side : lace || Math.max(pad, c * 0.55));
   const left = style === 'modern' ? n(modernBand(w, h) + pad * 0.9) : side;
-  const vertical = n(Math.max(pad, c * (style === 'floral' || style === 'festive' ? 0.5 : 0.42)));
-  const inner = `padding:${vertical}mm ${side}mm ${vertical}mm ${left}mm;gap:${n((style === 'minimal' ? 3.4 : 2.6) * s)}mm`;
+  const vertical = n(lace || Math.max(pad, c * (style === 'floral' || style === 'festive' ? 0.5 : 0.42)));
+  const top = arch ? n(arch.top) : vertical;
+  const bottom = arch ? n(arch.bottom) : vertical;
+  const inner = `padding:${top}mm ${side}mm ${bottom}mm ${left}mm;gap:${n((style === 'minimal' ? 3.4 : 2.6) * s)}mm`;
   return `<div class="panel s-${style}" style="width:${n(w)}mm;height:${n(h)}mm">${styleFrame(style, ctx.occasion.corner, w, h)}<div class="inner" style="${inner}">${blocks.filter(Boolean).join('')}</div></div>`;
 }
 
@@ -1087,6 +1292,16 @@ const CSS = `
   .s-minimal .details th { border-right-width: 0.25mm; font-weight: 500; }
   /* Floral and festive keep the classic type, slightly rounder. */
   .s-floral .heading.en { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+  /* Lace: italic serif heading, like a lettered doily. */
+  .s-lace .heading.en { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 700; }
+  .s-lace .heading.second { font-style: normal; letter-spacing: 0.06em; }
+  .s-lace .photo { border-radius: 50%; }
+  .s-lace .photo img { border-radius: 50%; }
+  /* Jharokha: upright serif capitals under the arch. */
+  .s-jharokha .heading.en, .s-jharokha .names.en, .s-jharokha .from b.en { font-family: Georgia, "Times New Roman", serif; font-weight: 700; }
+  .s-jharokha .heading.second { letter-spacing: 0.16em; }
+  .s-jharokha .photo { border-radius: 50% 50% 2mm 2mm / 32% 32% 2mm 2mm; }
+  .s-jharokha .photo img { border-radius: 50% 50% 1mm 1mm / 32% 32% 1mm 1mm; }
 `;
 
 function ctxFor(input: CardInput): Ctx {

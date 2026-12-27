@@ -117,7 +117,29 @@ export function TemplatePreview({ tpl, locked, onClose, onUse }: { tpl: CanvasTe
   );
 }
 
-export function UpgradePanel({ tpl, signedIn, checking, note, onClose, onCheck }: { tpl: CanvasTemplate; signedIn: boolean; checking: boolean; note: string; onClose: () => void; onCheck: () => void }) {
+/**
+ * `tpl` is a canvas template or any premium design (only its name and id are used); `next` is where
+ * signing in returns to (a canvas template's preview by default); `noun` names what it is.
+ */
+export function UpgradePanel({
+  tpl,
+  signedIn,
+  checking,
+  note,
+  onClose,
+  onCheck,
+  noun = 'template',
+  next,
+}: {
+  tpl: { id: string; label: string };
+  signedIn: boolean;
+  checking: boolean;
+  note: string;
+  onClose: () => void;
+  onCheck: () => void;
+  noun?: string;
+  next?: string;
+}) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -125,12 +147,16 @@ export function UpgradePanel({ tpl, signedIn, checking, note, onClose, onCheck }
   }, [onClose]);
   return createPortal(
     <div className="tu-scrim" onClick={onClose}>
-      <div className="tu" role="dialog" aria-modal="true" aria-label="Premium template" onClick={(event) => event.stopPropagation()}>
+      <div className="tu" role="dialog" aria-modal="true" aria-label={`Premium ${noun}`} onClick={(event) => event.stopPropagation()}>
         <span className="tu-badge">
           <Star size={12} fill="currentColor" /> SEZNIK PLUS
         </span>
-        <h2>“{tpl.label}” is a premium template</h2>
-        <p>You can preview every template for free. Premium templates open on the Plus and Business plans.</p>
+        <h2>
+          “{tpl.label}” is a premium {noun}
+        </h2>
+        <p>
+          You can preview every {noun} for free. Premium {noun}s open on the Plus and Business plans.
+        </p>
         <ul>
           {PREMIUM_PERKS.map((perk) => (
             <li key={perk}>
@@ -155,7 +181,7 @@ export function UpgradePanel({ tpl, signedIn, checking, note, onClose, onCheck }
           <>
             <p className="tu-fine">Sign in with your Seznik account so we can see your plan.</p>
             <div className="tu-row">
-              <Link className="btn btn-primary" to={`/auth?next=${encodeURIComponent(`/canvas?preview=${tpl.id}`)}`}>
+              <Link className="btn btn-primary" to={`/auth?next=${encodeURIComponent(next ?? `/canvas?preview=${tpl.id}`)}`}>
                 <LogIn size={16} /> Sign in
               </Link>
               <button type="button" className="btn btn-ghost" onClick={onClose}>

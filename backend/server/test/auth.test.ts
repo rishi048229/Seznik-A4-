@@ -143,7 +143,8 @@ describe('sessions', () => {
     expect(r1.status).toBe(200);
     expect(r1.json.refreshToken).not.toBe(s.refreshToken);
     expect((await h.req('GET', '/v1/me', undefined, r1.json.accessToken)).status).toBe(200);
-    // the first token again: theft signal
+    // the first token again, after the one-minute grace for a lost response (see audit-fixes.test.ts): theft signal
+    h.kit.clock.advance(61_000);
     const reuse = await h.req('POST', '/v1/auth/refresh', { refreshToken: s.refreshToken, deviceId: 'dev_rot' });
     expect(reuse.status).toBe(401);
     // the newest token of that family is dead too
@@ -279,7 +280,8 @@ describe('phone OTP', () => {
     const ok = await h.req('POST', '/v1/auth/phone/verify', { phone: '9876543210', code, ...device });
     expect(ok.status).toBe(200);
     expect(ok.json.user.phone).toBe('+919876543210');
-    // second login is the same user
+    // second login is the same user (after the one-code-a-minute cooldown)
+    h.kit.clock.advance(61_000);
     await h.req('POST', '/v1/auth/phone/start', { phone: '+919876543210' });
     const code2 = await h.lastCode('+919876543210');
     const again = await h.req('POST', '/v1/auth/phone/verify', { phone: '+919876543210', code: code2, ...device });

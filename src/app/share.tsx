@@ -18,6 +18,7 @@ import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
 import { fileToPreview } from '@/lib/documents/convert';
 import { pickDocument } from '@/lib/documents/pick';
+import { handOff } from '@/lib/hand-off';
 import { openPreview } from '@/lib/open-preview';
 import { toDataUri } from '@/lib/printables/image-data';
 import { clearInbox, getInbox, pullShared, subscribeInbox } from '@/lib/share-inbox';
@@ -42,10 +43,19 @@ function fromWhatsApp(source: string | null) {
   return Boolean(source && source.includes('whatsapp'));
 }
 
+/** The most photos one shared print job embeds (more would make a very large print document). */
+const MAX_PHOTOS = 40;
+
 /** Several photos on A4 pages: 1, 2 or 4 to a page, each fitted without cropping. */
 async function photosHtml(files: SharedFile[], perPage: PerPage) {
   const per = Number(perPage);
-  const cells = await Promise.all(files.map(async (file) => `<div class="cell"><img src="${await toDataUri(file.uri, file.mimeType)}" alt="" /></div>`));
+  // One at a time and scaled to the cell (1 per page ≈ full A4, 4 per page ≈ a quarter), so many
+  // shared photos never sit in memory at full size together.
+  const maxPx = per === 1 ? 1700 : per === 2 ? 1400 : 1000;
+  const cells: string[] = [];
+  for (const file of files.slice(0, MAX_PHOTOS)) {
+    cells.push(`<div class="cell"><img src="${await toDataUri(file.uri, file.mimeType, maxPx)}" alt="" /></div>`);
+  }
   const pages: string[] = [];
   for (let i = 0; i < cells.length; i += per) pages.push(`<div class="page p${per}">${cells.slice(i, i + per).join('')}</div>`);
   return wrapPrintHtml(
@@ -75,6 +85,8 @@ export default function ShareScreen() {
   const files = payload?.files ?? [];
   const images = files.filter(isImage);
   const others = files.filter((file) => !isImage(file));
+  /** How many of the photos one job really prints. */
+  const photoCount = Math.min(images.length, MAX_PHOTOS);
 
   async function run(key: string, task: () => Promise<void>) {
     if (busy) return;
@@ -83,9 +95,8 @@ export default function ShareScreen() {
       await task();
     } catch (error) {
       showError('Could not open it', error, 'Try again.');
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   function printFile(file: SharedFile) {
@@ -102,9 +113,9 @@ export default function ShareScreen() {
     }
     void run('photos', async () => {
       openPreview({
-        title: `${images.length} photos`,
+        title: `${photoCount} photos`,
         kind: 'image',
-        pageCount: Math.ceil(images.length / Number(perPage)),
+        pageCount: Math.ceil(photoCount / Number(perPage)),
         html: await photosHtml(images, perPage),
         preset: { content: 'photo' },
       });
@@ -124,13 +135,13 @@ export default function ShareScreen() {
   }
 
   function readText(file: SharedFile) {
-    router.push(`/extract?uri=${encodeURIComponent(file.uri)}&name=${encodeURIComponent(file.name)}&kind=${isPdf(file) ? 'pdf' : 'image'}` as Href);
+    router.push(`/extract?uri=${handOff(file.uri)}&name=${encodeURIComponent(file.name)}&kind=${isPdf(file) ? 'pdf' : 'image'}` as Href);
   }
 
   const footer =
     images.length > 0 ? (
       <PrimaryButton
-        label={busy === 'photos' ? 'Preparing…' : images.length === 1 ? 'Print photo' : `Print ${images.length} photos`}
+        label={busy === 'photos' ? 'Preparing…' : images.length === 1 ? 'Print photo' : `Print ${photoCount} photos`}
         icon="print"
         disabled={Boolean(busy)}
         onPress={printPhotos}
@@ -164,6 +175,11 @@ export default function ShareScreen() {
                   </View>
                 ) : null}
               </View>
+              {images.length > MAX_PHOTOS ? (
+                <ThemedText type="caption" themeColor="textSecondary">
+                  You shared {images.length} photos. One print takes the first {MAX_PHOTOS}; share the rest again after it.
+                </ThemedText>
+              ) : null}
               {images.length > 1 ? (
                 <SettingGroup title="Photos on each page">
                   <Segmented
@@ -178,7 +194,7 @@ export default function ShareScreen() {
                 </SettingGroup>
               ) : (
                 <View style={styles.actions}>
-                  <SmallAction icon="person" label="Passport photo" onPress={() => router.push(`/id-photos?uri=${encodeURIComponent(images[0].uri)}` as Href)} />
+                  <SmallAction icon="person" label="Passport photo" onPress={() => router.push(`/id-photos?uri=${handOff(images[0].uri)}` as Href)} />
                   <SmallAction icon="text" label="Read text" onPress={() => readText(images[0])} />
                   <SmallAction
                     icon="contrast"
@@ -228,7 +244,7 @@ export default function ShareScreen() {
             </ThemedText>
           ) : null}
 
-          <PrimaryButton label="Done" icon="checkmark" variant="ghost" onPress={() => { clearInbox(); router.back(); }} />
+          <PrimaryButton label="Done" icon="checkmark" variant="ghost" onPress={() => { clearInbox(); if (router.canGoBack()) router.back(); else router.replace('/'); }} />
         </Animated.View>
       ) : null}
     </Screen>

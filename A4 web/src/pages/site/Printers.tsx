@@ -17,7 +17,6 @@ const PRINTERS = STORE_PRODUCTS.filter((item) => item.category === 'printers');
 const FAMILIES = [
   { name: 'A4 Lite (A80)', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
   { name: 'A4 HD (TEJ / Y50)', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
-  { name: 'Label printers (TSPL)', paper: '100 mm labels', dots: 8, resolution: '8 dots/mm', link: 'Bluetooth' },
 ];
 
 function PrinterCard({ product, index }: { product: StoreProduct; index: number }) {
@@ -217,7 +216,7 @@ export function Printers() {
                 <StoreArt kind="sheets" size={120} />
                 <div>
                   <h3 className="h-card">Thermal A4 sheets</h3>
-                  <p className="muted">Everyday sheets, long-life paper for records, fan-fold stacks, sticker sheets and tattoo stencil paper.</p>
+                  <p className="muted">Everyday sheets, long-life paper for records, fan-fold stacks and tattoo stencil paper.</p>
                   <span className="site-link pr-paper-go">
                     Shop A4 paper <ArrowRight size={16} aria-hidden />
                   </span>
@@ -228,8 +227,8 @@ export function Printers() {
               <Link to="/store?cat=rolls" className="panel panel-hover pr-paper">
                 <StoreArt kind="roll-pack" size={120} />
                 <div>
-                  <h3 className="h-card">Rolls and labels</h3>
-                  <p className="muted">57 mm and 80 mm billing rolls for receipt printers, and label rolls for label printers.</p>
+                  <h3 className="h-card">Paper rolls</h3>
+                  <p className="muted">Rolls for long pages, and 57 mm and 80 mm billing rolls for receipt printers.</p>
                   <span className="site-link pr-paper-go">
                     Shop rolls <ArrowRight size={16} aria-hidden />
                   </span>

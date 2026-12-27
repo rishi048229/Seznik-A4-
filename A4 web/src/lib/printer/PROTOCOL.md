@@ -90,6 +90,8 @@ All entries are [run], taken from the SDK's own `getData`.
 | Forward to the tear bar | `1F 11 50` | |
 | Find the next gap or mark | `1D 0C` | |
 | Feed n dots | `1B 4A nn` | The SDK truncates n to one byte (300 → `2C`), so the app's "long" 320-dot feed really feeds 64. **The web driver splits feeds into ≤255-dot steps.** |
+| Find the sheet edge (`LEARN_LABEL`) | `1F 30 60` | Sent by **Calibrate > Find the sheet edge**, as enable, paper type gap, this, disable. Bytes decoded from the SDK; what the printer does with them is **not tested on hardware**. Silence counts as sent |
+| `CALIBRATION` | `1F 30 52` | Bytes decoded from the SDK, effect undocumented, **not tested on hardware**. The web driver never sends it |
 | Self test | `10 FF F4` | |
 | Battery / version / serial / name | `10 FF 50 F1` / `10 FF 20 F1` / `10 FF 20 F2` / `10 FF 20 F0` | |
 | Density read / auto-off read / auto-off set | `10 FF 11` / `10 FF 13` / `10 FF 12 hh ll` | |
@@ -110,6 +112,21 @@ All entries are [run], taken from the SDK's own `getData`.
 3. Wait for "page done": continuous paper sends `AA`, or a 3-byte reply ending in `AA`. Gap, black-mark and
    tattoo paper send `OK` (`4F 4B`). The timeout is `max(rows × 30 ms, 10 s)`. On the last copy, the app
    accepts any reply as done.
+
+### Paper roll and A4 sheets (web driver)
+
+The rules for placing a page are shared with the phone app: `src/lib/printer/paper.ts`. None of this section has been
+tested on hardware.
+
+- **Roll** = continuous paper. The page is 297 mm, as long as what is printed, or a set length. At the default settings the
+  bytes are the same as before the choice existed.
+- **A4 sheets** = gap paper. A page is at most 293 mm, so it ends before the sheet does. Back off (`1F 11 51`) once before
+  the first page of the job, find the edge (`1D 0C`) after every page, forward (`1F 11 50`) only after the last one
+  (`copyIndex` / `copies` count every page of the job).
+- **Loose sheets.** Out of paper in the status before a page means the next sheet is not in yet: the driver asks for it,
+  reads the status about once a second for up to 3 minutes, waits 1.5 s after paper is seen, and backs off again before
+  that page. While a page prints, `FF 01` means the end of the sheet has passed the sensor [inferred]: if no `OK` comes
+  within 8 s, the page counts as printed. Cover open and overheated still stop the job.
 
 ## Command set: TSPL label printers [run]
 
@@ -158,7 +175,7 @@ TSPL printers send no status and no "done" (the Status command is `1B 68`). The 
 
   Printing continues on ready, printing and low battery.
 - Unprompted `FF 01` / `FF 02` / `FF 03` / `FF 04` = no paper / cover open / overheated / low voltage. This comes from vendor demo comments.
-  [inferred] The web driver stops a page on the first three.
+  [inferred] The web driver stops a page on the first three (on A4 sheets, `FF 01` is the end of the sheet instead).
 
 ## What the browser can reach
 

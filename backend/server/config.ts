@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 export type Env = Record<string, string | undefined>;
 
 export interface Config {
@@ -5,6 +7,8 @@ export interface Config {
   host: string;
   port: number;
   databaseUrl?: string; // pooled (PgBouncer) connection: the API
+  /** Connections this process keeps to the pooled database (Neon's pooler takes thousands). */
+  dbPoolMax: number;
   databaseUrlDirect?: string; // direct connection: migrations, LISTEN/NOTIFY, the worker's advisory locks
   jwtKeys: { kid: string; secret: string }[]; // first key signs, all keys verify (rotation)
   otpPepper: string;
@@ -14,6 +18,8 @@ export interface Config {
   /** SMTP instead of Resend (Gmail / Google Workspace / any provider). Used when SMTP_HOST is set. */
   smtp?: { host: string; port: number; secure: boolean; user?: string; pass?: string };
   emailFrom: string;
+  /** Which mail service sends: 'smtp' when SMTP_HOST is set, else 'resend'. EMAIL_PROVIDER=resend|smtp overrides. */
+  emailProvider: 'smtp' | 'resend';
   /** Optional Reply-To for transactional mail (e.g. your support inbox). */
   emailReplyTo?: string;
   /** Email the account owner when a new device signs in (default: on in production). */
@@ -28,6 +34,23 @@ export interface Config {
   websiteUrl: string;
   /** Number of proxies in front of the app whose X-Forwarded-For entry is trusted (0 = none). */
   trustProxy: number;
+  /**
+   * The header the hosting platform puts the real client IP in (read only when trustProxy > 0). Default in
+   * production behind a proxy: `do-connecting-ip` (DigitalOcean App Platform). CLIENT_IP_HEADER=none turns it off.
+   */
+  clientIpHeader?: string;
+  /** Phone sign-in codes: global SMS budgets (all numbers together) and per-number / per-IP caps. */
+  sms: { dailyBudget: number; hourlyBudget: number; perNumberDaily: number; perNumberCooldownSec: number; perIpDaily: number };
+  /** Sign-in / reset emails: global daily budget (Gmail SMTP caps a day's recipients). 0 = no budget. */
+  emailDailyBudget: number;
+  /** Optional https webhook (Slack / Discord / any JSON receiver) that gets operational alerts. Never carries user data. */
+  alertWebhookUrl?: string;
+  /**
+   * How long an authenticated user (plan, token version) is reused without asking the database again, per API
+   * instance. Sign-out-everywhere, password changes and account deletion clear it at once on this instance.
+   * Default 15 s (0 in tests).
+   */
+  authCacheMs: number;
   hubMode: 'memory' | 'pg';
   devAuth: boolean;
   accountDeleteGraceHours: number;
@@ -77,9 +100,11 @@ export function loadConfig(env: Env = process.env): Config {
     host: env.HOST || (prod ? '0.0.0.0' : '127.0.0.1'),
     port: int(env.PORT, 8080),
     databaseUrl: env.DATABASE_URL || undefined,
+    dbPoolMax: Math.max(2, Math.min(100, int(env.DB_POOL_MAX, 20))),
     databaseUrlDirect: env.DATABASE_URL_DIRECT || env.DATABASE_URL || undefined,
     jwtKeys,
-    otpPepper: env.OTP_PEPPER || jwtKeys[0]?.secret || '',
+    // Its own secret when set; otherwise derived, so the key that signs sessions is never used directly for codes.
+    otpPepper: env.OTP_PEPPER || (jwtKeys[0] ? createHmac('sha256', jwtKeys[0].secret).update('seznik-otp-pepper').digest('hex') : ''),
     spaces,
     googleClientIds: list(env.GOOGLE_CLIENT_IDS || env.GOOGLE_CLIENT_ID),
     resendApiKey: env.RESEND_API_KEY || undefined,
@@ -93,16 +118,29 @@ export function loadConfig(env: Env = process.env): Config {
         }
       : undefined,
     emailFrom: env.EMAIL_FROM || 'Seznik A4 <no-reply@example.com>',
+    emailProvider: env.EMAIL_PROVIDER === 'resend' ? 'resend' : env.EMAIL_PROVIDER === 'smtp' ? 'smtp' : env.SMTP_HOST ? 'smtp' : 'resend',
     emailReplyTo: env.EMAIL_REPLY_TO || undefined,
     newDeviceAlerts: env.NEW_DEVICE_ALERTS !== undefined ? bool(env.NEW_DEVICE_ALERTS) : prod,
     smsProvider: env.SMS_PROVIDER === 'msg91' ? 'msg91' : 'console',
     msg91AuthKey: env.MSG91_AUTH_KEY || undefined,
     msg91TemplateId: env.MSG91_TEMPLATE_ID || undefined,
     msg91Api: env.MSG91_API === 'otp' ? 'otp' : 'flow',
-    corsOrigins: list(env.CORS_ORIGINS),
+    // A page on somebody's own computer never gets to call the live API, even if a test address is left in the setting.
+    corsOrigins: list(env.CORS_ORIGINS).filter((o) => !prod || !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o)),
     publicApiUrl: (env.PUBLIC_API_URL || `http://127.0.0.1:${int(env.PORT, 8080)}`).replace(/\/+$/, ''),
     websiteUrl: (env.WEBSITE_URL || 'https://seznik-a4-web-zeta.vercel.app').replace(/\/+$/, ''),
     trustProxy: env.TRUST_PROXY === 'true' ? 1 : Math.max(0, int(env.TRUST_PROXY, 0)),
+    clientIpHeader: undefined,
+    sms: {
+      dailyBudget: Math.max(0, int(env.SMS_DAILY_BUDGET, 300)),
+      hourlyBudget: Math.max(0, int(env.SMS_HOURLY_BUDGET, 0)),
+      perNumberDaily: Math.max(1, int(env.SMS_PER_NUMBER_DAILY, 8)),
+      perNumberCooldownSec: Math.max(0, int(env.SMS_COOLDOWN_SECONDS, 60)),
+      perIpDaily: Math.max(1, int(env.SMS_PER_IP_DAILY, 20)),
+    },
+    emailDailyBudget: Math.max(0, int(env.EMAIL_DAILY_BUDGET, 0)),
+    alertWebhookUrl: env.ALERT_WEBHOOK_URL || undefined,
+    authCacheMs: Math.max(0, Math.min(60_000, int(env.AUTH_CACHE_MS, nodeEnv === 'test' ? 0 : 15_000))),
     hubMode: env.HUB_MODE === 'pg' ? 'pg' : 'memory',
     devAuth: bool(env.DEV_AUTH),
     accountDeleteGraceHours: Math.max(0, int(env.ACCOUNT_DELETE_GRACE_HOURS, 0)),
@@ -111,6 +149,19 @@ export function loadConfig(env: Env = process.env): Config {
     argon2: { memoryCost: int(env.ARGON2_MEMORY_KIB, 19456), timeCost: int(env.ARGON2_TIME_COST, 2) },
     limits: { accessTtlSec: 900, refreshTtlSec: 60 * 24 * 3600, otpTtlSec: 600, ticketTtlSec: 60, maxStreamsPerUser: 8 },
   };
+
+  // Hourly SMS budget: a quarter of the daily one unless set (stops one burst from using up the whole day).
+  if (!cfg.sms.hourlyBudget) cfg.sms.hourlyBudget = Math.max(10, Math.ceil(cfg.sms.dailyBudget / 4));
+  // Gmail / Google Workspace SMTP stops sending for a day after ~500 / ~2,000 recipients (and may suspend the
+  // account). Unless EMAIL_DAILY_BUDGET is set, stay under Gmail's consumer cap so attackers cannot burn it.
+  if (env.EMAIL_DAILY_BUDGET === undefined && cfg.emailProvider === 'smtp' && cfg.smtp && /(^|\.)gmail\.com$/i.test(cfg.smtp.host)) cfg.emailDailyBudget = 450;
+  if (cfg.alertWebhookUrl && !/^https:\/\/[^\s]+$/.test(cfg.alertWebhookUrl)) problems.push('ALERT_WEBHOOK_URL must be an https URL');
+  const ipHeader = (env.CLIENT_IP_HEADER ?? '').trim().toLowerCase();
+  if (ipHeader === 'none' || ipHeader === 'off') cfg.clientIpHeader = undefined;
+  else if (ipHeader) {
+    if (/^[a-z0-9-]{1,64}$/.test(ipHeader)) cfg.clientIpHeader = ipHeader;
+    else problems.push('CLIENT_IP_HEADER must be a header name such as do-connecting-ip (or none)');
+  } else if (prod && cfg.trustProxy > 0) cfg.clientIpHeader = 'do-connecting-ip';
 
   // ASSISTANT_KEY_SECRET: base64 of exactly 32 random bytes. Generate: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
   const aks = (env.ASSISTANT_KEY_SECRET ?? '').trim();
@@ -126,6 +177,8 @@ export function loadConfig(env: Env = process.env): Config {
     if (!cfg.spaces) problems.push('SPACES_ENDPOINT, SPACES_BUCKET, SPACES_KEY and SPACES_SECRET are required');
     if (!cfg.corsOrigins.length) problems.push('CORS_ORIGINS is required (comma-separated website origins)');
     if (!cfg.resendApiKey && !cfg.smtp) problems.push('Email is required for sign-in codes: set SMTP_HOST/SMTP_USER/SMTP_PASS (Gmail, Workspace, any SMTP) or RESEND_API_KEY');
+    if (cfg.emailProvider === 'resend' && !cfg.resendApiKey) problems.push('EMAIL_PROVIDER=resend needs RESEND_API_KEY');
+    if (cfg.emailProvider === 'smtp' && !cfg.smtp) problems.push('EMAIL_PROVIDER=smtp needs SMTP_HOST');
     if (cfg.smtp && (!cfg.smtp.user || !cfg.smtp.pass)) problems.push('SMTP_USER and SMTP_PASS are required with SMTP_HOST');
     if (cfg.hubMode === 'pg' && !cfg.databaseUrlDirect) problems.push('HUB_MODE=pg needs DATABASE_URL_DIRECT');
     if (!env.PUBLIC_API_URL) problems.push('PUBLIC_API_URL is required');

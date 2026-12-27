@@ -166,7 +166,7 @@ const BENTO: BentoItem[] = [
   },
   {
     title: 'Kids worksheets',
-    body: 'Letter tracing, maths practice, charts, colouring pages and name stickers.',
+    body: 'Letter tracing, maths practice, charts and colouring pages.',
     icon: Baby,
     span: 'span-4',
     tone: 'sky',

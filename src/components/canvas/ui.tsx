@@ -1,12 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text as RNText, TextInput as RNTextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PALETTE } from '@/lib/canvas/factory';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/** Large system font sizes stop at 1.3x here (as ThemedText does), so the fixed-height tray and sheets never overflow. */
+export const MAX_FONT_SCALE = 1.3;
+
+export function Text(props: ComponentProps<typeof RNText>) {
+  return <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} />;
+}
+
+export function TextInput({ ref, ...props }: ComponentProps<typeof RNTextInput>) {
+  return <RNTextInput ref={ref} maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} />;
+}
 
 /** A compact toolbar button: icon over a short label. */
 export function ToolButton({
@@ -61,7 +72,7 @@ export function Swatches({
   return (
     <View style={styles.swatchRow}>
       {none ? (
-        <Pressable accessibilityLabel="No colour" onPress={() => onPick('')} style={[styles.swatch, styles.swatchNone, value === '' && styles.swatchOn]}>
+        <Pressable accessibilityLabel="No colour" hitSlop={6} onPress={() => onPick('')} style={[styles.swatch, styles.swatchNone, value === '' && styles.swatchOn]}>
           <Ionicons name="ban" size={16} color={Colors.light.muted} />
         </Pressable>
       ) : null}
@@ -69,6 +80,7 @@ export function Swatches({
         <Pressable
           key={color}
           accessibilityLabel={`Colour ${color}`}
+          hitSlop={6}
           onPress={() => onPick(color)}
           style={[styles.swatch, { backgroundColor: color }, value.toLowerCase() === color.toLowerCase() && styles.swatchOn]}
         />
@@ -127,11 +139,11 @@ export function StepSlider({
 export function Stepper({ value, onChange, min, max, step = 1, label }: { value: number; onChange: (v: number) => void; min: number; max: number; step?: number; label: string }) {
   return (
     <View style={styles.stepper}>
-      <Pressable accessibilityLabel={`Decrease ${label}`} onPress={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))} style={styles.stepBtn}>
+      <Pressable accessibilityLabel={`Decrease ${label}`} hitSlop={4} onPress={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))} style={styles.stepBtn}>
         <Ionicons name="remove" size={18} color={Colors.light.text} />
       </Pressable>
       <Text style={styles.stepValue}>{Math.round(value * 10) / 10}</Text>
-      <Pressable accessibilityLabel={`Increase ${label}`} onPress={() => onChange(Math.min(max, Math.round((value + step) * 100) / 100))} style={styles.stepBtn}>
+      <Pressable accessibilityLabel={`Increase ${label}`} hitSlop={4} onPress={() => onChange(Math.min(max, Math.round((value + step) * 100) / 100))} style={styles.stepBtn}>
         <Ionicons name="add" size={18} color={Colors.light.text} />
       </Pressable>
     </View>
@@ -142,15 +154,21 @@ export function PanelRow({ children }: { children: ReactNode }) {
   return <View style={styles.panelRow}>{children}</View>;
 }
 
+/**
+ * A choice of a few options. The options share the width and wrap onto a second row when they
+ * do not fit, so nothing is ever cut off on a narrow phone or with large text.
+ */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { key: T; label: string; icon?: IconName }[]; onChange: (v: T) => void }) {
   return (
-    <View style={styles.segmented}>
+    <View style={styles.segmented} accessibilityRole="radiogroup">
       {options.map((option) => {
         const on = option.key === value;
         return (
-          <Pressable key={option.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(option.key)} style={[styles.seg, on && styles.segOn]}>
+          <Pressable key={option.key} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={option.label} hitSlop={{ top: 2, bottom: 2 }} onPress={() => onChange(option.key)} style={[styles.seg, on && styles.segOn]}>
             {option.icon ? <Ionicons name={option.icon} size={16} color={on ? Colors.light.onPrimary : Colors.light.text} /> : null}
-            <Text style={[styles.segText, on && styles.segTextOn]}>{option.label}</Text>
+            <Text numberOfLines={1} style={[styles.segText, on && styles.segTextOn]}>
+              {option.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -189,8 +207,8 @@ export const styles = themedStyles(() =>
     stepBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
     stepValue: { minWidth: 34, textAlign: 'center', fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.text },
     panelRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
-    segmented: { flexDirection: 'row', backgroundColor: Colors.light.surfaceRaised, borderRadius: Radius.pill, padding: 3 },
-    seg: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, minHeight: 38, borderRadius: Radius.pill },
+    segmented: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.light.surfaceRaised, borderRadius: Radius.lg, padding: 3, gap: 2 },
+    seg: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, minHeight: 40, borderRadius: Radius.pill },
     segOn: { backgroundColor: Colors.light.primaryInk },
     segText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
     segTextOn: { color: Colors.light.onPrimary },

@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { confirmTarget, requireOwner } from '../confirm';
 import type { Ctx } from '../context';
+import { trimDevices } from '../gate';
 import { pullPage, seqOf } from '../items';
 import { CURSOR, DEVICE_ID } from '../util';
 import { parse } from '../validate';
@@ -14,13 +16,15 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
 
   app.get('/v1/me', async (req) => {
     const user = await ctx.authenticate(req);
-    const u = await usage(user.id);
+    const [u, own] = await Promise.all([usage(user.id), confirmTarget(ctx, user.id)]);
     const lapsed = !user.limits.sync && u.seq > 0;
     return {
       userId: user.id,
       email: user.email ?? undefined,
       phone: user.phone ?? undefined,
       createdAt: user.createdAt.getTime(),
+      /** false: signed in with an SMS code or Google only, so the apps ask for a code instead of a password. */
+      hasPassword: !!own.hash,
       plan: user.plan,
       planStatus: user.limits.sync ? 'active' : lapsed ? 'lapsed' : 'free',
       limits: user.limits,
@@ -30,6 +34,8 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
 
   app.delete('/v1/me', async (req, reply) => {
     const user = await ctx.authenticate(req);
+    const proof = parse(z.object({ password: z.string().min(1).max(128).optional(), code: z.string().regex(/^\d{6}$/).optional() }).strict(), req.body ?? {});
+    await requireOwner(ctx, req, user, proof);
     await ctx.limiter.enforce(`delete:u:${user.id}`, 5, 3600);
     // Soft delete now (sign-in stops, tokens die); the worker removes rows and stored files.
     await ctx.db.tx(
@@ -42,7 +48,7 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       },
       { privileged: true },
     );
-    ctx.streams.closeUser(user.id);
+    ctx.endSessions(user.id);
     return reply.status(204).send();
   });
 
@@ -60,16 +66,19 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       req.body,
     );
     await ctx.db.tx(
-      (q) =>
-        q.query(
+      async (q) => {
+        const r = await q.query<{ inserted: boolean }>(
           `insert into devices (user_id, device_id, platform, name, app_version, push_token, last_pulled_seq)
            values ($1, $2, $3, $4, $5, $6, coalesce($7, 0))
            on conflict (user_id, device_id) do update set platform = excluded.platform,
              name = coalesce(excluded.name, devices.name), app_version = coalesce(excluded.app_version, devices.app_version),
              push_token = case when $8 then excluded.push_token else devices.push_token end,
-             last_pulled_seq = greatest(devices.last_pulled_seq, coalesce($7, 0)), last_seen_at = now()`,
+             last_pulled_seq = greatest(devices.last_pulled_seq, coalesce($7, 0)), last_seen_at = now()
+           returning (xmax = 0) as inserted`,
           [user.id, b.deviceId, b.platform, b.name ?? null, b.appVersion ?? null, b.pushToken ?? null, b.lastPulledSeq ?? null, b.pushToken !== undefined],
-        ),
+        );
+        if (r.rows[0]?.inserted) await trimDevices(q, user.id);
+      },
       { userId: user.id },
     );
     return { ok: true };

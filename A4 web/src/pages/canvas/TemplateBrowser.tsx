@@ -83,7 +83,7 @@ export function TemplateBrowser({ premiumOk, onPreview, onUse }: { premiumOk: bo
   );
 }
 
-function TemplateCard({ tpl, locked, onPreview, onUse }: { tpl: CanvasTemplate; locked: boolean; onPreview: (tpl: CanvasTemplate) => void; onUse: (tpl: CanvasTemplate) => void }) {
+export function TemplateCard({ tpl, locked, onPreview, onUse }: { tpl: CanvasTemplate; locked: boolean; onPreview: (tpl: CanvasTemplate) => void; onUse: (tpl: CanvasTemplate) => void }) {
   const doc = templatePreviewDoc(tpl);
   // Fit the page in the 212 px tall art box (236 minus padding), at most 172 px wide.
   const width = Math.round(Math.min(172, (212 * doc.w) / doc.h));

@@ -67,10 +67,15 @@ export type MeResponse = {
   email?: string;
   phone?: string;
   createdAt?: number;
+  /** false: the account signs in with SMS or Google only. Undefined on servers that do not say. */
+  hasPassword?: boolean;
   plan: Plan;
   planStatus: PlanStatus;
   usage: { items: number; bytes: number; quotaBytes: number };
 };
+
+/** Shows the account's owner is asking: its password, or the code from `sendConfirmCode`. */
+export type OwnerProof = { password: string } | { code: string };
 
 export type UploadUrlResponse = { key: string; exists: boolean; url?: string; headers?: Record<string, string> };
 

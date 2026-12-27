@@ -126,3 +126,10 @@
 .ai-keyalt { font-size: 13px; }
 .ai-keyalt summary { cursor: pointer; color: var(--text-2, var(--text)); font-weight: 600; margin-bottom: 8px; }
 .ai-keyalt[open] summary { margin-bottom: 10px; }
+
+/* Beside the list on small laptops the four app names do not fit one row: two rows instead of "Claude…", "Gemini…". */
+@media (max-width: 1240px) { .ai-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (pointer: coarse) {
+  .ai-tabs button, .ai-btn, .ai-conns li .ai-btn, .ai-mini { height: 40px; }
+  .ai-mini { min-width: 40px; justify-content: center; }
+}

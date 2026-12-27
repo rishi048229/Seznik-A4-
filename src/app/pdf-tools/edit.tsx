@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Image as SvgImage, Path, Rect, Svg, Text as SvgText } from 'react-native-svg';
@@ -12,13 +13,14 @@ import { EmptyState } from '@/components/empty-state';
 import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { GlassCard } from '@/components/glass-card';
 import { SignInCard, UsageStrip, useChargeOnce, useToolsUsage } from '@/components/pdf-tools/usage';
+import { WebsiteButton } from '@/components/pdf-tools/website-link';
 import { PrimaryButton } from '@/components/primary-button';
 import { Segmented, ToggleRow } from '@/components/print-controls';
-import { Screen } from '@/components/screen';
+import { Screen, useScreenScroll } from '@/components/screen';
 import { SignaturePad } from '@/components/signature-pad';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
-import { attempt } from '@/lib/assistant/attempt';
+import { attempt } from '@/lib/attempt';
 import {
   flattenEdits,
   initialPages,
@@ -30,7 +32,7 @@ import {
   type FormFieldInfo,
   type FormValue,
 } from '@/lib/convert/pdf-edit';
-import { readBytes, safeName, sharePdf, signatureDataUri, writeFile } from '@/lib/convert/phone-files';
+import { readBytes, safeName, sharePdf, signatureDataUri, skiaTextRaster, writeFile } from '@/lib/convert/phone-files';
 import { pdfInfo } from '@/lib/convert/pdf-tools';
 import { choose, confirm, friendlyError, prompt, toast, withLoading } from '@/lib/dialog';
 import { openPreview } from '@/lib/open-preview';
@@ -59,7 +61,7 @@ const TOOLS: { id: Tool; label: string; icon: AppIconName; hint: string }[] = [
   { id: 'text', label: 'Text', icon: 'text', hint: 'Tap the page where the text should start.' },
   { id: 'sign', label: 'Sign', icon: 'create', hint: 'Tap the page where your signature goes.' },
   { id: 'draw', label: 'Pen', icon: 'brush', hint: 'Draw on the page with your finger.' },
-  { id: 'whiteout', label: 'White-out', icon: 'square-outline', hint: 'Drag over what should be covered on paper. The words stay inside the file; to remove them for good, use Redact on seznik.in/pdf/edit.' },
+  { id: 'whiteout', label: 'White-out', icon: 'square-outline', hint: 'Drag over what should be covered on paper. The words stay inside the file; to remove them for good, use Redact in the website’s PDF tools.' },
 ];
 const INKS = [
   { value: '#111111', label: 'Black' },
@@ -85,17 +87,28 @@ export default function PdfEditScreen() {
   const [previews, setPreviews] = useState<Record<number, Preview | 'error'>>({});
   const [marks, setMarks] = useState<Record<string, Annotation[]>>({});
   const [form, setForm] = useState<Record<string, FormValue>>({});
-  const [tool, setTool] = useState<Tool>('text');
+  // /pdf-tools/edit?tool=sign (the Sign PDF tool) starts with the signature tool picked.
+  const { tool: asked } = useLocalSearchParams<{ tool?: string }>();
+  const [tool, setTool] = useState<Tool>(asked === 'sign' ? 'sign' : 'text');
   const [ink, setInk] = useState<string>(INKS[0].value);
   const [size, setSize] = useState<keyof typeof SIZES>('m');
   const [signature, setSignature] = useState<string[]>([]);
   const [signing, setSigning] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
+  const unsaved = !!doc && !saved && (Object.values(marks).some((m) => m.length > 0) || Object.keys(form).length > 0);
+
+  // The phone's Back key and the header arrow ask first too, not only the Close button.
+  usePreventRemove(unsaved, ({ repeat }) => {
+    void confirmClose().then((ok) => {
+      if (ok) repeat();
+    });
+  });
 
   if (!isThermalPrinterAvailable()) {
     return (
       <Screen title="Edit & sign PDF" eyebrow="PDF & Convert" tabBar={false}>
-        <EmptyState title="Needs the Seznik app" message="Editing PDFs uses the Seznik app's page renderer. Open this in the installed app, or use seznik.in/pdf/edit." icon="laptop" />
+        <EmptyState title="Needs the Seznik app" message="Editing PDFs uses the Seznik app's page renderer. Open this in the installed app, or use the website." icon="laptop" />
+        <WebsiteButton path="/pdf/edit" />
       </Screen>
     );
   }
@@ -106,7 +119,12 @@ export default function PdfEditScreen() {
   }
 
   async function open() {
-    const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+    const picked = await attempt(() => DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true }));
+    if (!picked.ok) {
+      toast({ message: friendlyError(picked.error, 'Could not open the file picker.').message, tone: 'danger' });
+      return;
+    }
+    const r = picked.value;
     if (r.canceled || !r.assets.length) return;
     const asset = r.assets[0];
     const read = await attempt(() =>
@@ -132,11 +150,7 @@ export default function PdfEditScreen() {
   }
 
   async function close() {
-    const dirty = Object.values(marks).some((m) => m.length) || Object.keys(form).length > 0;
-    if (dirty && !saved) {
-      const ok = await confirm({ title: 'Close this PDF?', message: 'Your marks are not saved yet.', confirmLabel: 'Close', cancelLabel: 'Keep editing', tone: 'danger' });
-      if (!ok) return;
-    }
+    if (unsaved && !(await confirmClose())) return;
     setDoc(null);
     setSaved(null);
   }
@@ -162,9 +176,6 @@ export default function PdfEditScreen() {
   async function placeText(pageId: string, x: number, y: number) {
     const text = await prompt({ title: 'Add text', placeholder: 'Type the text', multiline: true, confirmLabel: 'Add' });
     if (!text?.trim()) return;
-    if (/[^\u0000-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u20ac\u2026]/.test(text)) {
-      toast({ message: 'Letters outside English print as "?" here. For Hindi text, use seznik.in/pdf/edit.', tone: 'warning' });
-    }
     addMark(pageId, { id: newId(), type: 'text', text: text.trimEnd(), sizePt: SIZES[size], color: ink, font: 'sans', x, y: Math.max(0, y - SIZES[size] * 0.6) });
   }
 
@@ -194,7 +205,7 @@ export default function PdfEditScreen() {
     const base = doc.name.replace(/\.pdf$/i, '');
     const r = await attempt(() =>
       withLoading('Saving your PDF…', async () => {
-        const bytes = await flattenEdits(doc.bytes, { pages: doc.pages, marks, form });
+        const bytes = await flattenEdits(doc.bytes, { pages: doc.pages, marks, form }, { textRaster: skiaTextRaster });
         const name = safeName(`${base} signed`);
         const uri = writeFile(bytes, name);
         const thumb = await attempt(async () => (await thermalPrinter.renderPreview(uri, 0, await previewOptions())).uri);
@@ -219,7 +230,7 @@ export default function PdfEditScreen() {
     if (!r.ok) toast({ message: friendlyError(r.error).message, tone: 'danger' });
   }
 
-  const canWork = usage.access === 'ready' || usage.access === 'local';
+  const canWork = usage.access !== 'loading';
   const current = doc ? doc.pages[page] : null;
   const preview = current ? previews[current.index ?? 0] : undefined;
   const pageMarks = current ? (marks[current.id] ?? []) : [];
@@ -239,7 +250,8 @@ export default function PdfEditScreen() {
 
   return (
     <Screen title="Edit & sign PDF" eyebrow="PDF & Convert" subtitle={doc ? doc.name : 'Add text, a signature or a pen mark, white-out, and fill forms.'} tabBar={false} footer={footer}>
-      {usage.access === 'signin' ? <SignInCard configured={sync.configured} /> : <UsageStrip usage={usage.usage} kind="pdf_save" />}
+      <UsageStrip usage={usage.usage} kind="pdf_save" />
+      {usage.access === 'guest' && !doc ? <SignInCard configured={sync.configured} /> : null}
 
       {canWork && !doc ? (
         <GlassCard style={styles.card}>
@@ -296,7 +308,7 @@ export default function PdfEditScreen() {
           <View style={styles.row}>
             {tool !== 'whiteout'
               ? INKS.map((c) => (
-                  <AnimatedPressable key={c.value} accessibilityLabel={`${c.label} ink`} accessibilityState={{ selected: ink === c.value }} onPress={() => setInk(c.value)} style={[styles.swatch, ink === c.value && styles.swatchOn]}>
+                  <AnimatedPressable key={c.value} accessibilityLabel={`${c.label} ink`} accessibilityState={{ selected: ink === c.value }} hitSlop={5} onPress={() => setInk(c.value)} style={[styles.swatch, ink === c.value && styles.swatchOn]}>
                     <View style={[styles.dot, { backgroundColor: c.value }]} />
                   </AnimatedPressable>
                 ))
@@ -391,6 +403,32 @@ export default function PdfEditScreen() {
   );
 }
 
+function confirmClose() {
+  return confirm({ title: 'Close this PDF?', message: 'Your marks are not saved yet.', confirmLabel: 'Close', cancelLabel: 'Keep editing', tone: 'danger' });
+}
+
+type Drag = { stroke: [number, number][]; box: { x0: number; y0: number; x1: number; y1: number } | null };
+
+/** What the finger has drawn so far: one drag at a time, read once when it ends (state only holds what is on screen). */
+const drag = (() => {
+  let now: Drag = { stroke: [], box: null };
+  return {
+    start(ink: boolean, x: number, y: number) {
+      now = ink ? { stroke: [[x, y]], box: null } : { stroke: [], box: { x0: x, y0: y, x1: x, y1: y } };
+      return now;
+    },
+    move(x: number, y: number) {
+      now = now.box ? { stroke: [], box: { ...now.box, x1: x, y1: y } } : { stroke: [...now.stroke, [x, y]], box: null };
+      return now;
+    },
+    end() {
+      const done = now;
+      now = { stroke: [], box: null };
+      return done;
+    },
+  };
+})();
+
 /** One page with its marks; taps and drags arrive in points, top-left origin. */
 function PageCanvas({
   page,
@@ -412,6 +450,10 @@ function PageCanvas({
   const [width, setWidth] = useState(0);
   const [stroke, setStroke] = useState<[number, number][]>([]);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+
+  // Drawing up or down must draw, not scroll the page.
+  const { holdScroll } = useScreenScroll();
+  useEffect(() => () => holdScroll(false), [holdScroll]);
 
   const image = preview && preview !== 'error' ? preview : null;
   // The image is the page at its true size, centred on the paper width (see the note at the top).
@@ -436,28 +478,26 @@ function PageCanvas({
     .enabled(tool === 'draw' || tool === 'whiteout')
     .minDistance(0)
     .onBegin((e) => {
+      holdScroll(true);
       const [x, y] = toPt(e.x, e.y);
-      if (tool === 'draw') setStroke([[x, y]]);
-      else setBox({ x0: x, y0: y, x1: x, y1: y });
+      const now = drag.start(tool === 'draw', x, y);
+      setStroke(now.stroke);
+      setBox(now.box);
     })
     .onUpdate((e) => {
       const [x, y] = toPt(e.x, e.y);
-      if (tool === 'draw') setStroke((s) => [...s, [x, y]]);
-      else setBox((b) => (b ? { ...b, x1: x, y1: y } : b));
+      const now = drag.move(x, y);
+      setStroke(now.stroke);
+      setBox(now.box);
     })
     .onFinalize(() => {
-      if (tool === 'draw') {
-        setStroke((s) => {
-          if (s.length) onMark({ id: newId(), type: 'ink', strokes: [s.length > 1 ? s : [s[0], [s[0][0] + 0.5, s[0][1] + 0.5]]], color: ink, width: 2 });
-          return [];
-        });
-      } else {
-        setBox((b) => {
-          if (b && Math.abs(b.x1 - b.x0) > 3 && Math.abs(b.y1 - b.y0) > 3) {
-            onMark({ id: newId(), type: 'whiteout', x: Math.min(b.x0, b.x1), y: Math.min(b.y0, b.y1), w: Math.abs(b.x1 - b.x0), h: Math.abs(b.y1 - b.y0) });
-          }
-          return null;
-        });
+      holdScroll(false);
+      const { stroke: s, box: b } = drag.end();
+      setStroke([]);
+      setBox(null);
+      if (s.length) onMark({ id: newId(), type: 'ink', strokes: [s.length > 1 ? s : [s[0], [s[0][0] + 0.5, s[0][1] + 0.5]]], color: ink, width: 2 });
+      if (b && Math.abs(b.x1 - b.x0) > 3 && Math.abs(b.y1 - b.y0) > 3) {
+        onMark({ id: newId(), type: 'whiteout', x: Math.min(b.x0, b.x1), y: Math.min(b.y0, b.y1), w: Math.abs(b.x1 - b.x0), h: Math.abs(b.y1 - b.y0) });
       }
     });
 
@@ -541,7 +581,7 @@ const styles = themedStyles(() =>
     swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
     swatchOn: { borderColor: Colors.light.text },
     dot: { width: 22, height: 22, borderRadius: 11 },
-    iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.backgroundElement },
+    iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.backgroundElement },
     dim: { opacity: 0.35 },
     frame: { width: '100%', borderRadius: 6, overflow: 'hidden', backgroundColor: '#ffffff', borderWidth: StyleSheet.hairlineWidth, borderColor: Colors.light.muted },
     noPreview: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: Spacing.three },

@@ -1,4 +1,4 @@
-import { bytesToHex } from './base64';
+import { bytesToHex, utf8Bytes } from './base64';
 import type { BlobPort, CryptoPort } from './ports';
 import type { ApiClient } from './api';
 import { BLOB_KEY_PATTERN, MAX_BLOB_BYTES } from './types';
@@ -37,6 +37,9 @@ export async function mapStrings(value: unknown, fn: (text: string) => Promise<s
   return value;
 }
 
+/** Longest picture reference used as a cache key as it is; data: URLs (whole pictures) are hashed instead. */
+export const MAX_CACHE_KEY = 512;
+
 export type KeyCache = { get(uri: string): string | undefined; set(uri: string, key: string): void };
 
 export class BlobSync {
@@ -52,18 +55,27 @@ export class BlobSync {
     const used = new Set<string>();
     const mapped = await mapStrings(data, async (text) => {
       if (!isLocalImageRef(text)) return text;
-      let key = this.keys.get(text);
+      const name = await this.cacheName(text);
+      let key = this.keys.get(name);
       if (!key) {
         const file = await this.port.read(text);
         if (!file) return text; // gone from this phone: leave it, it only matters here
         if (file.bytes.length > MAX_BLOB_BYTES) throw new ImageTooLargeError();
         key = await this.upload(file.bytes, file.contentType);
-        this.keys.set(text, key);
+        this.keys.set(name, key);
       }
       used.add(key);
       return BLOB_PREFIX + key;
     });
     return { data: mapped, blobs: [...used] };
+  }
+
+  /**
+   * The website keeps pictures as data: URLs of several MB. Used as they are, they would all be written into the saved
+   * sync state, which then no longer fits the browser's storage and is lost.
+   */
+  private async cacheName(ref: string): Promise<string> {
+    return ref.length <= MAX_CACHE_KEY ? ref : `#${bytesToHex(await this.crypto.sha256(utf8Bytes(ref)))}`;
   }
 
   /** Uploads bytes (deduplicated by hash) and returns the blob key. */
@@ -84,7 +96,7 @@ export class BlobSync {
       const key = text.slice(BLOB_PREFIX.length);
       if (!BLOB_KEY_PATTERN.test(key)) return text;
       const local = await this.download(key);
-      this.keys.set(local, key);
+      this.keys.set(await this.cacheName(local), key);
       return local;
     });
   }

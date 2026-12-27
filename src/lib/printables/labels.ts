@@ -686,3 +686,124 @@ export function labelTitle(job: LabelJob) {
   const first = (job.fields.find((field) => field.trim()) ?? '').trim().split(/\r?\n/)[0];
   return first ? `Labels · ${first.slice(0, 24)}` : `${KIND_INFO[job.kind].label} labels`;
 }
+
+/* ───────────────────────── Ready-made labels ───────────────────────── */
+
+/**
+ * Prefilled starting points for common office, school and home labels: a kind, a real label size,
+ * sample text to change, a look and (for numbered labels) a serial. Shared by the app and website.
+ */
+export type LabelStarter = {
+  id: string;
+  name: string;
+  hint: string;
+  kind: LabelKind;
+  presetId: string;
+  /** One value per slot of the kind. */
+  fields: string[];
+  style?: Partial<LabelStyle>;
+  /** Numbered labels (roll numbers, asset tags): prints `count` labels from `start`. */
+  serial?: { start: number; pad: number; prefix: string; count: number };
+};
+
+export const LABEL_STARTERS: LabelStarter[] = [
+  {
+    id: 'file-label',
+    name: 'File label',
+    hint: 'File no., subject, section',
+    kind: 'text',
+    presetId: 's-99x38',
+    fields: ['FILE NO. A-12/2026\nEstablishment: Leave records\nAdministration Section'],
+    style: { border: 'solid', bold: true, align: 'left', radius: 0 },
+  },
+  {
+    id: 'box-file',
+    name: 'Box file spine',
+    hint: 'Tall label for a box file',
+    kind: 'text',
+    presetId: 'c-50x80',
+    fields: ['ACCOUNTS\n2025–26\n\nVouchers\nApr – Sep'],
+    style: { border: 'solid', bold: true, radius: 0, fontPt: 18 },
+  },
+  {
+    id: 'address-label',
+    name: 'Address label',
+    hint: '14 per sheet, 99 × 38 mm',
+    kind: 'address',
+    presetId: 's-99x38',
+    fields: ['Shri R. K. Verma', 'House 21, Sector 14\nGurugram, Haryana 122001', '98765 43210'],
+    style: { border: 'none', align: 'left' },
+  },
+  {
+    id: 'book-label',
+    name: 'Book & notebook',
+    hint: 'Name, class, subject',
+    kind: 'name',
+    presetId: 'c-70x25',
+    fields: ['Aarav Sharma', 'Class 5 B · Mathematics'],
+    style: { border: 'dashed', radius: 3 },
+  },
+  {
+    id: 'roll-numbers',
+    name: 'Exam roll numbers',
+    hint: 'Numbered desk stickers',
+    kind: 'text',
+    presetId: 's-64x38',
+    fields: ['Roll No.'],
+    style: { border: 'solid', bold: true },
+    serial: { start: 2601, pad: 0, prefix: 'Roll No. ', count: 21 },
+  },
+  {
+    id: 'asset-tag',
+    name: 'Asset tag',
+    hint: 'Numbered, with a barcode',
+    kind: 'code',
+    presetId: 's-46x21',
+    fields: ['AST-0001', 'Property of Collectorate, Pune'],
+    style: { border: 'solid', codeType: 'barcode' },
+    serial: { start: 1, pad: 4, prefix: 'AST-', count: 48 },
+  },
+  {
+    id: 'shipping-label',
+    name: 'Shipping label',
+    hint: '4 × 6 inch parcel label',
+    kind: 'shipping',
+    presetId: 'c-100x150',
+    fields: ['Neha Gupta', 'Flat 7B, Lake View Apartments\nSalt Lake, Kolkata 700091', '98300 12345', 'ORD-1042', '0.5 kg · Prepaid', 'Sharma Handicrafts\nMG Road, Jaipur 302001 · 94140 56789'],
+    style: { border: 'solid', align: 'left', codeType: 'barcode' },
+  },
+  {
+    id: 'product-label',
+    name: 'Product label',
+    hint: 'Price, MRP and barcode',
+    kind: 'product',
+    presetId: 's-64x38',
+    fields: ['Masala Chai 250 g', '180', '199', '8901234567890', '01/2026', '12/2026'],
+    style: { border: 'dashed' },
+  },
+  {
+    id: 'jar-label',
+    name: 'Jar lid',
+    hint: 'Round, with dates',
+    kind: 'jar',
+    presetId: 'r-50',
+    fields: ['Mango pickle', 'Home made', '12 Jan 2026', '12 Jul 2026', 'Keep dry'],
+    style: { border: 'solid' },
+  },
+];
+
+/** The full job of a starter: its size, look and sample text, one sheet's worth. */
+export function starterJob(starter: LabelStarter): LabelJob {
+  const preset = presetById(starter.presetId) ?? LABEL_PRESETS[0];
+  const layout = specFromPreset(preset);
+  const perPage = resolveLayout(layout).perPage;
+  return {
+    kind: starter.kind,
+    fields: starter.fields,
+    serial: starter.serial ? { start: starter.serial.start, step: 1, pad: starter.serial.pad, prefix: starter.serial.prefix, suffix: '', count: Math.min(starter.serial.count, perPage) } : null,
+    copies: starter.serial ? 1 : perPage,
+    layout,
+    style: { ...DEFAULT_STYLE, ...starter.style },
+    startSlot: 1,
+  };
+}

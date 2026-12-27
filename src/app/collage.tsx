@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { attempt } from '@/lib/attempt';
 import { showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
@@ -24,7 +25,7 @@ import {
   type CollageLayout,
 } from '@/lib/printables/collage';
 import { PAGE_H } from '@/lib/printables/id-photos';
-import { pickPhotos, toDataUri, type PickedPhoto } from '@/lib/printables/image-data';
+import { pickPhotos, toDataUris, type PickedPhoto } from '@/lib/printables/image-data';
 
 const MAX_PHOTOS = 9;
 
@@ -50,11 +51,16 @@ export default function CollageScreen() {
   async function addPhotos(camera: boolean) {
     const room = MAX_PHOTOS - photos.length;
     if (room <= 0) return;
-    const picked = await pickPhotos({ camera, multiple: !camera, limit: room });
-    if (picked.length === 0) return;
-    const next = [...photos, ...picked].slice(0, MAX_PHOTOS);
-    if (photos.length === 0) setLayout(layoutFor(next.length));
-    setPhotos(next);
+    const done = await attempt(async () => {
+      const picked = await pickPhotos({ camera, multiple: !camera, limit: room });
+      if (picked.length === 0) return;
+      const next = [...photos, ...picked].slice(0, MAX_PHOTOS);
+      if (photos.length === 0) setLayout(layoutFor(next.length));
+      setPhotos(next);
+    });
+    if (!done.ok) {
+      showError(camera ? 'Could not open the camera' : 'Could not add these photos', done.error, 'Try other photos.');
+    }
   }
 
   function removePhoto(index: number) {
@@ -64,21 +70,22 @@ export default function CollageScreen() {
   async function preview() {
     if (photos.length === 0 || busy) return;
     setBusy(true);
-    try {
+    const done = await attempt(async () => {
       // Only embed the photos this layout shows.
       const used = photos.slice(0, slots);
-      const dataUris = await Promise.all(used.map((photo) => toDataUri(photo.uri, photo.mimeType)));
+      // One at a time and at most collage-cell size, so the photos never sit in memory at full size together.
+      const dataUris = await toDataUris(used, used.length > 2 ? 1200 : 1700);
       openPreview({
         title: 'Photo collage',
         kind: 'image',
         html: collageHtml({ layout, gap, border, caption, dataUris }),
         preset: { content: 'photo' },
       });
-    } catch (error) {
-      showError('Could not prepare the collage', error, 'Try other photos.');
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the collage', done.error, 'Try other photos.');
     }
+    setBusy(false);
   }
 
   const shown = Math.min(photos.length, slots);

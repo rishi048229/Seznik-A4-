@@ -17,7 +17,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 
+import { compressPdf } from '@/lib/convert/pdf-compress';
 import {
   A4_PT,
   addPageNumbers,
@@ -28,14 +30,16 @@ import {
   pageNumberText,
   parsePageRanges,
   pdfInfo,
-  rasterPagesToPdf,
   splitPdf,
   type NumberFormat,
   type NumberPosition,
   type PageInfo,
   type PagePick,
 } from '@/lib/convert/pdf-tools';
+import { expectKind, friendlyError } from '@/lib/convert/sniff';
+import { NumberInput } from '~/components/form';
 import { Segmented, Toggle } from '~/components/ui';
+import { recodeImage } from '~/lib/pdf/images';
 import { canvasBytes, canvasTextRaster, downloadBytes, fileBytes, openPdfjs, renderPdfPage, sizeLabel } from '~/lib/pdf/render';
 import { useToolUsage } from '~/lib/tools-usage';
 
@@ -43,45 +47,51 @@ import { DropArea, FileChip, Honest, PdfResult, Progress, ToolFrame, outName, us
 
 /* ------------------------------------------------------------------ shared */
 
-type LoadedPdf = { key: string; name: string; bytes: Uint8Array; pageCount: number; pages: PageInfo[] };
+export type LoadedPdf = { key: string; name: string; bytes: Uint8Array; pageCount: number; pages: PageInfo[] };
 
 let keySeq = 0;
-const nextKey = () => `k${Date.now().toString(36)}${(keySeq += 1)}`;
+export const nextKey = () => `k${Date.now().toString(36)}${(keySeq += 1)}`;
 
-async function readPdf(file: File): Promise<LoadedPdf> {
-  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error(`${file.name} is not a PDF.`);
+export async function readPdf(file: File): Promise<LoadedPdf> {
   const bytes = await fileBytes(file);
+  expectKind(bytes, ['pdf'], 'a PDF', file.name);
   const info = await pdfInfo(bytes).catch((e: unknown) => {
-    throw new Error(e instanceof Error ? e.message.replace(/^This PDF/, file.name) : `${file.name} could not be read.`);
+    throw new Error(friendlyError(e, `${file.name} could not be read. It may be damaged; try Repair PDF.`, file.name).replace(/^This PDF/, file.name));
   });
   return { key: nextKey(), name: file.name, bytes, pageCount: info.pageCount, pages: info.pages };
 }
 
-const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+/** Plain words for an error (never library text, stack lines or URLs). */
+export const message = (e: unknown, fallback: string) => friendlyError(e, fallback);
+
+/** Draws up to `max` pages as small JPEGs, handing each over as it is ready. Never throws. */
+async function drawThumbs(bytes: Uint8Array, max: number, width: number, cancelled: () => boolean, onUrl: (url: string) => void) {
+  const pdf = await openPdfjs(bytes).catch(() => null);
+  if (!pdf) return;
+  const draw = async () => {
+    for (let i = 0; i < Math.min(max, pdf.numPages) && !cancelled(); i += 1) {
+      const { canvas } = await renderPdfPage(pdf, i, { maxWidth: width });
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
+      canvas.width = canvas.height = 0;
+      if (!blob || cancelled()) break;
+      onUrl(URL.createObjectURL(blob));
+    }
+  };
+  await draw().catch(() => undefined);
+  void pdf.loadingTask.destroy();
+}
 
 /** Page pictures of a PDF, drawn one by one so the first ones show quickly. */
-function usePageImages(bytes: Uint8Array | null, max = 400, width = 220) {
+export function usePageImages(bytes: Uint8Array | null, max = 400, width = 220) {
   const [urls, setUrls] = useState<string[]>([]);
   useEffect(() => {
     if (!bytes) return;
     let cancelled = false;
     const made: string[] = [];
-    void (async () => {
-      const pdf = await openPdfjs(bytes).catch(() => null);
-      if (!pdf) return;
-      try {
-        for (let i = 0; i < Math.min(max, pdf.numPages) && !cancelled; i += 1) {
-          const { canvas } = await renderPdfPage(pdf, i, { maxWidth: width });
-          const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
-          canvas.width = canvas.height = 0;
-          if (!blob || cancelled) break;
-          made.push(URL.createObjectURL(blob));
-          setUrls([...made]);
-        }
-      } finally {
-        void pdf.loadingTask.destroy();
-      }
-    })();
+    void drawThumbs(bytes, max, width, () => cancelled, (url) => {
+      made.push(url);
+      setUrls([...made]);
+    });
     return () => {
       cancelled = true;
       made.forEach((u) => URL.revokeObjectURL(u));
@@ -92,7 +102,7 @@ function usePageImages(bytes: Uint8Array | null, max = 400, width = 220) {
 }
 
 /** One PDF in: the drop zone, then the file's chip. */
-function OnePdf({ loaded, onLoad, onClear, title = 'Drop a PDF here' }: { loaded: LoadedPdf | null; onLoad: (pdf: LoadedPdf) => void; onClear: () => void; title?: string }) {
+export function OnePdf({ loaded, onLoad, onClear, title = 'Drop a PDF here' }: { loaded: LoadedPdf | null; onLoad: (pdf: LoadedPdf) => void; onClear: () => void; title?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = usePageImages(loaded?.bytes ?? null, 1, 96);
@@ -120,12 +130,22 @@ function OnePdf({ loaded, onLoad, onClear, title = 'Drop a PDF here' }: { loaded
         }}
       />
       {busy ? <Progress label="Opening the PDF…" /> : null}
-      {error ? <div className="notice">{error}</div> : null}
+      {error ? (
+        <div className="notice" role="alert">
+          {error}
+          {/password-protected/i.test(error) ? (
+            <>
+              {' '}
+              <Link to="/pdf/unlock">Open Unlock PDF</Link>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }
 
-function Empty({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+export function Empty({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return (
     <div className="card pdf-panel">
       <span className="big-ico">{icon}</span>
@@ -136,16 +156,16 @@ function Empty({ icon, title, text }: { icon: ReactNode; title: string; text: st
 }
 
 /** A changing result id, so each new result is charged once. */
-function useResult<T>() {
+export function useResult<T>() {
   const [result, setResult] = useState<{ id: string; value: T } | null>(null);
   return [result, (value: T | null) => setResult(value === null ? null : { id: nextKey(), value })] as const;
 }
 
 /* ------------------------------------------------------------------ several files out */
 
-type OutFile = { name: string; bytes: Uint8Array; type: string; pages?: number; thumb?: string };
+export type OutFile = { name: string; bytes: Uint8Array; type: string; pages?: number; thumb?: string };
 
-async function zipBytes(files: OutFile[]) {
+export async function zipBytes(files: OutFile[]) {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const used = new Set<string>();
@@ -158,7 +178,7 @@ async function zipBytes(files: OutFile[]) {
   return zip.generateAsync({ type: 'uint8array', compression: 'STORE' });
 }
 
-function MultiResult({ files, zipName, charge, onReset, title }: { files: OutFile[]; zipName: string; charge: () => Promise<boolean>; onReset: () => void; title: string }) {
+export function MultiResult({ files, zipName, charge, onReset, title }: { files: OutFile[]; zipName: string; charge: () => Promise<boolean>; onReset: () => void; title: string }) {
   const [toast, say] = useToastLine();
   const [zipping, setZipping] = useState(false);
   const total = files.reduce((s, f) => s + f.bytes.length, 0);
@@ -167,16 +187,18 @@ function MultiResult({ files, zipName, charge, onReset, title }: { files: OutFil
     downloadBytes(f.bytes, f.name, f.type);
   }
   async function all() {
-    if (!(await charge())) return;
+    if (zipping) return;
     setZipping(true);
-    try {
-      downloadBytes(await zipBytes(files), zipName, 'application/zip');
-      say('Saved to your downloads');
-    } catch (e) {
+    // Packed first, counted once the ZIP exists.
+    const zip = await zipBytes(files).catch((e: unknown) => {
       say(message(e, 'Could not make the ZIP'));
-    } finally {
-      setZipping(false);
+      return null;
+    });
+    if (zip && (await charge())) {
+      downloadBytes(zip, zipName, 'application/zip');
+      say('Saved to your downloads');
     }
+    setZipping(false);
   }
   return (
     <div className="card" style={{ overflow: 'hidden' }}>
@@ -247,6 +269,8 @@ function MergeRow({ pdf, index, drag, setDrag, move, remove }: { pdf: LoadedPdf;
   );
 }
 
+const MAX_MERGE = 50;
+
 export function MergePdfs() {
   const tool = useToolUsage();
   const [toast, say] = useToastLine();
@@ -263,7 +287,8 @@ export function MergePdfs() {
     setLoading(true);
     const errs: string[] = [];
     const ok: LoadedPdf[] = [];
-    for (const file of list.slice(0, 50)) {
+    if (files.length + list.length > MAX_MERGE) errs.push(`Up to ${MAX_MERGE} files at a time: ${files.length + list.length - MAX_MERGE} were left out.`);
+    for (const file of list.slice(0, Math.max(0, MAX_MERGE - files.length))) {
       try {
         ok.push(await readPdf(file));
       } catch (e) {
@@ -288,17 +313,15 @@ export function MergePdfs() {
 
   async function make() {
     setMaking(true);
-    try {
-      const bytes = await mergePdfs(
-        files.map((f) => f.bytes),
-        files[0].name.replace(/\.pdf$/i, '')
-      );
-      setResult({ bytes, name: outName(files[0].name, ' merged'), pageCount: pages });
-    } catch (e) {
+    const bytes = await mergePdfs(
+      files.map((f) => f.bytes),
+      files[0].name.replace(/\.pdf$/i, '')
+    ).catch((e: unknown) => {
       say(message(e, 'Could not join the files'));
-    } finally {
-      setMaking(false);
-    }
+      return null;
+    });
+    setMaking(false);
+    if (bytes) setResult({ bytes, name: outName(files[0].name, ' merged'), pageCount: pages });
   }
 
   return (
@@ -424,26 +447,30 @@ export function SplitPdf() {
   async function make() {
     if (!pdf) return;
     setMaking(true);
-    try {
-      const g = groups();
-      const outs = await splitPdf(pdf.bytes, g);
-      if (outs.length === 1) {
-        setResult({ bytes: outs[0], name: outName(pdf.name, ` pages ${rangesText(g[0]).replace(/\s/g, '')}`), pageCount: g[0].length });
-      } else {
-        setResult(
-          outs.map((bytes, i) => ({
-            bytes,
-            type: 'application/pdf',
-            pages: g[i].length,
-            name: outName(pdf.name, g[i].length === 1 ? ` page ${g[i][0] + 1}` : ` pages ${g[i][0] + 1}-${g[i][g[i].length - 1] + 1}`),
-            thumb: thumbs[g[i][0]],
-          }))
-        );
-      }
-    } catch (e) {
-      say(message(e, 'Could not split the PDF'));
-    } finally {
-      setMaking(false);
+    const made = await Promise.resolve()
+      .then(async () => {
+        const g = groups();
+        return { g, outs: await splitPdf(pdf.bytes, g) };
+      })
+      .catch((e: unknown) => {
+        say(message(e, 'Could not split the PDF'));
+        return null;
+      });
+    setMaking(false);
+    if (!made) return;
+    const { g, outs } = made;
+    if (outs.length === 1) {
+      setResult({ bytes: outs[0], name: outName(pdf.name, ` pages ${rangesText(g[0]).replace(/\s/g, '')}`), pageCount: g[0].length });
+    } else {
+      setResult(
+        outs.map((bytes, i) => ({
+          bytes,
+          type: 'application/pdf',
+          pages: g[i].length,
+          name: outName(pdf.name, g[i].length === 1 ? ` page ${g[i][0] + 1}` : ` pages ${g[i][0] + 1}-${g[i][g[i].length - 1] + 1}`),
+          thumb: thumbs[g[i][0]],
+        }))
+      );
     }
   }
 
@@ -501,7 +528,7 @@ export function SplitPdf() {
               {mode === 'every' ? (
                 <label className="pdf-field">
                   Pages in each part
-                  <input type="number" min={1} max={pdf.pageCount} value={every} onChange={(e) => (setEvery(Math.max(1, Number(e.target.value) || 1)), setResult(null))} />
+                  <NumberInput integer min={1} max={pdf.pageCount} value={every} onChange={(n) => (setEvery(n), setResult(null))} />
                 </label>
               ) : null}
               {parsed.error ? <div className="notice">{parsed.error}</div> : null}
@@ -591,20 +618,18 @@ export function OrganizePdf() {
   async function make() {
     if (!pdf) return;
     setMaking(true);
-    try {
-      const picks: PagePick[] = pages.map((p, i) => {
-        if (p.index !== null) return { src: 0, index: p.index, rotate: p.rotate };
-        const near = pages.slice(0, i).reverse().find((q) => q.index !== null) ?? pages.find((q) => q.index !== null);
-        const size = near && near.index !== null ? pdf.pages[near.index] : A4_PT;
-        return { src: 0, index: null, blankSize: { width: size.width, height: size.height } };
-      });
-      const bytes = await assemblePdf([pdf.bytes], picks);
-      setResult({ bytes, name: outName(pdf.name, ' organised'), pageCount: pages.length });
-    } catch (e) {
+    const picks: PagePick[] = pages.map((p, i) => {
+      if (p.index !== null) return { src: 0, index: p.index, rotate: p.rotate };
+      const near = pages.slice(0, i).reverse().find((q) => q.index !== null) ?? pages.find((q) => q.index !== null);
+      const size = near && near.index !== null ? pdf.pages[near.index] : A4_PT;
+      return { src: 0, index: null, blankSize: { width: size.width, height: size.height } };
+    });
+    const bytes = await assemblePdf([pdf.bytes], picks).catch((e: unknown) => {
       say(message(e, 'Could not save the pages'));
-    } finally {
-      setMaking(false);
-    }
+      return null;
+    });
+    setMaking(false);
+    if (bytes) setResult({ bytes, name: outName(pdf.name, ' organised'), pageCount: pages.length });
   }
 
   return (
@@ -713,10 +738,12 @@ export function OrganizePdf() {
 /* ------------------------------------------------------------------ compress */
 
 const COMPRESS = {
-  strong: { label: 'Smallest', dpi: 96, quality: 0.6, note: 'Fine on a phone screen' },
-  balanced: { label: 'Balanced', dpi: 130, quality: 0.72, note: 'Good for WhatsApp and email' },
-  light: { label: 'Best quality', dpi: 180, quality: 0.82, note: 'Sharp prints' },
+  strong: { label: 'Smallest', maxSide: 1100, quality: 0.6, note: 'Pictures fine on a phone screen' },
+  balanced: { label: 'Balanced', maxSide: 1600, quality: 0.72, note: 'Good for WhatsApp, email and upload forms' },
+  light: { label: 'Best quality', maxSide: 2400, quality: 0.82, note: 'Pictures stay sharp in print' },
 } as const;
+
+type Compressed = { file: ResultFile; before: number; recoded: number; images: number };
 
 export function CompressPdf() {
   const tool = useToolUsage();
@@ -725,86 +752,86 @@ export function CompressPdf() {
   const [level, setLevel] = useState<keyof typeof COMPRESS>('balanced');
   const [gray, setGray] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [result, setResult] = useResult<ResultFile>();
+  const [result, setResult] = useResult<Compressed>();
+  /** "Nothing to gain": shown instead of a result (nothing to download, nothing counted). */
+  const [already, setAlready] = useState<string | null>(null);
   const charge = useCharge(tool, 'convert', result?.id ?? '', say);
 
   async function make() {
     if (!pdf) return;
     const preset = COMPRESS[level];
-    setProgress({ done: 0, total: pdf.pageCount });
-    const doc = await openPdfjs(pdf.bytes);
-    try {
-      const out: { jpeg: Uint8Array; widthPt: number; heightPt: number }[] = [];
-      for (let i = 0; i < pdf.pageCount; i += 1) {
-        const { canvas, widthPt, heightPt } = await renderPdfPage(doc, i, { scale: preset.dpi / 72 });
-        if (gray) {
-          const ctx = canvas.getContext('2d')!;
-          ctx.globalCompositeOperation = 'saturation';
-          ctx.fillStyle = '#000';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-        }
-        out.push({ jpeg: await canvasBytes(canvas, 'image/jpeg', preset.quality), widthPt, heightPt });
-        canvas.width = canvas.height = 0;
-        setProgress({ done: i + 1, total: pdf.pageCount });
-      }
-      const bytes = await rasterPagesToPdf(out, pdf.name.replace(/\.pdf$/i, ''));
-      setResult({ bytes, name: outName(pdf.name, ' small'), pageCount: pdf.pageCount });
-    } catch (e) {
+    setAlready(null);
+    setProgress({ done: 0, total: 1 });
+    const out = await compressPdf(pdf.bytes, { maxSide: preset.maxSide, quality: preset.quality, gray, onProgress: (done, total) => setProgress({ done, total: Math.max(1, total) }) }, recodeImage).catch((e: unknown) => {
       say(message(e, 'Could not compress this PDF'));
-    } finally {
-      void doc.loadingTask.destroy();
-      setProgress(null);
+      return null;
+    });
+    setProgress(null);
+    if (!out) return;
+    // Never offer (or count) a file that is not really smaller.
+    if (out.bytes.length >= pdf.bytes.length * 0.97) {
+      setAlready(
+        out.images === 0
+          ? 'This PDF is already as small as it gets: it has no pictures to shrink, only text and drawings, which are stored compactly. Keep the original.'
+          : `This PDF is already as small as it gets at “${preset.label}”${level !== 'strong' ? '. Try “Smallest”' : ''}. Keep the original; nothing was counted.`
+      );
+      return;
     }
+    setResult({ file: { bytes: out.bytes, name: outName(pdf.name, ' small'), pageCount: pdf.pageCount }, before: pdf.bytes.length, recoded: out.recoded, images: out.images });
   }
 
-  const saved = result && pdf ? 1 - result.value.bytes.length / pdf.bytes.length : 0;
+  const saved = result ? 1 - result.value.file.bytes.length / result.value.before : 0;
+  const reset = () => (setResult(null), setAlready(null));
 
   return (
     <ToolFrame title="Compress PDF" caption="A smaller file for WhatsApp, email and upload forms." kind="convert" tool={tool}>
       <div className="pdf-work">
         <div className="pdf-side">
-          <OnePdf
-            loaded={pdf}
-            onLoad={(p) => (setPdf(p), setResult(null))}
-            onClear={() => (setPdf(null), setResult(null))}
-          />
+          <OnePdf loaded={pdf} onLoad={(p) => (setPdf(p), reset())} onClear={() => (setPdf(null), reset())} />
           {pdf ? (
             <div className="card pdf-card">
               <h3>
                 <Minimize2 size={17} /> Size
               </h3>
-              <Segmented value={level} options={(Object.keys(COMPRESS) as (keyof typeof COMPRESS)[]).map((k) => ({ value: k, label: COMPRESS[k].label }))} onChange={(v) => (setLevel(v), setResult(null))} />
+              <Segmented value={level} options={(Object.keys(COMPRESS) as (keyof typeof COMPRESS)[]).map((k) => ({ value: k, label: COMPRESS[k].label }))} onChange={(v) => (setLevel(v), reset())} />
               <span className="caption">{COMPRESS[level].note}</span>
-              <Toggle label="Black and white (smaller still)" checked={gray} onChange={(v) => (setGray(v), setResult(null))} />
+              <Toggle label="Black and white pictures (smaller still)" checked={gray} onChange={(v) => (setGray(v), reset())} />
               <button type="button" className="btn btn-primary pdf-convert-btn" disabled={!!progress} onClick={() => void make()}>
                 <Minimize2 size={19} /> {progress ? 'Compressing…' : 'Compress'}
               </button>
-              <Honest>Pages are redrawn as pictures, so text can no longer be selected or searched. Keep the original for editing.</Honest>
+              <Honest>Only the pictures are made smaller. Text stays text: still sharp, selectable and searchable.</Honest>
             </div>
           ) : null}
-          {progress ? <Progress label="Redrawing pages…" done={progress.done} total={progress.total} /> : null}
+          {progress ? <Progress label="Shrinking pictures…" done={progress.done} total={progress.total} /> : null}
+          {already ? (
+            <div className="notice" role="status">
+              {already}
+            </div>
+          ) : null}
         </div>
         <div className="pdf-main">
-          {result && pdf ? (
+          {result ? (
             <PdfResult
-              file={result.value}
+              file={result.value.file}
               charge={charge}
-              onReset={() => setResult(null)}
-              title={saved > 0.02 ? `${Math.round(saved * 100)}% smaller` : 'Done, but it did not get smaller'}
+              onReset={reset}
+              title={`${Math.round(saved * 100)}% smaller`}
               note={
                 <div className="pdf-stats" style={{ justifyContent: 'flex-start' }}>
                   <div>
-                    <b>{sizeLabel(pdf.bytes.length)}</b> before
+                    <b>{sizeLabel(result.value.before)}</b> before
                   </div>
                   <div className="plus">
-                    <b>{sizeLabel(result.value.bytes.length)}</b> after
+                    <b>{sizeLabel(result.value.file.bytes.length)}</b> after
                   </div>
-                  {saved <= 0.02 ? <div>This PDF was already small. Try “Smallest” or keep the original.</div> : null}
+                  <div>
+                    <b>{result.value.recoded}</b> of {result.value.images} {result.value.images === 1 ? 'picture' : 'pictures'} made smaller
+                  </div>
                 </div>
               }
             />
           ) : (
-            <Empty icon={<Minimize2 size={28} />} title="Make it fit" text="Scanned PDFs and photo-heavy files often shrink to a fraction of their size." />
+            <Empty icon={<Minimize2 size={28} />} title="Make it fit" text="Scanned PDFs and photo-heavy files often shrink to a fraction of their size. Files of only text are already small." />
           )}
         </div>
       </div>
@@ -833,14 +860,12 @@ export function PageNumbers() {
   async function make() {
     if (!pdf) return;
     setMaking(true);
-    try {
-      const bytes = await addPageNumbers(pdf.bytes, { position, format, start, skipFirst, sizePt });
-      setResult({ bytes, name: outName(pdf.name, ' numbered'), pageCount: pdf.pageCount });
-    } catch (e) {
+    const bytes = await addPageNumbers(pdf.bytes, { position, format, start, skipFirst, sizePt }).catch((e: unknown) => {
       say(message(e, 'Could not number the pages'));
-    } finally {
-      setMaking(false);
-    }
+      return null;
+    });
+    setMaking(false);
+    if (bytes) setResult({ bytes, name: outName(pdf.name, ' numbered'), pageCount: pdf.pageCount });
   }
 
   return (
@@ -873,7 +898,7 @@ export function PageNumbers() {
               <Segmented label="Size" value={sizePt} options={[{ value: 8, label: 'Small' }, { value: 10, label: 'Normal' }, { value: 13, label: 'Large' }]} onChange={reset(setSize)} />
               <label className="pdf-field">
                 First number
-                <input type="number" min={0} max={9999} value={start} onChange={(e) => (setStart(Math.max(0, Number(e.target.value) || 0)), setResult(null))} />
+                <NumberInput integer min={0} max={9999} value={start} onChange={(n) => (setStart(n), setResult(null))} />
               </label>
               <Toggle label="No number on the first page (cover)" checked={skipFirst} onChange={reset(setSkipFirst)} />
               <button type="button" className="btn btn-primary pdf-convert-btn" disabled={making} onClick={() => void make()}>
@@ -917,14 +942,12 @@ export function WatermarkPdf() {
   async function make() {
     if (!pdf) return;
     setMaking(true);
-    try {
-      const bytes = await addWatermark(pdf.bytes, { text, layout, opacity, angle, color }, canvasTextRaster);
-      setResult({ bytes, name: outName(pdf.name, ` ${text.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 20)}`), pageCount: pdf.pageCount });
-    } catch (e) {
+    const bytes = await addWatermark(pdf.bytes, { text, layout, opacity, angle, color }, canvasTextRaster).catch((e: unknown) => {
       say(message(e, 'Could not add the watermark'));
-    } finally {
-      setMaking(false);
-    }
+      return null;
+    });
+    setMaking(false);
+    if (bytes) setResult({ bytes, name: outName(pdf.name, ` ${text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').slice(0, 20)}`), pageCount: pdf.pageCount });
   }
 
   return (
@@ -983,6 +1006,27 @@ export function WatermarkPdf() {
 
 /* ------------------------------------------------------------------ PDF → images */
 
+/** Every page of a PDF as an image file, one at a time. */
+async function pagesAsImages(bytes: Uint8Array, dpi: number, type: 'image/png' | 'image/jpeg', made: (index: number, bytes: Uint8Array) => OutFile): Promise<OutFile[]> {
+  const doc = await openPdfjs(bytes);
+  const files: OutFile[] = [];
+  const draw = async () => {
+    for (let i = 0; i < doc.numPages; i += 1) {
+      const { canvas } = await renderPdfPage(doc, i, { scale: dpi / 72 });
+      const out = await canvasBytes(canvas, type, 0.9);
+      canvas.width = canvas.height = 0;
+      files.push(made(i, out));
+    }
+  };
+  const failed = await draw().then(
+    () => null,
+    (e: unknown) => e
+  );
+  void doc.loadingTask.destroy();
+  if (failed) throw failed;
+  return files;
+}
+
 export function PdfToImages() {
   const tool = useToolUsage();
   const [toast, say] = useToastLine();
@@ -1000,28 +1044,21 @@ export function PdfToImages() {
     urls.current.forEach((u) => URL.revokeObjectURL(u));
     urls.current = [];
     setProgress({ done: 0, total: pdf.pageCount });
-    const doc = await openPdfjs(pdf.bytes);
-    try {
-      const files: OutFile[] = [];
-      const base = pdf.name.replace(/\.pdf$/i, '');
-      const pad = String(pdf.pageCount).length;
-      for (let i = 0; i < pdf.pageCount; i += 1) {
-        const { canvas } = await renderPdfPage(doc, i, { scale: dpi / 72 });
-        const type = format === 'png' ? 'image/png' : 'image/jpeg';
-        const bytes = await canvasBytes(canvas, type, 0.9);
-        canvas.width = canvas.height = 0;
-        const thumb = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
-        urls.current.push(thumb);
-        files.push({ name: `${base} page ${String(i + 1).padStart(pad, '0')}.${format}`, bytes, type, thumb });
-        setProgress({ done: i + 1, total: pdf.pageCount });
-      }
-      setResult(files);
-    } catch (e) {
+    const base = pdf.name.replace(/\.pdf$/i, '');
+    const pad = String(pdf.pageCount).length;
+    const type = format === 'png' ? 'image/png' : 'image/jpeg';
+    // Everything inside the catch: a file pdf.js refuses must not leave the spinner running.
+    const files = await pagesAsImages(pdf.bytes, dpi, type, (i, bytes) => {
+      const thumb = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+      urls.current.push(thumb);
+      setProgress({ done: i + 1, total: pdf.pageCount });
+      return { name: `${base} page ${String(i + 1).padStart(pad, '0')}.${format}`, bytes, type, thumb };
+    }).catch((e: unknown) => {
       say(message(e, 'Could not draw the pages'));
-    } finally {
-      void doc.loadingTask.destroy();
-      setProgress(null);
-    }
+      return null;
+    });
+    setProgress(null);
+    if (files) setResult(files);
   }
 
   return (

@@ -10,7 +10,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
 
-import type { ModelId } from '~/lib/printer';
+import type { PrinterFamily } from '~/lib/printer';
 
 import './printer-photo.css';
 
@@ -28,15 +28,13 @@ export const PRINTER_PHOTO_INFO: Record<
     slot: { y: number; x0: number; x1: number };
   }
 > = {
-  'a4-lite': { name: 'Seznik A4 Lite', family: 'A80 family', src: '/printers/a4-lite.webp', aspect: 2000 / 459, slot: { y: 0.81, x0: 0.145, x1: 0.855 } },
-  'a4-hd': { name: 'Seznik A4 HD', family: 'TEJ / Y50 family', src: '/printers/a4-hd.webp', aspect: 2000 / 655, slot: { y: 0.765, x0: 0.117, x1: 0.883 } },
+  'a4-lite': { name: 'Seznik A4 Lite', family: 'Seznik_A4lite series', src: '/printers/a4-lite.webp', aspect: 2000 / 459, slot: { y: 0.81, x0: 0.145, x1: 0.855 } },
+  'a4-hd': { name: 'Seznik A4 HD', family: 'A80 / A80H series', src: '/printers/a4-hd.webp', aspect: 2000 / 655, slot: { y: 0.765, x0: 0.117, x1: 0.883 } },
 };
 
-/** Which photo to show for a connected (or chosen) printer model. Label printers have no A4 photo. */
-export function photoModelFor(model: ModelId | null | undefined): PrinterPhotoModel | null {
-  if (model === 'A80') return 'a4-lite';
-  if (model === 'Y50') return 'a4-hd';
-  return null;
+/** Which photo to show for a connected (or chosen) printer. Other printers have no photo. */
+export function photoModelFor(family: PrinterFamily | null | undefined): PrinterPhotoModel | null {
+  return family === 'a4-lite' || family === 'a4-hd' ? family : null;
 }
 
 export function PrinterPhoto({
@@ -82,6 +80,8 @@ export function PrinterPhoto({
               className={`pp-img ${state === 'ok' ? 'on' : ''}`}
               src={info.src}
               alt={info.name}
+              width={2000}
+              height={Math.round(2000 / info.aspect)}
               decoding="async"
               draggable={false}
               onLoad={(e) => setState(e.currentTarget.naturalWidth > 0 ? 'ok' : 'missing')}

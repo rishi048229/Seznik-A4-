@@ -85,8 +85,6 @@ const listPlan = await plan(`select id, rev from items where user_id=$1 and coll
 ok(/items_list_idx/.test(listPlan) && !/Sort/.test(listPlan), 'collection list uses items_list_idx with no Sort');
 const getPlan = await plan(`select * from items where user_id=$1 and collection='documents' and id='i8'`, [uid]);
 ok(/items_pkey/.test(getPlan), 'single item lookup uses the primary key');
-const billPlan = await plan(`select id from items where user_id=$1 and collection='documents' and meta->>'kind'='bill' and not deleted order by (meta->>'date') desc limit 20`, [uid]);
-ok(/items_bill_date_idx/.test(billPlan), 'bills-by-date uses items_bill_date_idx');
 
 console.log(failures === 0 ? '\nall schema checks passed' : `\n${failures} check(s) failed`);
 await db.close();

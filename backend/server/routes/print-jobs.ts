@@ -13,6 +13,9 @@ import { parse } from '../validate';
  * the user's phones get a `print-job` nudge, one of them takes it (received), prints it and reports the result.
  */
 
+/** What one connected AI may send to the printer in a day: enough for a class, not for a runaway loop. */
+export const AI_JOBS_PER_DAY = 30;
+export const AI_SHEETS_PER_DAY = 200;
 export const JOB_TTL_MS = 24 * 3600 * 1000;
 export const MAX_OPEN_JOBS = 50;
 export const JOB_STATUSES = ['queued', 'received', 'printing', 'done', 'failed', 'cancelled'] as const;
@@ -23,11 +26,15 @@ const OPEN: JobStatus[] = ['queued', 'received', 'printing'];
 const MOVES: Record<JobStatus, Partial<Record<JobStatus, 'anyone' | 'claimer'>>> = {
   queued: { received: 'anyone', cancelled: 'anyone' },
   received: { printing: 'claimer', failed: 'claimer', cancelled: 'claimer', queued: 'claimer' },
-  printing: { done: 'claimer', failed: 'claimer' },
+  // Back from printing: the app was closed or lost its printer halfway, so the phone may take the job again or drop it.
+  printing: { done: 'claimer', failed: 'claimer', received: 'claimer', queued: 'claimer', cancelled: 'claimer' },
   failed: { queued: 'anyone', cancelled: 'anyone' },
   done: {},
   cancelled: {},
 };
+
+/** A phone that has not reported for this long is gone: anyone on the account may send the job again or cancel it. */
+export const STALE_CLAIM_MS = 30 * 60 * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -124,6 +131,13 @@ export async function createSourceJob(
     async (q) => {
       const open = await q.query<{ n: number }>(`select count(*)::int as n from print_jobs where user_id = $1 and status = any($2) and expires_at > $3`, [userId, OPEN, now]);
       if (Number(open.rows[0]?.n ?? 0) >= MAX_OPEN_JOBS) throw E.quota('Too many print jobs are waiting. Print or cancel some first.');
+      const sent = await q.query<{ jobs: number; sheets: number }>(
+        `select count(*)::int as jobs, coalesce(sum(page_count * copies), 0)::int as sheets from print_jobs where user_id = $1 and source_device = $2 and created_at > $3`,
+        [userId, j.deviceId, new Date(ctx.now() - 24 * 3600 * 1000)],
+      );
+      if (Number(sent.rows[0]?.jobs ?? 0) >= AI_JOBS_PER_DAY || Number(sent.rows[0]?.sheets ?? 0) + (j.pageCount ?? 1) * j.copies > AI_SHEETS_PER_DAY) {
+        throw E.quota(`One AI app can print up to ${AI_JOBS_PER_DAY} documents and ${AI_SHEETS_PER_DAY} sheets a day. Print this one from the Seznik app or website instead.`);
+      }
       const r = await q.query<Row>(
         `insert into print_jobs (user_id, id, source_device, source_name, title, page_count, copies, source, created_at, updated_at, expires_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9, $10)
@@ -247,11 +261,13 @@ export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }
 
   app.patch('/v1/print-jobs/:id', async (req) => {
     const user = await ctx.authenticate(req);
-    await requireSync(ctx, ctx.db, user, 'write');
     await writeLimit(ctx, user);
     const id = String((req.params as { id?: string }).id ?? '');
     if (!UUID.test(id)) throw E.notFound('No such print job');
     const b = parse(patchBody, req.body);
+    // A plan that ends in the middle of a job must not stop the phone from saying how it went (the sender would see
+    // "printing" for a day). Only taking or re-sending a job needs a live plan.
+    if (b.status === 'received' || b.status === 'queued') await requireSync(ctx, ctx.db, user, 'write');
     const row = await ctx.db.tx((q) => move(q, user.id, id, b, new Date(ctx.now())), { userId: user.id });
     nudge(user.id, b.deviceId, row.id, row.status);
     return jobJson(row);
@@ -270,7 +286,8 @@ export async function move(q: Queryable, userId: string, id: string, b: { device
   }
   const who = MOVES[cur.status][b.status];
   if (!who) throw E.conflict(`A ${cur.status} job cannot become ${b.status}`, 'bad_transition');
-  if (who === 'claimer' && cur.claimed_by !== b.deviceId) throw E.conflict('Another phone took this job', 'taken');
+  const stale = now.getTime() - new Date(cur.updated_at).getTime() > STALE_CLAIM_MS && (b.status === 'queued' || b.status === 'cancelled');
+  if (who === 'claimer' && cur.claimed_by !== b.deviceId && !stale) throw E.conflict('Another phone took this job', 'taken');
   if (b.status === 'received' && cur.target_device && cur.target_device !== b.deviceId) throw E.conflict('This job was sent to a different phone', 'taken');
   const claimed = b.status === 'received' ? b.deviceId : b.status === 'queued' ? null : cur.claimed_by;
   const error = b.status === 'failed' ? (b.error || 'Printing failed') : b.status === 'queued' ? null : cur.error;

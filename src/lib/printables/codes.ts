@@ -69,7 +69,9 @@ export function barcodeSvg(value: string, width = 220, height = 64) {
     i += run;
   }
   const bars = `<path d="${d}" fill="#0F2744"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${bars}<text x="${width / 2}" y="${height - 2}" text-anchor="middle" font-size="11" font-family="monospace" fill="#0F2744">${escapeXml(value)}</text></svg>`;
+  // Its own white paper, as the QR code has: dark bars cannot be read on a dark screen. On paper it adds no dots.
+  const paper = `<rect width="${width}" height="${height}" fill="#fff"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${paper}${bars}<text x="${width / 2}" y="${height - 2}" text-anchor="middle" font-size="11" font-family="monospace" fill="#0F2744">${escapeXml(value)}</text></svg>`;
 }
 
 function escapeXml(value: string) {

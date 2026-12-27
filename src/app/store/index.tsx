@@ -11,7 +11,7 @@ import { Screen } from '@/components/screen';
 import { CartButton, ProductCard } from '@/components/store-ui';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
-import { FREE_DELIVERY_FROM, rupees, STORE_CATEGORIES, STORE_PRODUCTS, type StoreCategory } from '@/constants/store';
+import { FREE_DELIVERY_FROM, ORDERS_ON_WHATSAPP, rupees, STORE_CATEGORIES, STORE_PRODUCTS, type StoreCategory } from '@/constants/store';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { priceCart, useCart } from '@/lib/storage/cart';
 
@@ -51,7 +51,7 @@ export default function StoreScreen() {
     <Screen
       title="Shop from us"
       eyebrow="Seznik store"
-      subtitle="Paper, rolls and printers delivered to you. Order on WhatsApp."
+      subtitle={ORDERS_ON_WHATSAPP ? 'Paper, rolls and printers delivered to you. Order on WhatsApp.' : 'Paper, rolls and printers delivered to you.'}
       tabBar={false}
       headerRight={<CartButton />}
       footer={footer}>
@@ -86,7 +86,7 @@ export default function StoreScreen() {
 
       <View style={styles.trust}>
         {[
-          { icon: 'logo-whatsapp' as const, text: 'Order and track on WhatsApp' },
+          ORDERS_ON_WHATSAPP ? { icon: 'logo-whatsapp' as const, text: 'Order and track on WhatsApp' } : { icon: 'chatbubbles' as const, text: 'We confirm every order with you' },
           { icon: 'shield-checkmark' as const, text: 'Genuine Seznik supplies' },
           { icon: 'car' as const, text: 'Delivered across India' },
         ].map((item) => (

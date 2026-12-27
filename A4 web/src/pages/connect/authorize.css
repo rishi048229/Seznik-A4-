@@ -90,3 +90,18 @@
 @media (prefers-reduced-motion: reduce) {
   .cz-link, .cz-spin { animation: none; }
 }
+
+/* Where Allow sends the person: the one thing a phishing app cannot fake. */
+.cz-return { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface-2); font-size: 13px; }
+.cz-return svg { flex: none; margin-top: 1px; }
+.cz-return > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cz-return b { font-size: 13.5px; }
+.cz-return em { font-style: normal; color: var(--text-2); overflow-wrap: anywhere; }
+.cz-return code { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; font-weight: 700; color: var(--text); }
+.cz-return[data-kind='verified'] { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); background: color-mix(in srgb, var(--mint) 55%, transparent); }
+.cz-return[data-kind='verified'] svg { color: var(--green-text); }
+.cz-return[data-kind='local'] svg { color: var(--text-2); }
+.cz-return[data-kind='unverified'] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--peach-soft); }
+.cz-return[data-kind='unverified'] svg { color: var(--danger); }
+.cz-trust { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--border-strong); border-radius: 12px; font-size: 13px; cursor: pointer; }
+.cz-trust input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--green-deep); }

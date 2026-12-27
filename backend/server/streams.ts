@@ -18,6 +18,9 @@ export class StreamRegistry {
   }
 
   add(userId: string, ws: WebSocket, deviceId: string): boolean {
+    // The socket may have closed while its ticket was checked: its 'close' event is over, so nothing would ever
+    // remove it again and it would use up one of the user's places for good.
+    if (ws.readyState !== ws.OPEN) return false;
     let set = this.conns.get(userId);
     if (!set) this.conns.set(userId, (set = new Set()));
     if (set.size >= this.ctx.cfg.limits.maxStreamsPerUser) return false;
@@ -51,5 +54,10 @@ export class StreamRegistry {
 
   closeUser(userId: string) {
     for (const c of [...(this.conns.get(userId) ?? [])]) c.ws.close(4401, 'signed out');
+  }
+
+  /** One signed-out device (revoked from the device list). */
+  closeDevice(userId: string, deviceId: string) {
+    for (const c of [...(this.conns.get(userId) ?? [])]) if (c.deviceId === deviceId) c.ws.close(4401, 'signed out');
   }
 }

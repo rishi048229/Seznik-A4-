@@ -34,6 +34,11 @@ export class AuthSession {
   private expiresAt = 0;
   private current: AuthUser | null = null;
   private inflight: Promise<string> | null = null;
+  /**
+   * Counts sign-ins and sign-outs. A refresh that was on its way when one of them happened belongs to the old
+   * session: its answer must not be saved, or it would bring back an account the person just left.
+   */
+  private generation = 0;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -51,13 +56,12 @@ export class AuthSession {
     this.emit();
   }
 
-  private async readStorage(): Promise<void> {
-    const [access, refresh, expires, user] = await Promise.all([
-      this.secure.get(K_ACCESS),
-      this.secure.get(K_REFRESH),
-      this.secure.get(K_EXPIRES),
-      this.secure.get(K_USER),
-    ]);
+  private async readStorage(generation = this.generation): Promise<void> {
+    // A key that can't be read (e.g. its encryption key is gone after a restore) counts as missing,
+    // so the session loads signed out instead of failing start-up.
+    const read = (key: string) => this.secure.get(key).catch(() => null);
+    const [access, refresh, expires, user] = await Promise.all([read(K_ACCESS), read(K_REFRESH), read(K_EXPIRES), read(K_USER)]);
+    if (generation !== this.generation) return; // signed in or out meanwhile
     this.access = access;
     this.refreshToken = refresh;
     this.expiresAt = Number(expires) || 0;
@@ -81,12 +85,22 @@ export class AuthSession {
 
   /** Saves a session. The refresh token goes to storage together with the access token, before anyone uses it. */
   async setTokens(tokens: AuthSessionTokens): Promise<void> {
+    this.generation += 1;
+    this.inflight = null;
+    await this.save(tokens);
+  }
+
+  private async save(tokens: AuthSessionTokens): Promise<void> {
     this.access = tokens.accessToken;
     this.refreshToken = tokens.refreshToken;
     this.expiresAt = this.now() + tokens.expiresInSec * 1000;
     this.current = tokens.user;
+    // The refresh token first, on its own: the server has already spent the old one, so if the app dies halfway
+    // the new refresh token must be the part that made it to storage (the rest is re-derived on the next refresh).
+    const generation = this.generation;
+    await this.secure.set(K_REFRESH, tokens.refreshToken);
+    if (generation !== this.generation) return; // signed out (or in again) meanwhile: do not write over it
     await Promise.all([
-      this.secure.set(K_REFRESH, tokens.refreshToken),
       this.secure.set(K_USER, JSON.stringify(tokens.user)),
       this.secure.set(K_EXPIRES, String(this.expiresAt)),
       this.secure.set(K_ACCESS, tokens.accessToken),
@@ -109,9 +123,10 @@ export class AuthSession {
     if (!force && this.access && this.now() < this.expiresAt - SKEW_MS) return Promise.resolve(this.access);
     if (!this.inflight) {
       const stale = force ? this.access : null;
-      this.inflight = this.refreshOnce(stale).finally(() => {
-        this.inflight = null;
+      const mine: Promise<string> = this.refreshOnce(stale).finally(() => {
+        if (this.inflight === mine) this.inflight = null;
       });
+      this.inflight = mine;
     }
     return this.inflight;
   }
@@ -135,6 +150,7 @@ export class AuthSession {
   }
 
   async clear(): Promise<void> {
+    this.generation += 1;
     this.access = null;
     this.refreshToken = null;
     this.expiresAt = 0;
@@ -145,13 +161,16 @@ export class AuthSession {
   }
 
   private refreshOnce(stale: string | null): Promise<string> {
-    const run = () => this.doRefresh(stale);
+    const generation = this.generation;
+    const run = () => this.doRefresh(stale, generation);
     return this.lock ? this.lock('a4-auth-refresh', run) : run();
   }
 
-  private async doRefresh(stale: string | null): Promise<string> {
+  private async doRefresh(stale: string | null, generation: number): Promise<string> {
     // Another tab may have refreshed while this one waited for the lock: read what it saved first.
-    await this.readStorage();
+    this.assertCurrent(generation);
+    await this.readStorage(generation);
+    this.assertCurrent(generation);
     if (!this.refreshToken) {
       this.emit();
       throw new AuthError('expired', 'Please sign in again');
@@ -163,9 +182,11 @@ export class AuthSession {
     if (this.refreshToken === DEV_REFRESH) return this.access ?? '';
     try {
       const tokens = await this.refresher.refresh(this.refreshToken);
-      await this.setTokens(tokens);
+      this.assertCurrent(generation);
+      await this.save(tokens);
       return tokens.accessToken;
     } catch (error) {
+      this.assertCurrent(generation); // a failed refresh of the old session must not sign the new one out
       if (error instanceof NetworkError) throw error;
       if (error instanceof AuthError && (error.code === 'expired' || error.code === 'invalid_credentials')) {
         // The refresh token was revoked, expired, or already used (the server then signs the whole chain out).
@@ -174,6 +195,10 @@ export class AuthSession {
       }
       throw error;
     }
+  }
+
+  private assertCurrent(generation: number) {
+    if (generation !== this.generation) throw new AuthError('expired', 'Please sign in again');
   }
 
   private emit() {

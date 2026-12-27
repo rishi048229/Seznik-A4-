@@ -242,6 +242,8 @@ async function main() {
   const leaked = c.secure.map.get('a4.sync.auth.refresh')!;
   c.skew.ms += 20 * 60_000;
   await c.c.session.accessToken(); // the app rotates it
+  c.skew.ms += 20 * 60_000;
+  await c.c.session.accessToken(); // and again: a spent token whose successor was used is theft, not a lost reply
   const replay = await api('POST', '/v1/auth/refresh', { refreshToken: leaked, deviceId: c.c.deviceId() });
   check('replaying a spent refresh token is refused', replay.status === 401);
   c.skew.ms += 20 * 60_000;
@@ -283,7 +285,7 @@ async function main() {
   const d = await device('Deleter');
   await d.c.signIn(email, newPassword);
   await d.c.syncNow({ manual: true });
-  await d.c.signOut({ deleteCloud: true });
+  await d.c.signOut({ deleteCloud: { password: newPassword } });
   await sleep(300);
   const gone = await api('POST', '/v1/auth/login', { identifier: email, password: newPassword, deviceId: 'x', platform: 'web' });
   check('delete account: the account can no longer sign in', gone.status === 401, String(gone.status));

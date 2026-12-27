@@ -4,7 +4,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { FormField } from '@/components/form';
+import { FormField, NumberInput } from '@/components/form';
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -34,10 +34,6 @@ const DOCS: { value: Doc; label: string; hint: string }[] = [
   { value: 'estimate', label: 'Estimate', hint: 'Price sheet' },
 ];
 
-const num = (value: string) => {
-  const n = Number.parseFloat(value.replace(/[^\d.]/g, ''));
-  return Number.isFinite(n) ? n : 0;
-};
 
 /** Studio papers: consent & release form, aftercare card (English and Hindi), appointment cards, price estimate. */
 export default function TattooPapersScreen() {
@@ -211,12 +207,11 @@ export default function TattooPapersScreen() {
                     placeholderTextColor={Colors.light.textSecondary}
                     style={[controlStyles.input, styles.grow]}
                   />
-                  <TextInput
-                    value={line.amount ? String(line.amount) : ''}
-                    onChangeText={(value) => setLine(index, { amount: num(value) })}
+                  <NumberInput
+                    value={line.amount}
+                    onChange={(amount) => setLine(index, { amount })}
                     accessibilityLabel={`Amount ${index + 1}`}
                     placeholder="₹"
-                    keyboardType="decimal-pad"
                     placeholderTextColor={Colors.light.textSecondary}
                     style={[controlStyles.input, styles.amount]}
                   />

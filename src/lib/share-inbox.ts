@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { shareBridge, type SharedPayload } from 'thermal-printer';
 
+import { Alert } from '@/lib/dialog';
+
 /*
  * What other apps (WhatsApp first) sent to A4 Print. The native side hands each
  * share over once; it waits here until the Share screen is done with it.
@@ -31,6 +33,18 @@ export function subscribeInbox(listener: () => void) {
   };
 }
 
+/** Tells the user when some shared files were left out (too large, or could not be read). */
+function explainSkipped(payload: SharedPayload) {
+  const big = payload.tooLarge ?? 0;
+  const bad = payload.failed ?? 0;
+  if (!big && !bad) return;
+  const parts: string[] = [];
+  if (big) parts.push(`${big === 1 ? 'One file is' : `${big} files are`} over 50 MB`);
+  if (bad) parts.push(`${bad === 1 ? 'one file' : `${bad} files`} could not be opened`);
+  const sentence = parts.join(' and ');
+  Alert.alert('Some files were left out', `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}. Share a smaller file, or open it from the app that has it.`);
+}
+
 let pulling: Promise<boolean> | null = null;
 
 /** Asks the native side for a new share. True when one arrived. */
@@ -39,6 +53,7 @@ export function pullShared(): Promise<boolean> {
   pulling = shareBridge
     .takeShared()
     .then((payload) => {
+      if (payload) explainSkipped(payload);
       if (!payload || (payload.files.length === 0 && !payload.text)) return false;
       inbox = payload;
       notify();

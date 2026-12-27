@@ -15,6 +15,14 @@ import { codeIssue, codeMinSize, codeModel, codeSvg, fixDocCodes, normalizeCode 
 import { aabb, clampView, revealBox, sameView } from '../../src/lib/canvas/viewport';
 import { hitTestPrefer } from '../../src/lib/canvas/geometry';
 import { alignToPage, addPage, duplicateElement, reorder, resizeDoc } from '../../src/lib/canvas/ops';
+import { cellAt, textForCell } from '../../src/lib/canvas/cells';
+import { furnitureEls } from '../../src/lib/canvas/furniture';
+import { defaultPrintOptions, isFullSheet } from '../../src/lib/canvas/html';
+import { fillMyDetails, EMPTY_DETAILS } from '../../src/lib/canvas/my-details';
+import { parseQr, qrValue } from '../../src/lib/canvas/qr-wizard';
+import { isSafeDocId, sanitizeDoc } from '../../src/lib/canvas/validate';
+import { makeShape, makeText as mkText, placeNew, isPageFrame } from '../../src/lib/canvas/factory';
+import { geoOf } from '../../src/lib/canvas/geometry';
 
 let failed = 0;
 function ok(cond: boolean, msg: string) {
@@ -203,6 +211,65 @@ ok(/font-size="44px"/.test(fonted.markup) && /font-weight="bold"/.test(fonted.ma
   ok(res.placed === 12 && res.doc.pages[0].elements.length === 12, `tile 12 copies: ${res.placed}`);
   const all = tileElement(d0, 0, sv.id, 0, 4, 6);
   ok(all.placed === all.fits && all.fits === 4 * 12, `fill the page: ${all.fits}`);
+}
+
+// ---- audit fixes: hollow frames, placement, printing at true size, cells, QR wizard, details
+{
+  const frame = makeShape({ kind: 'rect', x: 8, y: 8, w: 194, h: 281, fill: '', stroke: '#000000', strokeW: 1 });
+  const words = mkText({ text: 'Hello', x: 60, y: 100, w: 80, h: 10, size: 14 });
+  // The frame is drawn over the text: a click on the text must still pick the text.
+  const geos = [words, frame].map(geoOf);
+  ok(hitTest(geos, 100, 105, 2) === words.id, 'a hollow frame on top does not steal clicks inside it');
+  ok(hitTest(geos, 8.2, 150, 2) === frame.id && hitTest([geoOf(frame)], 100, 200, 2) === '', 'a hollow frame is picked on its outline');
+  ok(isPageFrame(frame, 210, 297), 'a page border is a frame');
+  const placed = placeNew(frame, 210, 297, [words]);
+  ok(placed.index === 0, 'a frame goes to the back');
+  const second = placeNew(mkText({ text: 'Two', x: 0, y: 0, w: 80, h: 10 }), 210, 297, [words]);
+  ok(second.index === -1 && (Math.abs(second.el.y - words.y) > 5 || Math.abs(second.el.x - words.x) > 5), 'a new element does not land on the old one');
+  const a4doc = newDoc({ id: 'a4', w: 210, h: 297 });
+  ok(isFullSheet(a4doc) && defaultPrintOptions(a4doc).mode === 'actual', 'a full A4 design prints at actual size by default');
+  const actual = layoutOnSheet(210, 297, { box: { width: 210, height: 296 }, mode: 'actual' });
+  ok(near(actual.scale, 1), `actual size is 100%: ${actual.scale}`);
+  const two = layoutOnSheet(210, 297, { box, mode: 'copies', copies: 2 });
+  const four = layoutOnSheet(210, 297, { box, mode: 'copies', copies: 4 });
+  ok(two.cells.length === 2 && four.cells.length === 4, `2-up and 4-up: ${two.cells.length}, ${four.cells.length}`);
+}
+{
+  const grid = [makeShape({ kind: 'line', x: 20, y: 50, w: 150, h: 0.4 }), makeShape({ kind: 'line', x: 20, y: 60, w: 150, h: 0.4 }), makeShape({ kind: 'line', x: 20, y: 50, w: 10, h: 0.4, rot: 90 }), makeShape({ kind: 'line', x: 60, y: 50, w: 10, h: 0.4, rot: 90 })];
+  const p = { ...newDoc({ id: 'a4', w: 210, h: 297 }).pages[0], elements: grid };
+  const cell = cellAt(p, 40, 55);
+  ok(!!cell, 'a click inside a table cell finds the cell');
+  if (cell) {
+    const t = textForCell(cell);
+    ok(t.text === '' && t.x >= cell.x && t.x + t.w <= cell.x + cell.w + 0.01, 'the new text fits the cell');
+  }
+}
+{
+  const upi = qrValue('upi', { pa: 'shop@okaxis', pn: 'Sharma Store', am: '50' });
+  ok(upi === 'upi://pay?pa=shop%40okaxis&pn=Sharma%20Store&am=50.00&cu=INR', `UPI QR: ${upi}`);
+  ok(parseQr(upi).kind === 'upi' && parseQr(upi).values.pn === 'Sharma Store', 'UPI QR reads back');
+  ok(qrValue('whatsapp', { phone: '98765 43210' }) === 'https://wa.me/919876543210', 'WhatsApp adds 91');
+  const wifi = qrValue('wifi', { ssid: 'Office;1', password: 'p@ss', security: 'WPA' });
+  ok(wifi.startsWith('WIFI:') && wifi.includes('Office\\;1'), `Wi-Fi escapes: ${wifi}`);
+}
+{
+  const d = newDoc({ id: 'a4', w: 210, h: 297 });
+  d.pages = [{ ...d.pages[0], elements: [mkText({ text: 'Name: ________', x: 20, y: 20, w: 120, h: 8 })] }];
+  const out = fillMyDetails(d, { ...EMPTY_DETAILS, name: 'Asha Verma' });
+  ok(out.filled === 1 && (out.doc.pages[0].elements[0] as { text: string }).text.includes('Asha Verma'), 'My details fills Name: ____');
+  const slashed = { ...d, pages: [{ ...d.pages[0], elements: [mkText({ text: 'Designation / Class: ______', x: 20, y: 40, w: 120, h: 8 })] }] };
+  ok(fillMyDetails(slashed, { ...EMPTY_DETAILS, designation: 'Clerk' }).filled === 1, 'My details reads "Designation / Class"');
+  const numbered = { ...d, pages: [d.pages[0], d.pages[0]], furniture: { numbers: 'n-of-m' as const } };
+  ok(furnitureEls(numbered, 1).some((e) => e.type === 'text' && e.text === '2 / 2'), 'page numbers');
+  ok(!isSafeDocId('../x') && isSafeDocId('abc_12-x'), 'design ids are checked');
+  let threw = false;
+  try {
+    sanitizeDoc({ nope: 1 });
+  } catch {
+    threw = true;
+  }
+  ok(threw, 'a damaged design is refused');
+  ok(sanitizeDoc({ ...d, w: 'x', pages: [] }).pages.length === 1, 'a design with no pages gets one');
 }
 
 const cards = designHtml(TEMPLATES.find((t) => t.id === 'business-card')!.build(), { images: {}, fontCss: '' }, { mode: 'repeat', cutMarks: true });

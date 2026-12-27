@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Path, Svg } from 'react-native-svg';
 
+import { useScreenScroll } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, themedStyles } from '@/constants/theme';
 
@@ -22,15 +23,23 @@ export function SignaturePad({ strokes, onChange }: { strokes: string[]; onChang
   const [current, setCurrent] = useState('');
   const [size, setSize] = useState({ width: 1, height: 1 });
 
+  // A stroke that goes up or down must draw, not scroll the page.
+  const { holdScroll } = useScreenScroll();
+  useEffect(() => () => holdScroll(false), [holdScroll]);
+
   const sx = SIGNATURE_BOX.width / size.width;
   const sy = SIGNATURE_BOX.height / size.height;
 
   const pan = Gesture.Pan()
     .runOnJS(true)
     .minDistance(0)
-    .onBegin((event) => setCurrent(`M${round(event.x * sx)} ${round(event.y * sy)}`))
+    .onBegin((event) => {
+      holdScroll(true);
+      setCurrent(`M${round(event.x * sx)} ${round(event.y * sy)}`);
+    })
     .onUpdate((event) => setCurrent((path) => `${path} L${round(event.x * sx)} ${round(event.y * sy)}`))
     .onFinalize(() => {
+      holdScroll(false);
       setCurrent((path) => {
         if (path) onChange([...strokes, path.includes('L') ? path : `${path} l0.1 0.1`]);
         return '';

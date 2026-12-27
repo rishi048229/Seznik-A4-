@@ -143,7 +143,7 @@ function UseCaseCard({ item, highlighted }: { item: UseCase; highlighted: boolea
             key={action.route}
             label={action.label}
             variant={index === 0 ? 'primary' : 'secondary'}
-            onPress={() => router.push(action.route as Href)}
+            onPress={() => (action.route === '/tattoos' ? router.dismissTo(action.route as Href) : router.push(action.route as Href))}
             style={styles.action}
           />
         ))}

@@ -89,9 +89,10 @@ export function Browser() {
   const body = cleanHtml(content, images);
   const hasText = Boolean(body.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim()) || /<img/i.test(body);
   const link = normalizeUrl(url);
+  const hasLink = Boolean(link) && link !== 'https://';
   const head = [
     title.trim() ? `<h1>${escapeHtml(title.trim())}</h1>` : '',
-    source && link && link !== 'https://' ? `<p class="src">${escapeHtml(link)} · ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>` : '',
+    source && hasLink ? `<p class="src">${escapeHtml(link)} · ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>` : '',
   ].join('');
   const html = wrapPrintHtml(
     `${head}<article>${body}</article>`,
@@ -116,12 +117,13 @@ export function Browser() {
       canPrint={hasText}
       emptyHint="Paste the page’s text (or a recipe, ticket or article) to see it on A4.">
       <Group title="Open a website">
-        <form className="row" style={{ gridTemplateColumns: '1fr auto', alignItems: 'end' }} onSubmit={(event) => open(url, event)}>
+        <form className="row" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'end' }} onSubmit={(event) => open(url, event)}>
           <TextField label="Address" type="url" value={url} onChange={setUrl} placeholder="https://" />
-          <button type="submit" className="btn btn-ghost">
+          <button type="submit" className="btn btn-ghost" disabled={!hasLink} title={hasLink ? undefined : 'Type a website address first'}>
             Open <ArrowUpRight size={16} />
           </button>
         </form>
+        {hasLink ? null : <p className="caption">Type a website address, or pick one below.</p>}
         {SHORTCUTS.map((group) => (
           <div key={group.group} className="field">
             <span>{group.group}</span>

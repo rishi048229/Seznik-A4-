@@ -14,6 +14,8 @@ type Props = {
   style?: ViewStyle;
   /** Keeps the icon's idle animation running. */
   live?: boolean;
+  /** Tighter padding for buttons that share a row (two side by side on a 360 dp phone). */
+  compact?: boolean;
 };
 
 export function PrimaryButton({
@@ -25,6 +27,7 @@ export function PrimaryButton({
   selected,
   style,
   live,
+  compact,
 }: Props) {
   const onPrimary = variant === 'primary';
   const foreground = onPrimary
@@ -42,6 +45,7 @@ export function PrimaryButton({
         variant === 'secondary' && styles.secondary,
         variant === 'ghost' && styles.ghost,
         variant === 'danger' && styles.secondary,
+        compact && styles.compact,
         disabled && styles.disabled,
         style,
       ]}>
@@ -55,7 +59,10 @@ export function PrimaryButton({
           live={live}
         />
       ) : null}
-      <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: foreground }]}>{label}</Text>
+      {/* Shrinks and wraps at a word (two lines at most) instead of clipping in a half-width button. */}
+      <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={[styles.label, { color: foreground }]}>
+        {label}
+      </Text>
     </AnimatedPressable>
   );
 }
@@ -87,9 +94,15 @@ const styles = themedStyles(() =>
   disabled: {
     opacity: 0.45,
   },
+  compact: {
+    paddingHorizontal: Spacing.three,
+    gap: 6,
+  },
   label: {
     fontFamily: BrandFonts.semibold,
     fontSize: 16,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 })
 );

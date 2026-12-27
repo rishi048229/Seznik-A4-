@@ -174,6 +174,22 @@ export function uuidV4(crypto: Pick<CryptoPort, 'randomBytes'>): string {
 }
 
 /** Counts pages in a PDF by its page objects (good enough for the job card; the printer renders the real thing). */
+/** The printer takes at most `max` copies in one go: 20 copies are printed as 9 + 9 + 2. */
+export function copyBatches(copies: number, max: number): number[] {
+  const out: number[] = [];
+  for (let left = Math.max(1, Math.round(copies) || 1); left > 0; left -= max) out.push(Math.min(max, left));
+  return out;
+}
+
+/**
+ * Whether the phone's inbox shows a job. `handledAt` is the job's `updatedAt` when this phone finished with it (printed,
+ * failed or dismissed): it comes back only when the sender pressed "Send again" after that.
+ */
+export function offerJob(job: Pick<PrintJob, 'status' | 'claimedBy' | 'updatedAt'>, me: string, handledAt: number | undefined): boolean {
+  if (handledAt !== undefined) return job.status === 'queued' && job.updatedAt > handledAt;
+  return job.status === 'queued' || job.claimedBy === me;
+}
+
 export function countPdfPages(bytes: Uint8Array): number {
   let text = '';
   // Page objects sit in the uncompressed object headers even when content streams are compressed.

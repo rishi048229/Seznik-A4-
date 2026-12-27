@@ -4,13 +4,14 @@
  * EDIT HERE before going live:
  * - ANDROID_APP_URL: Play Store or APK link. While empty, the Download page says the app is "coming soon"
  *   and points people to WhatsApp instead.
- * - SUPPORT_EMAIL: shown on Support and About. Leave empty to hide it.
+ * - SUPPORT_EMAIL: shown on Support and the legal pages. While empty, Support offers a ready-made WhatsApp message instead.
  * WhatsApp number comes from STORE_WHATSAPP in src/constants/store.ts (shared with the phone app).
  */
 export { STORE_WHATSAPP } from '@/constants/store';
 
-export const ANDROID_APP_URL = '';
-export const SUPPORT_EMAIL = '';
+// Set here, or at build time with VITE_ANDROID_APP_URL / VITE_SUPPORT_EMAIL (Vercel environment variables).
+export const ANDROID_APP_URL: string = String(import.meta.env.VITE_ANDROID_APP_URL ?? '').trim();
+export const SUPPORT_EMAIL: string = String(import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim();
 export const BRAND = 'Seznik';
 
 export type NavItem = { to: string; label: string };
@@ -46,7 +47,6 @@ export const FOOTER_COLUMNS: { title: string; links: NavItem[] }[] = [
       { to: '/poster', label: 'Big poster' },
       { to: '/kids', label: 'Kids corner' },
       { to: '/study', label: 'Study sheets' },
-      { to: '/labels', label: 'Labels' },
     ],
   },
   {

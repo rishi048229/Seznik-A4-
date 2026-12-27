@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { vision } from 'thermal-printer';
 
+import { attempt } from '@/lib/attempt';
 import { showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
@@ -35,15 +36,16 @@ export default function ColouringScreen() {
   const available = vision.isAvailable();
 
   async function choose(camera: boolean) {
-    try {
+    const done = await attempt(async () => {
       const [picked] = await pickPhotos({ camera });
       if (!picked) return;
       setSource(picked.uri);
       setCutout(null);
       setResult(null);
       setShowOriginal(false);
-    } catch (error) {
-      showError('Could not open the photo', error, 'Try again.');
+    });
+    if (!done.ok) {
+      showError('Could not open the photo', done.error, 'Try again.');
     }
   }
 
@@ -54,7 +56,7 @@ export default function ColouringScreen() {
     const timer = setTimeout(() => {
       setWorking(true);
       void (async () => {
-        try {
+        const done = await attempt(async () => {
           let input = source;
           if (removeBg) {
             const cut = cutout ?? (await vision.removeBackground(source, { background: '#FFFFFF' })).uri;
@@ -64,14 +66,14 @@ export default function ColouringScreen() {
           }
           const made = await vision.makeStencil(input, { mode, detail, thickness, clean: true });
           if (ticket === run.current) setResult(made.uri);
-        } catch (error) {
+        });
+        if (!done.ok) {
           if (ticket === run.current) {
             if (removeBg) setRemoveBg(false);
-            showError('Could not make the colouring page', error, 'Try again.');
+            showError('Could not make the colouring page', done.error, 'Try again.');
           }
-        } finally {
-          if (ticket === run.current) setWorking(false);
         }
+        if (ticket === run.current) setWorking(false);
       })();
     }, 250);
     return () => clearTimeout(timer);
@@ -80,14 +82,14 @@ export default function ColouringScreen() {
   async function print() {
     if (!result) return;
     setPrinting(true);
-    try {
+    const done = await attempt(async () => {
       const data = await toDataUri(result, 'image/png');
       openPreview({ title: title.trim() || 'Colouring page', kind: 'template', html: colouringPageHtml(data, title), preset: { content: 'text' } });
-    } catch (error) {
-      showError('Could not prepare the page', error, 'Try again.');
-    } finally {
-      setPrinting(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the page', done.error, 'Try again.');
     }
+    setPrinting(false);
   }
 
   const footer = source ? (

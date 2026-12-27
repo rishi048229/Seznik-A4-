@@ -97,6 +97,12 @@ export function clearCartAfterOrder(order: PastOrder) {
   commit({ ...state, lines: [], orders: [order, ...state.orders].slice(0, 10) });
 }
 
+/** Empties the cart, the saved delivery address and the past orders (the account's data is being removed). */
+export function forgetCart() {
+  loaded = true;
+  commit({ lines: [], delivery: EMPTY_DELIVERY, orders: [] });
+}
+
 export const CART_MAX_QTY = MAX_QTY;
 
 export type PricedLine = CartLine & { product: StoreProduct; option: StoreOption; total: number };

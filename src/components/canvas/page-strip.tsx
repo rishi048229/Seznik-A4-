@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import type { Doc } from '@/lib/canvas/types';
 
 import { PageThumb } from './thumb';
+import { Text } from './ui';
 
 type Props = {
   doc: Doc;

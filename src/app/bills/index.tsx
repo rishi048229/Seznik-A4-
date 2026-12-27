@@ -13,7 +13,7 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles, byScheme } from '@/constants/theme';
-import { GST_RATES, billTotals, financialYear, formatDate, isValidGstin, rupees, stateName } from '@/lib/bills/gst';
+import { GST_RATES, billTotals, financialYear, formatDate, gstinState, isValidGstin, rupees, stateName, today } from '@/lib/bills/gst';
 import { balanceDue, salesRegisterXlsx } from '@/lib/bills/print';
 import {
   EMPTY_PROFILE,
@@ -51,12 +51,13 @@ export default function BillBookScreen() {
       setProducts(p);
       setProfile(profileSaved);
       setLoaded(true);
-    });
+    }, (error: unknown) => showError('Could not open the bill book', error, 'Go back and try again.'));
   }, []);
 
   useFocusEffect(reload);
 
-  const month = new Date().toISOString().slice(0, 7);
+  // The phone's own date: toISOString() is UTC, still last month until 5:30 am on the 1st in India.
+  const month = today().slice(0, 7);
   const sales = bills.filter((b) => b.type !== 'estimate');
   const monthTotal = sales.filter((b) => b.date.startsWith(month)).reduce((sum, b) => sum + billTotals(b, profile.state).total, 0);
   const dueTotal = sales.reduce((sum, b) => sum + balanceDue(b, billTotals(b, profile.state)), 0);
@@ -79,7 +80,7 @@ export default function BillBookScreen() {
     }
     try {
       const ok = await saveToPhone(`Sales register ${fy}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', salesRegisterXlsx(inYear, profile));
-      if (ok) Alert.alert('Saved', `Sales register FY ${fy} with ${inYear.length} bills. Send it to your accountant for GST returns.`);
+      if (ok) Alert.alert('Saved', `Sales register FY ${fy} with ${inYear.length} ${inYear.length === 1 ? 'bill' : 'bills'}. Send it to your accountant for GST returns.`);
     } catch (error) {
       showError('Could not save', error, 'Try another folder.');
     }
@@ -88,7 +89,7 @@ export default function BillBookScreen() {
   const footer =
     tab === 'bills' ? (
       <View style={styles.footer}>
-        <PrimaryButton label="Estimate" icon="document-text" variant="secondary" onPress={() => router.push('/bills/edit?type=estimate' as Href)} style={styles.footerSmall} />
+        <PrimaryButton label="Estimate" icon="document-text" variant="secondary" compact onPress={() => router.push('/bills/edit?type=estimate' as Href)} style={styles.footerSmall} />
         <PrimaryButton label="New bill" icon="add" onPress={() => router.push('/bills/edit' as Href)} style={styles.flex} />
       </View>
     ) : null;
@@ -226,7 +227,7 @@ function Customers({ list, onChange }: { list: Customer[]; onChange: () => void 
         <Field
           label="GSTIN"
           value={editing.gstin}
-          onChangeText={(gstin) => setEditing({ ...editing, gstin })}
+          onChangeText={(gstin) => setEditing({ ...editing, gstin, state: gstinState(gstin) || editing.state })}
           kind="gstin"
           error={gstinBad ? 'Check this GSTIN' : undefined}
         />
@@ -238,10 +239,13 @@ function Customers({ list, onChange }: { list: Customer[]; onChange: () => void 
             icon="checkmark"
             disabled={!editing.name.trim() || gstinBad}
             onPress={() =>
-              void saveCustomer({ ...editing, state: editing.state || editing.gstin.slice(0, 2) }).then(() => {
-                setEditing(null);
-                onChange();
-              })
+              void saveCustomer(editing).then(
+                () => {
+                  setEditing(null);
+                  onChange();
+                },
+                (error: unknown) => showError('Could not save the customer', error, 'Try again.')
+              )
             }
             style={styles.flex}
           />
@@ -277,7 +281,7 @@ function Customers({ list, onChange }: { list: Customer[]; onChange: () => void 
             onPress={() =>
               Alert.alert(`Delete ${customer.name}?`, 'Old bills keep their details.', [
                 { text: 'Keep', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => void deleteCustomer(customer.id).then(onChange) },
+                { text: 'Delete', style: 'destructive', onPress: () => void deleteCustomer(customer.id).then(onChange, (error: unknown) => showError('Could not delete', error, 'Try again.')) },
               ])
             }
             style={styles.headerButton}>
@@ -329,10 +333,13 @@ function Items({ list, onChange }: { list: Product[]; onChange: () => void }) {
             icon="checkmark"
             disabled={!editing.name.trim()}
             onPress={() =>
-              void saveProduct({ ...editing, price: Number(priceText) || 0, mrp: Number(mrpText) || undefined }).then(() => {
-                setEditing(null);
-                onChange();
-              })
+              void saveProduct({ ...editing, price: Number(priceText) || 0, mrp: Number(mrpText) || undefined }).then(
+                () => {
+                  setEditing(null);
+                  onChange();
+                },
+                (error: unknown) => showError('Could not save the item', error, 'Try again.')
+              )
             }
             style={styles.flex}
           />
@@ -369,7 +376,7 @@ function Items({ list, onChange }: { list: Product[]; onChange: () => void }) {
             onPress={() =>
               Alert.alert(`Delete ${product.name}?`, undefined, [
                 { text: 'Keep', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => void deleteProduct(product.id).then(onChange) },
+                { text: 'Delete', style: 'destructive', onPress: () => void deleteProduct(product.id).then(onChange, (error: unknown) => showError('Could not delete', error, 'Try again.')) },
               ])
             }
             style={styles.headerButton}>
@@ -394,11 +401,12 @@ const styles = themedStyles(() =>
     gap: Spacing.two,
   },
   footerSmall: {
-    width: 132,
+    flexShrink: 1,
+    minWidth: 120,
   },
   headerButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -26,6 +26,22 @@ export function normalizePhone(raw: string): string | null {
   return null;
 }
 
+/**
+ * +91XXXXXXXXXX for an Indian mobile number (10 digits starting 6-9, with an optional +91 / 91 / 0 prefix), else null.
+ * Phone sign-in codes go only to these: the SMS templates are DLT-registered for India, and refusing every other
+ * country closes off international SMS toll fraud ("SMS pumping").
+ */
+export function normalizeIndianMobile(raw: string): string | null {
+  const p = normalizePhone(raw);
+  return p && /^\+91[6-9]\d{9}$/.test(p) ? p : null;
+}
+
+/** Today's date in India (YYYY-MM-DD) and the hour: daily budgets reset at Indian midnight. */
+export function istParts(ms: number): { day: string; hour: string } {
+  const d = new Date(ms + 330 * 60_000).toISOString();
+  return { day: d.slice(0, 10), hour: d.slice(0, 13) };
+}
+
 export const clamp = (v: unknown, n = 120): string | undefined => {
   if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   return typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined;
@@ -51,3 +67,11 @@ export const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const SHA256_HEX = /^[a-f0-9]{64}$/;
 export const BLOB_KEY = /^b\/[a-f0-9]{64}$/;
 export const CURSOR = /^s\d{1,15}$/;
+
+/** How operator commands name an account: its id, its phone number or its email. Column names are fixed, `value` is a parameter. */
+export function accountWhere(who: string): { sql: 'id = $1' | 'phone = $1' | 'lower(email) = lower($1)'; value: string } {
+  const v = who.trim();
+  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)) return { sql: 'id = $1', value: v };
+  const phone = v.includes('@') ? null : normalizePhone(v);
+  return phone ? { sql: 'phone = $1', value: phone } : { sql: 'lower(email) = lower($1)', value: v };
+}

@@ -41,14 +41,16 @@ export function Layout() {
   const { pathname, hash } = useLocation();
   const marketing = MARKETING_PATHS.includes(pathname);
   const reduce = useReducedMotion();
-  const [menuOpen, setMenuOpen] = useState(false);
+  // The menu belongs to the page it was opened on, so it closes by itself on navigation (no effect needed).
+  const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
+  const here = pathname + hash;
+  const menuOpen = menuOpenOn === here;
   const [scrolled, setScrolled] = useState(false);
   const { scrollY } = useScroll();
   useMotionValueEvent(scrollY, 'change', (v) => setScrolled(v > 24));
   const lenis = useSmoothScroll(marketing);
 
   useEffect(() => {
-    setMenuOpen(false);
     if (lenis.current) lenis.current.scrollTo(0, { immediate: true });
     else window.scrollTo({ top: 0 });
     if (!hash) return;
@@ -98,7 +100,7 @@ export function Layout() {
       <ScrollProgress />
       <header className={`header ${scrolled ? 'is-solid' : 'is-clear'}`}>
         <Link to="/" className="brand" aria-label="Seznik home">
-          <img src="/favicon.svg" alt="" />
+          <img src="/favicon.svg" alt="" width={32} height={32} />
           <span>
             Seznik <b>A4</b>
           </span>
@@ -156,7 +158,7 @@ export function Layout() {
               Open Studio
             </Link>
           </Magnetic>
-          <button className="icon-btn menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
+          <button className="icon-btn menu-btn" onClick={() => setMenuOpenOn((open) => (open === here ? null : here))} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>

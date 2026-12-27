@@ -66,7 +66,7 @@ export function FormField({
           {required ? <ThemedText type="smallBold" style={styles.required}>{'  *'}</ThemedText> : null}
         </ThemedText>
         {action ? (
-          <AnimatedPressable accessibilityRole="button" accessibilityLabel={`${action.label} for ${label}`} onPress={action.onPress} style={styles.action}>
+          <AnimatedPressable accessibilityRole="button" accessibilityLabel={`${action.label} for ${label}`} onPress={action.onPress} hitSlop={6} style={styles.action}>
             <ThemedText type="caption" themeColor="primaryDark">
               {action.label}
             </ThemedText>

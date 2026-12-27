@@ -79,8 +79,8 @@ const USE_CASES: UseCase[] = [
     id: 'shop-kit',
     title: 'Shop kit',
     who: 'Kirana, medical and retail shops',
-    pitch: 'Price tags, shop signs and a UPI pay standee for your counter.',
-    bullets: ['Price tags with MRP and % off', 'Hindi and English shop signs', 'Scan-to-pay UPI QR standee'],
+    pitch: 'Offer posters, shop signs and a UPI pay standee for your counter.',
+    bullets: ['Offer posters and price lists', 'Hindi and English shop signs', 'Scan-to-pay UPI QR standee'],
     icon: Store,
     tone: 'mint',
     audiences: ['shops'],
@@ -186,8 +186,8 @@ const USE_CASES: UseCase[] = [
     id: 'kids',
     title: 'Kids corner',
     who: 'Parents and teachers',
-    pitch: 'Colouring pages, name stickers and learning charts for the fridge or the classroom.',
-    bullets: ['Colouring pages for a rainy afternoon', 'Name stickers for books and bottles', 'Alphabet, numbers and times-table charts'],
+    pitch: 'Colouring pages and learning charts for the fridge or the classroom.',
+    bullets: ['Colouring pages for a rainy afternoon', 'Mazes and tracing sheets', 'Alphabet, numbers and times-table charts'],
     icon: Baby,
     tone: 'sky',
     audiences: ['home', 'study'],
@@ -240,12 +240,11 @@ const USE_CASES: UseCase[] = [
     title: 'On the road',
     who: 'Travellers and delivery',
     pitch: 'The printer runs on battery, so it prints in the car, van or station.',
-    bullets: ['Tickets and boarding passes saved as PDF', 'Address labels for parcels', 'Print a website from the phone app'],
+    bullets: ['Tickets and boarding passes saved as PDF', 'Forms and letters on full A4', 'Print a website from the phone app'],
     icon: Plane,
     tone: 'sky',
     audiences: ['travel', 'shops'],
     actions: [
-      { label: 'Address labels', to: '/labels' },
       { label: 'Print a PDF', to: '/print' },
     ],
   },
@@ -292,7 +291,6 @@ const USE_CASES: UseCase[] = [
 const SHEETS = [
   { label: 'GST bill', kind: 'bill' },
   { label: 'Worksheet', kind: 'sheet' },
-  { label: 'Labels', kind: 'labels' },
   { label: 'Poster', kind: 'poster' },
 ] as const;
 
@@ -323,15 +321,6 @@ function SheetFace({ kind }: { kind: (typeof SHEETS)[number]['kind'] }) {
         <span className="uc-s-line" />
         <span className="uc-s-line w80" />
       </>
-    );
-  }
-  if (kind === 'labels') {
-    return (
-      <span className="uc-s-labels">
-        {Array.from({ length: 8 }, (_, i) => (
-          <span key={i} />
-        ))}
-      </span>
     );
   }
   return (

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { memo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView as RNScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView as RNScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector, ScrollView } from 'react-native-gesture-handler';
 import { type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -18,7 +18,7 @@ import { pickSvg } from '@/lib/canvas/svg-file';
 import { pickPhotos } from '@/lib/printables/image-data';
 import { tattooFileUri } from '@/lib/tattoos/print-html';
 
-import { Segmented, StepSlider, Stepper, Swatches, ToolButton, type IconName } from './ui';
+import { Segmented, StepSlider, Stepper, Swatches, ToolButton, type IconName, Text } from './ui';
 
 export type Maker = (pageW: number, pageH: number) => El | Promise<El | null> | null;
 export type Brush = { color: string; width: number };
@@ -56,24 +56,48 @@ type Props = {
   onSelect: (id: string) => void;
   onToggleLock: (id: string) => void;
   onDelete: (id: string) => void;
+  /** Opens the QR wizard (UPI, WhatsApp, contact, Wi-Fi…). */
+  onQrWizard: () => void;
+  /** Header, footer and page numbers. */
+  onFurniture: () => void;
+  onMyDetails: () => void;
+  onAddPage: () => void;
+  safeGuide: boolean;
+  onSafeGuide: (on: boolean) => void;
+  /** The body is folded away to give the page more room; the tabs stay. */
+  collapsed: boolean;
+  onCollapse: (collapsed: boolean) => void;
 };
 
 export function Tray(props: Props) {
-  const { tab, onTab } = props;
+  const { tab, onTab, collapsed, onCollapse } = props;
   return (
     <View style={styles.tray}>
-      <RNScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+      <View style={styles.tabBar}>
+      <RNScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={styles.tabScroll}>
         {TABS.map((item) => {
           const on = item.key === tab;
           return (
-            <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onTab(item.key)} style={[styles.tab, on && styles.tabOn]}>
-              <Ionicons name={item.icon} size={17} color={on ? Colors.light.onPrimary : Colors.light.text} />
-              <Text style={[styles.tabText, on && styles.tabTextOn]}>{item.label}</Text>
+            <Pressable
+              key={item.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              onPress={() => {
+                onTab(item.key);
+                if (collapsed) onCollapse(false);
+              }}
+              style={[styles.tab, on && !collapsed && styles.tabOn]}>
+              <Ionicons name={item.icon} size={17} color={on && !collapsed ? Colors.light.onPrimary : Colors.light.text} />
+              <Text style={[styles.tabText, on && !collapsed && styles.tabTextOn]}>{item.label}</Text>
             </Pressable>
           );
         })}
       </RNScrollView>
-      <View style={styles.body}>{content(props)}</View>
+        <Pressable accessibilityRole="button" accessibilityLabel={collapsed ? 'Show the panel' : 'Hide the panel for more room'} onPress={() => onCollapse(!collapsed)} style={styles.fold} hitSlop={4}>
+          <Ionicons name={collapsed ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.light.text} />
+        </Pressable>
+      </View>
+      {collapsed ? null : <View style={styles.body}>{content(props)}</View>}
     </View>
   );
 }
@@ -289,14 +313,17 @@ function FlashTiles(p: Props) {
 function CodeTiles(p: Props) {
   return (
     <Row>
+      <Pressable accessibilityRole="button" accessibilityLabel="QR wizard: UPI, WhatsApp, contact, Wi-Fi" onPress={p.onQrWizard} style={styles.tile}>
+        <View style={[styles.tileArt, styles.wizardArt]}>
+          <Ionicons name="sparkles" size={26} color={Colors.light.onPrimary} />
+          <Text style={styles.wizardText}>UPI · Wi-Fi{'\n'}WhatsApp</Text>
+        </View>
+        <Text numberOfLines={1} style={styles.tileLabel}>
+          QR wizard
+        </Text>
+      </Pressable>
       {T(p, 'QR code', () => makeCode({ kind: 'qr' }), <Ionicons name="qr-code" size={30} color={Colors.light.text} />)}
       {T(p, 'Barcode', () => makeCode({ kind: 'barcode' }), <Ionicons name="barcode" size={32} color={Colors.light.text} />)}
-      {T(
-        p,
-        'Wi-Fi QR',
-        () => makeCode({ kind: 'qr', value: 'WIFI:T:WPA;S:NetworkName;P:password;;', w: 44, h: 44 }),
-        <Ionicons name="wifi" size={30} color={Colors.light.text} />
-      )}
       {T(
         p,
         'Today',
@@ -334,7 +361,7 @@ const PATTERNS: { key: PatternKind; label: string }[] = [
   { key: 'checks', label: 'Checks' },
 ];
 
-function PagePanel({ page, onPage, onSize, doc }: Props) {
+function PagePanel({ page, onPage, onSize, doc, onFurniture, onMyDetails, onAddPage, safeGuide, onSafeGuide }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.panel}>
       <View style={styles.rowBetween}>
@@ -343,6 +370,15 @@ function PagePanel({ page, onPage, onSize, doc }: Props) {
         </ThemedText>
         <ToolButton icon="resize" label="Page size" onPress={onSize} />
       </View>
+      <View style={styles.inlineTools}>
+        <ToolButton icon="person-circle" label="My details" onPress={onMyDetails} />
+        <ToolButton icon="reader" label="Header & no." onPress={onFurniture} />
+        <ToolButton icon="add-circle" label="Add page" onPress={onAddPage} />
+        <ToolButton icon="scan-outline" label="Safe line" active={safeGuide} onPress={() => onSafeGuide(!safeGuide)} />
+      </View>
+      <ThemedText type="caption" themeColor="textSecondary">
+        Keep text and codes inside the dashed blue line: the printer cannot reach the very edge of the paper.
+      </ThemedText>
       <ThemedText type="caption" themeColor="textSecondary">
         Background
       </ThemedText>
@@ -412,6 +448,12 @@ export { Stepper };
 const styles = themedStyles(() =>
   StyleSheet.create({
     tray: { backgroundColor: Colors.light.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.light.border },
+    tabBar: { flexDirection: 'row', alignItems: 'center' },
+    tabScroll: { flex: 1 },
+    fold: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    wizardArt: { backgroundColor: Colors.light.primaryInk, gap: 4 },
+    wizardText: { fontFamily: BrandFonts.semibold, fontSize: 9, lineHeight: 11, textAlign: 'center', color: Colors.light.onPrimary },
+    inlineTools: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
     tabs: { paddingHorizontal: Spacing.two, paddingVertical: 6, gap: 6 },
     tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 40, borderRadius: Radius.pill, backgroundColor: Colors.light.surfaceRaised },
     tabOn: { backgroundColor: Colors.light.primaryInk },

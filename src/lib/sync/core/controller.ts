@@ -9,7 +9,7 @@ import { AuthSession, DEV_REFRESH } from './session';
 import { countPdfPages, MAX_PRINT_PDF_BYTES, type PrintJob, type PrintJobHint, type PrintJobStatus, uuidV4 } from './print-jobs';
 import { bytesToHex } from './base64';
 import { defaultScheduler, type Scheduler, StreamClient, streamUrl } from './stream';
-import type { AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, Item, MeResponse, SyncMode, SyncSnapshot } from './types';
+import type { AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, Item, MeResponse, OwnerProof, SyncMode, SyncSnapshot } from './types';
 
 /** Build-time settings. None of it is secret. */
 export type CloudConfig = {
@@ -55,7 +55,8 @@ export type ControllerSnapshot = {
 };
 
 export type AuthNext =
-  | { next: 'done'; localCount: number }
+  /** `otherAccount`: what is on this device was last used with a different account. */
+  | { next: 'done'; localCount: number; otherAccount?: boolean }
   /** An email code is needed (sign-up, or an account that was never verified). */
   | { next: 'confirm'; destination?: string }
   /** An SMS code is needed. */
@@ -166,10 +167,16 @@ export class SyncController {
       this.mode = 'offline';
       this.chosen = false;
     }
-    await this.session.load();
+    try {
+      await this.session.load();
+    } catch {
+      // A broken saved session must not stop the local engine from starting.
+    }
     // Cloud mode needs a configured build; without one the app is offline.
     if (this.mode === 'cloud' && !this.isConfigured()) this.mode = 'offline';
     await this.engine.init();
+    const user = this.session.user();
+    if (user) await this.engine.useAccount(user.sub).catch(() => undefined);
     this.refresh();
   }
 
@@ -380,13 +387,17 @@ export class SyncController {
   }
 
   private async finish(tokens: AuthSessionTokens): Promise<AuthNext> {
+    // The saved sync position belongs to one account. Signing in as someone else (the old sign-in expired, so there
+    // was no sign-out) must start from the beginning, or this device would miss everything older in the new account.
+    const otherAccount = this.engine.isOtherAccount(tokens.user.sub);
+    await this.engine.useAccount(tokens.user.sub);
     await this.session.setTokens(tokens);
     this.flow = null;
     // The free plan has no cloud sync: show the plan card right away (no refused request first) and offer no upload.
     if (tokens.user.plan === 'free') this.engine.markPlanRequired();
     await this.setMode('cloud', true);
     const localCount = tokens.user.plan === 'free' ? 0 : await this.engine.countLocal();
-    return { next: 'done', localCount };
+    return otherAccount ? { next: 'done', localCount, otherAccount } : { next: 'done', localCount };
   }
 
   /** Development only: `Authorization: Bearer dev-<name>` against the local dev server. */
@@ -448,15 +459,29 @@ export class SyncController {
   }
 
   /** Cloud -> Offline. Local data stays. `deleteCloud` also erases the cloud copy and the account. */
-  async signOut(options: { deleteCloud?: boolean } = {}): Promise<void> {
+  async signOut(options: { deleteCloud?: OwnerProof } = {}): Promise<void> {
     if (options.deleteCloud) {
       this.requireCloud();
-      await this.api.deleteAccount();
+      try {
+        await this.api.deleteAccount(options.deleteCloud);
+      } catch (error) {
+        throw mapAuthError(error);
+      }
     }
     this.stopRealtime();
     await this.session.signOut();
     await this.engine.reset();
     await this.setMode('offline', true);
+  }
+
+  /** Documents and designs on this device that are not in the account. Ask before removing local data. */
+  countUnsent(): Promise<number> {
+    return this.engine.countUnsent();
+  }
+
+  /** Call after the signed-out account's data was removed from this device. */
+  forgetLastAccount(): Promise<void> {
+    return this.engine.forgetLastAccount();
   }
 
   /** Signs out every device at once, then this one. */
@@ -474,11 +499,23 @@ export class SyncController {
     await this.setMode('offline', true);
   }
 
-  async changePassword(currentPassword: string | undefined, newPassword: string): Promise<void> {
+  /** Sends a code to the account's own email or phone, for deleting the account or setting a first password. */
+  async sendConfirmCode(): Promise<{ channel: 'email' | 'sms'; to: string }> {
+    this.requireCloud();
+    try {
+      return await this.api.sendConfirmCode();
+    } catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  /** `code` instead of the current password when the account has none yet. */
+  async changePassword(currentPassword: string | undefined, newPassword: string, code?: string): Promise<void> {
     this.requireCloud();
     try {
       const tokens = await this.api.changePassword({
         ...(currentPassword ? { currentPassword } : {}),
+        ...(code ? { code } : {}),
         newPassword,
         deviceId: this.engine.deviceId(),
         platform: this.deps.platform,
@@ -605,7 +642,11 @@ export class SyncController {
       void this.syncNow({ manual: false }).catch(() => undefined);
       this.emitPrintHint({});
       // A socket that gave up (e.g. after a sign-in problem) is tried again at every poll.
-      if (this.deps.socket && this.stream && !this.stream.isRunning() && this.engine.planBlock() !== 'required') this.stream.start();
+      if (this.deps.socket && this.engine.planBlock() !== 'required') {
+        // No socket yet: the account was on the free plan when realtime started and has been upgraded since.
+        if (!this.stream) this.openStream();
+        else if (!this.stream.isRunning()) this.stream.start();
+      }
       this.armPoll();
     });
   }

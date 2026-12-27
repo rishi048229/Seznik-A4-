@@ -7,14 +7,33 @@ import { PHOTO_ASPECT, printerPhoto, type PrinterFamily } from '@/lib/printer/mo
  * A printer product photo on a small "stage", so both printers stay visible in both themes: the white A4 HD gets
  * a tinted stage and a contact shadow in the light theme; the dark A4 Lite gets a soft light backdrop in the dark one.
  * Renders nothing for a family without a photo.
+ *
+ * Pass `height` to get a box of a fixed size: the photo is fitted inside and centred, so the wide A4 Lite and the
+ * taller A4 HD line up in lists and side by side.
  */
-export function PrinterPhoto({ family, width, style, label }: { family: PrinterFamily | null; width: number; style?: ViewStyle; label?: string }) {
+export function PrinterPhoto({
+  family,
+  width,
+  height: boxHeight,
+  style,
+  label,
+}: {
+  family: PrinterFamily | null;
+  width: number;
+  height?: number;
+  style?: ViewStyle;
+  label?: string;
+}) {
   const source = printerPhoto(family);
   if (!source || (family !== 'a4-lite' && family !== 'a4-hd')) return null;
   const aspect = PHOTO_ASPECT[family];
-  const imageWidth = width * 0.84;
-  const imageHeight = imageWidth / aspect;
-  const height = Math.round(imageHeight + width * 0.16);
+  let imageWidth = width * 0.84;
+  let imageHeight = imageWidth / aspect;
+  if (boxHeight && imageHeight > boxHeight * 0.72) {
+    imageHeight = boxHeight * 0.72;
+    imageWidth = imageHeight * aspect;
+  }
+  const height = boxHeight ? Math.round(boxHeight) : Math.round(imageHeight + width * 0.16);
   const dark = currentScheme() === 'dark';
   const stage = family === 'a4-hd' ? (dark ? styles.stageHdDark : styles.stageHdLight) : dark ? styles.stageLiteDark : styles.stageLiteLight;
   return (

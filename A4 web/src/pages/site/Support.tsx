@@ -13,6 +13,8 @@ import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
 import './site-pages.css';
 
 const HELP_TEXT = 'Hi Seznik, I need help with my printer.';
+/** Without a support email, longer questions go over WhatsApp as a ready-made message (the details we ask for). */
+const DETAIL_TEXT = 'Hi Seznik, I have a question.\n\nPrinter model:\nPhone or computer and browser:\nWhat I was printing:\nWhat happened:';
 
 const STEPS: { title: string; body: ReactNode }[] = [
   { title: 'Charge and switch on', body: 'Charge the printer, then turn it on. Keep it close to your phone or computer.' },
@@ -49,7 +51,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
     q: 'What paper does it use?',
     a: (
       <>
-        Thermal paper only. No ink, toner or ribbon. The A4 printers take thermal A4 sheets, receipt printers take billing rolls, and label printers take label rolls.
+        Thermal paper only. No ink, toner or ribbon. The A4 printers take thermal A4 sheets, and receipt printers take billing rolls.
         All of them are in the <Link to="/store" className="site-link">shop</Link>.
       </>
     ),
@@ -151,7 +153,17 @@ export function Support() {
             external: true,
           },
         ]
-      : []),
+      : [
+          {
+            icon: Mail,
+            tone: 'sky',
+            title: 'Write to us',
+            body: 'For longer questions: a ready-made message asks for your printer model and what happened.',
+            label: 'Write a message',
+            href: whatsappUrl(DETAIL_TEXT),
+            external: true,
+          },
+        ]),
     {
       icon: Printer,
       tone: 'peach',
@@ -165,7 +177,7 @@ export function Support() {
       icon: ShoppingBag,
       tone: 'sun',
       title: 'Need paper?',
-      body: 'Thermal A4 sheets, rolls and labels, ordered over WhatsApp.',
+      body: 'Thermal A4 sheets and rolls, ordered over WhatsApp.',
       label: 'Visit the shop',
       href: '/store',
       external: false,
@@ -207,7 +219,7 @@ export function Support() {
         </div>
       </section>
 
-      <section className="band">
+      <section className="band" id="contact">
         <div className="container">
           <SectionHead eyebrow="Contact" title="Talk to us" accent={['us']} lead="Tell us your printer model and what you were printing. It helps us help you faster." />
           <Stagger className={`sp-contacts ${contacts.length === 4 ? 'grid-4' : 'grid-3'}`} gap={0.1}>

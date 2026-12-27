@@ -21,6 +21,8 @@ export const E = {
   planRequired: (m = 'Cloud sync needs a paid plan') => new ApiError(402, 'plan_required', m),
   resync: () => new ApiError(409, 'resync_required', 'Your copy is too old; pull everything again'),
   smsNotConfigured: () => new ApiError(503, 'sms_not_configured', 'Phone sign-in is not available right now'),
+  /** The global SMS budget is used up (same code as "not configured", so every app version offers email instead). */
+  smsPaused: () => new ApiError(503, 'sms_not_configured', 'Phone sign-in codes are paused for a while. Sign in with your email instead, or try again later.', { 'retry-after': '3600' }),
   rateLimited: (retryAfterSec: number, limit: number, reset: number) =>
     new ApiError(429, 'rate_limited', 'Too many requests, slow down', {
       'retry-after': String(Math.max(1, Math.ceil(retryAfterSec))),

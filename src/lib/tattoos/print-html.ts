@@ -1,8 +1,8 @@
 import { Asset } from 'expo-asset';
-import { File } from 'expo-file-system';
 
 import type { TattooDesign } from '@/constants/tattoos/types';
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { toDataUri } from '@/lib/printables/image-data';
 
 export type TattooPrintOptions = {
   /** Width of each design on paper, in cm. */
@@ -37,7 +37,8 @@ export async function tattooFileUri(design: TattooDesign): Promise<string> {
 async function dataUri(uri: string) {
   const lower = uri.toLowerCase();
   const mime = lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'image/jpeg' : 'image/png';
-  return `data:${mime};base64,${await new File(uri).base64()}`;
+  // Scaled to print resolution (a custom upload can be a full-size photo); PNGs stay PNG for transparency.
+  return toDataUri(uri, mime);
 }
 
 /**

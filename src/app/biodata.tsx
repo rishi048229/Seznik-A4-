@@ -1,4 +1,5 @@
-import { Alert } from '@/lib/dialog';
+import { attempt } from '@/lib/attempt';
+import { Alert, confirm, showError } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -8,7 +9,9 @@ import { ClearFormButton, FieldRow, FormActionBar, FormField, FormJumpBar, FormS
 import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
-import { TemplatePicker, type TemplateOption } from '@/components/template-picker';
+import { TemplatePicker } from '@/components/template-picker';
+import { BIODATA_OPTIONS } from '@/lib/printables/template-options';
+import { SAMPLE_BIODATA } from '@/lib/printables/template-previews';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import {
@@ -20,6 +23,7 @@ import {
   type BiodataLanguage,
   type BiodataTemplate,
 } from '@/lib/printables/biodata';
+import { keepFileOr } from '@/lib/keep-file';
 import { pickPhotos, toDataUri } from '@/lib/printables/image-data';
 import { type FieldKind, anyFilled, filledCount } from '@/lib/forms/fields';
 
@@ -75,15 +79,6 @@ const PARTS: Part[] = BIODATA_SECTIONS.flatMap((section): Part[] => {
   return [{ id: section.key, title: section.en, hint: hints[section.key], fields: section.fields }];
 });
 
-const BIODATA_DESIGNS: TemplateOption<BiodataTemplate>[] = [
-  { value: 'classic', label: 'Classic', hint: 'Double border', thumb: { header: 'center', border: 'double', photo: 'right', rules: true } },
-  { value: 'royal', label: 'Royal', hint: 'Ornate corners', thumb: { header: 'center', border: 'ornate', photo: 'center' }, tag: 'New' },
-  { value: 'modern', label: 'Modern', hint: 'Two columns', thumb: { header: 'band', layout: 'two-col', photo: 'right', rules: true } },
-  { value: 'two-column', label: 'Side panel', hint: 'Photo on the side', thumb: { header: 'left', layout: 'sidebar-right', photo: 'center', rules: true }, tag: 'New' },
-  { value: 'boxed', label: 'Boxed', hint: 'Each part framed', thumb: { header: 'left', layout: 'table', photo: 'right' }, tag: 'New' },
-  { value: 'simple', label: 'Simple', hint: 'Plain', thumb: { header: 'left', photo: 'right', rules: true } },
-];
-
 export default function BiodataScreen() {
   const [data, setData] = useState<BiodataData>(EMPTY_BIODATA);
   const [template, setTemplate] = useState<BiodataTemplate>('classic');
@@ -118,11 +113,24 @@ export default function BiodataScreen() {
     void AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => undefined);
   }, [loaded, data, template, language, photo]);
 
+  /** Fills the form with a worked example to edit (asks first if something is typed). */
+  async function fillExample() {
+    const typed = (Object.keys(data) as (keyof BiodataData)[]).some((key) => key !== 'header' && String(data[key] ?? '').trim() !== '');
+    if (typed && !(await confirm({ title: 'Replace what you typed?', message: 'Every field gets the example text. You can change any of it after.', confirmLabel: 'Fill example' }))) return;
+    setData(SAMPLE_BIODATA);
+  }
+
   const set = (key: keyof BiodataData) => (value: string) => setData((current) => ({ ...current, [key]: value }));
 
   async function choosePhoto() {
-    const [picked] = await pickPhotos();
-    if (picked) setPhoto({ uri: picked.uri, mimeType: picked.mimeType });
+    const done = await attempt(async () => {
+      const [picked] = await pickPhotos();
+      // The picker's file is in the cache, which Android may clear: keep our own copy so the photo is still there later.
+      if (picked) setPhoto({ uri: keepFileOr(picked.uri, 'photos', `biodata-${Date.now()}`, photo?.uri), mimeType: picked.mimeType });
+    });
+    if (!done.ok) {
+      showError('Could not add the photo', done.error, 'Try another photo.');
+    }
   }
 
   async function print() {
@@ -131,7 +139,7 @@ export default function BiodataScreen() {
       return;
     }
     setBusy(true);
-    try {
+    const done = await attempt(async () => {
       let photoData: string | undefined;
       if (photo) {
         try {
@@ -147,9 +155,11 @@ export default function BiodataScreen() {
         html: marriageBiodataHtml(data, { template, language, photo: photoData }),
         preset: { content: photoData ? 'photo' : 'text' },
       });
-    } finally {
-      setBusy(false);
+    });
+    if (!done.ok) {
+      showError('Could not prepare the page', done.error, 'Try again.');
     }
+    setBusy(false);
   }
 
   const footer = <FormActionBar primary={{ label: 'Preview & print', icon: 'print', busy, onPress: () => void print() }} />;
@@ -162,6 +172,7 @@ export default function BiodataScreen() {
       tabBar={false}
       footer={footer}>
       <FormSections>
+        <PrimaryButton label="Fill with an example" icon="sparkles" variant="secondary" onPress={() => void fillExample()} />
         <FormJumpBar
           items={[
             { id: 'design', title: 'Design', done: true },
@@ -176,7 +187,7 @@ export default function BiodataScreen() {
 
         <FormSection id="design" title="Design" hint="How the page looks. You can change it any time." icon="color-palette-outline">
           <SettingGroup title="Layout">
-            <TemplatePicker options={BIODATA_DESIGNS} value={template} onChange={setTemplate} />
+            <TemplatePicker kind="biodata" options={BIODATA_OPTIONS} value={template} onChange={setTemplate} />
           </SettingGroup>
           <SettingGroup title="Language">
             <Segmented

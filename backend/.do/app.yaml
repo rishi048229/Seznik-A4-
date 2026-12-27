@@ -24,9 +24,19 @@ envs:
   - { key: NODE_ENV, value: production, scope: RUN_TIME }
   - { key: PUBLIC_API_URL, value: "${APP_URL}", scope: RUN_TIME }   # App Platform fills in the app's own https URL
   - { key: WEBSITE_URL, value: "https://seznik-a4-web-zeta.vercel.app", scope: RUN_TIME }   # AI-connection consent page + Studio links in AI answers
-  - { key: CORS_ORIGINS, value: "https://seznik-a4-web-zeta.vercel.app,https://seznik-a4-web.vercel.app,http://localhost:5180", scope: RUN_TIME }   # add the real domain later
+  - { key: CORS_ORIGINS, value: "https://seznik-a4-web-zeta.vercel.app,https://seznik-a4-web.vercel.app", scope: RUN_TIME }   # add the real domain later
   - { key: TRUST_PROXY, value: "1", scope: RUN_TIME }   # App Platform's edge is one hop; verify with DEPLOY.md step 7
-  - { key: HUB_MODE, value: memory, scope: RUN_TIME }   # one api instance. 2+ instances: set pg (see README)
+  # The real client IP for rate limits: App Platform puts it in do-connecting-ip (X-Forwarded-For there holds the
+  # ingress server, shared by everyone). This is also the default in production when TRUST_PROXY > 0.
+  - { key: CLIENT_IP_HEADER, value: do-connecting-ip, scope: RUN_TIME }
+  # Phone sign-in codes cost money: at most this many SMS a day (Indian calendar day) for everyone together, an
+  # alert at 80 %, then phone codes pause ("use email") until midnight. Hourly budget defaults to a quarter of it.
+  - { key: SMS_DAILY_BUDGET, value: "300", scope: RUN_TIME }
+  # Gmail SMTP stops after ~500 recipients a day; stay under it (Workspace: ~2000). 0 = no budget.
+  - { key: EMAIL_DAILY_BUDGET, value: "450", scope: RUN_TIME }
+  # Optional: Slack/Discord/any https webhook for operational alerts (SMS budget, failing email/SMS, file deletes).
+  # - { key: ALERT_WEBHOOK_URL, type: SECRET, value: "https://hooks.slack.com/services/CHANGE_ME", scope: RUN_TIME }
+  - { key: HUB_MODE, value: memory, scope: RUN_TIME }   # one api instance. 2+ instances: set pg (see README), and first give bill numbering a lock across instances (userLocks in server/mcp/documents.ts)
   - { key: SPACES_ENDPOINT, value: "https://sgp1.digitaloceanspaces.com", scope: RUN_TIME }
   - { key: SPACES_REGION, value: sgp1, scope: RUN_TIME }
   - { key: SPACES_BUCKET, value: seznik-a4-blobs, scope: RUN_TIME }

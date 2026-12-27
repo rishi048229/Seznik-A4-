@@ -6,7 +6,7 @@ const PAGE = printableBox(MARGIN);
 
 /* A one-page resume in black and white. */
 
-export type ResumeTemplate = 'clean' | 'sidebar' | 'compact' | 'executive' | 'elegant' | 'timeline';
+export type ResumeTemplate = 'clean' | 'sidebar' | 'compact' | 'executive' | 'elegant' | 'timeline' | 'monogram' | 'metro';
 
 export type ResumeJob = { role: string; company: string; from: string; to: string; points: string };
 export type ResumeSchool = { course: string; school: string; year: string; score: string };
@@ -67,7 +67,7 @@ export function resumeHtml(data: ResumeData, options: { template: ResumeTemplate
 
   const weight = jobs.reduce((sum, job) => sum + 2 + points(job.points).length, 0) + schools.length * 2 + data.summary.length / 90 + skills.length / 4;
   // The executive bar, the serif design and the date column use more room than the clean layout.
-  const extra = template === 'executive' ? 4 : template === 'elegant' ? 3 : template === 'timeline' ? 3 : 0;
+  const extra = template === 'executive' || template === 'metro' ? 4 : template === 'elegant' || template === 'timeline' || template === 'monogram' ? 3 : 0;
   const load = weight + extra;
   const base = template === 'compact' ? (weight > 30 ? 9 : 9.8) : load > 34 ? 9.4 : load > 24 ? 10.2 : 11;
 
@@ -108,17 +108,17 @@ export function resumeHtml(data: ResumeData, options: { template: ResumeTemplate
     : '';
 
   const stacked = template === 'sidebar';
+  // The Plus designs show skills and languages as outlined chips.
+  const chips = template === 'monogram' || template === 'metro';
+  const tags = (items: string[]) =>
+    chips
+      ? `<div class="chips">${items.map((s) => `<span>${escapeHtml(s)}</span>`).join('')}</div>`
+      : stacked
+        ? `<ul class="plain">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>`
+        : `<p>${items.map(escapeHtml).join(' · ')}</p>`;
   const summaryHtml = data.summary.trim() ? `<div class="section">${sectionHead('Profile')}<p>${e(data.summary).replaceAll('\n', '<br/>')}</p></div>` : '';
-  const skillsHtml = skills.length
-    ? `<div class="section">${sectionHead('Skills')}${
-        stacked ? `<ul class="plain">${skills.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : `<p>${skills.map(escapeHtml).join(' · ')}</p>`
-      }</div>`
-    : '';
-  const languagesHtml = languages.length
-    ? `<div class="section">${sectionHead('Languages')}${
-        stacked ? `<ul class="plain">${languages.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : `<p>${languages.map(escapeHtml).join(' · ')}</p>`
-      }</div>`
-    : '';
+  const skillsHtml = skills.length ? `<div class="section">${sectionHead('Skills')}${tags(skills)}</div>` : '';
+  const languagesHtml = languages.length ? `<div class="section">${sectionHead('Languages')}${tags(languages)}</div>` : '';
   const photoHtml = photo ? `<div class="photo"><img src="${photo}" alt="" /></div>` : '';
   const head = `
     <div class="name">${e(data.name) || 'Your name'}</div>
@@ -143,6 +143,32 @@ export function resumeHtml(data: ResumeData, options: { template: ResumeTemplate
       </div>
       ${summaryHtml}${jobsHtml}${schoolsHtml}
       <div class="pair">${skillsHtml}${languagesHtml}</div>
+    </div>`;
+  } else if (template === 'monogram') {
+    const initials =
+      data.name
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0]?.toUpperCase() ?? '')
+        .filter((_, i, all) => i === 0 || i === all.length - 1)
+        .join('') || 'CV';
+    body = `<div class="page monogram">
+      <div class="header">
+        ${photo ? photoHtml : `<div class="mono"><span>${escapeHtml(initials)}</span></div>`}
+        <div class="who">${head}</div>
+        <div class="contacts">${contact.map((c) => `<div>${escapeHtml(c)}</div>`).join('')}</div>
+      </div>
+      ${summaryHtml}${jobsHtml}${schoolsHtml}${skillsHtml}${languagesHtml}
+    </div>`;
+  } else if (template === 'metro') {
+    body = `<div class="page metro">
+      <div class="band"><div class="who">${head}</div>${photoHtml}</div>
+      ${contact.length ? `<div class="strip">${contact.map((c) => `<span>${escapeHtml(c)}</span>`).join('')}</div>` : ''}
+      <div class="cols">
+        <div class="main">${summaryHtml}${jobsHtml}</div>
+        <div class="rail">${schoolsHtml}${skillsHtml}${languagesHtml}</div>
+      </div>
     </div>`;
   } else if (template === 'timeline') {
     body = `<div class="page timeline">
@@ -240,6 +266,43 @@ export function resumeHtml(data: ResumeData, options: { template: ResumeTemplate
     .tl-body { flex: 1; min-width: 0; border-left: 0.5mm solid #000; padding: 0 0 2.6mm 4.5mm; position: relative; }
     .tl-body::before { content: ''; position: absolute; left: -1.85mm; top: 1mm; width: 2.4mm; height: 2.4mm; border-radius: 50%; background: #fff; border: 0.5mm solid #000; }
     .tl:last-child .tl-body { padding-bottom: 0.5mm; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 1.2mm; }
+    .chips span { border: 0.3mm solid #000; border-radius: 1mm; padding: 0.3mm 1.8mm; font-size: ${base - 1}pt; line-height: 1.35; }
+
+    /* Monogram: initials block, serif name, section heads in a left margin beside a hairline. */
+    .monogram .header { align-items: center; gap: 5mm; border-bottom: none; padding-bottom: 3mm; position: relative; }
+    .monogram .header::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1.4mm; border-top: 0.8mm solid #000; border-bottom: 0.25mm solid #000; }
+    .monogram .mono { width: 22mm; height: 22mm; flex: none; border: 0.8mm solid #000; display: flex; align-items: center; justify-content: center; padding: 1mm; }
+    .monogram .mono span { width: 100%; height: 100%; border: 0.25mm solid #000; display: flex; align-items: center; justify-content: center; font-family: Georgia, "Noto Serif", serif; font-size: 22pt; font-weight: 700; letter-spacing: 1pt; }
+    .monogram .photo { width: 24mm; height: 30mm; outline: 0.25mm solid #000; outline-offset: 0.8mm; }
+    .monogram .who { flex: 1; min-width: 0; }
+    .monogram .name { font-family: Georgia, "Noto Serif", serif; font-weight: 700; text-transform: uppercase; letter-spacing: 2pt; font-size: ${base + 11}pt; }
+    .monogram .title { font-weight: 400; font-style: italic; font-family: Georgia, "Noto Serif", serif; }
+    .monogram .contacts { margin: 0; text-align: right; font-size: ${base - 0.5}pt; line-height: 1.5; flex: none; max-width: 62mm; }
+    .monogram .section { position: relative; padding-left: 38mm; margin-top: 3.6mm; background: linear-gradient(#000, #000) 34.5mm 0.6mm / 0.3mm calc(100% - 0.6mm) no-repeat; }
+    .monogram .sh { position: absolute; left: 0; top: 0; width: 31mm; text-align: right; border: none; padding: 0; margin: 0; font-family: Georgia, "Noto Serif", serif; font-variant: small-caps; text-transform: none; font-size: ${base + 1}pt; letter-spacing: 1pt; }
+    .monogram .sh::after { content: ''; display: block; width: 8mm; margin: 1mm 0 0 auto; border-top: 0.6mm solid #000; }
+    .monogram .item { margin-bottom: 2mm; }
+    .monogram .row b { font-size: ${base + 0.5}pt; }
+
+    /* Metro: a black name band, a ruled contact strip, numbered heads, a rail for education and skills. */
+    .metro { counter-reset: sec; }
+    .metro .band { background: #000; color: #fff; display: flex; justify-content: space-between; align-items: center; gap: 6mm; padding: 6mm 7mm; }
+    .metro .name { font-size: ${base + 16}pt; letter-spacing: -0.3pt; }
+    .metro .title { font-weight: 400; text-transform: uppercase; letter-spacing: 2.5pt; font-size: ${base}pt; margin-top: 2mm; }
+    .metro .photo { width: 26mm; height: 32mm; border: 0.8mm solid #fff; }
+    .metro .strip { display: flex; flex-wrap: wrap; border-bottom: 0.6mm solid #000; }
+    .metro .strip span { padding: 1.8mm 4mm; font-weight: 600; font-size: ${base - 0.5}pt; border-right: 0.3mm solid #000; }
+    .metro .strip span:first-child { padding-left: 0; }
+    .metro .strip span:last-child { border-right: none; }
+    .metro .cols { display: flex; gap: 6mm; }
+    .metro .main { flex: 1; min-width: 0; }
+    .metro .rail { width: 56mm; flex: none; border-left: 0.6mm solid #000; padding-left: 5mm; }
+    .metro .rail .row { flex-direction: column; gap: 0; }
+    .metro .rail .row span { font-weight: 700; font-size: ${base - 1}pt; }
+    .metro .sh { border-bottom: 0.25mm solid #000; padding-bottom: 1mm; display: flex; }
+    .metro .sh span::before { counter-increment: sec; content: counter(sec, decimal-leading-zero); display: inline-block; background: #000; color: #fff; padding: 0.4mm 1.4mm; margin-right: 2.2mm; font-size: ${base - 1}pt; letter-spacing: 0.5pt; }
     `
   );
 }

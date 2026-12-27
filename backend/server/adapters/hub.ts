@@ -82,20 +82,38 @@ export class PgHub implements Hub {
       const d = decodeNote(m.payload);
       if (d) this.reg.dispatch(d.userId, d.note);
     });
+    let gone = false; // a lost connection reports both 'error' and 'end': reconnect once
     const lost = () => {
-      if (this.closed) return;
+      if (this.closed || gone) return;
+      gone = true;
       this.listener = undefined;
-      setTimeout(() => void this.connect().catch(this.onError), (this.retry = Math.min(this.retry * 2, 30_000)));
+      this.reconnectLater();
     };
     l.on('error', (e) => {
       this.onError(e);
       lost();
     });
     l.on('end', lost);
-    await l.connect();
-    await l.query(`LISTEN ${NOTIFY_CHANNEL}`);
+    try {
+      await l.connect();
+      await l.query(`LISTEN ${NOTIFY_CHANNEL}`);
+    } catch (e) {
+      gone = true; // the caller decides about the next try
+      void Promise.resolve(l.end()).catch(() => {});
+      throw e;
+    }
     this.retry = 1000;
     this.listener = l;
+  }
+  private reconnectLater() {
+    if (this.closed) return;
+    const t = setTimeout(() => {
+      this.connect().catch((e) => {
+        this.onError(e);
+        this.reconnectLater(); // the database may still be coming back
+      });
+    }, (this.retry = Math.min(this.retry * 2, 30_000)));
+    t.unref?.();
   }
   async publish(userId: string, n: ChangeNote) {
     // The listener (also in this process) delivers it, so local and remote sockets take one path.

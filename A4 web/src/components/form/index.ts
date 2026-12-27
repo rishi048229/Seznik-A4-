@@ -9,3 +9,4 @@
  *   ClearFormButton              "Clear form" with a confirm
  */
 export { ClearFormButton, Field, FieldRow, FormJumpBar, FormSection, FormSections, RepeatRows, moveItem, type FieldProps } from './Form';
+export { NumberField, NumberInput } from './number';

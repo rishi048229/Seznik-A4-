@@ -1,0 +1,33 @@
+/* Paper roll or A4 sheets, and the Calibrate dialog (components/PaperSetup.tsx). Uses the dialog base classes from styles.css. */
+.paper-bar { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.paper-bar-label { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.paper-bar .segmented button { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+.paper-bar .input { width: auto; min-height: 36px; height: 36px; padding-block: 0; font-size: 13.5px; }
+.paper-mm { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-2); }
+.paper-mm .input { width: 76px; }
+.paper-fields { display: grid; gap: 14px; }
+@media (pointer: coarse) { .paper-bar .segmented button, .paper-bar .input { min-height: 40px; height: 40px; } }
+
+.cal-card { width: min(560px, 100%); gap: 18px; }
+.cal-head { display: flex; align-items: flex-start; gap: 12px; }
+.cal-head > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.cal-head p, .cal-step p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.cal-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.cal-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.cal-number { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--mint); color: var(--primary-text); font-size: 14px; font-weight: 700; }
+.cal-body { display: grid; gap: 10px; min-width: 0; justify-items: start; }
+.cal-body h3 { margin: 0; font-size: 15px; line-height: 28px; font-weight: 700; }
+.cal-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; width: 100%; }
+.cal-fine { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.cal-fine h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.cal-fine > p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.cal-nudge { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(84px, auto) auto; align-items: center; gap: 8px; font-size: 14px; }
+.cal-nudge output { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-nudge .btn { min-width: 76px; padding: 0 10px; }
+.cal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cal-note { margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 14px; line-height: 1.45; background: var(--mint); color: var(--primary-text); overflow-wrap: anywhere; }
+.cal-note.is-problem { background: var(--sun); color: var(--sun-text); }
+@media (max-width: 480px) {
+  .cal-nudge { grid-template-columns: 1fr auto 1fr; }
+  .cal-nudge > span { grid-column: 1 / -1; }
+}

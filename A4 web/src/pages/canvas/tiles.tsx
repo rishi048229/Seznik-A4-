@@ -80,7 +80,6 @@ export const STICKER_TILES: TileDef[] = ICONS.filter((i) => i.group === 'sticker
 export const CODE_TILES: TileDef[] = [
   tile({ id: 'code:qr', label: 'QR code', make: () => makeCode({ kind: 'qr' }), art: <span className="cv-emoji">▣</span> }),
   tile({ id: 'code:barcode', label: 'Barcode', make: () => makeCode({ kind: 'barcode' }), art: <span className="cv-emoji">▮▯▮▮▯</span> }),
-  tile({ id: 'code:wifi', label: 'Wi-Fi QR', make: () => makeCode({ kind: 'qr', value: 'WIFI:T:WPA;S:NetworkName;P:password;;', w: 44, h: 44 }), art: <span className="cv-emoji">◉</span> }),
   tile({
     id: 'code:today',
     label: 'Today',

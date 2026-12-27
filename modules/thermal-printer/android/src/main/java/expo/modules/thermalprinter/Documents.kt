@@ -36,11 +36,15 @@ sealed class Doc : AutoCloseable {
 
     fun stream(): InputStream = open()
 
-    /** Decodes the whole image upright, at least `minShortSide` pixels on its short side when possible. */
-    fun decodeUpright(minLongSide: Int): Bitmap {
+    /**
+     * Decodes the whole image upright, keeping about `width` pixels across the paper (its height when it
+     * prints sideways). Going by the long side made tall screenshots a few hundred pixels wide: unreadable.
+     */
+    fun decodeUpright(width: Int, sideways: Boolean): Bitmap {
+      val across = if (sideways) this.height else this.width
       var sample = 1
-      val long = maxOf(rawWidth, rawHeight)
-      while (long / (sample * 2) >= minLongSide) sample *= 2
+      while (across / (sample * 2) >= width * 3 / 4) sample *= 2
+      while ((rawWidth / sample).toLong() * (rawHeight / sample) > MAX_DECODED_PIXELS) sample *= 2
       val options = BitmapFactory.Options().apply {
         inSampleSize = sample
         inMutable = true
@@ -70,6 +74,9 @@ sealed class Doc : AutoCloseable {
     }
 
   companion object {
+    /** 96 MB once decoded: more risks running out of memory on a budget phone. */
+    private const val MAX_DECODED_PIXELS = 24_000_000L
+
     fun open(context: Context, uri: String): Doc {
       val parsed = Uri.parse(uri)
       if (parsed.scheme == "content") {
@@ -140,7 +147,7 @@ sealed class Doc : AutoCloseable {
   }
 }
 
-/** Page indexes for "all", "2", "1-3, 5". */
+/** Page indexes for "all", "2", "1-3, 5", "4-" (to the end). Same rules as pagesInRange in src/lib/printer/settings.ts. */
 fun pageIndexes(count: Int, range: String): List<Int> {
   val text = range.trim().lowercase()
   if (text.isEmpty() || text == "all") return (0 until count).toList()
@@ -149,10 +156,13 @@ fun pageIndexes(count: Int, range: String): List<Int> {
     val piece = part.trim()
     if (piece.contains("-")) {
       val bounds = piece.split("-")
-      val start = bounds.getOrNull(0)?.trim()?.toIntOrNull()
-      val end = bounds.getOrNull(1)?.trim()?.toIntOrNull()
-      if (start != null && end != null) {
-        for (number in start..end) if (number in 1..count) pages.add(number - 1)
+      val from = bounds[0].trim()
+      val to = bounds[1].trim()
+      val start = if (from.isEmpty()) 1 else from.toIntOrNull()
+      val end = if (to.isEmpty()) count else to.toIntOrNull()
+      if (bounds.size == 2 && start != null && end != null && (from.isNotEmpty() || to.isNotEmpty())) {
+        // Clamped to the file first, so "1-999999999" does not count to a billion.
+        for (number in maxOf(1, minOf(start, end))..minOf(count, maxOf(start, end))) pages.add(number - 1)
       }
     } else {
       val number = piece.toIntOrNull()
@@ -169,15 +179,31 @@ fun pageIndexes(count: Int, range: String): List<Int> {
  * With `dotsPerMm` > 0, a PDF page at most 8 mm wider than the head (A4: 210 mm on the 208 mm
  * head) prints at true size, centred: the 1 mm a side beyond the head is cropped (always inside
  * the page margins) and an A4 page is exactly 297 mm long. Wider pages and images fit the width.
+ *
+ * With `maxHeight` > 0 (one A4 sheet), a longer page is shrunk onto that sheet and centred. Strips
+ * more than two sheets long (till rolls, scrolling screenshots) would become unreadable, so they keep
+ * the full width and run on.
  */
-fun renderPage(doc: Doc, index: Int, width: Int, landscape: Boolean, mirrored: Boolean, dotsPerMm: Float = 0f): Bitmap {
+fun renderPage(
+  doc: Doc,
+  index: Int,
+  width: Int,
+  landscape: Boolean,
+  mirrored: Boolean,
+  dotsPerMm: Float = 0f,
+  maxHeight: Int = 0
+): Bitmap {
   var trueSize = false
   val page = when (doc) {
     is Doc.Pdf -> doc.renderer.openPage(index).use { page ->
       val across = if (landscape) page.height else page.width
+      val along = if (landscape) page.width else page.height
       val actual = dotsPerMm * 25.4f / 72f // dots per PDF point
       trueSize = dotsPerMm > 0f && across * actual - width <= 8 * dotsPerMm
-      val scale = if (trueSize) actual else width / across.toFloat()
+      val full = if (trueSize) actual else width / across.toFloat()
+      val shrink = sheetShrink(along * full, maxHeight)
+      if (shrink < 1f) trueSize = true // narrower than the head now: centre it, do not stretch it back
+      val scale = full * shrink
       val bitmap = Bitmap.createBitmap(
         Math.round(page.width * scale).coerceAtLeast(1),
         Math.round(page.height * scale).coerceAtLeast(1),
@@ -187,10 +213,107 @@ fun renderPage(doc: Doc, index: Int, width: Int, landscape: Boolean, mirrored: B
       page.render(bitmap, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
       bitmap
     }
-    is Doc.Image -> doc.decodeUpright(width)
+    is Doc.Image -> doc.decodeUpright(width, landscape)
   }
   val turned = A80Printer.transform(page, mirrored, landscape)
-  return if (trueSize) centreOnWidth(turned, width) else fitWidth(turned, width)
+  if (trueSize) return centreOnWidth(turned, width)
+  val shrink = sheetShrink(turned.height * (width / turned.width.toFloat()), maxHeight)
+  return if (shrink < 1f) fitSheet(turned, width, maxHeight) else fitWidth(turned, width)
+}
+
+/** How a page is placed on the paper. Mirrors PlaceOptions in src/lib/printer/paper.ts. */
+class PaperPlace(
+  val sheets: Boolean,
+  /** "a4", "fit" or "custom" (roll only). */
+  val rollLength: String,
+  val rollMm: Float,
+  val topMm: Float,
+  val leftMm: Float,
+  val lengthPct: Float,
+  /** Plans and posters are joined together: never shrink them, cut the empty end instead. */
+  val keepScale: Boolean
+)
+
+private const val A4_SHEET_MM = 297f
+private const val SHEET_END_MM = 4f
+private const val FIT_TAIL_MM = 5f
+
+/** First and last rows with anything on them, or null for a blank page. */
+private fun inkRows(page: Bitmap): Pair<Int, Int>? {
+  val row = IntArray(page.width)
+  fun hasInk(y: Int): Boolean {
+    page.getPixels(row, 0, page.width, 0, y, page.width, 1)
+    // Very light greys never print (the highest threshold is 172).
+    return row.any { Color.alpha(it) > 8 && (Color.red(it) * 3 + Color.green(it) * 6 + Color.blue(it)) < 2450 }
+  }
+  val first = (0 until page.height).firstOrNull { hasInk(it) } ?: return null
+  val last = (page.height - 1 downTo first).first { hasInk(it) }
+  return Pair(first, last)
+}
+
+/**
+ * Puts a rendered page on the paper: the same rules as `placePage` in src/lib/printer/paper.ts (keep the two the same).
+ * With `showSheet`, the result is as tall as the whole sheet, for the preview.
+ */
+fun placeOnPaper(page: Bitmap, place: PaperPlace, dotsPerMm: Float, showSheet: Boolean = false): Bitmap {
+  val stretch = place.lengthPct / 100f
+  val plainRoll = !place.sheets && (place.keepScale || place.rollLength == "a4")
+  if (plainRoll && stretch == 1f && place.leftMm == 0f) return page
+  val ink = if (plainRoll) null else inkRows(page)
+  val first = (ink?.first ?: 0) * stretch
+  val last = if (ink == null) 0f else (ink.second + 1) * stretch
+  val full = Math.round(page.height * stretch).coerceAtLeast(1)
+  var y = 0f
+  var shrink = 1f
+  var height = full
+  if (place.sheets) {
+    val max = Math.round((A4_SHEET_MM - SHEET_END_MM) * dotsPerMm)
+    y = maxOf(-first, place.topMm * dotsPerMm)
+    val end = last + y
+    if (end > max && !place.keepScale) shrink = max / end
+    height = Math.ceil((end * shrink).toDouble()).toInt().coerceIn(dotsPerMm.toInt().coerceAtLeast(1), max)
+  } else if (!plainRoll && place.rollLength == "fit") {
+    height = Math.ceil((last + FIT_TAIL_MM * dotsPerMm).toDouble()).toInt().coerceAtLeast(Math.round(10 * dotsPerMm)).coerceAtMost(full)
+  } else if (!plainRoll) {
+    height = Math.round(place.rollMm * dotsPerMm).coerceAtLeast(1)
+    if (last > height) shrink = height / last
+  }
+  val x = place.leftMm * dotsPerMm + page.width * (1 - shrink) / 2f
+  val outHeight = if (place.sheets && showSheet) Math.round(A4_SHEET_MM * dotsPerMm) else height
+  val out = Bitmap.createBitmap(page.width, outHeight, Bitmap.Config.ARGB_8888)
+  out.eraseColor(Color.WHITE)
+  val canvas = Canvas(out)
+  canvas.clipRect(0, 0, page.width, height)
+  canvas.drawBitmap(
+    page,
+    Matrix().apply {
+      setScale(shrink, shrink * stretch)
+      postTranslate(x, y * shrink)
+    },
+    Paint(Paint.FILTER_BITMAP_FLAG)
+  )
+  out.setHasAlpha(false)
+  page.recycle()
+  return out
+}
+
+/** How much a page `length` dots long must shrink to fit on one sheet of `maxHeight` (1 = not at all). */
+fun sheetShrink(length: Float, maxHeight: Int): Float =
+  if (maxHeight <= 0 || length <= maxHeight + 1f || length > maxHeight * 2f) 1f else maxHeight / length
+
+/** The whole picture on one sheet of `width` x `height` dots: as tall as the sheet, centred across. */
+fun fitSheet(source: Bitmap, width: Int, height: Int): Bitmap {
+  val scale = height / source.height.toFloat()
+  val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+  out.eraseColor(Color.WHITE)
+  val matrix = Matrix().apply {
+    setScale(scale, scale)
+    postTranslate((width - source.width * scale) / 2f, 0f)
+  }
+  Canvas(out).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+  out.setHasAlpha(false)
+  source.recycle()
+  return out
 }
 
 /** Exactly `width` wide, centred: crops both sides evenly (or pads with white). Height unchanged. */

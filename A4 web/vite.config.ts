@@ -35,9 +35,13 @@ export default defineConfig({
   // node_modules (Vercel) does not need expo/tsconfig.base.
   tsconfig: fileURLToPath(new URL('./tsconfig.json', import.meta.url)),
   plugins: [flashRequires(), react()],
+  // Shared phone-app constants read Expo's public env vars (src/constants/store.ts); the browser has no `process`.
+  define: {
+    'process.env.EXPO_PUBLIC_STORE_EMAIL': JSON.stringify(process.env.EXPO_PUBLIC_STORE_EMAIL ?? ''),
+  },
   resolve: {
     // Shared ../src files import these; resolve them from the web's node_modules (the phone's may be absent).
-    dedupe: ['qrcode-generator', 'react', 'react-dom', 'pdf-lib', 'marked', 'mammoth', 'xlsx'],
+    dedupe: ['qrcode-generator', 'react', 'react-dom', 'pdf-lib', 'marked', 'mammoth', 'xlsx', 'jszip', 'fflate', '@pdfsmaller/pdf-encrypt-lite', '@pdfsmaller/pdf-decrypt'],
     alias: [
       // Phone-only modules the shared generators import, swapped for web versions.
       { find: /^@\/lib\/printables\/image-data$/, replacement: fileURLToPath(new URL('./src/shims/image-data.ts', import.meta.url)) },
@@ -55,7 +59,12 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
             { name: 'router', test: /node_modules[\\/](react-router|cookie)[\\/]/, priority: 25 },
             { name: 'motion', test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion|lenis)[\\/]/, priority: 20 },
-            { name: 'printer', test: /node_modules[\\/](pako|modern-screenshot)[\\/]|[\\/]A4 web[\\/]src[\\/]lib[\\/]printer[\\/]/, priority: 15 },
+            // The printer's rasteriser and renderer (pako, modern-screenshot) only load when something prints,
+            // so they are kept apart from the small status / connect code the header and sidebar read on every page.
+            // render.ts / encode.ts are left out of both groups: they are only imported dynamically, and a group would
+            // also capture their dependencies (the shared document helpers every tool page uses).
+            { name: 'printer-render', test: /node_modules[\\/](pako|modern-screenshot)[\\/]/, priority: 16 },
+            { name: 'printer', test: /[\\/]A4 web[\\/]src[\\/]lib[\\/]printer[\\/](?!render\.ts|encode\.ts)/, priority: 15 },
           ],
         },
       },

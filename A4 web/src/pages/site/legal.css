@@ -8,3 +8,5 @@
 .legal-doc b { color: var(--text); }
 .legal-updated { font-size: 13px; color: var(--muted); }
 .legal-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 14px; }
+/* Touch screens: a full-size tap target. */
+@media (pointer: coarse) { .legal-links { row-gap: 0; } .legal-links a { padding-block: 10px; } }

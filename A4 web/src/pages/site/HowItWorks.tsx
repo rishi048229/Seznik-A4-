@@ -81,7 +81,7 @@ function PinnedSteps() {
 
   if (reduce) {
     return (
-      <section className="band">
+      <section ref={ref} className="band">
         <div className="container hw-static">
           {STEPS.map((s, i) => (
             <div key={s.title} className="panel hw-static-step">

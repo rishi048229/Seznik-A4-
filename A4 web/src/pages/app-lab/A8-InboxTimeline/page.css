@@ -1,0 +1,55 @@
+/* A4 page body (copied from A3, scoped to .ap-a8). */
+/* ---------------------------------------------------------- A4 page body */
+.ap-a8 .a8-pg-frame { position: relative; overflow: hidden; background: #fff; flex: none; }
+.ap-a8 .a8-pg { position: absolute; top: 0; left: 0; width: 794px; height: 1123px; overflow: hidden; transform-origin: 0 0; padding: 84px 86px; background: #fff; color: #111; font-family: 'Times New Roman', Tinos, Georgia, serif; font-size: 19px; line-height: 1.62; text-align: left; }
+.ap-a8 .a3-cam .a8-pg { position: relative; }
+.ap-a8 .a8-pg-stampnote { height: 140px; display: grid; place-items: center; margin-bottom: 36px; padding: 0 30px; border: 2px dashed #bbb; border-radius: 8px; font-family: Switzer, sans-serif; font-size: 15px; color: #888; text-align: center; }
+.ap-a8 .a8-pg-h1 { margin: 0 0 4px; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: 0.12em; }
+.ap-a8 .a8-pg-h1.left { text-align: left; letter-spacing: 0; font-size: 30px; margin-bottom: 14px; }
+.ap-a8 .a8-pg-sub { margin: 0 0 30px; text-align: center; font-style: italic; }
+.ap-a8 .a8-pg-p { margin: 0 0 18px; text-align: justify; }
+.ap-a8 .a8-pg-p.big { font-size: 21px; line-height: 1.85; margin-top: 26px; }
+.ap-a8 .a8-pg-ol { margin: 0 0 18px; padding-left: 30px; }
+.ap-a8 .a8-pg-ol li { margin-bottom: 10px; text-align: justify; }
+.ap-a8 .a8-pg-sign { margin: 34px 0 30px; text-align: right; font-weight: 700; letter-spacing: 0.08em; }
+.ap-a8 .a8-pg-h2 { margin: 10px 0 14px; text-align: center; font-size: 22px; letter-spacing: 0.1em; text-decoration: underline; }
+.ap-a8 .a8-pg-h2.left { text-align: left; letter-spacing: 0; text-decoration: none; font-size: 21px; }
+.ap-a8 .a8-pg-fill { font-weight: 700; border-radius: 4px; transition: background-color 0.35s, box-shadow 0.35s; }
+.ap-a8 .a8-pg-fill.hi { background: #bff0d3; box-shadow: 0 0 0 5px #bff0d3; }
+.ap-a8 .a8-pg-blank { display: inline-block; height: 1em; border-bottom: 2px dotted #888; vertical-align: baseline; }
+.ap-a8 .a8-pg-row { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 18px; font-family: Switzer, sans-serif; font-size: 17px; color: #333; }
+.ap-a8 .a8-pg-row.lines { margin: 18px 0 34px; }
+.ap-a8 .a8-pg-row.sign { margin-top: 70px; font-weight: 700; }
+.ap-a8 .a8-pg-qs { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 30px; font-size: 21px; }
+.ap-a8 .a8-pg-q .n { font-weight: 700; }
+.ap-a8 .a8-pg-q .box { height: 112px; margin-top: 8px; border: 2px solid #222; border-radius: 6px; }
+.ap-a8 .a8-pg-note { margin-top: 30px; font-style: italic; font-size: 16px; }
+.ap-a8 .a8-pg-table { margin: 26px 0; border: 2px solid #222; }
+.ap-a8 .a8-pg-table > div { display: flex; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid #999; }
+.ap-a8 .a8-pg-table > div:last-child { border-bottom: 0; font-weight: 700; }
+.ap-a8 .a8-pg-stampbox { width: 110px; height: 120px; margin: 30px 0 0 auto; display: grid; place-items: center; border: 2px dashed #555; font-family: Switzer, sans-serif; font-size: 14px; color: #555; text-align: center; }
+.ap-a8 .a8-pg.cert { padding: 40px; }
+.ap-a8 .a8-pg-cert { height: 100%; padding: 14px; border: 12px double #111; }
+.ap-a8 .a8-pg-cert-in { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 60px; border: 2px solid #111; text-align: center; }
+.ap-a8 .a8-pg-cert-in h1 { margin: 0; font-size: 56px; font-style: italic; line-height: 1.1; }
+.ap-a8 .a8-pg-cert-in p { margin: 0; font-size: 22px; }
+.ap-a8 .a8-pg-cert-school { font-family: Switzer, sans-serif; font-size: 15px; letter-spacing: 0.2em; text-transform: uppercase; }
+.ap-a8 .a8-pg-cert-name { padding: 0 40px 6px; border-bottom: 2px solid #111; font-size: 50px; font-weight: 700; }
+.ap-a8 .a8-pg-cert-signs { width: 100%; display: flex; align-items: center; justify-content: space-between; margin-top: 70px; font-family: Switzer, sans-serif; font-size: 16px; }
+.ap-a8 .a8-pg-cert-signs span { width: 180px; padding-top: 8px; border-top: 2px solid #111; }
+.ap-a8 .a8-pg-cert-signs .seal { width: 120px; height: 120px; padding: 0; display: grid; place-items: center; border: 5px double #111; border-radius: 50%; font-size: 46px; }
+.ap-a8 .a8-pg-cornell { height: 100%; display: grid; grid-template-rows: auto 1fr 190px; border: 2px solid #222; }
+.ap-a8 .a8-pg-cornell .top { display: flex; justify-content: space-between; padding: 14px 18px; border-bottom: 2px solid #222; font-family: Switzer, sans-serif; font-weight: 600; }
+.ap-a8 .a8-pg-cornell .mid { display: grid; grid-template-columns: 200px 1fr; }
+.ap-a8 .a8-pg-cornell .cue { display: flex; flex-direction: column; gap: 34px; padding: 16px; border-right: 2px solid #222; font-style: italic; }
+.ap-a8 .a8-pg-cornell .notes { display: flex; flex-direction: column; justify-content: space-around; padding: 10px 18px; }
+.ap-a8 .a8-pg-cornell .notes i { display: block; height: 1px; border-bottom: 1px solid #aaa; }
+.ap-a8 .a8-pg-cornell .sum { padding: 14px 18px; border-top: 2px solid #222; }
+.ap-a8 .a8-pg-trace > div { display: flex; align-items: center; gap: 30px; height: 150px; overflow: hidden; border-bottom: 2px dashed #bbb; font-family: Switzer, sans-serif; white-space: nowrap; }
+.ap-a8 .a8-pg-trace b { font-size: 84px; }
+.ap-a8 .a8-pg-trace span { font-size: 84px; color: transparent; -webkit-text-stroke: 2px #aaa; letter-spacing: 0.08em; }
+.ap-a8 .a8-pg-reg { border: 2px solid #222; font-family: Switzer, sans-serif; font-size: 15px; }
+.ap-a8 .a8-pg-reg > div { display: grid; grid-template-columns: 40px 170px repeat(12, 1fr); border-bottom: 1px solid #999; }
+.ap-a8 .a8-pg-reg > div > * { padding: 10px 4px; border-right: 1px solid #ccc; font-style: normal; text-align: center; }
+.ap-a8 .a8-pg-reg > div > span:nth-child(2) { text-align: left; padding-left: 10px; }
+

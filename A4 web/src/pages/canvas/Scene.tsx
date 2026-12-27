@@ -4,12 +4,11 @@ import { Circle, Group, Layer, Line, Rect, Stage } from 'react-konva';
 
 import {
   fitView,
+  geoOf,
   handleWorld,
   hitHandle,
-  hitTest,
   hitTestPrefer,
   resizeBox,
-  scaleBox,
   snapAngle,
   snapMove,
   type Box,
@@ -17,6 +16,7 @@ import {
   type HandleKind,
 } from '@/lib/canvas/geometry';
 import { revealBox, sameView } from '@/lib/canvas/viewport';
+import { furnitureEls } from '@/lib/canvas/furniture';
 import type { Doc, El, Page } from '@/lib/canvas/types';
 
 import { ElementNode, PageSurface } from './render';
@@ -30,6 +30,10 @@ export type SceneApi = {
   fit: () => void;
   zoomBy: (factor: number) => void;
   zoomPercent: () => number;
+  /** The page point in the middle of what is on screen (new elements go there). */
+  visibleCentre: () => { x: number; y: number } | null;
+  /** The current page as a PNG data URL, at about 200 dpi (the printer's own resolution). */
+  exportPng: () => string | null;
 };
 
 export const TILE_MIME = 'application/x-a4-canvas-tile';
@@ -50,6 +54,12 @@ type Props = {
   onCommit: (info: CommitInfo) => void;
   onStroke: (points: number[]) => void;
   onEditElement: (id: string) => void;
+  /** A double-click on empty paper: returns true when it was used (typing into a table cell). */
+  onDoubleEmpty?: (at: { x: number; y: number }) => boolean;
+  /** mm: the dashed "keep inside" line, 0 for none. */
+  safeInset: number;
+  /** Photos in the design: the printer dithers the page, so the preview does too. */
+  ditherPreview: boolean;
   onDropTile: (tileId: string, at: { x: number; y: number }) => void;
   onDropFiles: (files: File[], at: { x: number; y: number }) => void;
   onZoom: (percent: number) => void;
@@ -62,6 +72,8 @@ type Mode = 'none' | 'move' | 'resize' | 'rotate' | 'view' | 'draw' | 'pinch' | 
 const ACCENT = '#00b451';
 const GUIDE = '#e8590c';
 const NO_GUIDES: Guides = { vx: [], hy: [] };
+/** CSS px per mm at 96 dpi: 100 % zoom shows the page at its real size on a normal screen. */
+const PX_PER_MM = 96 / 25.4;
 const MAX_ZOOM = 40;
 
 const COARSE = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -78,7 +90,7 @@ function boxOf(el: { x: number; y: number; w: number; h: number; rot: number }):
   return { x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot };
 }
 function toGeo(el: El): Geo {
-  return { id: el.id, x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot, locked: !!el.locked };
+  return geoOf(el);
 }
 
 const CURSOR: Record<string, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', rot: 'grab' };
@@ -98,7 +110,7 @@ function fixedShape(el: El | undefined) {
 }
 
 export function Scene(props: Props) {
-  const { doc, page, selectedId, tool, viewLocked, brush, previewBW, epoch, apiRef } = props;
+  const { doc, page, selectedId, tool, brush, previewBW, epoch, apiRef } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const pageLayer = useRef<Konva.Layer>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -229,7 +241,7 @@ export function Scene(props: Props) {
   }, [size, doc.w, doc.h, fit, schedule]);
 
   useEffect(() => {
-    props.onZoom(Math.round(view.s * 100));
+    props.onZoom(Math.round((view.s / PX_PER_MM) * 100));
     // Only the zoom level is reported.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.s]);
@@ -267,7 +279,27 @@ export function Scene(props: Props) {
       zoomBy(factor) {
         zoomAt(sizeRef.current.w / 2, sizeRef.current.h / 2, factor);
       },
-      zoomPercent: () => Math.round(viewRef.current.s * 100),
+      zoomPercent: () => Math.round((viewRef.current.s / PX_PER_MM) * 100),
+      visibleCentre() {
+        const { w, h } = sizeRef.current;
+        if (w < 10 || h < 10) return null;
+        const d = propsRef.current.doc;
+        const c = toWorld(w / 2, h / 2);
+        return { x: Math.min(d.w, Math.max(0, c.x)), y: Math.min(d.h, Math.max(0, c.y)) };
+      },
+      exportPng() {
+        const layer = pageLayer.current;
+        if (!layer) return null;
+        const v = viewRef.current;
+        const d = propsRef.current.doc;
+        const dpi = 200;
+        const ratio = Math.min(6, (d.w / 25.4) * dpi / Math.max(1, d.w * v.s));
+        try {
+          return layer.toDataURL({ x: v.x, y: v.y, width: d.w * v.s, height: d.h * v.s, pixelRatio: ratio, mimeType: 'image/png' });
+        } catch {
+          return null;
+        }
+      },
     }),
     [fit, zoomAt]
   );
@@ -325,25 +357,22 @@ export function Scene(props: Props) {
   }, []);
 
   // ---- pointer gestures ---------------------------------------------------------------------
+  // Two fingers always zoom and move the page, even with something selected: resizing and
+  // turning are done with the handles, so reading small print never changes the design.
   function startPinch() {
     const st = g.current;
     const [a, b] = [...st.pointers.values()];
-    const p = propsRef.current;
-    const sel = p.page.elements.find((el) => el.id === p.selectedId);
-    const onElement = !!sel && !sel.locked && p.tool === 'select';
-    const base = liveRef.current ?? (sel ? boxOf(sel) : st.startBox);
     st.pinch = {
       d: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
       a: Math.atan2(b.y - a.y, b.x - a.x),
       cx: (a.x + b.x) / 2,
       cy: (a.y + b.y) / 2,
-      target: onElement,
-      base,
+      target: false,
+      base: st.startBox,
       view: { ...viewRef.current },
     };
     st.mode = 'pinch';
     setGuideLines(NO_GUIDES);
-    if (onElement) setLiveBox(base);
   }
 
   function endPointer(event: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
@@ -354,9 +383,6 @@ export function Scene(props: Props) {
     const mode = st.mode;
 
     if (mode === 'pinch') {
-      if (st.pinch.target && liveRef.current && !cancelled) {
-        p.onCommit({ id: p.selectedId, box: liveRef.current, from: st.pinch.base, how: 'pinch', handle: '' });
-      }
       setLiveBox(null);
       st.mode = 'none';
       st.moved = true;
@@ -392,7 +418,7 @@ export function Scene(props: Props) {
     st.lastTap = { t: double ? 0 : now, x: event.clientX, y: event.clientY };
     if (double) {
       if (st.downId) p.onEditElement(st.downId);
-      else fit();
+      else if (!(p.tool === 'select' && p.onDoubleEmpty?.(toWorld(st.startPx.x, st.startPx.y)))) fit();
       return;
     }
     if ((mode === 'empty' || mode === 'view') && !st.downId && p.tool === 'select') p.onSelect('');
@@ -485,11 +511,7 @@ export function Scene(props: Props) {
       const [a, b] = [...st.pointers.values()];
       const d = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
       const ratio = d / st.pinch.d;
-      if (st.pinch.target) {
-        const next = scaleBox(st.pinch.base, ratio);
-        const angle = ((Math.atan2(b.y - a.y, b.x - a.x) - st.pinch.a) * 180) / Math.PI;
-        setLiveBox({ x: next.x, y: next.y, w: next.w, h: next.h, rot: snapAngle(st.pinch.base.rot + angle) });
-      } else if (!p.viewLocked && p.tool !== 'draw') {
+      if (!p.viewLocked) {
         const base = st.pinch.view;
         const s = Math.min(MAX_ZOOM, Math.max(0.2, base.s * ratio));
         const cx = (a.x + b.x) / 2;
@@ -527,7 +549,7 @@ export function Scene(props: Props) {
       const moved: Box = { x: sb.x + (w.x - st.startWorld.x), y: sb.y + (w.y - st.startWorld.y), w: sb.w, h: sb.h, rot: sb.rot };
       const r = event.altKey
         ? { dx: 0, dy: 0, vx: [], hy: [] }
-        : snapMove(p.page.elements.map(toGeo), p.selectedId, moved, p.doc.w, p.doc.h, SNAP_PX / v.s);
+        : snapMove(p.page.elements.map(toGeo), p.selectedId, moved, p.doc.w, p.doc.h, SNAP_PX / v.s, p.safeInset);
       setLiveBox({ x: moved.x + r.dx, y: moved.y + r.dy, w: sb.w, h: sb.h, rot: sb.rot });
       setGuideLines({ vx: r.vx, hy: r.hy });
     } else if (st.mode === 'resize') {
@@ -575,12 +597,34 @@ export function Scene(props: Props) {
     else if (event.dataTransfer.files.length > 0) props.onDropFiles([...event.dataTransfer.files], at);
   }
 
-  // ---- B&W print preview: the printer sees grey with a little extra contrast ----------------
+  // ---- B&W print preview: what the 1-bit printer will make of it ----------------------------
+  // After every draw of the page layer its pixels are turned to pure black and white the way the
+  // printer does it: a hard cut at mid-grey, or (designs with photos) Floyd–Steinberg dithering.
   useEffect(() => {
     const layer = pageLayer.current;
-    if (!layer) return;
-    const canvas = (layer.getNativeCanvasElement?.() ?? (layer.getCanvas() as unknown as { _canvas: HTMLCanvasElement })._canvas) as HTMLCanvasElement;
-    canvas.style.filter = previewBW ? 'grayscale(1) contrast(1.5)' : '';
+    if (!layer || !previewBW) return;
+    const onDraw = () => {
+      const canvas = layer.getNativeCanvasElement?.() as HTMLCanvasElement | undefined;
+      const ctx = canvas?.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings);
+      if (!canvas || !ctx) return;
+      const ratio = canvas.width / Math.max(1, sizeRef.current.w);
+      const v = viewRef.current;
+      const d = propsRef.current.doc;
+      const x0 = Math.max(0, Math.floor(v.x * ratio));
+      const y0 = Math.max(0, Math.floor(v.y * ratio));
+      const x1 = Math.min(canvas.width, Math.ceil((v.x + d.w * v.s) * ratio));
+      const y1 = Math.min(canvas.height, Math.ceil((v.y + d.h * v.s) * ratio));
+      if (x1 - x0 < 2 || y1 - y0 < 2) return;
+      const image = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+      toOneBit(image, propsRef.current.ditherPreview);
+      ctx.putImageData(image, x0, y0);
+    };
+    layer.on('draw.bw', onDraw);
+    layer.batchDraw();
+    return () => {
+      layer.off('draw.bw');
+      layer.batchDraw();
+    };
   }, [previewBW, size]);
 
   // ---- drawing ------------------------------------------------------------------------------
@@ -588,6 +632,7 @@ export function Scene(props: Props) {
   const box = selected && tool !== 'draw' ? (live ?? boxOf(selected)) : null;
   const { s } = view;
   const layerProps = { x: view.x, y: view.y, scaleX: s, scaleY: s, listening: false } as const;
+  const inset = props.safeInset;
 
   return (
     <div
@@ -603,6 +648,8 @@ export function Scene(props: Props) {
       {size.w > 0 ? (
         <Stage width={size.w} height={size.h} listening={false}>
           <Layer {...layerProps}>
+            {/* Under the paper: only the part of the selected element that runs off the page shows, in red. */}
+            {box ? <Rect x={box.x + box.w / 2} y={box.y + box.h / 2} offsetX={box.w / 2} offsetY={box.h / 2} width={box.w} height={box.h} rotation={box.rot} fill="rgba(217, 48, 37, 0.35)" /> : null}
             <Rect width={doc.w} height={doc.h} fill="#ffffff" shadowColor="rgba(0,0,0,0.3)" shadowBlur={10} shadowOffsetY={2} />
           </Layer>
           <Layer {...layerProps} ref={pageLayer}>
@@ -616,6 +663,7 @@ export function Scene(props: Props) {
               <Line key={`h${y}`} points={[-4, y, doc.w + 4, y]} stroke={GUIDE} strokeWidth={1 / s} />
             ))}
             {tool === 'draw' && pen.length >= 4 ? <Line points={pen} stroke={brush.color} strokeWidth={brush.width} lineCap="round" lineJoin="round" tension={0.4} /> : null}
+            {inset > 0 ? <Rect x={inset} y={inset} width={doc.w - inset * 2} height={doc.h - inset * 2} stroke="#1f6feb" opacity={0.55} strokeWidth={1 / s} dash={[5 / s, 4 / s]} /> : null}
             {box ? <Selection box={box} s={s} locked={!!selected?.locked || tool === 'hand'} sides={!fixedShape(selected)} /> : null}
           </Layer>
         </Stage>
@@ -630,6 +678,9 @@ function PageGroup({ doc, page, selectedId, live, epoch }: { doc: Doc; page: Pag
       <PageSurface page={page} w={doc.w} h={doc.h} />
       {page.elements.map((el) => (
         <ElementNode key={el.id} el={el} live={el.id === selectedId && !el.locked ? live : null} epoch={epoch} />
+      ))}
+      {furnitureEls(doc, doc.pages.indexOf(page)).map((el) => (
+        <ElementNode key={el.id} el={el} epoch={epoch} />
       ))}
     </Group>
   );
@@ -658,4 +709,36 @@ function Selection({ box, s, locked, sides }: { box: Box; s: number; locked: boo
       )}
     </>
   );
+}
+
+/** Pure black and white, as the printer makes it: a cut at mid-grey, or Floyd–Steinberg dithering. */
+function toOneBit(image: ImageData, dither: boolean) {
+  const { data, width, height } = image;
+  const grey = new Float32Array(width * height);
+  for (let i = 0, p = 0; p < grey.length; i += 4, p += 1) {
+    const a = data[i + 3] / 255;
+    // Transparent pixels are paper.
+    grey[p] = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * a + 255 * (1 - a);
+  }
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const p = y * width + x;
+      const old = grey[p];
+      const bit = old < 128 ? 0 : 255;
+      if (dither) {
+        const err = old - bit;
+        if (x + 1 < width) grey[p + 1] += (err * 7) / 16;
+        if (y + 1 < height) {
+          if (x > 0) grey[p + width - 1] += (err * 3) / 16;
+          grey[p + width] += (err * 5) / 16;
+          if (x + 1 < width) grey[p + width + 1] += err / 16;
+        }
+      }
+      const i = p * 4;
+      data[i] = bit;
+      data[i + 1] = bit;
+      data[i + 2] = bit;
+      data[i + 3] = 255;
+    }
+  }
 }

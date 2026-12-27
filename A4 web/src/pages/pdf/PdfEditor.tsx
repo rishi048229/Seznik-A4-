@@ -24,7 +24,9 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useBlocker, useSearchParams } from 'react-router';
+
+import { confirm } from '~/lib/dialog';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 import {
@@ -45,6 +47,7 @@ import {
   type FormFieldInfo,
   type FormValue,
 } from '@/lib/convert/pdf-edit';
+import { expectKind, friendlyError } from '@/lib/convert/sniff';
 import { SIGNATURE_BOX } from '@/lib/signature-svg';
 import { SignaturePad } from '~/components/SignaturePad';
 import { Toggle } from '~/components/ui';
@@ -433,29 +436,44 @@ function Range({ label, value, min, max, step = 1, unit = '', onChange }: { labe
 
 /* ------------------------------------------------------------------ opener */
 
+/** Reads a picked file for editing: checked by its first bytes, not its name. */
+async function openForEdit(file: File): Promise<OpenDoc> {
+  const bytes = await fileBytes(file);
+  expectKind(bytes, ['pdf'], 'a PDF', file.name);
+  const pages = await initialPages(bytes, newId);
+  const fields = await readFormFields(bytes).catch(() => []);
+  return { key: newId(), name: file.name, bytes, pages, fields };
+}
+
 function Opener({ onOpen }: { onOpen: (doc: OpenDoc) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function open(file: File) {
+  async function open(file: File | undefined) {
+    if (!file || busy) return;
     setBusy(true);
     setError(null);
-    try {
-      if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error(`${file.name} is not a PDF.`);
-      const bytes = await fileBytes(file);
-      const pages = await initialPages(bytes, newId);
-      const fields = await readFormFields(bytes).catch(() => []);
-      onOpen({ key: newId(), name: file.name, bytes, pages, fields });
-    } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^This PDF/, file.name) : 'That PDF could not be opened.');
-    } finally {
-      setBusy(false);
-    }
+    const doc = await openForEdit(file).catch((e: unknown) => {
+      setError(friendlyError(e, `${file.name} could not be opened. It may be damaged; try Repair PDF.`, file.name).replace(/^This PDF/, file.name));
+      return null;
+    });
+    setBusy(false);
+    if (doc) onOpen(doc);
   }
   return (
     <div style={{ maxWidth: 680, margin: '0 auto', display: 'grid', gap: 14 }}>
       <DropArea accept=".pdf,application/pdf" title={busy ? 'Opening…' : 'Drop a PDF to edit'} hint="Forms, letters, certificates, scanned pages: anything in PDF" types={['PDF']} icon={<FilePen size={28} />} onFiles={(f) => void open(f[0])} />
       {busy ? <Progress label="Opening the PDF…" /> : null}
-      {error ? <div className="notice">{error}</div> : null}
+      {error ? (
+        <div className="notice" role="alert">
+          {error}
+          {/password-protected/i.test(error) ? (
+            <>
+              {' '}
+              <Link to="/pdf/unlock">Open Unlock PDF</Link>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <div className="pdf-tools" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
         {[
           ['Type on it', 'Fill gaps, add dates and names', <Type key="t" size={20} />],
@@ -484,11 +502,11 @@ type Drag =
   | { kind: 'move'; pageId: string; id: string; x0: number; y0: number; orig: Annotation; recorded: boolean }
   | { kind: 'resize'; pageId: string; id: string; orig: Annotation; box: Box; recorded: boolean };
 
-function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnType<typeof useToolUsage>; onClose: () => void }) {
+function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: ReturnType<typeof useToolUsage>; onClose: () => void; start?: Tool }) {
   const [toast, say] = useToastLine();
   const [hist, setHist] = useState<History>(() => ({ past: [], present: { pages: doc.pages, marks: {}, form: {} }, future: [], version: 0 }));
   const state = hist.present;
-  const [tool, setTool] = useState<Tool>(doc.fields.length ? 'select' : 'text');
+  const [tool, setTool] = useState<Tool>(start ?? (doc.fields.length ? 'select' : 'text'));
   const [style, setStyle] = useState<Style>({ color: '#111111', width: 2, sizePt: 12, font: 'sans', bold: false, fill: null, highlight: HIGHLIGHTS[0] });
   const [selected, setSelected] = useState<{ pageId: string; id: string } | null>(null);
   const [editing, setEditing] = useState<{ pageId: string; id: string } | null>(null);
@@ -510,17 +528,17 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
   const imageInput = useRef<HTMLInputElement>(null);
 
   /* ---------- pdf.js document (the form-filled one while the form has values) */
-  const [renderBytes, setRenderBytes] = useState<Uint8Array>(doc.bytes);
+  // The filled-in copy is kept with the document it was made from; an empty form draws the original.
+  const [filled, setFilled] = useState<{ src: Uint8Array; bytes: Uint8Array } | null>(null);
+  const hasForm = Object.keys(state.form).length > 0;
+  const renderBytes = hasForm && filled && filled.src === doc.bytes ? filled.bytes : doc.bytes;
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   useEffect(() => {
-    if (!Object.keys(state.form).length) {
-      setRenderBytes(doc.bytes);
-      return;
-    }
+    if (!Object.keys(state.form).length) return;
     let cancelled = false;
     const t = setTimeout(() => {
       void previewFilledForm(doc.bytes, state.form)
-        .then((b) => !cancelled && setRenderBytes(b))
+        .then((b) => !cancelled && setFilled({ src: doc.bytes, bytes: b }))
         .catch(() => undefined);
     }, 350);
     return () => {
@@ -537,7 +555,7 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
         opened = p;
         setPdf(p);
       })
-      .catch(() => say('This PDF could not be drawn'));
+      .catch(() => say('This PDF could not be drawn. It may be damaged: try Repair PDF.', 'error'));
     return () => {
       cancelled = true;
       if (opened) {
@@ -765,6 +783,14 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+  // The same for moving around inside the site (tab bar, sidebar, browser Back): the edits live only on this page.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    void confirm({ title: 'Leave without saving?', message: 'Your changes to this PDF will be lost.', confirmLabel: 'Leave', cancelLabel: 'Keep editing', tone: 'danger' }).then((leave) =>
+      leave ? blocker.proceed() : blocker.reset(),
+    );
+  }, [blocker]);
 
   /* ---------- pages */
   function rotatePage(id: string) {
@@ -803,16 +829,16 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
 
   /* ---------- save */
   async function save() {
+    if (saving) return;
     setEditing(null);
     setSaving({ done: 0, total: state.pages.length });
-    try {
-      const bytes = await flattenEdits(doc.bytes, state, { rasterize: rasterizeForRedaction, textRaster: canvasTextRaster, onProgress: (done, total) => setSaving({ done, total }) });
-      setOut({ file: { bytes, name: outName(doc.name, ' edited'), pageCount: state.pages.length }, version: hist.version });
-    } catch (e) {
-      say(e instanceof Error ? e.message : 'Could not save the PDF');
-    } finally {
-      setSaving(null);
-    }
+    const version = hist.version;
+    const bytes = await flattenEdits(doc.bytes, state, { rasterize: rasterizeForRedaction, textRaster: canvasTextRaster, onProgress: (done, total) => setSaving({ done, total }) }).catch((e: unknown) => {
+      say(friendlyError(e, 'Could not save the PDF. Try again, or remove the last change.', 'this PDF'), 'error');
+      return null;
+    });
+    setSaving(null);
+    if (bytes) setOut({ file: { bytes, name: outName(doc.name, ' edited'), pageCount: state.pages.length }, version });
   }
 
   const markCount = useMemo(() => Object.values(state.marks).reduce((s, m) => s + m.length, 0), [state.marks]);
@@ -1000,7 +1026,7 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
   return (
     <div className="pe">
       <div className="pe-top">
-        <Link to="/pdf" className="icon-btn" aria-label="Back to PDF & Convert" onClick={(e) => dirty && !window.confirm('Leave without saving your changes?') && e.preventDefault()}>
+        <Link to="/pdf" className="icon-btn" aria-label="Back to PDF & Convert">
           <ArrowLeft size={20} />
         </Link>
         <div style={{ minWidth: 0 }}>
@@ -1013,12 +1039,14 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
         </div>
         <span className="spacer" />
         <UsageChip usage={usageTool.usage} kind="pdf_save" />
-        <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!hist.past.length} onClick={undo}>
-          <Undo2 size={19} />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!hist.future.length} onClick={redo}>
-          <Redo2 size={19} />
-        </button>
+        <span className="pe-group">
+          <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!hist.past.length} onClick={undo}>
+            <Undo2 size={19} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!hist.future.length} onClick={redo}>
+            <Redo2 size={19} />
+          </button>
+        </span>
         <span className="pe-zoom">
           <button type="button" className="icon-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.3, z / 1.2))}>
             <Minus size={16} />
@@ -1166,7 +1194,7 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
           if (!file) return;
           void imageForMark(file)
             .then((img) => placeImage(img, tool === 'signature' ? 150 : 220))
-            .catch((err: unknown) => say(err instanceof Error ? err.message : 'Could not add the image'));
+            .catch((err: unknown) => say(friendlyError(err, 'Could not add the image. Try a JPG or PNG.'), 'error'));
         }}
       />
 
@@ -1203,9 +1231,14 @@ function Editor({ doc, tool: usageTool, onClose }: { doc: OpenDoc; tool: ReturnT
 export function PdfEditor() {
   const tool = useToolUsage();
   const [doc, setDoc] = useState<OpenDoc | null>(null);
+  // /pdf/sign and /pdf/redact open the editor with that tool picked (?tool=signature | redact).
+  const [params] = useSearchParams();
+  const asked = params.get('tool');
+  const start: Tool | undefined = asked === 'signature' || asked === 'redact' ? asked : undefined;
+  const intro = start === 'signature' ? { title: 'Sign PDF', caption: 'Draw or type your signature and place it on any page, then print or share.' } : start === 'redact' ? { title: 'Redact PDF', caption: 'Black out Aadhaar numbers, account details and addresses. The text under the box is removed for good.' } : { title: 'Edit PDF', caption: 'Type, sign, highlight, white-out and fill forms, then print on Seznik.' };
   if (!doc) {
     return (
-      <ToolFrame title="Edit PDF" caption="Type, sign, highlight, white-out and fill forms, then print on Seznik." kind="pdf_save" tool={tool}>
+      <ToolFrame title={intro.title} caption={intro.caption} kind="pdf_save" tool={tool}>
         <Opener onOpen={setDoc} />
       </ToolFrame>
     );
@@ -1213,7 +1246,7 @@ export function PdfEditor() {
   return (
     <div className="pdf-page wide">
       <AccessGate access={tool.access}>
-        <Editor key={doc.key} doc={doc} tool={tool} onClose={() => setDoc(null)} />
+        <Editor key={doc.key} doc={doc} tool={tool} start={start} onClose={() => setDoc(null)} />
       </AccessGate>
       {tool.limit ? <LimitPanel kind={tool.limit.kind} usage={tool.limit.usage} message={tool.limit.message} onClose={tool.clearLimit} /> : null}
     </div>

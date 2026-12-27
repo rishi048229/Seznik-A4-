@@ -11,13 +11,13 @@
 .tb-row .label { flex: none; align-self: center; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 .tb-chip { flex: none; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tb-chip:hover { border-color: var(--green); }
-.tb-chip.on { background: var(--green-ink); border-color: var(--green-ink); color: #fff; }
+.tb-chip.on { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
 .tb-chip.tab { border-radius: 10px; }
 .tb-count { font-size: 13px; color: var(--muted); }
 .tb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 16px; }
 .tb-card { display: grid; gap: 8px; align-content: start; border: 1px solid var(--border); border-radius: var(--radius, 16px); background: var(--surface); padding: 10px; transition: transform 0.18s, box-shadow 0.18s; }
 .tb-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-strong); }
-.tb-art { position: relative; display: grid; place-items: center; height: 236px; border-radius: 12px; background: var(--surface-2); border: 0; padding: 12px; cursor: zoom-in; overflow: hidden; }
+.tb-art { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; height: 236px; border-radius: 12px; background: var(--surface-2); border: 0; padding: 12px; cursor: zoom-in; overflow: hidden; }
 .tb-art > div { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 16px rgba(0, 0, 0, 0.08); }
 .tb-plus { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 4px; background: linear-gradient(135deg, #f8d27a, #e7ad35); color: #3b2500; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; border-radius: 999px; padding: 3px 8px; box-shadow: 0 2px 6px rgba(160, 110, 0, 0.3); }
 .tb-pages { position: absolute; bottom: 8px; left: 8px; background: rgba(0, 0, 0, 0.66); color: #fff; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; }
@@ -33,7 +33,7 @@
 .tb-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; }
 .tb-btn-ghost { border: 1px solid var(--border-strong); background: transparent; color: var(--text); }
 .tb-btn-ghost:hover { border-color: var(--green); }
-.tb-btn-use { border: 1px solid var(--green-ink); background: var(--green-ink); color: #fff; }
+.tb-btn-use { border: 1px solid var(--green-solid); background: var(--green-solid); color: #fff; }
 .tb-btn-use:hover { filter: brightness(1.08); }
 .tb-more { justify-self: center; }
 .tb-empty { padding: 28px; text-align: center; color: var(--text-2); border: 1px dashed var(--border-strong); border-radius: 14px; }
@@ -98,3 +98,6 @@
   .tp-blurb { display: none; }
   .tp-use { width: 100%; justify-content: center; }
 }
+
+@media (pointer: coarse) { .tb-chip, .tb-actions button { min-height: 40px; } }
+.tb-search:focus-within { border-color: var(--green-ink); box-shadow: 0 0 0 1px var(--green-ink); }

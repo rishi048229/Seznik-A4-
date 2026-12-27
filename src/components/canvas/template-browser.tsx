@@ -5,20 +5,23 @@
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Group, Rect, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
-import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
+import { PLUS_ON_SALE } from '@/constants/plus';
+import { BrandFonts, Colors, currentScheme, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PREMIUM_PERKS } from '@/lib/canvas/plan';
 import { AUDIENCES, TEMPLATE_CATEGORIES, filterTemplates, templatePreviewDoc, type Audience, type CanvasTemplate } from '@/lib/canvas/templates';
 import type { Doc } from '@/lib/canvas/types';
 
 import { PageCanvas, PageLayer } from './page-canvas';
+import { Text, TextInput } from './ui';
 
 const PAGE_SIZE = 12;
 
@@ -95,13 +98,13 @@ export function TemplateBrowser({ provider, premiumOk, onPreview, onUse }: Brows
 function Chip({ label, on, onPress, icon, premium }: { label: string; on: boolean; onPress: () => void; icon?: 'star'; premium?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, premium && styles.chipPremium, on && (premium ? styles.chipPremiumOn : styles.chipOn)]}>
-      {icon ? <Ionicons name={icon} size={13} color={on ? Colors.light.onPrimary : '#8A5A00'} /> : null}
+      {icon ? <Ionicons name={icon} size={13} color={on ? '#FFFFFF' : goldChip().ink} /> : null}
       <Text style={[styles.chipText, premium && styles.chipPremiumText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
   );
 }
 
-function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }: { tpl: CanvasTemplate; width: number; provider: SkTypefaceFontProvider | null; locked: boolean; onPreview: BrowserProps['onPreview']; onUse: BrowserProps['onUse'] }) {
+export function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }: { tpl: CanvasTemplate; width: number; provider: SkTypefaceFontProvider | null; locked: boolean; onPreview: BrowserProps['onPreview']; onUse: BrowserProps['onUse'] }) {
   const doc = templatePreviewDoc(tpl);
   const artH = Math.round(width * 1.25);
   const pageW = Math.min(width - 16, (artH - 16) * (doc.w / doc.h));
@@ -280,52 +283,65 @@ export function UpgradeSheet({
   onClose,
   onSignIn,
   onCheck,
+  noun = 'template',
 }: {
-  tpl: CanvasTemplate | null;
+  /** Anything with a name: a canvas template or a premium design of a picker. */
+  tpl: { label: string } | null;
   signedIn: boolean;
   checking: boolean;
   onClose: () => void;
   onSignIn: () => void;
   onCheck: () => void;
+  /** "template" or "design". */
+  noun?: string;
 }) {
+  const insets = useSafeAreaInsets();
+  const seePlus = () => {
+    onClose();
+    router.push('/plus' as Href);
+  };
   return (
     <Modal visible={!!tpl} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={styles.sheet} onPress={() => undefined}>
-          <View style={styles.sheetBadge}>
-            <Ionicons name="star" size={14} color="#3B2500" />
-            <Text style={styles.sheetBadgeText}>SEZNIK PLUS</Text>
-          </View>
-          <ThemedText type="subheading">{tpl ? `“${tpl.label}” is a premium template` : 'Premium template'}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            You can preview every template for free. Premium templates open on the Plus and Business plans.
-          </ThemedText>
-          <View style={styles.perks}>
-            {PREMIUM_PERKS.map((perk) => (
-              <View key={perk} style={styles.perk}>
-                <Ionicons name="checkmark-circle" size={18} color={Colors.light.primary} />
-                <ThemedText type="small" style={styles.flex}>
-                  {perk}
+        <Pressable style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]} onPress={() => undefined}>
+          {/* Scrolls at large font sizes; the bottom inset keeps "Not now" above the navigation bar. */}
+          <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false} bounces={false}>
+            <View style={styles.sheetBadge}>
+              <Ionicons name="star" size={14} color="#3B2500" />
+              <Text style={styles.sheetBadgeText}>SEZNIK PLUS</Text>
+            </View>
+            <ThemedText type="subheading">{tpl ? `“${tpl.label}” is a premium ${noun}` : `Premium ${noun}`}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              You can preview every {noun} for free. Premium {noun}s open on the Plus and Business plans.
+            </ThemedText>
+            <View style={styles.perks}>
+              {PREMIUM_PERKS.map((perk) => (
+                <View key={perk} style={styles.perk}>
+                  <Ionicons name="checkmark-circle" size={18} color={Colors.light.primary} />
+                  <ThemedText type="small" style={styles.flex}>
+                    {perk}
+                  </ThemedText>
+                </View>
+              ))}
+            </View>
+            <PrimaryButton label="About Seznik Plus" icon="star" onPress={seePlus} />
+            {signedIn ? (
+              <>
+                <ThemedText type="caption" themeColor="textSecondary">
+                  {PLUS_ON_SALE ? 'Your account is on the Free plan. After upgrading, come back here and check again.' : 'Your account is on the Free plan. Plus is coming soon: see what it includes and get a note when it opens.'}
                 </ThemedText>
-              </View>
-            ))}
-          </View>
-          {signedIn ? (
-            <>
-              <ThemedText type="caption" themeColor="textSecondary">
-                Your account is on the Free plan. Upgrade to Plus in Me → Account, then come back here.
-              </ThemedText>
-              <PrimaryButton label={checking ? 'Checking…' : 'I have upgraded, check again'} icon="refresh" disabled={checking} onPress={onCheck} />
-            </>
-          ) : (
-            <>
-              <ThemedText type="caption" themeColor="textSecondary">
-                Sign in with your Seznik account so we can see your plan.
-              </ThemedText>
-              <PrimaryButton label="Sign in" icon="log-in" onPress={onSignIn} />
-            </>
-          )}
-          <PrimaryButton label="Not now" variant="secondary" onPress={onClose} />
+                <PrimaryButton label={checking ? 'Checking…' : 'I have upgraded, check again'} icon="refresh" variant="secondary" disabled={checking} onPress={onCheck} />
+              </>
+            ) : (
+              <>
+                <ThemedText type="caption" themeColor="textSecondary">
+                  Already on Plus? Sign in with your Seznik account so we can see your plan.
+                </ThemedText>
+                <PrimaryButton label="Sign in" icon="log-in" variant="secondary" onPress={onSignIn} />
+              </>
+            )}
+            <PrimaryButton label="Not now" variant="secondary" onPress={onClose} />
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -333,6 +349,8 @@ export function UpgradeSheet({
 }
 
 const GOLD = '#F4C152';
+/** The Plus filter chip: pale gold on light, deep gold on dark. */
+const goldChip = () => (currentScheme() === 'dark' ? { ink: '#F4C152', fill: '#33290F', line: '#6B5420' } : { ink: '#8A5A00', fill: '#FFF6DC', line: '#EBC66A' });
 
 const styles = themedStyles(() =>
   StyleSheet.create({
@@ -343,10 +361,10 @@ const styles = themedStyles(() =>
     chips: { gap: 6, paddingRight: Spacing.three },
     chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, minHeight: 34, borderRadius: Radius.pill, backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Colors.light.border },
     chipOn: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
-    chipPremium: { backgroundColor: '#FFF6DC', borderColor: '#EBC66A' },
+    chipPremium: { backgroundColor: goldChip().fill, borderColor: goldChip().line },
     chipPremiumOn: { backgroundColor: '#8A5A00', borderColor: '#8A5A00' },
     chipText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
-    chipPremiumText: { color: '#8A5A00' },
+    chipPremiumText: { color: goldChip().ink },
     chipTextOn: { color: Colors.light.onPrimary },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
     card: { gap: 3, marginBottom: Spacing.one },
@@ -372,7 +390,8 @@ const styles = themedStyles(() =>
     previewBottom: { padding: Spacing.three, gap: Spacing.two },
     previewHint: { fontFamily: BrandFonts.regular, fontSize: 12, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
     scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    sheet: { backgroundColor: Colors.light.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: Spacing.four, gap: Spacing.two },
+    sheet: { maxHeight: '85%', backgroundColor: Colors.light.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: Spacing.four, paddingHorizontal: Spacing.four },
+    sheetBody: { gap: Spacing.two },
     sheetBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: GOLD, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
     sheetBadgeText: { fontFamily: BrandFonts.bold, fontSize: 11, letterSpacing: 0.8, color: '#3B2500' },
     perks: { gap: 8, marginVertical: Spacing.one },

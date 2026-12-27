@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Alert } from '@/lib/dialog';
+import { attempt } from '@/lib/attempt';
+import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
@@ -66,18 +67,20 @@ export default function PriceTagsScreen() {
 
   async function openPicker() {
     setLoading(true);
-    try {
+    const done = await attempt(async () => {
       const [products, business] = await Promise.all([loadProducts(), loadBusiness()]);
       if (!shopName && business.name) setShopName(business.name);
       if (products.length === 0) {
         Alert.alert('No saved items yet', 'Items you put on bills in the GST bill book are saved and show up here.');
-        return;
+      } else {
+        setPicked(new Set());
+        setPicker(products);
       }
-      setPicked(new Set());
-      setPicker(products);
-    } finally {
-      setLoading(false);
+    });
+    if (!done.ok) {
+      showError('Could not open your saved items', done.error, 'Try again.');
     }
+    setLoading(false);
   }
 
   function addPicked() {

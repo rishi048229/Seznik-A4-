@@ -50,7 +50,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(option.value)}
             style={[
               styles.segment,
-              columns ? { width: `${100 / columns - 2}%` as `${number}%`, flexGrow: 1 } : styles.segmentFlex,
+              columns ? { width: `${100 / columns - 3}%` as `${number}%`, flexGrow: 1 } : styles.segmentFlex,
               selected && styles.segmentOn,
             ]}>
             {option.icon ? (

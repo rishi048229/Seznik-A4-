@@ -79,7 +79,7 @@ export default function CertificateScreen() {
           <ChipRow<string> options={CERTIFICATE_TITLES} value={title} onChange={chooseTitle} />
         </SettingGroup>
         <SettingGroup title="Design">
-          <TemplatePicker options={CERTIFICATE_OPTIONS} value={template} onChange={setTemplate} />
+          <TemplatePicker kind="certificate" options={CERTIFICATE_OPTIONS} value={template} onChange={setTemplate} />
         </SettingGroup>
       </FormSection>
 

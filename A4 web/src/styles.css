@@ -12,6 +12,8 @@
   --green-ink: #007a36;
   --green-text: #00652d;
   --green-deep: #005426;
+  /* A green that carries white text at WCAG AA (5.3:1 light, 5.4:1 dark). Keep --green for icons and fills. */
+  --green-solid: #007a36;
   --mint: #d9f1e3;
   --mint-strong: #b6e6ca;
   --peach: #ffb7a4;
@@ -57,6 +59,7 @@
   --green-ink: #1e9e52;
   --green-text: #5bde93;
   --green-deep: #0b7a3b;
+  --green-solid: #0b7a3b;
   --mint: #15281e;
   --mint-strong: #1e3a2b;
   --peach-soft: #3a2620;
@@ -84,7 +87,8 @@
   --glass-border: rgba(255, 255, 255, 0.07);
   --shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   --shadow-strong: 0 16px 40px rgba(0, 0, 0, 0.55);
-  --brand-gradient: linear-gradient(135deg, #00994a 0%, #005a2b 100%);
+  /* Start no lighter than #00843f so white button text keeps 4.5:1. */
+  --brand-gradient: linear-gradient(135deg, #00843f 0%, #005a2b 100%);
   --backdrop: radial-gradient(1200px 600px at 10% -10%, #123222 0%, transparent 60%),
     radial-gradient(900px 500px at 110% 10%, #2a1a14 0%, transparent 55%);
 }
@@ -104,7 +108,7 @@ a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
 h1, h2, h3, h4, p { margin: 0; }
-:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--green-ink); outline-offset: 2px; }
 
 /* Theme ripple: the new theme grows out of the toggle button (View Transitions API). */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
@@ -127,6 +131,7 @@ h1, h2, h3, h4, p { margin: 0; }
   border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+@media (pointer: coarse) { .brand { min-height: 44px; } }
 .brand img { width: 32px; height: 32px; border-radius: 9px; }
 .brand span b { color: var(--primary-text); }
 .nav { display: flex; gap: 4px; margin-left: 12px; }
@@ -142,7 +147,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .icon-btn:active { transform: scale(0.94); }
 .badge-dot {
   position: absolute; top: -3px; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
-  background: var(--green); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center;
+  background: var(--green-solid); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center;
 }
 .main { max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 32px) 96px; }
 .footer { text-align: center; padding: 24px; color: var(--muted); font-size: 13px; }
@@ -208,17 +213,28 @@ h1, h2, h3, h4, p { margin: 0; }
 .page-head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-head .back { flex: none; }
 .page-head .grow { flex: 1; min-width: 200px; }
-.editor { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: 24px; align-items: start; }
-.editor-form { display: grid; gap: 16px; min-width: 0; }
-.editor-preview { position: sticky; top: calc(var(--header-h) + 20px); display: grid; gap: 12px; }
+/*
+ * Form beside a live preview. The columns follow the room the page actually has (the Studio's main column, a
+ * container, so the 268 px sidebar counts), not the window: below 780 px of room they stack, so the preview never
+ * shrinks to a thumbnail. The form column is a minmax(0, 1fr) track so a long unbroken value (a URL, a file name)
+ * wraps or truncates inside its card instead of widening the whole form under the preview.
+ */
+.studio-main { container: studio-main / inline-size; }
+.editor { display: grid; grid-template-columns: minmax(300px, min(440px, 45%)) minmax(0, 1fr); gap: 24px; align-items: start; }
+.editor-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.editor-form > * { min-width: 0; }
+.editor-preview { position: sticky; top: calc(var(--header-h) + 20px); display: grid; gap: 12px; min-width: 0; }
 .preview-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .preview-bar .spacer { flex: 1; }
-@media (max-width: 980px) {
+@container studio-main (max-width: 779px) {
   .editor { grid-template-columns: minmax(0, 1fr); }
   .editor-preview { position: static; }
 }
 
 .group { display: grid; gap: 14px; padding: 18px; }
+/* Single-column grids get a minmax(0, 1fr) track, so a long unbroken value (a URL, a file name) truncates or wraps
+   inside its card instead of stretching the track past the card's edge. */
+.group, .field, .repeat, .repeat-row, .repeat-body { grid-template-columns: minmax(0, 1fr); }
 .group-title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
@@ -283,8 +299,9 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
   background: transparent; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; white-space: nowrap;
 }
 .form-jump-chip:hover, .form-jump-chip:focus-visible { background: var(--surface-2); color: var(--text); }
+@media (pointer: coarse) { .form-jump-chip { min-height: 40px; } }
 .form-jump-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--border); }
-.form-jump-chip[data-done] .form-jump-dot { background: var(--green); border-color: var(--green); color: #fff; }
+.form-jump-chip[data-done] .form-jump-dot { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
 
 .repeat { display: grid; gap: 10px; }
 .repeat-row { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); }
@@ -293,6 +310,13 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 .repeat-tools { display: flex; align-items: center; gap: 4px; }
 .repeat-tools .grow { flex: 1; }
 .repeat-tools .icon-btn { width: 34px; height: 34px; }
+@media (pointer: coarse) {
+  .repeat-tools .icon-btn, .form-hide { width: 42px; height: 42px; }
+  .btn-sm { min-height: 40px; }
+  /* The small pill beside a field label keeps its size; an invisible ring makes it easier to hit. */
+  .form-action { position: relative; }
+  .form-action::after { content: ""; position: absolute; inset: -8px -4px; }
+}
 .repeat-tools .icon-btn:disabled { opacity: 0.35; cursor: default; }
 .form-clear { justify-self: start; color: var(--danger); }
 
@@ -300,7 +324,7 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 .segmented button {
   padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 14px; font-weight: 600; color: var(--text-2);
 }
-.segmented button[aria-pressed='true'] { background: var(--green-ink); border-color: var(--green-ink); color: #fff; }
+.segmented button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
 
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; font-weight: 500; cursor: pointer; }
 .toggle input { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: var(--border-strong); position: relative; transition: background 0.2s; cursor: pointer; flex: none; }
@@ -327,7 +351,16 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 .list-row:hover { background: var(--surface-2); }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--mint); color: var(--primary-text); }
 .empty { display: grid; place-items: center; gap: 10px; text-align: center; padding: 48px 20px; color: var(--text-2); }
-.notice { padding: 14px 16px; border-radius: var(--radius); background: var(--sun); color: var(--sun-text); font-size: 14px; }
+.notice { padding: 14px 16px; border-radius: var(--radius); background: var(--sun); color: var(--sun-text); font-size: 14px; overflow-wrap: anywhere; }
+
+/* Router errorElement (components/RouteError.tsx): a page that crashed or could not load. */
+.route-error.is-full { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.route-error .card { max-width: 640px; margin: 0 auto; }
+.route-error .title { color: var(--text); }
+.route-error-icon { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--sun); color: var(--sun-text); }
+.route-error-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+.route-error-actions .btn { min-height: 46px; white-space: nowrap; }
+.route-error-detail { max-width: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--muted); }
 
 .fade-in { animation: fade-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -338,14 +371,31 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
   background: #141b18; color: #fff; font-weight: 600; font-size: 14px; box-shadow: var(--shadow-strong); animation: fade-in 0.25s both;
 }
 
-/* Phones: the preview sits under the form, so a floating button jumps to it. */
+/* Stacked editors: the preview sits under the form, so a floating button jumps to it. */
 .jump-preview { display: none; }
-@media (max-width: 980px) {
-  .jump-preview { display: inline-flex; justify-content: center; position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 25; box-shadow: var(--shadow-strong); }
+@container studio-main (max-width: 779px) {
+  .jump-preview {
+    display: inline-flex; justify-content: center; position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 25;
+    box-shadow: var(--shadow-strong); transition: opacity 0.18s, transform 0.18s;
+  }
   .editor { padding-bottom: 72px; }
   .editor-preview { scroll-margin-top: calc(var(--header-h) + 12px); }
+  /* A field scrolled into view (focus, the jump bar) stays clear of the sticky top bar and of the floating
+     button and tab bar at the bottom. */
+  .editor-form :is(input, select, textarea, .form-section) { scroll-margin-top: calc(var(--header-h) + 64px); scroll-margin-bottom: 170px; }
+  /* While typing, the floating button steps aside so it never covers the field being edited. */
+  .editor:has(.editor-form :is(input, select, textarea):focus) ~ .jump-preview { opacity: 0; transform: translateY(24px); pointer-events: none; }
 }
-@media (min-width: 821px) and (max-width: 980px) { .jump-preview { bottom: 20px; } }
+/* The preview is on screen: its own Print buttons take over. */
+.jump-preview.is-reached { opacity: 0; transform: translateY(24px); pointer-events: none; }
+/* Browsers without container queries (iOS 15 and older): stack by window width, as before. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 980px) {
+    .editor { grid-template-columns: minmax(0, 1fr); padding-bottom: 72px; }
+    .editor-preview { position: static; }
+    .jump-preview { display: inline-flex; justify-content: center; position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 25; box-shadow: var(--shadow-strong); }
+  }
+}
 
 /* ---- Our own dialogs (components/dialog/DialogHost.tsx) ------------------------------------ */
 .dlg-root { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; animation: dlg-fade 0.19s ease-out both; }

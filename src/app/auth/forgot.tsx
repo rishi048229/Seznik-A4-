@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { AuthShell } from '@/components/auth-scene/auth-shell';
 import { CodeBoxes, FootText, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote, StrengthMeter } from '@/components/auth-scene/scene-fields';
 import { ErrorText, useAction, useFinish } from '@/components/auth-ui';
+import { leaveAuth } from '@/lib/nav-guard';
 import { passwordProblem } from '@/lib/sync/core/identity';
 import { syncController } from '@/lib/sync/manager';
 
@@ -23,7 +24,7 @@ export default function ForgotScreen() {
     return (
       <AuthShell title="Password changed" screenKey="forgot-done" back={false}>
         <SceneNote>Your password is changed and your other devices were signed out. You are signed in here.</SceneNote>
-        <SceneButton label="Done" onPress={() => router.replace('/account' as never)} />
+        <SceneButton label="Done" onPress={() => leaveAuth('/account')} />
       </AuthShell>
     );
   }

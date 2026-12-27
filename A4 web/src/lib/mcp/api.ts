@@ -87,11 +87,25 @@ const scopes = (value: unknown): McpScope[] => (Array.isArray(value) ? value.fil
 
 export async function getOAuthRequest(id: string): Promise<OAuthRequest> {
   const r = await call<OAuthRequest>('GET', `/v1/oauth/requests/${encodeURIComponent(id)}`);
-  return { ...r, client: { name: r.client?.name || 'An AI app', uri: r.client?.uri }, scopes: scopes(r.scopes) };
+  const kinds = ['verified', 'local', 'app', 'unverified'] as const;
+  const c = r.client ?? ({} as OAuthRequest['client']);
+  return {
+    ...r,
+    client: {
+      name: c.name || 'An AI app',
+      uri: c.uri,
+      redirectHost: typeof c.redirectHost === 'string' ? c.redirectHost : undefined,
+      // An older server that does not classify: treat as unverified (the page then warns).
+      redirectKind: kinds.includes(c.redirectKind as (typeof kinds)[number]) ? c.redirectKind : 'unverified',
+      knownApp: typeof c.knownApp === 'string' ? c.knownApp : undefined,
+    },
+    scopes: scopes(r.scopes),
+  };
 }
 
-export async function approveOAuthRequest(id: string, chosen: McpScope[]): Promise<string> {
-  const r = await call<{ redirect?: string }>('POST', `/v1/oauth/requests/${encodeURIComponent(id)}/approve`, { scopes: chosen });
+export async function approveOAuthRequest(id: string, chosen: McpScope[], opts: { confirmUnverified?: boolean } = {}): Promise<string> {
+  const body = opts.confirmUnverified ? { scopes: chosen, confirmUnverified: true } : { scopes: chosen };
+  const r = await call<{ redirect?: string }>('POST', `/v1/oauth/requests/${encodeURIComponent(id)}/approve`, body);
   if (!r.redirect) throw new ApiError(502, 'invalid_response', 'Unexpected reply from the server');
   return r.redirect;
 }

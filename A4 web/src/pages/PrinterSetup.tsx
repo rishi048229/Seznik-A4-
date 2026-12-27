@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { Bluetooth, Cable, Check, Clock, FileDown, Monitor, Printer, Settings2, Smartphone, X } from 'lucide-react';
 
+import { PaperFields } from '~/components/PaperSetup';
 import { PrinterPhoto, PRINTER_PHOTO_INFO, photoModelFor } from '~/components/PrinterPhoto';
 import { ThermalPaperCard } from '~/components/ThermalNotice';
 import { Group, PageHead, Segmented, Toggle, useToast } from '~/components/ui';
 import {
+  FAMILY_LABEL,
+  FAMILY_NAME_HINT,
+  PRINTER_FAMILIES,
   PrinterError,
   cancelPrint,
   connectPrinter,
@@ -13,18 +17,14 @@ import {
   printTestPage,
   printerSupport,
   setPrinterSettings,
+  usePaperSetup,
   usePrinter,
   usePrinterSettings,
-  type ModelId,
   type PaperType,
+  type PrinterFamily,
   type TransportKind,
 } from '~/lib/printer';
 
-const MODEL_OPTIONS: { value: ModelId; label: string }[] = [
-  { value: 'A80', label: 'A4 Lite' },
-  { value: 'Y50', label: 'A4 HD' },
-  { value: 'TSPL', label: 'Label' },
-];
 const DENSITY_OPTIONS = [
   { value: 2, label: 'Draft' },
   { value: 7, label: 'Standard' },
@@ -36,10 +36,12 @@ const PAPER_OPTIONS: { value: PaperType; label: string }[] = [
   { value: 'blackmark', label: 'Black mark' },
   { value: 'tattoo', label: 'Tattoo' },
 ];
+/** The A4 printers: paper that is neither a plain roll nor A4 sheets. */
+const SPECIAL_OPTIONS = PAPER_OPTIONS.map((option) => (option.value === 'continuous' ? { ...option, label: 'None' } : option));
 const FEED_OPTIONS = [
-  { value: 80, label: 'Short' },
-  { value: 160, label: 'Normal' },
-  { value: 320, label: 'Long' },
+  { value: 40, label: 'Short' },
+  { value: 80, label: 'Normal' },
+  { value: 200, label: 'Long' },
 ];
 
 const STATUS_TEXT = {
@@ -55,14 +57,17 @@ const STATUS_TEXT = {
 export function PrinterSetup() {
   const printer = usePrinter();
   const settings = usePrinterSettings();
+  const paper = usePaperSetup();
   const support = printerSupport();
   const [anyDevice, setAnyDevice] = useState(false);
+  // Computers reach the printer as a paired Bluetooth serial port; Android Chrome only has Web Bluetooth.
+  const [via, setVia] = useState<TransportKind>(() => (support.serial && (support.platform === 'desktop' || !support.ble) ? 'serial' : 'ble'));
   const [toast, showToast] = useToast();
 
   const busy = printer.status === 'connecting' || printer.status === 'printing';
   const connected = Boolean(printer.device);
-  // Picture of the connected printer, or of the model picked below while nothing is connected.
-  const shownModel = photoModelFor(printer.device?.model ?? settings.model);
+  const labelPrinter = printer.device?.model === 'TSPL';
+  const connectedPhoto = photoModelFor(printer.device?.family);
 
   const run = async (action: () => Promise<unknown>, success?: string) => {
     try {
@@ -74,8 +79,9 @@ export function PrinterSetup() {
     }
   };
 
-  const connect = (kind: TransportKind) =>
-    run(() => connectPrinter(kind, { anyDevice: kind === 'ble' ? anyDevice : undefined }), 'Printer connected');
+  const connect = (family: PrinterFamily) =>
+    run(() => connectPrinter(via, { family, anyDevice: via === 'ble' ? anyDevice : undefined }), `${FAMILY_LABEL[family]} connected`);
+  const canConnect = via === 'ble' ? support.ble : support.serial;
 
   const checks = [
     { label: 'Web Bluetooth (BLE printers)', ok: support.ble },
@@ -89,17 +95,32 @@ export function PrinterSetup() {
       <div className="editor" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}>
         <div className="editor-form fade-in">
           <Group title="Connect" icon={<Bluetooth size={18} />}>
-            {shownModel ? (
-              <div className={`printer-setup-photo ${connected ? 'is-on' : ''}`}>
-                <PrinterPhoto model={shownModel} float={connected} />
+            {connected && connectedPhoto ? (
+              <div className="printer-setup-photo is-on">
+                <PrinterPhoto model={connectedPhoto} float />
                 <div className="printer-setup-photo-text">
-                  <b>{PRINTER_PHOTO_INFO[shownModel].name}</b>
-                  <span className="small muted">
-                    {connected ? `Connected · ${printer.device?.name ?? ''}` : 'Selected model · not connected yet'}
-                  </span>
+                  <b>{PRINTER_PHOTO_INFO[connectedPhoto].name}</b>
+                  <span className="small muted">Connected · {printer.device?.name ?? ''}</span>
                 </div>
               </div>
-            ) : null}
+            ) : (
+              <div className="printer-family-pick" role="group" aria-label="Which printer do you have?">
+                {PRINTER_FAMILIES.map((family) => (
+                  <button
+                    key={family}
+                    type="button"
+                    className={`printer-family ${settings.family === family ? 'is-last' : ''}`}
+                    disabled={!canConnect || busy}
+                    onClick={() => connect(family)}>
+                    <span className="printer-family-photo">
+                      <PrinterPhoto model={family} />
+                    </span>
+                    <b>Connect {FAMILY_LABEL[family]}</b>
+                    <span className="small muted">Names start with {FAMILY_NAME_HINT[family]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="list">
               {checks.map((item) => (
                 <div key={item.label} className="list-row" style={{ padding: '4px 0' }}>
@@ -117,21 +138,24 @@ export function PrinterSetup() {
               </div>
             ) : null}
 
-            <div className="row">
-              <button className="btn btn-primary" disabled={!support.serial || busy} onClick={() => connect('serial')}>
-                <Cable size={18} /> Bluetooth serial / USB
-              </button>
-              <button className="btn btn-ghost" disabled={!support.ble || busy} onClick={() => connect('ble')}>
-                <Bluetooth size={18} /> Bluetooth LE
-              </button>
-            </div>
-            <Segmented
-              label="Printer model (used for serial ports, which have no name)"
-              value={settings.model}
-              options={MODEL_OPTIONS}
-              onChange={(model) => setPrinterSettings({ model })}
-            />
-            {support.ble ? <Toggle label="Show every Bluetooth LE device" checked={anyDevice} onChange={setAnyDevice} /> : null}
+            {support.ble && support.serial ? (
+              <Segmented
+                label="Connect over"
+                value={via}
+                options={[
+                  { value: 'serial' as TransportKind, label: 'Bluetooth serial / USB' },
+                  { value: 'ble' as TransportKind, label: 'Bluetooth LE' },
+                ]}
+                onChange={setVia}
+              />
+            ) : null}
+            {via === 'serial' && support.serial ? (
+              <p className="small muted">
+                <Cable size={14} style={{ verticalAlign: '-2px' }} /> Pair the printer in this computer’s Bluetooth settings first. The browser
+                lists ports, not names, so press the button for your printer.
+              </p>
+            ) : null}
+            {via === 'ble' && support.ble ? <Toggle label="Not listed? Show every Bluetooth LE device" checked={anyDevice} onChange={setAnyDevice} /> : null}
             {printer.status === 'connecting' ? <p className="small muted">Pick the printer in the browser’s list…</p> : null}
             {printer.error ? <div className="notice">{printer.error}</div> : null}
           </Group>
@@ -150,7 +174,14 @@ export function PrinterSetup() {
               {printer.progress ? (
                 <div className="field">
                   <span>
-                    {printer.progress.phase === 'preparing' ? 'Preparing' : printer.progress.phase === 'sending' ? 'Sending' : 'Printing'} page{' '}
+                    {printer.progress.phase === 'preparing'
+                      ? 'Preparing'
+                      : printer.progress.phase === 'waiting'
+                        ? 'Put in a sheet for'
+                        : printer.progress.phase === 'sending'
+                          ? 'Sending'
+                          : 'Printing'}{' '}
+                    page{' '}
                     {printer.progress.page} of {printer.progress.pages}
                     {printer.progress.copies > 1 ? `, copy ${printer.progress.copy} of ${printer.progress.copies}` : ''}
                   </span>
@@ -166,13 +197,13 @@ export function PrinterSetup() {
                   </div>
                 </div>
               ) : null}
-              <div className="row">
+              <div className="printer-actions">
                 <button className="btn btn-primary" disabled={busy} onClick={() => run(() => printTestPage(), 'Test page printed')}>
                   <Printer size={18} /> Print test page
                 </button>
                 {printer.status === 'printing' ? (
-                  <button className="btn btn-ghost" onClick={() => cancelPrint()}>
-                    Cancel
+                  <button className="btn btn-ghost" disabled={printer.cancelling} onClick={() => cancelPrint()}>
+                    {printer.cancelling ? 'Stopping after this page…' : 'Stop after this page'}
                   </button>
                 ) : (
                   <button className="btn btn-ghost" onClick={() => run(() => disconnectPrinter())}>
@@ -188,9 +219,15 @@ export function PrinterSetup() {
 
           <Group title="Print settings" icon={<Settings2 size={18} />}>
             <Segmented label="Darkness" value={settings.density} options={DENSITY_OPTIONS} onChange={(density) => setPrinterSettings({ density })} />
-            <Segmented label="Paper" value={settings.paper} options={PAPER_OPTIONS} onChange={(paper) => setPrinterSettings({ paper })} />
-            {settings.paper === 'continuous' ? (
-              <Segmented label="Paper fed after each page" value={settings.feedDots} options={FEED_OPTIONS} onChange={(feedDots) => setPrinterSettings({ feedDots })} />
+            {labelPrinter ? null : <PaperFields />}
+            <Segmented
+              label={labelPrinter ? 'Paper' : 'Special paper'}
+              value={settings.paper}
+              options={labelPrinter ? PAPER_OPTIONS : SPECIAL_OPTIONS}
+              onChange={(paper) => setPrinterSettings({ paper })}
+            />
+            {settings.paper === 'continuous' && (labelPrinter || paper.kind === 'roll') ? (
+              <Segmented label="Paper fed after printing" value={settings.feedDots} options={FEED_OPTIONS} onChange={(feedDots) => setPrinterSettings({ feedDots })} />
             ) : null}
             <Toggle label="Smooth greys (for photos)" checked={settings.dither} onChange={(dither) => setPrinterSettings({ dither })} />
           </Group>
@@ -200,11 +237,12 @@ export function PrinterSetup() {
           <Group title="Which devices can connect" icon={<Smartphone size={18} />}>
             <p className="small">
               <b>Windows, Mac, Linux or Chromebook (Chrome or Edge):</b> pair the printer in the computer’s Bluetooth settings first, then
-              press <b>Bluetooth serial / USB</b> and pick it. This is the same classic Bluetooth link the phone app uses. Choose the printer
-              model above, because the browser does not pass on the printer’s name.
+              press <b>Connect A4 Lite</b> or <b>Connect A4 HD</b> and pick its port. This is the same classic Bluetooth link the phone
+              app uses.
             </p>
             <p className="small">
-              <b>Android (Chrome):</b> press <b>Bluetooth LE</b>. This only finds printers that also offer Bluetooth LE; if yours does not
+              <b>Android (Chrome):</b> press the button for your printer. The list shows only Seznik printers (A4 Lite names start with
+              Seznik_A4lite_, A4 HD names with A80). This only finds printers that also offer Bluetooth LE; if yours does not
               show up, print from the Seznik A4 app instead. If your Chrome offers <b>Bluetooth serial</b>, that works too.
             </p>
             <p className="small">

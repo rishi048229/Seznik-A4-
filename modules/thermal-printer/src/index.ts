@@ -45,6 +45,8 @@ export type PrintProgress = {
   total: number;
   done: boolean;
   error: string | null;
+  /** A4 sheets: waiting for the next sheet to be put in. */
+  waiting?: boolean;
 };
 
 /** Mirrors PrintOptionsRecord in ThermalPrinterModule.kt. */
@@ -60,6 +62,17 @@ export type NativePrintOptions = {
   dither: boolean;
   threshold: number;
   feedDots: number;
+  /** Previews only: lay the page out as printFile does, never longer than A4. */
+  fitPage?: boolean;
+  /** Separate A4 sheets: every page stays on its own sheet. */
+  sheets?: boolean;
+  /** Page length on a roll: 'a4', 'fit' (ends after the last line) or 'custom' (rollMm). */
+  rollLength?: string;
+  rollMm?: number;
+  /** Paper calibration (src/lib/printer/paper.ts). */
+  topMm?: number;
+  leftMm?: number;
+  lengthPct?: number;
 };
 
 export type DocumentInfo = {
@@ -115,6 +128,10 @@ type NativeThermalPrinter = {
   getPrinterInfo(): Promise<PrinterInfo>;
   setAutoOff(minutes: number): Promise<void>;
   printTestPage(): Promise<string>;
+  /** Missing in builds before this was added. */
+  cancelPrint?(): boolean;
+  /** Missing in builds before this was added. */
+  learnSheets?(): Promise<void>;
   getDocumentInfo(uri: string, page: number): Promise<DocumentInfo>;
   renderPreview(uri: string, page: number, options: NativePrintOptions): Promise<PreviewImage>;
   printFile(uri: string, options: NativePrintOptions): Promise<void>;
@@ -206,6 +223,16 @@ export const thermalPrinter = {
   async printTestPage() {
     return requireNative().printTestPage();
   },
+  /** Stops the running job after the page that is printing. False when nothing was printing (or an old build). */
+  cancelPrint() {
+    return native?.cancelPrint?.() ?? false;
+  },
+  /** Lets the printer find where its A4 sheets start and end. It may feed a sheet or two. */
+  async learnSheets() {
+    const module = requireNative();
+    if (!module.learnSheets) throw new Error('Update the app to use this.');
+    return module.learnSheets();
+  },
   async getDocumentInfo(uri: string, page = 0) {
     return requireNative().getDocumentInfo(uri, page);
   },
@@ -226,6 +253,11 @@ export const thermalPrinter = {
     return requireNative().printPlan(uri, plan, options);
   },
 };
+
+/** Whether a print was ended by {@link thermalPrinter.cancelPrint}: not a fault to report. */
+export function isPrintStopped(error: unknown) {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ERR_PRINT_STOPPED';
+}
 
 export function unavailableMessage() {
   return 'Expo Go cannot load the A80 Bluetooth SDK. Run npx expo run:android once, then open that build instead of Expo Go.';

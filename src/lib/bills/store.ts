@@ -46,12 +46,20 @@ function folder() {
 async function read<K extends keyof Collections>(key: K, fallback: Collections[K]): Promise<Collections[K]> {
   if (cache[key] !== undefined) return cache[key] as Collections[K];
   let value = fallback;
-  try {
-    const file = new File(folder(), `${key}.json`);
-    if (file.exists) value = JSON.parse(await file.text()) as Collections[K];
-  } catch {
-    value = fallback;
+  const file = new File(folder(), `${key}.json`);
+  // A file that cannot be read right now throws: carrying on with an empty list would overwrite it on the next save.
+  const text = file.exists ? await file.text() : '';
+  if (text.trim()) {
+    try {
+      value = JSON.parse(text) as Collections[K];
+    } catch {
+      // Damaged (the phone died while writing): keep a copy before anything is saved over it.
+      const copy = new File(folder(), `${key}-damaged-${Date.now()}.json`);
+      copy.create();
+      await copy.write(text);
+    }
   }
+  if (cache[key] !== undefined) return cache[key] as Collections[K];
   cache[key] = value;
   return value;
 }
@@ -209,8 +217,11 @@ export async function deleteBill(id: string) {
 export async function nextEstimateNumber(date: string) {
   const list = await read('bills', []);
   const fy = financialYear(date);
-  const count = list.filter((bill) => bill.type === 'estimate' && bill.number.includes(`/${fy}/`)).length;
-  return billNumber('EST', fy, count + 1);
+  // From the highest number used, not the count: after a delete the count would hand out a number again.
+  const used = list
+    .filter((bill) => bill.type === 'estimate' && bill.number.includes(`/${fy}/`))
+    .map((bill) => Number.parseInt(bill.number.split('/').pop() ?? '', 10) || 0);
+  return billNumber('EST', fy, Math.max(0, ...used) + 1);
 }
 
 /*

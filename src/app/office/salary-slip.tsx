@@ -121,7 +121,7 @@ export default function SalarySlipScreen() {
 
         <FormSection id="company" title="Company & month" hint="Filled from your bill book business details." icon="business-outline">
           <SettingGroup title="Design" note={template === 'twin' ? 'Two half-page slips on one sheet: one for the employee, one for your file.' : undefined}>
-            <TemplatePicker options={SLIP_OPTIONS} value={template} onChange={setTemplate} />
+            <TemplatePicker kind="slip" options={SLIP_OPTIONS} value={template} onChange={setTemplate} />
           </SettingGroup>
           <SettingGroup title="Month">
             <View style={styles.month}>

@@ -130,7 +130,7 @@ export function sheetsToHtml(book: SheetBook, options: SheetOptions = {}) {
     .sheet-block + .sheet-block { break-before: page; }
     .sheet-block h2 { font-size: 1.15em; border: 0; margin: 0 0 0.5em; }
     table.grid { font-size: 1em; }
-    table.grid td, table.grid th { padding: 0.25em 0.4em; overflow-wrap: anywhere; }
+    table.grid td, table.grid th { padding: 0.25em 0.4em; overflow-wrap: break-word; word-break: normal; }
     table.grid td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     table.nogrid td, table.nogrid th { border: 0; border-bottom: 1px solid #ccc; }
     table.grid tbody tr:nth-child(even) td { background: #f7f7f7; }

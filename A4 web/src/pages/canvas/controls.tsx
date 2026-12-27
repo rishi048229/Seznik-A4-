@@ -2,6 +2,7 @@ import { Ban } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { PALETTE } from '@/lib/canvas/factory';
+import { NumberInput } from '~/components/form';
 
 export function Swatches({ value, onPick, colors = PALETTE, none }: { value: string; onPick: (color: string) => void; colors?: string[]; none?: boolean }) {
   return (
@@ -110,18 +111,7 @@ export function NumberBox({ label, value, onChange, step = 0.5, min, max, unit }
   return (
     <label className="cv-num">
       <span>{label}</span>
-      <input
-        type="number"
-        inputMode="decimal"
-        step={step}
-        min={min}
-        max={max}
-        value={Number.isFinite(value) ? Math.round(value * 10) / 10 : 0}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (Number.isFinite(next)) onChange(max !== undefined ? Math.min(max, next) : next);
-        }}
-      />
+      <NumberInput step={step} min={min} max={max} value={Number.isFinite(value) ? Math.round(value * 10) / 10 : 0} onChange={onChange} />
       {unit ? <em>{unit}</em> : null}
     </label>
   );

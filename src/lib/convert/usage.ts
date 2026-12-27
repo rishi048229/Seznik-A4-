@@ -17,6 +17,8 @@ export type ToolUsage = {
   plus: Record<ToolKind, number>;
   /** Set by the apps when the numbers are the device's own count (server unreachable). */
   offline?: boolean;
+  /** Set by the apps when there is no account and the device counts the Free numbers itself. */
+  device?: boolean;
 };
 
 /** Same numbers as the Free plan (db/007_tools_usage.sql). Used for the offline allowance and before the first answer. */
@@ -43,7 +45,7 @@ export function usageLine(usage: ToolUsage, kind: ToolKind) {
   const c = usage[kind];
   const left = `${c.remaining} of ${c.limit} ${noun(kind, c.limit)} left today`;
   const plus = usage.plan === 'free' && usage.plus[kind] > c.limit ? ` · Plus gives ${usage.plus[kind]}` : '';
-  return `${left}${plus}${usage.offline ? ' (offline)' : ''}`;
+  return `${left}${plus}${usage.offline ? ' (offline)' : usage.device ? ' on this device' : ''}`;
 }
 
 /** "Resets at midnight" / "Resets in 3 h" */
@@ -81,6 +83,154 @@ export function consumeOffline(count: OfflineCount | null, kind: ToolKind, n: nu
   if (c[kind] + n > FREE_LIMITS[kind]) return null;
   c[kind] += n;
   return c;
+}
+
+/* ------------------------------------------------------------------ device counter (phone and website) */
+
+/** Where a device counter keeps its numbers: AsyncStorage on the phone, localStorage on the website. */
+export type CounterStorage = {
+  get: (key: string) => Promise<string | null> | string | null;
+  set: (key: string, value: string) => Promise<void> | void;
+};
+
+/** The key both apps use for the device's own count. */
+export const DEVICE_COUNT_KEY = 'a4.tools.offline.v1';
+
+function parseCount(raw: string | null): OfflineCount | null {
+  try {
+    const parsed = raw ? (JSON.parse(raw) as Partial<OfflineCount> | null) : null;
+    if (!parsed || typeof parsed.day !== 'string') return null;
+    return { day: parsed.day, convert: Number(parsed.convert) || 0, pdf_save: Number(parsed.pdf_save) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A per-device daily counter against the Free limits (FREE_LIMITS), per India day. Used when there is no
+ * account ("This phone only", signed out on the website) and when the server cannot be reached.
+ * `guest: true` marks the numbers as "no account" (`device`), otherwise as "offline".
+ */
+export function deviceCounter(storage: CounterStorage, key = DEVICE_COUNT_KEY) {
+  async function read(): Promise<OfflineCount | null> {
+    try {
+      return parseCount(await storage.get(key));
+    } catch {
+      return null;
+    }
+  }
+  async function write(count: OfflineCount) {
+    try {
+      await storage.set(key, JSON.stringify(count));
+    } catch {
+      // A full disk or private browsing only loses the count.
+    }
+  }
+  const mark = (usage: ToolUsage, guest: boolean): ToolUsage => (guest ? { ...usage, offline: false, device: true } : usage);
+  return {
+    async usage(guest: boolean): Promise<ToolUsage> {
+      return mark(offlineUsage(await read()), guest);
+    },
+    async consume(kind: ToolKind, count: number, guest: boolean, limitMessage: string): Promise<ConsumeResult> {
+      const current = await read();
+      const next = consumeOffline(current, kind, count);
+      if (!next) return { ok: false, reason: 'limit', usage: mark(offlineUsage(current), guest), message: limitMessage };
+      await write(next);
+      return { ok: true, usage: mark(offlineUsage(next), guest) };
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ signed in, server unreachable (phone) */
+
+type PendingUse = { id: string; day: string; kind: ToolKind; count: number };
+type AccountNotes = { account: string; usage: ToolUsage | null; pending: PendingUse[] };
+
+/** The key of the phone's notes about the signed-in account's numbers. */
+export const ACCOUNT_COUNT_KEY = 'a4.tools.account.v1';
+
+/**
+ * A signed-in person's numbers while the server cannot be reached: the last ones it gave plus the uses made
+ * since, instead of a second, separate count. The uses are kept and sent when the server answers again. Notes of
+ * another account or another day are ignored. (The website keeps the same in its lib/tools-usage.ts.)
+ */
+export function accountCounter(storage: CounterStorage, account: () => string, key = ACCOUNT_COUNT_KEY) {
+  let turn: Promise<unknown> = Promise.resolve();
+  let seq = 0;
+  let sending = false;
+  /** One change at a time, so two uses never overwrite each other's note. */
+  function next<T>(work: () => Promise<T>): Promise<T> {
+    const run = turn.then(work, work);
+    turn = run.catch(() => undefined);
+    return run;
+  }
+  async function read(): Promise<AccountNotes> {
+    const empty: AccountNotes = { account: account(), usage: null, pending: [] };
+    try {
+      const raw = JSON.parse((await storage.get(key)) ?? 'null') as Partial<AccountNotes> | null;
+      if (!raw || raw.account !== empty.account) return empty;
+      const day = todayIndia();
+      const usage = parseUsage(raw.usage);
+      const pending = Array.isArray(raw.pending) ? raw.pending.filter((p) => p && p.day === day && (p.kind === 'convert' || p.kind === 'pdf_save') && p.count > 0) : [];
+      return { account: empty.account, usage: usage && usage.day === day ? usage : null, pending };
+    } catch {
+      return empty;
+    }
+  }
+  async function write(notes: AccountNotes) {
+    try {
+      await storage.set(key, JSON.stringify(notes));
+    } catch {
+      // A full disk only loses the note.
+    }
+  }
+  function numbers(notes: AccountNotes): ToolUsage {
+    const base = notes.usage ?? offlineUsage(null);
+    const one = (kind: ToolKind): Counter => {
+      const used = base[kind].used + notes.pending.filter((p) => p.kind === kind).reduce((n, p) => n + p.count, 0);
+      return { used, limit: base[kind].limit, remaining: Math.max(0, base[kind].limit - used) };
+    };
+    return { ...base, convert: one('convert'), pdf_save: one('pdf_save'), offline: true };
+  }
+  return {
+    /** The best numbers without the server. */
+    usage: async () => numbers(await read()),
+    /** Remembers what the server said. */
+    remember: (usage: ToolUsage) => next(async () => write({ ...(await read()), usage: { ...usage, offline: undefined } })),
+    waiting: async () => (await read()).pending.length > 0,
+    /** Counts a use the server could not be told about yet. */
+    consume: (kind: ToolKind, count: number, limitMessage: string): Promise<ConsumeResult> =>
+      next(async () => {
+        const notes = await read();
+        const now = numbers(notes);
+        if (now[kind].remaining < count) return { ok: false, reason: 'limit', usage: now, message: limitMessage };
+        seq += 1;
+        notes.pending.push({ id: `${Date.now().toString(36)}-${seq}`, day: todayIndia(), kind, count });
+        await write(notes);
+        return { ok: true, usage: numbers(notes) };
+      }),
+    /**
+     * Sends the waiting uses. `send` returns the server's numbers, 'drop' when the server will never take this one
+     * (over the limit: it already happened), or null to try again later.
+     */
+    async settle(send: (kind: ToolKind, count: number) => Promise<ToolUsage | 'drop' | null>) {
+      if (sending) return;
+      sending = true;
+      try {
+        const who = account();
+        for (const p of (await read()).pending) {
+          const answer = await send(p.kind, p.count);
+          if (!answer || account() !== who) return;
+          await next(async () => {
+            const notes = await read();
+            await write({ ...notes, usage: answer === 'drop' ? notes.usage : answer, pending: notes.pending.filter((x) => x.id !== p.id) });
+          });
+        }
+      } finally {
+        sending = false;
+      }
+    },
+  };
 }
 
 /** Parses the server's JSON (GET or the 200/429 consume bodies). */

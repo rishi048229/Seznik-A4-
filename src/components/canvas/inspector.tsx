@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView as RNScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView as RNScrollView, StyleSheet, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { ThemedText } from '@/components/themed-text';
@@ -12,7 +12,7 @@ import type { El, FontKey, ImageMode } from '@/lib/canvas/types';
 import { SYMBOLOGIES, sampleValue, type Symbology } from '@/lib/printables/barcodes';
 
 import { SvgColourPanel, SvgCropPanel, SvgLookPanel, SvgSizePanel, SvgTilePanel } from './svg-panel';
-import { Segmented, StepSlider, Swatches, ToolButton, type IconName } from './ui';
+import { Segmented, StepSlider, Swatches, Text, ToolButton, type IconName } from './ui';
 
 export type InspectorActions = {
   patch: (patch: Partial<El>, key?: string) => void;
@@ -180,7 +180,7 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
           <Swatches value={el.color} onPick={(color) => patch({ color })} colors={PALETTE.slice(0, 12)} />
           <Segmented
             value={String(el.quiet ?? 1)}
-            options={QUIET_OPTIONS.map((q) => ({ key: String(q.key), label: `Margin: ${q.label}` }))}
+            options={QUIET_OPTIONS.map((q) => ({ key: String(q.key), label: q.key === 0 ? 'No margin' : `${q.label} margin` }))}
             onChange={(key) => patch({ quiet: Number(key) as 0 | 1 | 2 })}
           />
           {el.kind === 'barcode' ? (
@@ -216,7 +216,12 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
     else if (panel === 'width') body = <StepSlider label="Width" value={el.width} min={0.3} max={6} step={0.1} onChange={(width) => patch({ width }, 'dw')} format={(v) => `${v.toFixed(1)} mm`} />;
   }
 
-  if (panel === 'opacity') {
+  // Locked: nothing can change it from here except unlocking (the hint says so).
+  const lock = !!el.locked;
+  if (lock) {
+    own.length = 0;
+    body = null;
+  } else if (panel === 'opacity') {
     body = <StepSlider label="Opacity" value={el.opacity} min={0.1} max={1} step={0.05} onChange={(opacity) => patch({ opacity }, 'op')} format={(v) => `${Math.round(v * 100)}%`} />;
   } else if (panel === 'arrange') {
     body = (
@@ -243,24 +248,25 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
     <View style={styles.wrap}>
       <RNScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {own}
-        {chip('opacity', 'water', 'Fade')}
-        {chip('arrange', 'layers', 'Arrange')}
+        {lock ? null : chip('opacity', 'water', 'Fade')}
+        {lock ? null : chip('arrange', 'layers', 'Arrange')}
         <ToolButton icon="copy" label="Copy" onPress={actions.onDuplicate} />
         <ToolButton icon={el.locked ? 'lock-closed' : 'lock-open'} label={el.locked ? 'Unlock' : 'Lock'} active={!!el.locked} onPress={actions.onToggleLock} />
-        <ToolButton icon="trash" label="Delete" danger onPress={actions.onDelete} />
+        <ToolButton icon="trash" label="Delete" danger disabled={lock} onPress={actions.onDelete} />
         <ToolButton icon="checkmark-circle" label="Done" onPress={actions.onDone} />
       </RNScrollView>
-      <View style={[styles.body, el.type === 'svg' && body ? styles.bodyTall : null]}>
-        {body ? (
+      {/* With no panel open only a one-line hint shows, so the page gets the room back. */}
+      {body ? (
+        <View style={[styles.body, el.type === 'svg' ? styles.bodyTall : null]}>
           <ScrollView contentContainerStyle={styles.panel}>{body}</ScrollView>
-        ) : (
-          <View style={styles.hint}>
-            <ThemedText type="caption" themeColor="textSecondary">
-              {el.locked ? 'Locked: unlock it to move or change it.' : 'Drag to move · pinch and twist with two fingers · drag a corner to resize · tap an empty spot to deselect.'}
-            </ThemedText>
-          </View>
-        )}
-      </View>
+        </View>
+      ) : (
+        <View style={styles.hint}>
+          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>
+            {el.locked ? 'Locked: unlock it to move or change it.' : 'Drag to move · corners resize, the top knob turns · two fingers move and zoom the page.'}
+          </ThemedText>
+        </View>
+      )}
     </View>
   );
 }
@@ -274,7 +280,7 @@ const styles = themedStyles(() =>
     panel: { padding: Spacing.three, gap: Spacing.two },
     stack: { gap: Spacing.two },
     inline: { flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' },
-    hint: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.four },
+    hint: { justifyContent: 'center', paddingHorizontal: Spacing.four, paddingVertical: Spacing.two },
     fontRow: { gap: 8, paddingVertical: 2 },
     fontTile: { width: 86, paddingVertical: 8, borderRadius: Radius.sm, backgroundColor: Colors.light.surfaceRaised, alignItems: 'center', gap: 2, borderWidth: 2, borderColor: 'transparent' },
     fontOn: { borderColor: Colors.light.primary },

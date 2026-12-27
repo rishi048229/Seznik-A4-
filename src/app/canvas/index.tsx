@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Alert, choose, prompt, withLoading } from '@/lib/dialog';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, choose, prompt, showError, withLoading } from '@/lib/dialog';
 
 import { SizeSheet } from '@/components/canvas/sheets';
-import { TemplateBrowser, TemplatePreview, UpgradeSheet } from '@/components/canvas/template-browser';
+import { TemplateBrowser, TemplateCard, TemplatePreview, UpgradeSheet } from '@/components/canvas/template-browser';
 import { useCanvasFonts } from '@/components/canvas/text-layout';
 import { Sketch } from '@/components/canvas/thumb';
 import { PrimaryButton } from '@/components/primary-button';
@@ -14,12 +15,14 @@ import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PAGE_PRESETS, type PagePreset } from '@/lib/canvas/pages';
 import { canUsePremium } from '@/lib/canvas/plan';
+import { PROFESSION_KEY, PROFESSIONS, professionByKey, templatesFor } from '@/lib/canvas/professions';
 import { deleteDoc, duplicateDoc, loadIndex, saveDoc } from '@/lib/canvas/store';
 import { pickSvgFile } from '@/lib/canvas/svg-file';
 import { SVG_PRINT_WIDTHS, sizeLabel, svgPrintDoc, type SvgPrintSize } from '@/lib/canvas/svg-print';
 import { blankDoc, templateById, type CanvasTemplate } from '@/lib/canvas/templates';
 import type { DocSummary } from '@/lib/canvas/types';
 import { syncController, useSync } from '@/lib/sync/manager';
+import { Text } from '@/components/canvas/ui';
 
 const POPULAR = ['a4', 'a4-land', 'a5', 'a6', 'card', 'square', 'story', 'label-75x50', 'label-100x150', 'banner'];
 
@@ -119,8 +122,12 @@ export default function CanvasHub() {
     const size = await askSvgSize(imported.naturalMm, imported.vb[2] / imported.vb[3]);
     if (!size) return;
     const doc = svgPrintDoc(imported, size, name);
-    await withLoading('Opening…', () => saveDoc(doc));
-    open(`id=${doc.id}`);
+    try {
+      await withLoading('Opening…', () => saveDoc(doc));
+      open(`id=${doc.id}`);
+    } catch (error) {
+      showError('Could not open this SVG', error, 'Free some space on the phone and try again.');
+    }
   }
 
   function manage(item: DocSummary) {
@@ -128,7 +135,7 @@ export default function CanvasHub() {
       { text: 'Open', onPress: () => open(`id=${item.id}`) },
       {
         text: 'Duplicate',
-        onPress: () => void duplicateDoc(item.id).then(reload),
+        onPress: () => void duplicateDoc(item.id).then(reload, (error: unknown) => showError('Could not copy the design', error, 'Try again.')),
       },
       {
         text: 'Delete',
@@ -136,7 +143,7 @@ export default function CanvasHub() {
         onPress: () =>
           Alert.alert('Delete this design?', 'It cannot be brought back.', [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => void deleteDoc(item.id).then(reload) },
+            { text: 'Delete', style: 'destructive', onPress: () => void deleteDoc(item.id).then(reload, (error: unknown) => showError('Could not delete the design', error, 'Try again.')) },
           ]),
       },
       { text: 'Cancel', style: 'cancel' },
@@ -197,6 +204,8 @@ export default function CanvasHub() {
         </Section>
       ) : null}
 
+      <ForYou provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} />
+
       <Section title="Templates" caption={premiumOk ? 'Your plan opens every template, premium included' : 'Preview any template. Premium ones (★ Plus) open on Seznik Plus'}>
         <TemplateBrowser provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} />
       </Section>
@@ -224,6 +233,76 @@ export default function CanvasHub() {
         }}
       />
     </Screen>
+  );
+}
+
+type CardProps = { provider: ReturnType<typeof useCanvasFonts>; premiumOk: boolean; onPreview: (tpl: CanvasTemplate) => void; onUse: (tpl: CanvasTemplate) => void };
+
+/** "I am a…": asks once, then shows that group's most useful templates first. Kept on this phone. */
+function ForYou({ provider, premiumOk, onPreview, onUse }: CardProps) {
+  const [key, setKey] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void AsyncStorage.getItem(PROFESSION_KEY)
+      .catch(() => null)
+      .then((saved) => {
+        if (!alive) return;
+        setKey(saved);
+        setLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const choose = (next: string | null) => {
+    setKey(next);
+    if (next) void AsyncStorage.setItem(PROFESSION_KEY, next).catch(() => undefined);
+    else void AsyncStorage.removeItem(PROFESSION_KEY).catch(() => undefined);
+  };
+  if (!loaded) return null;
+  const who = professionByKey(key);
+  if (!who) {
+    return (
+      <Section title="What do you print most?" caption="Pick one and we show the templates made for you first">
+        <View style={styles.who}>
+          {PROFESSIONS.map((p) => (
+            <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`${p.label}: ${p.hint}`} onPress={() => choose(p.key)} style={styles.whoCard}>
+              <Text style={styles.whoEmoji}>{p.emoji}</Text>
+              <Text style={styles.whoName} numberOfLines={1}>
+                {p.label}
+              </Text>
+              <Text style={styles.whoHint} numberOfLines={2}>
+                {p.hint}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </Section>
+    );
+  }
+  const list = templatesFor(who.key);
+  return (
+    <View style={styles.section}>
+      <View style={styles.forHead}>
+        <View style={styles.forTitle}>
+          <ThemedText type="subheading">
+            {who.emoji} For {who.label.toLowerCase()}
+          </ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            {who.hint}
+          </ThemedText>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Change what you print most" onPress={() => choose(null)} hitSlop={8} style={styles.change}>
+          <Text style={styles.changeText}>Change</Text>
+        </Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+        {list.map((tpl) => (
+          <TemplateCard key={tpl.id} tpl={tpl} width={140} provider={provider} locked={!!tpl.premium && !premiumOk} onPreview={onPreview} onUse={onUse} />
+        ))}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -260,6 +339,15 @@ const styles = themedStyles(() =>
     cardArt: { height: 148, borderRadius: Radius.md, backgroundColor: Colors.light.surfaceRaised, borderWidth: 1, borderColor: Colors.light.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     cardName: { fontFamily: BrandFonts.semibold, fontSize: 13, color: Colors.light.text },
     cardSub: { fontFamily: BrandFonts.regular, fontSize: 11, color: Colors.light.textSecondary },
+    who: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+    whoCard: { flexBasis: '47%', flexGrow: 1, minHeight: 92, padding: Spacing.two, gap: 2, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    whoEmoji: { fontSize: 22 },
+    whoName: { fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.text },
+    whoHint: { fontFamily: BrandFonts.regular, fontSize: 11, color: Colors.light.textSecondary },
+    forHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+    forTitle: { flex: 1 },
+    change: { minHeight: 36, paddingHorizontal: 12, borderRadius: Radius.pill, borderWidth: 1, borderColor: Colors.light.border, alignItems: 'center', justifyContent: 'center' },
+    changeText: { fontFamily: BrandFonts.semibold, fontSize: 13, color: Colors.light.text },
     more: { position: 'absolute', right: 4, top: 4, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.surface },
   })
 );

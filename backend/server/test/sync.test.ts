@@ -39,7 +39,7 @@ describe('plan gate', () => {
 });
 
 describe('push and the API.md conflict rules', () => {
-  test('new item, edit with baseRev, stale+older conflicts, stale+newer wins, retry is idempotent', async () => {
+  test('new item, edit with baseRev, stale conflicts whatever the clock, no-base newer wins, retry is idempotent', async () => {
     const s = await h.plusUser('rules@example.com');
     const t = T();
     expect((await push(s, [doc('d1', t)])).json.results[0]).toMatchObject({ status: 'ok', rev: 1, seq: 1 });
@@ -50,10 +50,12 @@ describe('push and the API.md conflict rules', () => {
     expect(c.rev).toBe(2);
     expect(c.serverItem).toMatchObject({ id: 'd1', rev: 2, updatedAt: t + 10, deviceId: 'ph1', deleted: false });
     expect(c.serverItem.data.total).toBe(100);
-    // stale rev but newer clock: last writer wins
-    expect((await push(s, [{ ...doc('d1', t + 50, { total: 9 }), baseRev: 1 }], 'web1')).json.results[0]).toMatchObject({ status: 'ok', rev: 3 });
+    // stale rev but newer clock: still a conflict (revisions decide, not device clocks; API-08)
+    expect((await push(s, [{ ...doc('d1', t + 50, { total: 9 }), baseRev: 1 }], 'web1')).json.results[0]).toMatchObject({ status: 'conflict', rev: 2 });
+    // a client that names no base version (older apps): last writer wins as before
+    expect((await push(s, [doc('d1', t + 50, { total: 9 })], 'web1')).json.results[0]).toMatchObject({ status: 'ok', rev: 3 });
     // retry of the same write: same answer, no new revision
-    const again = (await push(s, [{ ...doc('d1', t + 50, { total: 9 }), baseRev: 1 }], 'web1')).json.results[0];
+    const again = (await push(s, [doc('d1', t + 50, { total: 9 })], 'web1')).json.results[0];
     expect(again).toMatchObject({ status: 'ok', rev: 3 });
     expect((await pull(s)).json.items.find((i: any) => i.id === 'd1').rev).toBe(3);
   });
@@ -322,7 +324,7 @@ describe('delete account', () => {
     await h.req('POST', '/v1/blobs/upload-url', { sha256: sha, size: bytes.length, contentType: 'image/png' }, s.accessToken);
     h.kit.store.put(`${s.user.id}/b/${sha}`, bytes, 'image/png');
     await push(s, [{ ...doc('mine', T()), blobs: ['b/' + sha] }]);
-    expect((await h.req('DELETE', '/v1/me', undefined, s.accessToken)).status).toBe(204);
+    expect((await h.req('DELETE', '/v1/me', { password: 'correct horse battery' }, s.accessToken)).status).toBe(204);
     expect((await h.req('GET', '/v1/me', undefined, s.accessToken)).status).toBe(401);
     expect((await h.req('POST', '/v1/auth/login', { identifier: 'bye@example.com', password: 'correct horse battery', deviceId: 'd', platform: 'web' })).status).toBe(401);
     expect(h.kit.store.objects.has(`${s.user.id}/b/${sha}`)).toBe(true);

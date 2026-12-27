@@ -30,14 +30,14 @@ const MAKES: { art: StoreArtKind; title: string; body: string; to: string; cta: 
   {
     art: 'printer-a4',
     title: 'Pocket thermal printers',
-    body: 'Small printers for A4 pages, bills and labels. They print with heat, so there is no ink, toner or ribbon.',
+    body: 'Small printers for A4 pages: letters, notices, worksheets and bills. They print with heat, so there is no ink, toner or ribbon.',
     to: '/printers',
     cta: 'See the printers',
   },
   {
     art: 'sheets-box',
     title: 'Paper and refills',
-    body: 'Thermal A4 sheets, long-life paper, rolls, labels and stencil paper. The only thing you ever refill.',
+    body: 'Thermal A4 sheets, long-life paper, rolls and stencil paper. The only thing you ever refill.',
     to: '/store',
     cta: 'Visit the shop',
   },

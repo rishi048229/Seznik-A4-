@@ -7,7 +7,7 @@ import { GlassCard } from '@/components/glass-card';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
-import { attempt } from '@/lib/assistant/attempt';
+import { attempt } from '@/lib/attempt';
 import { confirm } from '@/lib/dialog';
 import { noun, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
 import { consumeTool, fetchToolUsage, toolsAccess } from '@/lib/convert/usage-client';
@@ -15,8 +15,8 @@ import { useSync } from '@/lib/sync/manager';
 
 /**
  * Today's PDF & Convert numbers on a phone screen, and `charge()`: counts one use the first time a result is
- * printed or shared (looking at it is free). Signed out → the sign-in card; limit reached → a dialog with
- * the Plus numbers.
+ * printed or shared (looking at it is free). No account → counted on this phone (Free numbers) with a soft
+ * sign-in hint; limit reached → a dialog with the Plus numbers.
  */
 export function useToolsUsage() {
   const sync = useSync();
@@ -30,7 +30,7 @@ export function useToolsUsage() {
 
   useFocusEffect(
     useCallback(() => {
-      if (access === 'ready' || access === 'local') void refresh();
+      if (access !== 'loading') void refresh();
     }, [access, refresh]),
   );
 
@@ -49,13 +49,23 @@ export function useToolsUsage() {
       setUsage(r.usage);
       const c = r.usage[kind];
       const plus = r.usage.plan === 'free' ? ` Seznik Plus gives ${r.usage.plus[kind]} ${noun(kind, 2)} a day.` : '';
+      if (r.usage.device) {
+        const signIn = await confirm({
+          title: `That’s today’s ${noun(kind, 2)}`,
+          message: `${r.message} (${c.used} of ${c.limit} used). ${resetText(r.usage)}. Your file is still here.`,
+          confirmLabel: 'Sign in',
+          cancelLabel: 'Later',
+        });
+        if (signIn) router.push('/auth' as Href);
+        return false;
+      }
       const upgrade = await confirm({
         title: `That’s today’s ${noun(kind, 2)}`,
         message: `${r.message} (${c.used} of ${c.limit} used). ${resetText(r.usage)}.${plus} Your file is still here.`,
         confirmLabel: r.usage.plan === 'free' ? 'See Plus' : 'OK',
         cancelLabel: 'Later',
       });
-      if (upgrade && r.usage.plan === 'free') router.push('/account' as Href);
+      if (upgrade && r.usage.plan === 'free') router.push('/plus' as Href);
       return false;
     }
     await confirm({ title: 'Could not continue', message: r.message, confirmLabel: 'OK', cancelLabel: 'Close' });
@@ -65,15 +75,30 @@ export function useToolsUsage() {
   return { access, usage, refresh, charge };
 }
 
-/** Charges once per result: `pay(key)` asks the server only the first time for a given key. */
+/**
+ * Charges once per result: `pay(key)` asks the server only the first time for a given key. Single-flight:
+ * taps while a count is still on its way share the same request, so a slow server never charges twice.
+ */
 export function useChargeOnce(charge: (kind: ToolKind, count?: number) => Promise<boolean>, kind: ToolKind) {
   const paid = useRef<string | null>(null);
+  const inflight = useRef<{ key: string; promise: Promise<boolean> } | null>(null);
   return useCallback(
     async (key: string, count = 1) => {
       if (paid.current === key) return true;
-      const ok = await charge(kind, count);
-      if (ok) paid.current = key;
-      return ok;
+      if (inflight.current?.key === key) return inflight.current.promise;
+      const promise = charge(kind, count).then(
+        (ok) => {
+          if (ok) paid.current = key;
+          if (inflight.current?.key === key) inflight.current = null;
+          return ok;
+        },
+        () => {
+          if (inflight.current?.key === key) inflight.current = null;
+          return false;
+        },
+      );
+      inflight.current = { key, promise };
+      return promise;
     },
     [charge, kind],
   );
@@ -90,9 +115,9 @@ export function UsageStrip({ usage, kind }: { usage: ToolUsage | null; kind: Too
         <ThemedText type="smallBold" style={styles.flex}>
           {c.remaining} of {c.limit} {noun(kind, c.limit)} left today
         </ThemedText>
-        {usage.offline ? (
+        {usage.offline || usage.device ? (
           <ThemedText type="caption" themeColor="textSecondary">
-            offline
+            {usage.offline ? 'offline' : 'this phone'}
           </ThemedText>
         ) : null}
       </View>
@@ -108,17 +133,19 @@ export function UsageStrip({ usage, kind }: { usage: ToolUsage | null; kind: Too
   );
 }
 
+/** A soft hint for people without an account: the tools work, the count is kept on this phone. */
 export function SignInCard({ configured }: { configured: boolean }) {
+  if (!configured) return null;
   return (
-    <GlassCard style={styles.card}>
-      <AppIcon name="person-circle" size={40} color={Colors.light.primary} />
-      <ThemedText type="subtitle" style={styles.center}>
-        Sign in to use the PDF tools
-      </ThemedText>
-      <ThemedText themeColor="textSecondary" style={styles.center}>
-        A free Seznik account is all you need: 10 conversions and 5 edited PDFs a day, 500 with Plus. Your files are converted on this phone and never uploaded.
-      </ThemedText>
-      {configured ? <PrimaryButton label="Sign in" icon="log-in" onPress={() => router.push('/auth' as Href)} /> : null}
+    <GlassCard style={styles.hint}>
+      <AppIcon name="person-circle" size={28} color={Colors.light.primary} />
+      <View style={styles.hintText}>
+        <ThemedText type="smallBold">Works without an account</ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">
+          Files are converted on this phone and never uploaded. Sign in (free) to keep your count on every device.
+        </ThemedText>
+      </View>
+      <PrimaryButton label="Sign in" variant="secondary" onPress={() => router.push('/auth' as Href)} style={styles.hintButton} />
     </GlassCard>
   );
 }
@@ -131,7 +158,8 @@ const styles = themedStyles(() =>
     bar: { height: 8, borderRadius: 4, backgroundColor: Colors.light.backgroundSelected, overflow: 'hidden' },
     fill: { height: 8, borderRadius: 4, backgroundColor: Colors.light.primary },
     fillLow: { backgroundColor: Colors.light.danger },
-    card: { alignItems: 'center', gap: Spacing.three, padding: Spacing.four },
-    center: { textAlign: 'center' },
+    hint: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, padding: Spacing.three },
+    hintText: { flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 2 },
+    hintButton: { minHeight: 40, paddingHorizontal: Spacing.three },
   }),
 );

@@ -1,8 +1,9 @@
-import { Crown, Gauge, Sparkles, WifiOff } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Crown, Gauge, LogIn, Sparkles, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { noun, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
+import { signInHref } from '~/lib/mcp/account';
 
 import './pdf.css';
 
@@ -96,9 +97,9 @@ export function UsageMeter({ usage }: { usage: ToolUsage }) {
             </span>
           </>
         )}
-        {usage.offline ? (
+        {usage.offline || usage.device ? (
           <span>
-            <WifiOff size={14} /> Offline: counted on this browser
+            <WifiOff size={14} /> {usage.offline ? 'Offline: counted on this browser' : 'No account: counted on this browser'}
           </span>
         ) : null}
       </div>
@@ -106,16 +107,19 @@ export function UsageMeter({ usage }: { usage: ToolUsage }) {
   );
 }
 
-/** Shown instead of producing a file when today's limit is used up. */
+/** Shown instead of producing a file when today's limit is used up. The result stays on the page. */
 export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; usage: ToolUsage; message: string; onClose: () => void }) {
   const c = usage[kind];
   const close = useRef<HTMLButtonElement>(null);
+  const [openedAt] = useState(() => Date.now());
   useEffect(() => {
     close.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  const guest = !!usage.device;
+  const free = usage.plan === 'free';
   return (
     <div className="pdf-overlay" role="dialog" aria-modal="true" aria-labelledby="pdf-limit-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="pdf-panel">
@@ -123,7 +127,9 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           <Gauge size={30} />
         </span>
         <h2 id="pdf-limit-title">That’s today’s {noun(kind, 2)}</h2>
-        <p>{message}. Your file is still here: it will be ready the moment the count resets, or right away with Plus.</p>
+        <p>
+          {message.replace(/\.$/, '')}. Your file is still here: {guest ? 'sign in (free) and it is ready straight away, ' : ''}it will be ready the moment the count resets{free ? ', or right away with Plus' : ''}.
+        </p>
         <div className="pdf-stats">
           <div>
             <b>
@@ -131,23 +137,31 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
             </b>
             used today
           </div>
-          {usage.plan === 'free' ? (
+          {free ? (
             <div className="plus">
               <b>{usage.plus[kind]}</b>a day on Plus
             </div>
           ) : null}
           <div>
-            <b>{Math.max(0, Math.round((usage.resetsAt - Date.now()) / 3_600_000))} h</b>until midnight IST
+            <b>{Math.max(0, Math.round((usage.resetsAt - openedAt) / 3_600_000))} h</b>until midnight IST
           </div>
         </div>
-        {usage.plan === 'free' ? <p className="small">Upgrade to Seznik Plus in the phone app (Me → Plan). Plus also brings cloud sync, print from anywhere and the AI assistant.</p> : null}
+        {guest ? <p className="small">You are not signed in, so this browser counts the free uses. A free Seznik account has its own daily numbers on every device; sign-in opens in a new tab and this page keeps your file.</p> : null}
+        {free ? <p className="small">Seznik Plus gives {usage.plus[kind]} {noun(kind, 2)} a day, plus cloud sync, print from anywhere and the AI assistant. Plans are in the phone app (Me → Plan); pricing will be announced soon.</p> : null}
         <div className="pdf-row">
-          <button ref={close} type="button" className="btn btn-primary" onClick={onClose}>
+          {guest ? (
+            <a href={signInHref()} target="_blank" rel="noopener" className="btn btn-primary">
+              <LogIn size={16} /> Sign in for more
+            </a>
+          ) : null}
+          <button ref={close} type="button" className={`btn ${guest ? 'btn-ghost' : 'btn-primary'}`} onClick={onClose}>
             OK
           </button>
-          <Link to="/profile" className="btn btn-ghost">
-            <Crown size={16} /> See plans
-          </Link>
+          {free ? (
+            <Link to="/profile" className="btn btn-ghost" target={guest ? '_blank' : undefined}>
+              <Crown size={16} /> Plus gives {usage.plus[kind]} a day
+            </Link>
+          ) : null}
         </div>
       </div>
     </div>

@@ -3,7 +3,19 @@
  * the gestures run them on the UI thread. (Helpers declared inside a worklet get hoisted by the
  * React Compiler and crash, so keep it this way.)
  */
-export type Geo = { id: string; x: number; y: number; w: number; h: number; rot: number; locked: boolean };
+export type Geo = {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot: number;
+  locked: boolean;
+  /** Hollow element: only this many mm either side of its outline count as a hit (0 or missing = solid). */
+  band?: number;
+  /** The outline is an ellipse, not the box. */
+  oval?: boolean;
+};
 export type Box = { x: number; y: number; w: number; h: number; rot: number };
 export type HandleKind = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rot' | '';
 
@@ -36,16 +48,59 @@ export function fromBoxFrame(box: Box, lx: number, ly: number) {
   };
 }
 
-/** The top-most unlocked element under the point. `slop` widens thin things (lines) a little. */
+/**
+ * How well the point hits one element: 0 not at all, 1 only within `slop`, 2 squarely.
+ * A hollow element (a frame, an outlined box, a table's outer box) is hit only on its outline,
+ * so whatever sits inside it stays clickable.
+ */
+export function geoHit(g: Geo, px: number, py: number, slop: number) {
+  'worklet';
+  const p = toBoxFrame(g, px, py);
+  const hw = g.w / 2;
+  const hh = g.h / 2;
+  const ax = Math.abs(p.x);
+  const ay = Math.abs(p.y);
+  if (ax > hw + slop || ay > hh + slop) return 0;
+  const band = g.band ?? 0;
+  if (band > 0) {
+    let inset = 0;
+    if (g.oval) {
+      const nx = p.x / Math.max(0.001, hw);
+      const ny = p.y / Math.max(0.001, hh);
+      inset = (1 - Math.sqrt(nx * nx + ny * ny)) * Math.min(hw, hh);
+    } else {
+      inset = Math.min(hw - ax, hh - ay);
+    }
+    if (Math.abs(inset) <= band) return 2;
+    return Math.abs(inset) <= band + slop ? 1 : 0;
+  }
+  return ax <= hw && ay <= hh ? 2 : 1;
+}
+
+/**
+ * The unlocked element under the point. Squarely-hit elements beat ones only within `slop`
+ * (slop widens thin things such as lines), and among those the smallest wins, so a small
+ * element on a large one is always reachable; equal sizes go to the top-most.
+ */
 export function hitTest(geos: Geo[], px: number, py: number, slop: number) {
   'worklet';
+  let best = '';
+  let bestRank = 0;
+  let bestArea = 0;
   for (let i = geos.length - 1; i >= 0; i -= 1) {
     const g = geos[i];
     if (g.locked) continue;
-    const p = toBoxFrame(g, px, py);
-    if (Math.abs(p.x) <= g.w / 2 + slop && Math.abs(p.y) <= g.h / 2 + slop) return g.id;
+    const rank = geoHit(g, px, py, slop);
+    if (rank === 0) continue;
+    // A hollow frame's "area" is its outline, so the band makes it small enough to compete fairly.
+    const area = (g.band ?? 0) > 0 ? (g.w + g.h) * 2 * Math.max(0.5, g.band ?? 0) : Math.max(0.01, g.w * g.h);
+    if (rank > bestRank || (rank === bestRank && area < bestArea - 1e-6)) {
+      best = g.id;
+      bestRank = rank;
+      bestArea = area;
+    }
   }
-  return '';
+  return best;
 }
 
 /**
@@ -58,8 +113,17 @@ export function hitTestPrefer(geos: Geo[], selId: string, px: number, py: number
     for (let i = 0; i < geos.length; i += 1) {
       const g = geos[i];
       if (g.id !== selId || g.locked) continue;
-      const p = toBoxFrame(g, px, py);
-      if (Math.abs(p.x) <= g.w / 2 + slop && Math.abs(p.y) <= g.h / 2 + slop) return g.id;
+      if (geoHit(g, px, py, slop) > 0) {
+        // A large selected element gives way to a smaller one squarely under the point (text on a card).
+        const other = hitTest(geos, px, py, 0);
+        if (other !== '' && other !== selId) {
+          for (let j = 0; j < geos.length; j += 1) {
+            const o = geos[j];
+            if (o.id === other && o.w * o.h < g.w * g.h * 0.5 && (g.band ?? 0) === 0) return other;
+          }
+        }
+        return g.id;
+      }
     }
   }
   return hitTest(geos, px, py, slop);
@@ -185,17 +249,22 @@ export function aabb(box: Box) {
 export type SnapResult = { dx: number; dy: number; vx: number[]; hy: number[] };
 
 /**
- * Snap a moving box to the page edges and centre and to the other elements' edges and centres.
+ * Snap a moving box to the page edges and centre, to the "keep inside" line (`inset` mm in from the edges, 0 for
+ * none) and to the other elements' edges and centres.
  * Returns the correction to apply and the guide lines to draw (x positions of vertical guides,
  * y positions of horizontal ones).
  */
-export function snapMove(geos: Geo[], skipId: string, box: Box, pageW: number, pageH: number, threshold: number): SnapResult {
+export function snapMove(geos: Geo[], skipId: string, box: Box, pageW: number, pageH: number, threshold: number, inset = 0): SnapResult {
   'worklet';
   const b = aabb(box);
   const xs = [b.x, b.x + b.w / 2, b.x + b.w];
   const ys = [b.y, b.y + b.h / 2, b.y + b.h];
   const tx: number[] = [0, pageW / 2, pageW];
   const ty: number[] = [0, pageH / 2, pageH];
+  if (inset > 0) {
+    tx.push(inset, pageW - inset);
+    ty.push(inset, pageH - inset);
+  }
   for (let i = 0; i < geos.length; i += 1) {
     const g = geos[i];
     if (g.id === skipId) continue;
@@ -253,4 +322,30 @@ export function fitView(viewW: number, viewH: number, pageW: number, pageH: numb
   'worklet';
   const s = Math.max(0.05, Math.min((viewW - pad * 2) / pageW, (viewH - pad * 2) / pageH));
   return { s, x: (viewW - pageW * s) / 2, y: (viewH - pageH * s) / 2 };
+}
+
+/** Shapes drawn as outlines only (no fill) are hit on the outline; a few mm either side counts. */
+const HOLLOW_MIN_MM = 12;
+
+/** Hit-test data for an element. */
+export function geoOf(el: {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot: number;
+  locked?: boolean;
+  type: string;
+  kind?: string;
+  fill?: string;
+  strokeW?: number;
+}): Geo {
+  const geo: Geo = { id: el.id, x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot, locked: !!el.locked };
+  const outlineKind = el.kind === 'rect' || el.kind === 'round' || el.kind === 'ellipse';
+  if (el.type === 'shape' && outlineKind && !el.fill && Math.min(el.w, el.h) >= HOLLOW_MIN_MM) {
+    geo.band = Math.max(1.5, (el.strokeW ?? 0.5) / 2 + 1);
+    if (el.kind === 'ellipse') geo.oval = true;
+  }
+  return geo;
 }

@@ -101,6 +101,8 @@ export type PageJobOptions = {
   /** 1-based copy number of this page and how many copies there are. */
   copyIndex: number;
   copies: number;
+  /** Pull back to the edge before this page although it is not the first: a new sheet was put in. */
+  lineUp?: boolean;
 };
 
 /**
@@ -110,20 +112,21 @@ export type PageJobOptions = {
 export function escPageJob(model: PrinterModel, raster: Raster, data: Uint8Array, options: PageJobOptions): Uint8Array {
   const { paper, copyIndex, copies } = options;
   const marked = paper !== 'continuous';
+  const lineUp = marked && (copyIndex === 1 || Boolean(options.lineUp));
   const parts: Uint8Array[] = [ESC.enable, ESC.setPaperType(paper)];
   if (options.density !== null && options.density >= 0) parts.push(ESC.setDensity(options.density));
   if (model.id === 'A80') {
     parts.push(ESC.setPaperWidth(model.paperWidthMm));
     // Gap and black-mark paper: pull back to the mark before the first copy; black mark every copy. Never on tattoo paper.
-    if (paper !== 'tattoo' && ((marked && copyIndex === 1) || paper === 'blackmark')) parts.push(ESC.backoff);
-  } else if (marked && copyIndex === 1) {
+    if (paper !== 'tattoo' && (lineUp || paper === 'blackmark')) parts.push(ESC.backoff);
+  } else if (lineUp) {
     parts.push(ESC.backoff);
   }
   parts.push(escImageHeader(raster.rowBytes, raster.height, data.length), data);
   if (marked) {
     parts.push(ESC.fixedPoint);
     if (copyIndex >= copies) parts.push(ESC.forward);
-  } else {
+  } else if (options.feedDots > 0) {
     parts.push(ESC.feed(options.feedDots));
   }
   parts.push(ESC.disable);

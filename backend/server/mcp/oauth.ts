@@ -3,9 +3,11 @@ import { z } from 'zod';
 import type { Ctx } from '../context';
 import type { Queryable } from '../db';
 import { E } from '../errors';
+import { REFRESH_GRACE_MS } from '../routes/auth';
 import { requireSync } from '../gate';
 import { b64url, randomToken, sha256 } from '../util';
 import { parse } from '../validate';
+import { classifyRedirect, impersonationProblem } from './known-apps';
 import {
   ACCESS_TTL_SEC,
   CODE_TTL_SEC,
@@ -161,7 +163,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   // ---- RFC 7591 dynamic client registration (public clients) -------------------------------------
   app.post('/oauth/register', async (req, reply) => {
     try {
-      await ctx.limiter.enforce(`dcr:ip:${req.ip}`, 30, 3600);
+      await ctx.limiter.enforce(`dcr:ip:${ctx.ipKey(req)}`, 30, 3600);
       const b = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
       const uris = b.redirect_uris;
       if (!Array.isArray(uris) || !uris.length || uris.length > 10) throw new OAuthError(400, 'invalid_redirect_uri', 'redirect_uris must list 1 to 10 URIs');
@@ -173,6 +175,10 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       const name = (typeof b.client_name === 'string' && b.client_name.trim() ? b.client_name.trim() : 'AI app').slice(0, 100);
       let clientUri: string | null = null;
       if (typeof b.client_uri === 'string' && /^https:\/\/[^\s]{1,290}$/.test(b.client_uri)) clientUri = b.client_uri;
+      // Anyone can register, so a name or website that claims to be a known AI app (or Seznik) must come back to
+      // that app's own domain. The consent page never trusts the name anyway; this just stops the obvious lure.
+      const fake = impersonationProblem(name, clientUri, uris.map(String));
+      if (fake) throw new OAuthError(400, 'invalid_client_metadata', fake);
       const clientId = 'szc_' + randomToken(18);
       const at = new Date(ctx.now());
       await ctx.db.tx(
@@ -197,7 +203,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
 
   // ---- authorization endpoint: validate, park the request, send the browser to the website ---------
   app.get('/oauth/authorize', async (req, reply) => {
-    await ctx.limiter.enforce(`authz:ip:${req.ip}`, 60, 60);
+    await ctx.limiter.enforce(`authz:ip:${ctx.ipKey(req)}`, 60, 60);
     const p = (req.query ?? {}) as Record<string, string | undefined>;
     const str = (k: string) => (typeof p[k] === 'string' ? p[k] : undefined);
     const clientId = str('client_id');
@@ -212,7 +218,13 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     }
     const state = str('state');
     if (state && state.length > 500) return htmlPage(reply, 400, 'Bad request', 'The request is too long.');
-    const fail = (error: string, description: string) => reply.redirect(withParams(redirectUri!, { error, error_description: description, state, iss: issuer }), 302);
+    // Errors normally go back to the app (RFC 6749 4.1.2.1). For an unverified web address that would make this
+    // trusted API domain an open redirector to any registered site, so those errors are shown here instead.
+    const unverified = classifyRedirect(redirectUri).kind === 'unverified';
+    const fail = (error: string, description: string) =>
+      unverified
+        ? htmlPage(reply, 400, 'Bad request', `This AI app sent an invalid sign-in request (${error}). Close this window and try again from the app.`)
+        : reply.redirect(withParams(redirectUri!, { error, error_description: description, state, iss: issuer }), 302);
 
     if (str('response_type') !== 'code') return fail('unsupported_response_type', 'Only response_type=code is supported');
     const challenge = str('code_challenge');
@@ -253,16 +265,20 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   app.get('/v1/oauth/requests/:id', async (req) => {
     await ctx.authenticate(req);
     const row = await ctx.db.tx((q) => pending(q, reqId(req)), { privileged: true });
-    let redirectHost = '';
-    try {
-      const u = new URL(row.redirect_uri);
-      redirectHost = u.protocol === 'https:' || u.protocol === 'http:' ? u.host : u.protocol.slice(0, -1);
-    } catch {
-      /* stored URIs always parse */
-    }
+    // Where Allow sends the person (and the access code). This, not the self-chosen name, says who gets access.
+    const where = classifyRedirect(row.redirect_uri);
     return {
       id: row.id,
-      client: { name: row.client_name, ...(row.client_uri ? { uri: row.client_uri } : {}), redirectHost },
+      client: {
+        name: row.client_name,
+        ...(row.client_uri ? { uri: row.client_uri } : {}),
+        redirectHost: where.host,
+        /** verified: a known AI app's domain; local: this computer; app: an installed app's scheme; unverified: any other site. */
+        redirectKind: where.kind,
+        ...(where.app ? { knownApp: where.app } : {}),
+        /** Every client here registered itself (RFC 7591): the name is the app's own claim. */
+        selfRegistered: true,
+      },
       scopes: parseScopes(row.scopes),
       scopeText: Object.fromEntries(parseScopes(row.scopes).map((s) => [s, SCOPE_TEXT[s]])),
       expiresAt: new Date(row.expires_at).getTime(),
@@ -272,12 +288,16 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   app.post('/v1/oauth/requests/:id/approve', async (req) => {
     const user = await ctx.authenticate(req);
     await ctx.limiter.enforce(`consent:u:${user.id}`, 30, 3600);
-    const b = parse(z.object({ scopes: z.array(z.string()).min(1).max(SCOPES.length) }).strict(), req.body);
+    const b = parse(z.object({ scopes: z.array(z.string()).min(1).max(SCOPES.length), confirmUnverified: z.boolean().optional() }).strict(), req.body);
     await requireSync(ctx, ctx.db, user, 'write'); // AI connections are a Plus feature, like sync
     const id = reqId(req);
     return ctx.db.tx(
       async (q) => {
         const row = await pending(q, id, true);
+        // A site that is not a known AI app gets access only after the person ticked "I trust <host>".
+        if (classifyRedirect(row.redirect_uri).kind === 'unverified' && b.confirmUnverified !== true) {
+          throw E.forbidden('This app sends you back to a website Seznik does not know. Confirm that you trust it first.', 'unverified_app');
+        }
         const asked = new Set(row.scopes);
         if (!b.scopes.every((s) => isScope(s) && asked.has(s))) throw E.badRequest('You can only allow scopes the app asked for');
         const scopes = parseScopes(b.scopes);
@@ -331,21 +351,21 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   });
 
   // ---- token endpoint ----------------------------------------------------------------------------
-  async function issueTokens(q: Queryable, userId: string, connectionId: string, scopes: string[]) {
+  async function issueTokens(q: Queryable, userId: string, connectionId: string, scopes: string[], parent: Buffer | null = null) {
     const access = newAccessToken();
     const refresh = newRefreshToken();
     const now = ctx.now();
     await q.query(
-      `insert into oauth_tokens (token_hash, user_id, connection_id, kind, scopes, created_at, expires_at)
-       values ($1, $3, $4, 'access', $5, $6, $7), ($2, $3, $4, 'refresh', $5, $6, $8)`,
-      [sha256(access), sha256(refresh), userId, connectionId, scopes, new Date(now), new Date(now + ACCESS_TTL_SEC * 1000), new Date(now + REFRESH_TTL_SEC * 1000)],
+      `insert into oauth_tokens (token_hash, user_id, connection_id, kind, scopes, created_at, expires_at, parent_hash)
+       values ($1, $3, $4, 'access', $5, $6, $7, $9), ($2, $3, $4, 'refresh', $5, $6, $8, $9)`,
+      [sha256(access), sha256(refresh), userId, connectionId, scopes, new Date(now), new Date(now + ACCESS_TTL_SEC * 1000), new Date(now + REFRESH_TTL_SEC * 1000), parent],
     );
     return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_SEC, refresh_token: refresh, scope: parseScopes(scopes).join(' ') };
   }
 
   app.post('/oauth/token', async (req, reply) => {
     try {
-      await ctx.limiter.enforce(`token:ip:${req.ip}`, 120, 60);
+      await ctx.limiter.enforce(`token:ip:${ctx.ipKey(req)}`, 120, 60);
       const b = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
       const s = (k: string) => (typeof b[k] === 'string' ? (b[k] as string) : undefined);
       const grant = s('grant_type');
@@ -368,6 +388,15 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
                 [sha256(code)],
               )
             ).rows[0];
+            if (c?.used_at && c.client_id === clientId) {
+              // A code works once. Seeing it again means two parties hold it: end what it was exchanged for (RFC 6749 4.1.2).
+              await q.query('update oauth_tokens set revoked_at = $4 where user_id = $1 and connection_id = $2 and created_at >= $3 and revoked_at is null', [
+                c.user_id,
+                c.connection_id,
+                c.used_at,
+                new Date(now),
+              ]);
+            }
             if (!c || c.used_at || new Date(c.expires_at).getTime() <= now || c.conn_revoked) return { err: 'The authorization code is not valid (used, expired or unknown)' };
             if (c.client_id !== clientId) return { err: 'The code was issued to another client' };
             const redirectUri = s('redirect_uri');
@@ -399,9 +428,21 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
             if (!t || t.revoked_at || t.conn_revoked || new Date(t.expires_at).getTime() <= now) return { err: 'The refresh token is not valid' };
             if (clientId && t.client_id && clientId !== t.client_id) return { err: 'The refresh token was issued to another client' };
             if (t.used_at) {
-              // A rotated refresh token came back: someone kept a copy. Kill every token of this connection.
-              await q.query('update oauth_tokens set revoked_at = $3 where user_id = $1 and connection_id = $2 and revoked_at is null', [t.user_id, t.connection_id, new Date(now)]);
-              return { err: 'The refresh token was already used' };
+              // A rotated refresh token came back. Within a minute, once, and while the token it was rotated into is
+              // still unused, that is an app whose reply got lost: retire the lost pair and give it a new one. If the
+              // lost pair ever shows up after all, it counts as reuse. Anything else: someone kept a copy, so every
+              // token of this connection dies.
+              const fresh = now - new Date(t.used_at).getTime() <= REFRESH_GRACE_MS && !t.grace_used_at;
+              const child = fresh
+                ? (await q.query(`select token_hash, used_at, revoked_at from oauth_tokens where parent_hash = $1 and kind = 'refresh' for update`, [t.token_hash])).rows[0]
+                : undefined;
+              if (!child || child.used_at || child.revoked_at) {
+                await q.query('update oauth_tokens set revoked_at = $3 where user_id = $1 and connection_id = $2 and revoked_at is null', [t.user_id, t.connection_id, new Date(now)]);
+                return { err: 'The refresh token was already used' };
+              }
+              await q.query('update oauth_tokens set used_at = $2 where token_hash = $1', [child.token_hash, new Date(now)]);
+              await q.query(`update oauth_tokens set revoked_at = $2 where parent_hash = $1 and kind = 'access' and revoked_at is null`, [t.token_hash, new Date(now)]);
+              await q.query('update oauth_tokens set grace_used_at = $2 where token_hash = $1', [t.token_hash, new Date(now)]);
             }
             let scopes: string[] = t.scopes;
             if (wanted) {
@@ -409,8 +450,8 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
               if (!ask.length || !ask.every((x) => scopes.includes(x))) return { err: 'scope is larger than what was granted', code: 'invalid_scope' };
               scopes = ask;
             }
-            await q.query('update oauth_tokens set used_at = $2 where token_hash = $1', [t.token_hash, new Date(now)]);
-            return { tokens: await issueTokens(q, t.user_id, t.connection_id, scopes) };
+            if (!t.used_at) await q.query('update oauth_tokens set used_at = $2 where token_hash = $1', [t.token_hash, new Date(now)]);
+            return { tokens: await issueTokens(q, t.user_id, t.connection_id, scopes, t.token_hash) };
           },
           { privileged: true },
         );

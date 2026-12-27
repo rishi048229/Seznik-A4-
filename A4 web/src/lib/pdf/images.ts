@@ -1,3 +1,4 @@
+import type { Recode } from '@/lib/convert/pdf-compress';
 import type { PdfImage } from '@/lib/convert/pdf-tools';
 
 /**
@@ -104,4 +105,47 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   const out = { bytes: new Uint8Array(await blob.arrayBuffer()), format: alpha ? ('png' as const) : ('jpg' as const), width: canvas.width, height: canvas.height, name: file.name, url };
   canvas.width = canvas.height = 0;
   return out;
+}
+
+/** Compress PDF's picture re-encoder (src/lib/convert/pdf-compress.ts): scaled to `maxSide`, saved as JPEG. */
+export const recodeImage: Recode = async (input, target) => {
+  const bitmap = await createImageBitmap(new Blob([input.bytes as BlobPart], { type: input.type }));
+  const scale = Math.min(1, target.maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  if (target.gray) ctx.filter = 'grayscale(1)';
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', target.quality));
+  const out = blob ? { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height, gray: false } : null;
+  canvas.width = canvas.height = 0;
+  return out;
+};
+
+/**
+ * A picture no larger than it will print: scaled so its longest side is at most `maxSide` pixels (300 dpi for
+ * the box it goes in), saved as JPEG (PNG kept for transparency). Smaller pictures are returned unchanged.
+ */
+export async function fitImage<T extends PdfImage>(img: T, maxSide: number, quality = 0.88): Promise<T> {
+  if (Math.max(img.width, img.height) <= maxSide * 1.15) return img;
+  const bitmap = await createImageBitmap(new Blob([img.bytes as BlobPart]));
+  const scale = maxSide / Math.max(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const png = img.format === 'png';
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, png ? 'image/png' : 'image/jpeg', quality));
+  const out = blob ? { ...img, bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height } : img;
+  canvas.width = canvas.height = 0;
+  return out.bytes.length < img.bytes.length ? out : img;
 }

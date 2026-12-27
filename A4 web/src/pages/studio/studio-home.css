@@ -99,7 +99,7 @@
 .sh-btn:disabled { opacity: 0.55; cursor: default; transform: none; box-shadow: none; }
 .sh-btn.is-quiet { background: transparent; border-color: transparent; color: var(--text-2); }
 .sh-btn.is-quiet:hover { background: var(--sx-hover, var(--surface-2)); box-shadow: none; transform: none; }
-.sh-btn.is-green { background: var(--sx-green, var(--brand-gradient)); color: #fff; border-color: transparent; box-shadow: 0 8px 18px -8px rgba(0, 133, 60, 0.6); }
+.sh-btn.is-green { background: var(--brand-gradient); color: #fff; border-color: transparent; box-shadow: 0 8px 18px -8px rgba(0, 133, 60, 0.6); }
 .sh-btn.is-light { background: #fff; color: #005426; border-color: transparent; }
 
 .sh-jobs { display: grid; gap: 4px; }
@@ -151,3 +151,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sh-start-card, .sh-chip, .sh-btn, .sh-find-go { transition: none; }
 }
+
+/* Touch screens: a full-size tap target. */
+@media (pointer: coarse) { .sh-chip, .sh-btn, .sh-link { min-height: 40px; } .sh-link { margin-block: -10px; } }

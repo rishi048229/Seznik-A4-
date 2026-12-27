@@ -1,4 +1,4 @@
-import { Alert } from '@/lib/dialog';
+import { Alert, confirm } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ClearFormButton, FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
 import { EmptyState } from '@/components/empty-state';
 import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
+import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
 import { loadBusiness } from '@/lib/bills/store';
@@ -15,6 +16,7 @@ import {
   agreementHtml,
   findAgreementDoc,
   formatDate,
+  sampleValues,
   type AgreementDoc,
   type AgreementStyle,
   type DocField,
@@ -84,6 +86,13 @@ function AgreementForm({ doc }: { doc: AgreementDoc }) {
 
   const set = (key: string) => (value: string) => setValues((current) => ({ ...current, [key]: value }));
 
+  /** Fills every field with the worked example, to edit in place (asks first if something is typed). */
+  async function fillExample() {
+    const typed = Object.values(values).some((v) => v.trim());
+    if (typed && !(await confirm({ title: 'Replace what you typed?', message: 'Every field gets the example text. You can change any of it after.', confirmLabel: 'Fill example' }))) return;
+    setValues(sampleValues(doc));
+  }
+
   const sections: { title: string; fields: DocField[] }[] = [];
   for (const field of doc.fields) {
     const existing = sections.find((s) => s.title === field.section);
@@ -132,6 +141,7 @@ function AgreementForm({ doc }: { doc: AgreementDoc }) {
   return (
     <Screen title={doc.title} eyebrow="Agreements & letters" subtitle={doc.hint} tabBar={false} footer={footer}>
       <FormSections>
+        {doc.sample ? <PrimaryButton label="Fill with an example" icon="sparkles" variant="secondary" onPress={() => void fillExample()} /> : null}
         <FormJumpBar
           items={[
             ...sections.map((section) => ({
@@ -159,7 +169,9 @@ function AgreementForm({ doc }: { doc: AgreementDoc }) {
         <FormSection id="design" title="Design" hint="Black and white, ready for A4." icon="color-palette-outline">
           <SettingGroup title="Layout">
             <TemplatePicker
-              options={AGREEMENT_STYLES.map((s) => ({ value: s.value, label: s.label, hint: s.hint, thumb: doc.letter ? s.letterThumb : s.thumb }))}
+              kind={doc.letter ? 'agreement-letter' : 'agreement'}
+              context={doc.id}
+              options={AGREEMENT_STYLES.map((s) => ({ value: s.value, label: s.label, hint: s.hint, premium: s.premium, thumb: doc.letter ? s.letterThumb : s.thumb }))}
               value={style}
               onChange={setStyle}
             />
