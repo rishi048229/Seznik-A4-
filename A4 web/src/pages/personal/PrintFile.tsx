@@ -333,13 +333,13 @@ function PdfView({ pdf, notice, onFiles, onClear }: { pdf: Pdf; notice: string |
           </Group>
           {notice ? <div className="notice">{notice}</div> : null}
           <Group title="Before you print">
-            <p className="small muted">“Print on Seznik” prints every page straight away. To print only some pages, use “Other printer” and choose them there, with paper size A4 and scale 100%.</p>
+            <p className="small muted">“Print on Seznik” prints straight away. Use “Pages to print” to pick only some pages. For “Other printer”, choose paper size A4 and scale 100%.</p>
           </Group>
           <ClearButton label="Remove file" question="Remove this PDF?" onClear={onClear} />
         </div>
         <div className="editor-preview fade-in">
-          {ready?.html ? <PrintBar html={ready.html} name={pdf.name} kind="document" /> : ready ? null : <p className="small muted" role="status">Getting the pages ready to print…</p>}
-          <div className="preview-bar">
+          {ready?.html ? <PrintBar key={pdf.url} html={ready.html} name={pdf.name} kind="document" /> : ready ? null : <p className="small muted" role="status">Getting the pages ready to print…</p>}
+          <div className="preview-bar pdf-more-bar">
             <button className={`btn ${ready && !ready.html ? 'btn-primary' : 'btn-ghost'}`} disabled={!loaded} onClick={print}>
               <Printer size={18} /> Other printer
             </button>

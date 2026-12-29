@@ -1,0 +1,16 @@
+.page-pick { flex: 1 1 100%; min-width: 0; display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.page-pick-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.page-pick-head > span { display: grid; gap: 1px; }
+.page-pick-head b { font-size: 14.5px; }
+.page-pick-head small { font-size: 13px; color: var(--text-2); }
+.page-pick-grid { display: flex; flex-wrap: wrap; gap: 8px; max-height: 200px; overflow-y: auto; }
+.page-pick-grid button { min-width: 44px; height: 44px; padding: 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.page-pick-grid button[aria-pressed='true'] { background: #00803a; border-color: #00803a; color: #fff; }
+.page-pick .input { width: 100%; }
+
+/* Two long labels side by side under a PDF: they share the row on phones. */
+@media (max-width: 760px) {
+  .preview-bar.pdf-more-bar { display: flex; flex-wrap: wrap; }
+  .preview-bar.pdf-more-bar .btn { flex: 1 1 auto; width: auto; padding-inline: 14px; }
+  .preview-bar.pdf-more-bar .spacer { display: none; }
+}

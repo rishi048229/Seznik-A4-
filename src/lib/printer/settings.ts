@@ -134,30 +134,7 @@ export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = 
 
 export type NativePrintOptions = ReturnType<typeof nativePrintOptions>;
 
-/**
- * Page numbers (from 1, in order) for "all", "2", "1-3, 5" or "4-" (to the end).
- * Same rules as pageIndexes in the native module (Documents.kt).
- */
-export function pagesInRange(count: number, range: string): number[] {
-  const text = range.trim().toLowerCase();
-  if (!text || text === 'all') return Array.from({ length: count }, (_, i) => i + 1);
-  const pages = new Set<number>();
-  for (const part of text.split(',')) {
-    const match = /^\s*(\d*)\s*(-?)\s*(\d*)\s*$/.exec(part);
-    if (!match || (!match[1] && !match[3])) continue;
-    const [, from, dash, to] = match;
-    if (!dash) {
-      const n = Number(from || to);
-      if (n >= 1 && n <= count) pages.add(n);
-      continue;
-    }
-    const a = from ? Number(from) : 1;
-    const b = to ? Number(to) : count;
-    // Clamped to the file first, so "1-999999999" does not count to a billion.
-    for (let n = Math.max(1, Math.min(a, b)); n <= Math.min(count, Math.max(a, b)); n += 1) pages.add(n);
-  }
-  return [...pages];
-}
+export { pagesInRange } from '@/lib/printer/page-range';
 
 const A4_MM = { width: 210, height: 297 };
 

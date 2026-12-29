@@ -24,6 +24,7 @@ import { SendToPhone, SendToPhoneLocked } from '~/components/SendToPhone';
 import { PageHead, useDirectPrint } from '~/components/ui';
 import { addJob } from '~/lib/jobs';
 import { signInHref } from '~/lib/mcp/account';
+import { PagePicker, usePageChoice } from '~/components/PagePicker';
 import { downloadBytes, openPdfjs, pdfToPrintHtml, renderPdfPage, revokePrintHtml, sizeLabel } from '~/lib/pdf/render';
 import { PaperBar } from '~/components/PaperSetup';
 import { cancelPrint, ensureConnected, PrinterError, printerSupport } from '~/lib/printer';
@@ -422,6 +423,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
   // The print pages belong to one result: a new result (new bytes) starts without them.
   const [printDoc, setPrintDoc] = useState<{ bytes: Uint8Array; html: string } | null>(null);
   const printHtmlDoc = printDoc && printDoc.bytes === file.bytes ? printDoc.html : null;
+  const pages = usePageChoice(printHtmlDoc ?? '', file.pageCount);
   const [preparing, setPreparing] = useState<{ done: number; total: number } | null>(null);
   const [acting, setActing] = useState(false);
   const [sendFor, setSendReady] = useState<Uint8Array | null>(null);
@@ -462,15 +464,16 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
       if (!(await connectFirst(say))) return;
       const html = await asHtml();
       if (!html || !(await charge())) return;
-      await printDirect(html, file.name, 'document', say, undefined, { copies });
+      await printDirect(pages.pick(html), file.name, 'document', say, undefined, { copies });
     });
 
   const printDialog = () =>
     once(async () => {
       const html = await asHtml();
       if (!html || !(await charge())) return;
-      addJob({ title: file.name, kind: 'document', html });
-      printHtml(html, file.name);
+      const chosen = pages.pick(html);
+      addJob({ title: file.name, kind: 'document', html: chosen });
+      printHtml(chosen, file.name);
     });
 
   const keep = () =>
@@ -532,7 +535,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
         <button type="button" className="btn btn-primary" disabled={blocked} aria-busy={acting || charging} onClick={() => void download()}>
           <Morph when={acting || charging} on={LoaderCircle} off={Download} size={18} /> {acting || charging ? 'Preparing…' : 'Download PDF'}
         </button>
-        <button type="button" className="btn btn-ghost" disabled={busy || blocked} onClick={() => void printSeznik()} title="Straight to your Seznik printer (Chrome or Edge)">
+        <button type="button" className="btn btn-ghost" disabled={busy || blocked || pages.none} onClick={() => void printSeznik()} title="Straight to your Seznik printer (Chrome or Edge)">
           <Morph when={printer.status === 'connected' || busy} on={Printer} off={Bluetooth} size={18} /> {label}
         </button>
         {printer.status === 'printing' ? (
@@ -540,14 +543,14 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
             Stop
           </button>
         ) : null}
-        <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void printDialog()} title="Any printer, through the browser's print dialog">
+        <button type="button" className="btn btn-ghost" disabled={blocked || pages.none} onClick={() => void printDialog()} title="Any printer, through the browser's print dialog">
           <Printer size={18} /> Print…
         </button>
         {freePlan ? (
           <SendToPhoneLocked newTab />
         ) : mode.mode === 'cloud' ? (
           sendReady && printHtmlDoc ? (
-            <SendToPhone html={printHtmlDoc} name={file.name} />
+            <SendToPhone html={pages.html} name={file.name} disabled={pages.none} />
           ) : (
             <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void prepareSend()} title="Print from anywhere: send it to your phone">
               <Upload size={18} /> Send to phone…
@@ -564,6 +567,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
           <ExternalLink size={16} /> Open
         </button>
         {extra}
+        <PagePicker count={pages.count} range={pages.range} onChange={pages.setRange} />
         <PaperBar copies={copies} onCopies={setCopies} />
       </div>
       {preparing ? <Progress label="Preparing pages for printing…" done={preparing.done} total={preparing.total} /> : null}

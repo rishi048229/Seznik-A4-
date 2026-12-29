@@ -9,6 +9,7 @@ import { SendToPhone } from '~/components/SendToPhone';
 import { openHtmlInTab, printHtml } from '~/lib/print';
 import { addJob } from '~/lib/jobs';
 import { emitStorageWrite, onExternalWrite } from '~/lib/storageEvents';
+import { PagePicker, usePageChoice } from '~/components/PagePicker';
 import { cancelPrint, ensureConnected, printHtmlToPrinter, printerSupport, PrinterError, usePrinter, type PrintOptions } from '~/lib/printer';
 import { useThermalNotice } from '~/components/ThermalNotice';
 import type { OfficialHint, OfficialMeta } from '@/lib/printer/thermal-notice';
@@ -341,10 +342,10 @@ export function useDirectPrint() {
 }
 
 export function PrintBar({
-  html,
+  html: whole,
   name,
   kind,
-  disabled,
+  disabled: blocked,
   onPrint,
   official,
   officialMeta,
@@ -362,6 +363,9 @@ export function PrintBar({
 }) {
   const [toast, setToast] = useToast();
   const [copies, setCopies] = useState(1);
+  const pages = usePageChoice(whole);
+  const html = pages.html;
+  const disabled = blocked || pages.none;
   const { printer, support, busy, printDirect: print } = useDirectPrint();
 
   /** Straight to the Seznik printer: connects first (browser chooser) if needed. */
@@ -426,6 +430,7 @@ export function PrintBar({
       <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
         <ExternalLink size={16} /> Open
       </button>
+      <PagePicker count={pages.count} range={pages.range} onChange={pages.setRange} />
       <PaperBar options={printOptions} copies={printOptions?.copies === undefined ? copies : undefined} onCopies={setCopies} />
       {toast}
       {notice.element}

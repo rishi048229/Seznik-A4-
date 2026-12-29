@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as Print from 'expo-print';
 import { type Href, router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 
@@ -12,6 +12,7 @@ import { AppIcon } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
 import { FarPrintButton } from '@/components/far-print-button';
 import { LevelPicker, Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
+import { PagePicker } from '@/components/page-picker';
 import { PaperPicker } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -426,6 +427,7 @@ export default function PreviewScreen() {
             <SettingGroup title="Printing as">
               <Segmented options={PRESETS} value={preset} onChange={choosePreset} />
             </SettingGroup>
+            {pageCount > 1 ? <PagePicker count={pageCount} page={page + 1} range={settings.pageRange} onChange={(pageRange) => update({ pageRange })} /> : null}
             {settings.paper === 'roll' ? <PaperPicker /> : null}
             <View style={styles.copiesRow}>
               <View style={styles.flex}>
@@ -465,18 +467,6 @@ export default function PreviewScreen() {
               <SettingGroup title="Paper type">
                 <Segmented options={PAPER_OPTIONS} value={settings.paper} onChange={(paper) => update({ paper })} columns={2} />
               </SettingGroup>
-              {pageCount > 1 ? (
-                <SettingGroup title="Pages" note={`This file has ${pageCount} pages. Type "all", "2" or "1-3, 5".`}>
-                  <TextInput
-                    value={settings.pageRange}
-                    onChangeText={(pageRange) => update({ pageRange })}
-                    placeholder="all"
-                    placeholderTextColor={Colors.light.textSecondary}
-                    accessibilityLabel="Pages to print"
-                    style={controlStyles.input}
-                  />
-                </SettingGroup>
-              ) : null}
               <SettingGroup title="Orientation">
                 <Segmented
                   options={[
