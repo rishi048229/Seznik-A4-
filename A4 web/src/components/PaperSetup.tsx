@@ -4,6 +4,7 @@ import { BlackMark, Calibrate, ChevronDown, Minus, PaperRoll, Plus, Printer, Sca
 
 import {
   CAL_MARKS,
+  HEAD_OPTIONS,
   LIMITS,
   NO_CALIBRATION,
   PAPER_KIND_OPTIONS,
@@ -163,6 +164,7 @@ export function PaperFields({ keepScale }: { keepScale?: boolean }) {
         </>
       ) : null}
       {!special && setup.kind !== 'roll' ? <Choices label="Paper size" value={setup.size} options={SHEET_SIZE_OPTIONS} onChange={(size) => setPaperSetup({ size })} /> : null}
+      <Choices label="Print head" value={setup.headDpi} options={HEAD_OPTIONS} onChange={(headDpi) => setPaperSetup({ headDpi })} />
       {special ? null : (
         <div className="cal-row">
           <StoryBox className="print-panel-art">

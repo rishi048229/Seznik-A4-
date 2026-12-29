@@ -346,6 +346,7 @@ fun fitWidth(source: Bitmap, width: Int): Bitmap {
 /** Turns a page into what the thermal head prints: pure black and white dots. */
 object Dots {
   private const val BLACK = 0xFF000000.toInt()
+  private const val FAINT_BLOCK = 16
   private const val WHITE = 0xFFFFFFFF.toInt()
 
   private fun luminance(color: Int): Float {
@@ -356,6 +357,49 @@ object Dots {
     val lum = 0.299f * r + 0.587f * g + 0.114f * b
     // Transparent pixels count as paper.
     return lum * a / 255f + 255f * (1f - a / 255f)
+  }
+
+  /**
+   * Grey and gold words on white paper are lighter than the threshold and would vanish: they are made black. A tinted
+   * area is left alone, or the words on it would drown, so only marks with mostly white paper around them count. The
+   * website does the same (keepFaintText in A4 web/src/lib/printer/encode.ts).
+   */
+  fun keepFaintText(bitmap: Bitmap, threshold: Int) {
+    val limit = minOf(threshold + 72, 215)
+    val w = bitmap.width
+    val h = bitmap.height
+    val cols = (w + FAINT_BLOCK - 1) / FAINT_BLOCK
+    val rows = (h + FAINT_BLOCK - 1) / FAINT_BLOCK
+    val sums = FloatArray(cols * rows)
+    val row = IntArray(w)
+    for (y in 0 until h) {
+      bitmap.getPixels(row, 0, w, 0, y, w, 1)
+      val at = y / FAINT_BLOCK * cols
+      for (x in 0 until w) sums[at + x / FAINT_BLOCK] += if (row[x] == WHITE) 255f else luminance(row[x])
+    }
+    val open = BooleanArray(cols * rows)
+    for (r in 0 until rows) for (c in 0 until cols) {
+      var sum = 0f
+      var count = 0
+      for (rr in maxOf(0, r - 1)..minOf(rows - 1, r + 1)) for (cc in maxOf(0, c - 1)..minOf(cols - 1, c + 1)) {
+        sum += sums[rr * cols + cc]
+        count += minOf(FAINT_BLOCK, w - cc * FAINT_BLOCK) * minOf(FAINT_BLOCK, h - rr * FAINT_BLOCK)
+      }
+      open[r * cols + c] = sum / count > 222f
+    }
+    for (y in 0 until h) {
+      bitmap.getPixels(row, 0, w, 0, y, w, 1)
+      val at = y / FAINT_BLOCK * cols
+      var changed = false
+      for (x in 0 until w) {
+        if (row[x] == WHITE || !open[at + x / FAINT_BLOCK]) continue
+        if (luminance(row[x]) < limit) {
+          row[x] = BLACK
+          changed = true
+        }
+      }
+      if (changed) bitmap.setPixels(row, 0, w, 0, y, w, 1)
+    }
   }
 
   /** Sharp edges for text and line art: dark below the threshold. */
@@ -406,17 +450,49 @@ object Dots {
     bitmap.setHasAlpha(false)
   }
 
+  /**
+   * Heat for this page, lowered where a lot of it is black. A wide black area at high heat draws the most power the
+   * head can take, and a printer whose battery is not full may switch off in the middle of it. Looks at the blackest
+   * 8 mm of the page.
+   */
+  fun safeDensity(bitmap: Bitmap, threshold: Int, density: Int): Int {
+    if (density <= 6) return density
+    val w = bitmap.width
+    val row = IntArray(w)
+    val band = IntArray(64)
+    var sum = 0
+    var most = 0
+    for (y in 0 until bitmap.height) {
+      bitmap.getPixels(row, 0, w, 0, y, w, 1)
+      val black = row.count { it != WHITE && luminance(it) < threshold }
+      sum += black - band[y % 64]
+      band[y % 64] = black
+      if (sum > most) most = sum
+    }
+    val share = most / (w * 64f)
+    return when {
+      share > 0.7f -> minOf(density, 6)
+      share > 0.4f -> minOf(density, 8)
+      else -> density
+    }
+  }
+
   /** Applies the job's look. Text pages are left grey; the SDK applies the threshold itself. */
-  fun prepareForPrint(bitmap: Bitmap, dither: Boolean, threshold: Int): Bitmap {
+  fun prepareForPrint(bitmap: Bitmap, dither: Boolean, threshold: Int, faint: Boolean): Bitmap {
     val page = if (bitmap.isMutable) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, true).also { bitmap.recycle() }
-    if (dither) dither(page, threshold - 128)
+    if (dither) dither(page, threshold - 128) else if (faint) keepFaintText(page, threshold)
     return page
   }
 
   /** What the preview shows: exactly the dots that will print. */
-  fun prepareForPreview(bitmap: Bitmap, dither: Boolean, threshold: Int): Bitmap {
+  fun prepareForPreview(bitmap: Bitmap, dither: Boolean, threshold: Int, faint: Boolean): Bitmap {
     val page = if (bitmap.isMutable) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, true).also { bitmap.recycle() }
-    if (dither) dither(page, threshold - 128) else threshold(page, threshold)
+    if (dither) {
+      dither(page, threshold - 128)
+    } else {
+      if (faint) keepFaintText(page, threshold)
+      threshold(page, threshold)
+    }
     return page
   }
 }

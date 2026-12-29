@@ -385,7 +385,22 @@ public class A80Printer {
 
   /** Width to render pages at for the connected printer. */
   public int pageWidthDots() {
-    return model().pageWidthDots;
+    Model model = model();
+    // 300 dpi heads take pages 4 mm narrower than the paper, 200 dpi ones 8 mm (vendor demo).
+    return hdHead && model != Model.TSPL ? (model.paperWidthMm - 4) * 12 : model.pageWidthDots;
+  }
+
+  /** Dots per mm of the connected printer's head. */
+  public int dotsPerMm() {
+    Model model = model();
+    return hdHead && model != Model.TSPL ? 12 : model.dotsPerMm;
+  }
+
+  /** Whether the A4 printer has a 300 dpi head. The user says so: the printer does not. */
+  private volatile boolean hdHead = true;
+
+  public void setHdHead(boolean hd) {
+    hdHead = hd;
   }
 
   // ---------------------------------------------------------------------------
@@ -1040,7 +1055,7 @@ public class A80Printer {
       return;
     }
     Model model = connectedModel;
-    Bitmap page = fitToPaper(bitmap, model.pageWidthDots);
+    Bitmap page = fitToPaper(bitmap, pageWidthDots());
     copies = Math.max(1, copyCount);
     index = 0;
     imageHeight = page.getHeight();

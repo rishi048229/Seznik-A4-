@@ -214,19 +214,20 @@ class ThermalPrinterModule : Module() {
 
     /**
      * Renders one page exactly as it will print (black dots on white) to a PNG in the cache,
-     * at half the printer's resolution.
+     * at the printer's own resolution: drawn smaller, thin lines and photo dots came out different on paper.
      */
     AsyncFunction("renderPreview") { uri: String, page: Int, options: PrintOptionsRecord, promise: Promise ->
       worker.execute {
         try {
           Doc.open(context, uri).use { doc ->
             val index = page.coerceIn(0, doc.pageCount - 1)
-            val previewDotsPerMm = session.model().dotsPerMm * PREVIEW_WIDTH / session.pageWidthDots().toFloat()
-            val maxHeight = if (options.fitPage) maxPageHeight(PREVIEW_WIDTH, previewDotsPerMm, options) else 0
-            val rendered = renderPage(doc, index, PREVIEW_WIDTH, options.landscape, options.mirrored, previewDotsPerMm, maxHeight)
-            val bitmap = if (options.fitPage && maxHeight > 0) placeOnPaper(rendered, placeOf(options, false), previewDotsPerMm, showSheet = true) else rendered
-            val dots = Dots.prepareForPreview(bitmap, options.dither, options.threshold)
-            promise.resolve(savePreview(dots, doc.pageCount, index))
+            val result = try {
+              savePreview(previewDots(doc, index, options, session.pageWidthDots()), doc.pageCount, index)
+            } catch (_: OutOfMemoryError) {
+              // A very long strip on a small phone: a smaller picture is better than none.
+              savePreview(previewDots(doc, index, options, SMALL_PREVIEW_WIDTH), doc.pageCount, index)
+            }
+            promise.resolve(result)
           }
         } catch (error: OutOfMemoryError) {
           promise.reject("ERR_PREVIEW", "This page is too large to preview.", error)
@@ -237,6 +238,10 @@ class ThermalPrinterModule : Module() {
     }
 
     /** Stops the running job once the page being printed is out (a page is never cut in half). */
+    Function("setHead") { dotsPerMm: Int ->
+      session.setHdHead(dotsPerMm == 12)
+    }
+
     Function("cancelPrint") {
       val running = jobRunning
       if (running) {
@@ -273,7 +278,7 @@ class ThermalPrinterModule : Module() {
       }
       // Each printer family takes a different page width.
       val width = session.pageWidthDots()
-      val dotsPerMm = session.model().dotsPerMm.toFloat()
+      val dotsPerMm = session.dotsPerMm().toFloat()
       val maxHeight = maxPageHeight(width, dotsPerMm, options)
       printPages(doc, indexes.size, options, promise, keepScale = false) { position ->
         renderPage(doc, indexes[position], width, options.landscape, options.mirrored, dotsPerMm, maxHeight)
@@ -311,11 +316,11 @@ class ThermalPrinterModule : Module() {
             val spec = spec(doc, plan)
             val layout = Plans.layout(doc, spec)
             val bitmap = if (spec.mode == "fit") {
-              Plans.renderFit(doc, spec, layout, PREVIEW_WIDTH)
+              Plans.renderFit(doc, spec, layout, session.pageWidthDots())
             } else {
-              Plans.renderTile(doc, spec, layout, sheet.coerceIn(0, layout.sheets - 1), PREVIEW_WIDTH)
+              Plans.renderTile(doc, spec, layout, sheet.coerceIn(0, layout.sheets - 1), session.pageWidthDots())
             }
-            val dots = Dots.prepareForPreview(bitmap, options.dither, options.threshold)
+            val dots = Dots.prepareForPreview(bitmap, options.dither, options.threshold, options.paperType != 3)
             promise.resolve(savePreview(dots, if (spec.mode == "fit") 1 else layout.sheets, sheet))
           }
         } catch (error: Throwable) {
@@ -373,6 +378,15 @@ class ThermalPrinterModule : Module() {
       if (doc is Doc.Pdf) Plans.sourceSize(doc, page).first * 25.4 / 72 else 841.0
     }
     return Plans.Spec(page, plan.mode, width, plan.overlapMm, plan.scale, plan.title, plan.rotate, plan.north)
+  }
+
+  /** The same steps as printing, so the preview is what comes out. */
+  private fun previewDots(doc: Doc, index: Int, options: PrintOptionsRecord, width: Int): Bitmap {
+    val dotsPerMm = session.dotsPerMm() * width / session.pageWidthDots().toFloat()
+    val maxHeight = if (options.fitPage) maxPageHeight(width, dotsPerMm, options) else 0
+    val rendered = renderPage(doc, index, width, options.landscape, options.mirrored, dotsPerMm, maxHeight)
+    val placed = if (options.fitPage && maxHeight > 0) placeOnPaper(rendered, placeOf(options, false), dotsPerMm, showSheet = true) else rendered
+    return Dots.prepareForPreview(placed, options.dither, options.threshold, options.paperType != 3)
   }
 
   private fun placeOf(options: PrintOptionsRecord, keepScale: Boolean) = PaperPlace(
@@ -522,14 +536,15 @@ class ThermalPrinterModule : Module() {
    */
   private fun printPages(doc: Doc, count: Int, options: PrintOptionsRecord, promise: Promise, keepScale: Boolean, render: (Int) -> Bitmap) {
     val place = placeOf(options, keepScale)
-    val dotsPerMm = session.model().dotsPerMm.toFloat()
+    val dotsPerMm = session.dotsPerMm().toFloat()
     val pool: ExecutorService = Executors.newSingleThreadExecutor()
     val sdkOptions = A80Printer.PrintOptions().apply {
       density = options.density
       paperType = options.paperType
       // Dithered pages are already pure black and white.
       threshold = if (options.dither) 128 else options.threshold
-      feedDots = options.feedDots
+      // The app counts feeds at 8 dots per mm.
+      feedDots = if (session.model() == A80Printer.Model.TSPL) options.feedDots else options.feedDots * session.dotsPerMm() / 8
     }
     val copies = options.copies.coerceIn(1, 9)
     // The pages were laid out for this printer; if another one is connected meanwhile, stop.
@@ -568,11 +583,13 @@ class ThermalPrinterModule : Module() {
           val rendered = render(position)
           // Label printers have their own paper; only the A4 printers use sheets and calibration.
           val placed = if (paced) rendered else placeOnPaper(rendered, place, dotsPerMm)
-          Dots.prepareForPrint(placed, options.dither, options.threshold)
+          Dots.prepareForPrint(placed, options.dither, options.threshold, options.paperType != 3)
         } catch (error: Throwable) {
           finish(if (error is OutOfMemoryError) "This page is too large to print." else error.message ?: "Could not render the page.")
           return@execute
         }
+        // Tattoo paper needs the heat it was given; label printers set their own.
+        val heat = if (paced || options.paperType == 3) sdkOptions.density else Dots.safeDensity(page, sdkOptions.threshold, sdkOptions.density)
         main.post {
           if (printerAddress == null || session.connectedAddress() != printerAddress) {
             finish("The printer was disconnected.")
@@ -584,7 +601,7 @@ class ThermalPrinterModule : Module() {
           }
           // Pages butt together (each exactly its own length, 297 mm for A4); feed once, after the last page.
           val pageOptions = A80Printer.PrintOptions().apply {
-            density = sdkOptions.density
+            density = heat
             paperType = sdkOptions.paperType
             threshold = sdkOptions.threshold
             feedDots = if (position == count - 1) sdkOptions.feedDots else 0
@@ -611,6 +628,7 @@ class ThermalPrinterModule : Module() {
 
               override fun onFailed(message: String?) {
                 if (cancelRequested && message == A80Printer.STOPPED_MESSAGE) finish(message, STOPPED)
+                else if (message == LOST) finish("The printer switched off or lost the connection on page ${position + 1} of $count. Charge it, switch it on and connect again, then print from page ${position + 1}.")
                 else finish(message ?: "Printing failed.")
               }
             })
@@ -668,8 +686,11 @@ class ThermalPrinterModule : Module() {
   }
 
   companion object {
-    /** Preview width in pixels: sharp on a phone, quick to draw. */
-    const val PREVIEW_WIDTH = 1248
+    /** Preview width in pixels when the printer's own size does not fit in memory. */
+    const val SMALL_PREVIEW_WIDTH = 832
+
+    /** What A80Printer and DirectPrinter say when the connection breaks. */
+    private const val LOST = "The printer was disconnected."
 
     /** Promise code when the person stopped the job (cancelPrint), so the app does not show it as a fault. */
     const val STOPPED = "ERR_PRINT_STOPPED"

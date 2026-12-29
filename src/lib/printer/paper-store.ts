@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { DEFAULT_PAPER, readPaperSetup, type PaperSetup } from './paper';
+import { thermalPrinter } from 'thermal-printer';
+import { DEFAULT_PAPER, HEADS, readPaperSetup, type PaperSetup } from './paper';
 
 /**
  * The paper that is in the printer (roll or A4 sheets), its length and its calibration. One setup for the whole app,
@@ -15,6 +16,7 @@ const listeners = new Set<() => void>();
 
 function set(next: PaperSetup) {
   current = next;
+  thermalPrinter.setHead(HEADS[next.headDpi].dotsPerMm);
   listeners.forEach((listener) => listener());
 }
 

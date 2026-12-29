@@ -13,7 +13,44 @@ export type RasterOptions = {
   threshold?: number;
   /** Floyd–Steinberg dithering for photos. The threshold then shifts how dark the result is. */
   dither?: boolean;
+  /** Without dithering: keep grey and gold words on white paper (keepFaintText). */
+  faint?: boolean;
 };
+
+const FAINT_BLOCK = 16;
+
+/**
+ * Grey and gold words on white paper are lighter than the threshold and would vanish: this says which dots to print
+ * anyway. A tinted area is left alone, or the words on it would drown, so only marks with mostly white paper around them
+ * count. The phone app does the same (keepFaintText in Documents.kt).
+ */
+function openAreas({ width, height, data }: PixelSource) {
+  const cols = Math.ceil(width / FAINT_BLOCK);
+  const rows = Math.ceil(height / FAINT_BLOCK);
+  const sums = new Float64Array(cols * rows);
+  for (let y = 0; y < height; y++) {
+    const at = ((y / FAINT_BLOCK) | 0) * cols;
+    for (let x = 0, i = y * width * 4; x < width; x++, i += 4) {
+      const a = data[i + 3] / 255;
+      sums[at + ((x / FAINT_BLOCK) | 0)] += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * a + 255 * (1 - a);
+    }
+  }
+  const open = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let sum = 0;
+      let count = 0;
+      for (let rr = Math.max(0, r - 1); rr <= Math.min(rows - 1, r + 1); rr++) {
+        for (let cc = Math.max(0, c - 1); cc <= Math.min(cols - 1, c + 1); cc++) {
+          sum += sums[rr * cols + cc];
+          count += Math.min(FAINT_BLOCK, width - cc * FAINT_BLOCK) * Math.min(FAINT_BLOCK, height - rr * FAINT_BLOCK);
+        }
+      }
+      open[r * cols + c] = sum / count > 222 ? 1 : 0;
+    }
+  }
+  return { open, cols };
+}
 
 /**
  * Turns pixels into printer dots.
@@ -28,6 +65,8 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
   const bits = new Uint8Array(rowBytes * height);
 
   if (!options.dither) {
+    const areas = options.faint ? openAreas(image) : null;
+    const limit = Math.min(threshold + 72, 215);
     for (let y = 0; y < height; y++) {
       const row = y * rowBytes;
       for (let x = 0; x < width; x++) {
@@ -38,7 +77,8 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
         const a = data[i + 3];
         if (a === 0 || (a === 255 && r === 255 && g === 255 && b === 255)) continue;
         // Same order of double operations as the SDK, so borderline greys land the same way.
-        if (Math.trunc(b * 0.11 + (g * 0.59 + r * 0.3)) < threshold) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+        const grey = Math.trunc(b * 0.11 + (g * 0.59 + r * 0.3));
+        if (grey < threshold || (areas && a > 127 && grey < limit && areas.open[((y / FAINT_BLOCK) | 0) * areas.cols + ((x / FAINT_BLOCK) | 0)])) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
       }
     }
     return { width, height, rowBytes, bits };
@@ -76,6 +116,26 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
     next = swap;
   }
   return { width, height, rowBytes, bits };
+}
+
+/**
+ * Heat for a page, lowered where a lot of it is black: a wide black area at high heat can switch a printer off when its
+ * battery is not full. Looks at the blackest 64 rows, as the phone app does (safeDensity in Documents.kt).
+ */
+export function safeDensity(raster: Raster, density: number): number {
+  if (density <= 6) return density;
+  const band = new Uint32Array(64);
+  let sum = 0;
+  let most = 0;
+  for (let y = 0; y < raster.height; y++) {
+    let black = 0;
+    for (let i = y * raster.rowBytes, end = i + raster.rowBytes; i < end; i++) for (let v = raster.bits[i]; v; v &= v - 1) black++;
+    sum += black - band[y % 64];
+    band[y % 64] = black;
+    if (sum > most) most = sum;
+  }
+  const share = most / (raster.width * 64);
+  return share > 0.7 ? Math.min(density, 6) : share > 0.4 ? Math.min(density, 8) : density;
 }
 
 /**

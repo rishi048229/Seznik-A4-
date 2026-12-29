@@ -60,7 +60,7 @@ const PRESETS: { value: Preset; label: string; hint: string; art: 'doc' | 'photo
 
 const PRESET_SETTINGS: Record<Preset, Partial<PrintSettings>> = {
   document: { content: 'text', quality: 'standard', paper: 'roll', mirrored: false, heat: undefined },
-  photo: { content: 'photo', quality: 'best', paper: 'roll', mirrored: false, heat: undefined },
+  photo: { content: 'photo', quality: 'standard', paper: 'roll', mirrored: false, heat: undefined },
   tattoo: { content: 'text', quality: 'best', paper: 'tattoo', mirrored: true },
 };
 
@@ -217,6 +217,19 @@ export default function PreviewScreen() {
       return;
     }
     busy.current = true;
+    // On a nearly empty battery the printer can switch off half way down the page.
+    if (lowBattery) {
+      const goOn = await new Promise<boolean>((resolve) =>
+        Alert.alert('Printer battery is low', `It is at ${battery}, so the printer may switch off before the page is out. Plug it in first.`, [
+          { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Print anyway', onPress: () => resolve(true) },
+        ], { onDismiss: () => resolve(false) })
+      );
+      if (!goOn) {
+        busy.current = false;
+        return;
+      }
+    }
     // Official papers (and the very first print) get the "thermal prints fade" notice first.
     const agreed = await notice.ask(payload.official, payload.officialMeta).catch(() => false);
     if (!agreed) {
@@ -280,7 +293,7 @@ export default function PreviewScreen() {
 
   const photo = isPhoto(payload.uri, payload.mimeType);
   const battery = batteryLabel(status.info);
-  const lowBattery = battery?.endsWith('%') && Number.parseInt(battery, 10) <= 15;
+  const lowBattery = battery?.endsWith('%') && Number.parseInt(battery, 10) <= 20;
   const paperMm = settings ? estimatePaperMm(info, settings, paper, selectedPages) : 0;
   const onSheets = settings?.paper === 'roll' && paper.kind !== 'roll';
   const sheetCount = settings ? selectedPages * settings.copies : 0;
@@ -353,7 +366,7 @@ export default function PreviewScreen() {
           onAction={() => router.push('/connect' as Href)}
         />
       ) : lowBattery ? (
-        <Banner icon="battery-half" text={`Printer battery is low (${battery}). Charge it soon.`} />
+        <Banner icon="battery-half" text={`Printer battery is low (${battery}). It may switch off while printing, so plug it in.`} />
       ) : null}
 
       <View style={styles.previewCard}>

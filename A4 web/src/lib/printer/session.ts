@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { DEFAULT_PAPER, placeOptions, readPaperSetup, type PaperSetup, type PlaceOptions } from '@/lib/printer/paper';
+import { DEFAULT_PAPER, HEADS, placeOptions, readPaperSetup, type PaperSetup, type PlaceOptions } from '@/lib/printer/paper';
 import { loading } from '~/lib/dialog';
 import { createStore } from '~/lib/store';
 
@@ -85,7 +85,7 @@ const settingsStore = createStore<PrinterSettings>('seznik.printer.settings', {
   family: 'a4-lite',
   paper: 'continuous',
   paperSetup: DEFAULT_PAPER,
-  feedDots: 80,
+  feedDots: 160,
   threshold: 128,
   dither: false,
 });
@@ -325,6 +325,12 @@ export type PrintOptions = {
   signal?: AbortSignal;
 };
 
+/** The model with the print head chosen in the paper setup: pages are drawn for 200 or 300 dpi. */
+function withHead(model: PrinterModel): PrinterModel {
+  const head = HEADS[getPaperSetup().headDpi];
+  return model.language === 'tspl' ? model : { ...model, dotsPerMm: head.dotsPerMm, pageWidthDots: head.widthDots };
+}
+
 function requireLink(): Link {
   if (!link) throw new PrinterError('Connect the printer first.', 'connection');
   if (printing) throw new PrinterError('The printer is still printing.');
@@ -334,13 +340,13 @@ function requireLink(): Link {
 /** Renders the HTML on A4 (honouring its @page margins and page breaks) and prints every page. */
 export async function printHtmlToPrinter(html: string, options: PrintOptions = {}): Promise<void> {
   const active = requireLink();
-  return runJob(active, options, async () => (await import('./render')).htmlPages(html, active.model));
+  return runJob(active, options, async () => (await import('./render')).htmlPages(html, withHead(active.model)));
 }
 
 /** Prints an image or canvas scaled to the paper width (A4-high pages on the A80 and Y50). */
 export async function printImageToPrinter(image: ImageInput, options: PrintOptions = {}): Promise<void> {
   const active = requireLink();
-  return runJob(active, options, async () => (await import('./render')).imagePages(image, active.model, { labelLengthMm: options.labelLengthMm }));
+  return runJob(active, options, async () => (await import('./render')).imagePages(image, withHead(active.model), { labelLengthMm: options.labelLengthMm }));
 }
 
 /** The printer's own built-in self-test page. */
@@ -377,16 +383,17 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
   if (outer?.aborted) controller.abort();
   outer?.addEventListener('abort', onOuterAbort, { once: true });
   const signal = controller.signal;
+  const model = withHead(active.model);
 
   const saved = settingsStore.get();
-  const { paper, place, sheets } = paperFor(active.model, options, saved.paper);
+  const { paper, place, sheets } = paperFor(model, options, saved.paper);
   const settings = {
     density: options.density ?? saved.density,
     dither: options.dither ?? saved.dither,
     threshold: options.threshold ?? saved.threshold,
     paper,
     place,
-    feedDots: options.feedDots ?? saved.feedDots,
+    feedDots: options.feedDots ?? (saved.feedDots === 80 ? 160 : saved.feedDots), // 80 was the old default: too short to tear off
   };
   const copies = Math.max(1, Math.min(99, Math.round(options.copies ?? 1)));
   let pages: PageSet | null = null;
@@ -417,19 +424,19 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         at('preparing', 0);
         let payload = cache.get(page);
         if (!payload) {
-          payload = await preparePage(encode, pages, page, active.model, settings);
+          payload = await preparePage(encode, pages, page, model, settings);
           if (copies > 1) cache.set(page, payload);
         }
         // Stop works between pages only: the printer has been told how many bytes the page has, so a page cut short
         // would swallow the start of the next print.
         if (signal.aborted) throw new PrinterError('Printing was cancelled.', 'cancelled');
 
-        if (active.model.language === 'tspl') {
+        if (model.language === 'tspl') {
           await sleep(Math.max(0, active.tsplReadyAt - Date.now()), signal);
-          const bytes = tsplLabelJob(active.model, payload.raster, payload.data, { paper: settings.paper, density: settings.density });
+          const bytes = tsplLabelJob(model, payload.raster, payload.data, { paper: settings.paper, density: settings.density });
           await sendPage(active, bytes, (sent) => at('sending', 0.1 + (0.85 * sent) / bytes.length));
           // TSPL printers send no "done"; space the labels out like the vendor demo.
-          active.tsplReadyAt = Date.now() + Math.max(labelHeightMm(active.model, payload.raster) * 30, 8000);
+          active.tsplReadyAt = Date.now() + Math.max(labelHeightMm(model, payload.raster) * 30, 8000);
           at('printing', 1);
           continue;
         }
@@ -453,11 +460,11 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         }
 
         const last = job === total;
-        const bytes = escPageJob(active.model, payload.raster, payload.data, {
+        const bytes = escPageJob(model, payload.raster, payload.data, {
           paper: settings.paper,
-          density: settings.density,
+          density: settings.place && settings.density !== null ? encode.safeDensity(payload.raster, settings.density) : settings.density,
           // Pages butt together at exactly A4 length; feed once, after the last page.
-          feedDots: last ? settings.feedDots : 0,
+          feedDots: last ? Math.round((settings.feedDots * model.dotsPerMm) / 8) : 0,
           copyIndex: job,
           copies: total,
           lineUp,
@@ -609,7 +616,7 @@ export async function findSheetEdge(): Promise<boolean> {
     const { compressRaster, escPageJob } = await import('./encode');
     const state = await askStatus(active, controller.signal);
     if (state !== null && !canPrintIn(state)) throw new PrinterError(stateMessage(state));
-    const rowBytes = Math.ceil(active.model.pageWidthDots / 8);
+    const rowBytes = Math.ceil(withHead(active.model).pageWidthDots / 8);
     const blank = { width: rowBytes * 8, height: 64, rowBytes, bits: new Uint8Array(rowBytes * 64) };
     const bytes = escPageJob(active.model, blank, compressRaster(active.model, blank), { paper: mark ? 'blackmark' : 'gap', density: null, feedDots: 0, copyIndex: 1, copies: 1, search: true });
     const done = listen(active, (chunk, all) => (isPageDone(all, 'gap') ? true : undefined), true, !mark);
@@ -667,7 +674,7 @@ async function preparePage(
   // Free the page canvas's memory straight away (large on the A80).
   canvas.width = 0;
   canvas.height = 0;
-  const raster = toRaster(pixels, { dither: settings.dither, threshold: settings.threshold });
+  const raster = toRaster(pixels, { dither: settings.dither, threshold: settings.threshold, faint: settings.place !== null });
   return { raster, data: compressRaster(model, raster) };
 }
 

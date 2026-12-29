@@ -145,7 +145,11 @@ export async function printJob(job: PrintJob): Promise<void> {
     const mine = await controller.setPrintJobStatus(job.id, 'received');
     taken = true;
     handled.set(job.id, mine.updatedAt);
-    html = await pdf.pdfToPrintHtml(await controller.printJobPdf(mine), job.title);
+    const file = await controller.printJobPdf(mine).catch((error: unknown) => {
+      console.warn('Far print: the file did not download', error);
+      throw new Error('The file did not arrive from Seznik Cloud. Send it again, or print it on the device that has it.');
+    });
+    html = await pdf.pdfToPrintHtml(file, job.title);
     await controller.setPrintJobStatus(job.id, 'printing');
     set({ active: { id: job.id, step: 'printing' } });
     await printHtmlToPrinter(html, { copies: mine.copies });

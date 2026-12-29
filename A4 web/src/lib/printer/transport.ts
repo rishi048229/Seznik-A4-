@@ -90,6 +90,9 @@ export const BLE_NAME_PREFIXES = [...FAMILY_BLE_PREFIXES['a4-lite'], ...FAMILY_B
 const FALLBACK_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
 const OPTIONAL_SERVICES = [...GATT_PROFILES.map((profile) => profile.service), ...FALLBACK_SERVICES];
 
+/** Writes between two confirmed ones: about 1.5 KB, less than the printer keeps in memory. */
+const CONFIRM_EVERY = 8;
+
 /** Android Chrome cannot raise the ATT MTU from the page, so its writes are 20 bytes at worst. */
 const BLE_MIN_CHUNK = 20;
 
@@ -138,10 +141,20 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
     const value = (event.target as BtCharacteristic | null)?.value;
     if (value) data.emit(new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)));
   };
+  // Some of these printers count on a second channel how many writes they still have room for ([1, n]), and say their
+  // packet size there ([2, …]). A printer that never sends it is paced by time and by confirmed writes instead.
+  let credits: number | null = null;
+  const onExtra = (event: Event) => {
+    const value = (event.target as BtCharacteristic | null)?.value;
+    if (value?.byteLength === 2 && value.getUint8(0) === 1) credits = (credits ?? 0) + value.getUint8(1);
+    else if (!(value?.byteLength === 3 && value.getUint8(0) === 2)) onValue(event);
+  };
+  const listenerFor = (characteristic: BtCharacteristic) => (characteristic === found.credit ? onExtra : onValue);
   for (const characteristic of found.notify) {
     try {
+      // Listening first: the first credits can come at once.
+      characteristic.addEventListener('characteristicvaluechanged', listenerFor(characteristic));
       await characteristic.startNotifications();
-      characteristic.addEventListener('characteristicvaluechanged', onValue);
       notifiers.push(characteristic);
     } catch {
       // A printer without notifications can still print; replies just never come.
@@ -162,6 +175,9 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
 
   const write = found.write;
   const withoutResponse = write.properties.writeWithoutResponse;
+  /** Every few packets one that the printer has to confirm, so the ones before it cannot pile up and get lost. */
+  const canConfirm = withoutResponse && write.properties.write;
+  let confirmWorks = canConfirm;
   let chunk = bleChunkSizeFor(name ?? '');
 
   return {
@@ -169,13 +185,26 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
     name,
     async write(bytes, { signal, onSent } = {}) {
       let offset = 0;
+      let count = 0;
       while (offset < bytes.length) {
         checkAbort(signal);
         if (closed) throw new PrinterError('The printer disconnected.', 'connection');
+        // No room left: wait for the printer to say there is. After 5 s without a word it is paced by time again.
+        for (let waited = 0; credits !== null && credits <= 0; waited += 10) {
+          if (closed) throw new PrinterError('The printer disconnected.', 'connection');
+          if (waited >= 5000) credits = null;
+          else await sleep(10, signal);
+        }
         const piece = bytes.slice(offset, offset + chunk);
+        const confirm = !withoutResponse || (confirmWorks && credits === null && (count % CONFIRM_EVERY === CONFIRM_EVERY - 1 || offset + chunk >= bytes.length));
         try {
-          await withTimeout(withoutResponse ? write.writeValueWithoutResponse(piece) : write.writeValueWithResponse(piece), STALL_MS, STALLED);
+          await withTimeout(confirm ? write.writeValueWithResponse(piece) : write.writeValueWithoutResponse(piece), STALL_MS, STALLED);
         } catch (error) {
+          if (confirm && withoutResponse && !closed && !(error instanceof PrinterError && error.code === 'timeout')) {
+            // It says it can confirm but does not: this piece goes again the plain way.
+            confirmWorks = false;
+            continue;
+          }
           if (error instanceof PrinterError && error.code === 'timeout') throw error;
           // Too long for the link's MTU (Android): retry this piece smaller.
           if (chunk > BLE_MIN_CHUNK && !closed) {
@@ -185,9 +214,13 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
           throw new PrinterError(errorText(error, 'Writing to the printer failed.'), 'connection');
         }
         offset += piece.length;
+        count += 1;
+        if (credits !== null) credits -= 1;
         onSent?.(offset);
-        // The SDK waits 10 ms after every 182-byte write; scale the wait to smaller writes.
-        await sleep(Math.max(1, Math.round((BLE_GAP_MS * piece.length) / 182)), signal);
+        // The SDK waits 10 ms after every 182-byte write; scale the wait to smaller writes. Twice that when nothing tells
+        // us how full the printer is: a page with lost bytes stops half way.
+        const gap = credits === null && !confirmWorks && withoutResponse ? BLE_GAP_MS * 2 : BLE_GAP_MS;
+        await sleep(Math.max(1, Math.round((gap * piece.length) / 182)), signal);
       }
     },
     onData: data.add,
@@ -197,7 +230,7 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
       onGone();
       device.removeEventListener('gattserverdisconnected', onGone);
       for (const characteristic of notifiers) {
-        characteristic.removeEventListener('characteristicvaluechanged', onValue);
+        characteristic.removeEventListener('characteristicvaluechanged', listenerFor(characteristic));
         if (gatt.connected) await settle(characteristic.stopNotifications());
       }
       if (gatt.connected) gatt.disconnect();
@@ -207,7 +240,7 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
   };
 }
 
-type Channel = { write: BtCharacteristic; notify: BtCharacteristic[] };
+type Channel = { write: BtCharacteristic; notify: BtCharacteristic[]; credit?: BtCharacteristic };
 
 async function findChannel(server: BtGattServer, name: string): Promise<Channel | null> {
   for (const profile of gattProfilesFor(name)) {
@@ -215,11 +248,15 @@ async function findChannel(server: BtGattServer, name: string): Promise<Channel 
       const service = await server.getPrimaryService(profile.service);
       const write = await service.getCharacteristic(profile.write);
       const notify = [await service.getCharacteristic(profile.notify)];
+      let credit: BtCharacteristic | undefined;
       if (profile.extraNotify) {
         const extra = await service.getCharacteristic(profile.extraNotify).catch(() => null);
-        if (extra) notify.push(extra);
+        if (extra) {
+          notify.push(extra);
+          credit = extra;
+        }
       }
-      return { write, notify: notify.filter((item, i, all) => all.indexOf(item) === i && (item.properties.notify || item.properties.indicate)) };
+      return { write, credit, notify: notify.filter((item, i, all) => all.indexOf(item) === i && (item.properties.notify || item.properties.indicate)) };
     } catch {
       // Not this layout: try the next.
     }

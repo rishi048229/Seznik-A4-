@@ -42,7 +42,8 @@ const BASE: PrintSettings = {
 
 const GROUP_DEFAULTS: Record<SettingsGroup, Partial<PrintSettings>> = {
   document: {},
-  photo: { content: 'photo', quality: 'best' },
+  // Not 'best': full heat turns photo shading into black, and drains the printer's battery the fastest.
+  photo: { content: 'photo', quality: 'standard' },
   // Tattoo transfers: SDK tattoo-paper mode, mirrored so the design reads right on skin, darkest heat.
   tattoo: { paper: 'tattoo', mirrored: true, quality: 'best', content: 'text', contrast: 3 },
 };
@@ -118,8 +119,8 @@ export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = 
     paperType: sheets ? (setup.kind === 'mark' ? 2 : 0) : { label: 0, roll: 1, tattoo: 3 }[settings.paper],
     dither: settings.content === 'photo',
     threshold: [96, 112, 128, 150, 172][settings.contrast - 1],
-    // Paper pushed out after printing, in printer dots: 5, 10 and 25 mm at 8 dots/mm (A80 and Y50).
-    // The SDK sends the count as one byte, so it must stay ≤ 255 (320 used to feed only 64).
+    // Paper pushed out after printing, in printer dots: 10, 20 and 35 mm at 8 dots/mm (A80 and Y50).
+    // The SDK sends the count as one byte, so the native module sends long feeds in steps of 255.
     feedDots: FEED_DOTS[settings.feed],
     sheets,
     sheetMm: place.sheetMm,
@@ -177,8 +178,8 @@ export function printedPageMm(
   return length > A4_MM.height && length <= A4_MM.height * 2 ? A4_MM.height : length;
 }
 
-/** Feed after printing, in dots (8 dots = 1 mm). Vendor demo: 10 mm after the last page on the A80. */
-export const FEED_DOTS: Record<PrintSettings['feed'], number> = { short: 40, normal: 80, long: 200 };
+/** Feed after printing, in dots (8 dots = 1 mm). The vendor demo feeds 10 mm, which left the end of the page inside the printer. */
+export const FEED_DOTS: Record<PrintSettings['feed'], number> = { short: 80, normal: 160, long: 280 };
 /** Dots per mm of the A80 and Y50 (vendor demo YXSDK.dpi). */
 export const PRINTER_DOTS_PER_MM = 8;
 
