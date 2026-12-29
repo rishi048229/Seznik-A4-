@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ImageIcon, MessageCircle, Palette, Sparkles } from 'lucide-react';
+import { ImageIcon, MessageCircle, Palette, Sparkles } from '~/components/icons/glyph';
 
 import {
   BIODATA_LABELS,

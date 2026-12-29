@@ -1,5 +1,5 @@
 /** Home page copy. Facts come from the live site, the phone app and the shared libraries in src/lib. */
-import { Baby, GraduationCap, Landmark, Scale, ShieldCheck, Store, type LucideIcon } from 'lucide-react';
+import { Baby, GraduationCap, Landmark, Scale, ShieldCheck, Store, type LucideIcon } from '~/components/icons/glyph';
 
 import type { DocKind } from './docs';
 
@@ -38,7 +38,7 @@ export const PERSONAS: Persona[] = [
     kicker: 'For government offices and camps',
     title: ['Certificates and notices,', 'printed at the counter.'],
     lead: 'Fill a certificate from a template, turn a Word form into a PDF and print it on the spot. No ink, no toner, no waiting for the office printer.',
-    uses: ['Certificates from Canvas templates', 'Word and scanned forms to clean PDFs', 'Runs on battery at camps and counters', 'Long-life paper for records that must last'],
+    uses: ['Certificates from Canvas templates', 'Word and scanned forms to clean PDFs', 'Runs on battery at camps and counters', 'Keep a photocopy of records that must last'],
     flow: { mode: 'template', file: 'Certificate · Classic border', kind: 'TPL', tool: 'Canvas', fields: ['Ananya Sharma', 'Ward 14, Block B'], doc: 'certificate' },
   },
   {
@@ -71,7 +71,7 @@ export const PERSONAS: Persona[] = [
     kicker: 'For students and teachers',
     title: ['Notes to PDF. PDF to paper.', 'Before the exam.'],
     lead: 'Write notes in Markdown or Word, convert them to a tidy PDF and print the chapter at night without going to a shop. No ink to run out.',
-    uses: ['Markdown and Word notes to PDF', 'Study sheets, ruled and graph paper', 'Print any chapter from a PDF', 'Your own AI makes revision sheets'],
+    uses: ['Markdown and Word notes to PDF', 'Study sheets, ruled and graph paper', 'Print any chapter from a PDF', 'Revision planners and timetables'],
     flow: { mode: 'convert', file: 'Biology_ch6.md', kind: 'MD', tool: 'Markdown → PDF', fields: [], doc: 'notes' },
   },
   {
@@ -103,36 +103,39 @@ export const FREE = [
   'PDF editor and converters, a few a day',
   'Every printable: worksheets, notices, resumes, agreements',
   'Print on your Seznik over Bluetooth',
-  'Works fully offline on your phone',
+  'Works offline; your work stays on the device you made it on',
 ];
 
 export const PLUS = [
   'Very high daily limits on editors and converters',
   'Premium templates in every section',
-  'Cloud sync with 200 MB of storage',
+  'Your phone and the website in sync, with 200 MB of storage',
   'Print from anywhere to your phone',
-  'Seznik MCP: connect your own AI app',
-  'Assistant on your own Claude, Gemini or ChatGPT key',
+  'Connect an AI app you already use to make and print documents (MCP)',
 ];
 
 export const FAQ: { q: string; a: string }[] = [
   { q: 'Do I need ink or toner?', a: 'No. Seznik printers print with heat on thermal paper, so there is nothing to refill and nothing to spill.' },
   {
     q: 'Will the print last?',
-    a: 'Thermal prints can fade over time, faster with heat, sunlight and plastic sleeves, so they are not permanent records. For documents you must keep, like agreements, certificates and government records, print on Seznik long-life paper or make a photocopy.',
+    a: 'Thermal prints can fade over time, faster with heat, sunlight and plastic sleeves, so they are not permanent records. For documents you must keep, like agreements, certificates and government records, make a photocopy.',
   },
   {
-    q: 'What is the Seznik MCP?',
-    a: 'It connects an AI app you already use, like Claude, ChatGPT, Gemini or Cursor, to your Seznik account. Paste one prompt and the AI sets it up. Then it can make documents in your account and send them to your phone to print. You use your own AI; Seznik does not pay for or run one. It needs Plus.',
+    q: 'Do I need an account?',
+    a: 'Yes, a free one. You sign in once on the phone app or in the Studio, and the same account works on both. After that it keeps working without internet.',
+  },
+  {
+    q: 'Will my work show on both my phone and the website?',
+    a: 'With Plus, yes: your phone and every browser stay in sync. On the free plan each device shows only the work made on it. When Plus starts, what you already made is uploaded and appears on your other devices.',
   },
   {
     q: 'How does printing from anywhere work?',
-    a: 'Make a page on the website, or ask your AI to make one, and tap Send to phone. Your phone with the Seznik A4 app receives the job and prints it on the Seznik it is connected to. Jobs wait in the app until the phone is connected.',
+    a: 'It is part of Plus. Make a page on the website and tap Send to phone. Your phone with the Seznik A4 app receives the job and prints it on the Seznik it is connected to. Jobs wait in the app until the phone is connected.',
   },
   {
     q: 'What is free and what is Plus?',
-    a: 'Free includes the Canvas designer, the PDF editor and the converters with a few uses a day, and every printable. Plus gives very high limits, premium templates, cloud sync with 200 MB of storage, printing from anywhere, the AI assistant and the MCP connector. The Plus price is coming soon.',
+    a: 'Free includes the Canvas designer, the PDF editor and the converters with a few uses a day, and every printable. Your work stays on the device you made it on. Plus gives very high limits, premium templates, your phone and the website in sync with 200 MB of storage, printing from anywhere, and connecting an AI app you already use (MCP). The Plus price is coming soon.',
   },
-  { q: 'Can I print from a computer?', a: 'Yes. In Chrome or Edge on a computer, pair the printer once and connect from the website. Or tap Send to phone and your phone prints it.' },
-  { q: 'Does it work on iPhone?', a: 'iPhone browsers cannot reach Bluetooth printers. You can make pages on the website and send them to an Android phone with the app, or save a PDF.' },
+  { q: 'Can I print from a computer?', a: 'Yes. In Chrome or Edge on a computer, pair the printer once and connect from the website. With Plus you can also tap Send to phone and your phone prints it.' },
+  { q: 'Does it work on iPhone?', a: 'iPhone browsers cannot reach Bluetooth printers. You can make pages on the website and save them as a PDF, or with Plus send them to an Android phone with the app.' },
 ];

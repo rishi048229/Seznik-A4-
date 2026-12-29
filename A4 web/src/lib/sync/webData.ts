@@ -5,6 +5,7 @@ import { itemIdToKvKey, SHOP_PROFILE_ID } from '@/lib/sync/core/keymap';
 import { TATTOO_STUDIO_KEY } from '@/lib/tattoos/studio';
 import type { Collection } from '@/lib/sync/core/types';
 import { loadCanvasIndex, loadDoc, putDocFromSync, removeDocFromSync } from '~/lib/canvas-store';
+import { cloudFiles } from '~/lib/cloud-files';
 import { emitExternalWrite } from '~/lib/storageEvents';
 import { BUSINESS_KEY, EMPTY_PROFILE } from '~/pages/business/shared';
 
@@ -356,5 +357,5 @@ export const tattooStudioAdapter: CollectionAdapter = {
 
 /** Every adapter, most specific first (the engine uses the first one that handles an id). */
 export function createWebAdapters(): CollectionAdapter[] {
-  return [billsAdapter, tattoosAdapter, tattooStudioAdapter, settingsAdapter, designsAdapter, recentsAdapter];
+  return [billsAdapter, tattoosAdapter, cloudFiles.adapter, tattooStudioAdapter, settingsAdapter, designsAdapter, recentsAdapter];
 }

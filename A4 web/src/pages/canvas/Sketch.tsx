@@ -1,4 +1,4 @@
-import { Copy, Plus, Trash2, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Copy, Plus, Trash2, ArrowLeft, ArrowRight } from '~/components/icons/glyph';
 
 import { sketchOf } from '@/lib/canvas/ops';
 import type { Doc, SketchBox } from '@/lib/canvas/types';

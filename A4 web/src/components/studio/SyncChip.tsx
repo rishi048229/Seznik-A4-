@@ -1,40 +1,39 @@
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 
-import { LiveCloud, LiveDrive } from '~/components/icons/live';
+import { isPaid } from '@/lib/plan';
+import { UserRound } from '~/components/icons/glyph';
+import { LiveCloud } from '~/components/icons/live';
 import { cloudConfigured } from '~/lib/sync/config';
-import { useStoredMode } from '~/lib/sync/status';
+import { useAccountUser, useStoredMode } from '~/lib/sync/status';
 import '~/pages/account/account.css';
 
-/** The live chip (sync status, "Sync now") needs the sync code, so it is only downloaded in Cloud mode. */
+/** The live chip (sync status, retry) needs the sync code, which loads after the page. */
 const CloudChip = lazy(() => import('./CloudChip'));
 const SyncToast = lazy(() => import('./SyncToast'));
 
 /**
- * Where this browser's data lives, next to the printer chip. In Offline mode (the default) it is a plain
- * link that loads nothing. When the site has no cloud settings it is not shown at all.
+ * The signed-in account next to the printer chip, with its sync status (Plus) or "this browser only" (free).
+ * Not shown when the site has no server to sign in to.
  */
 export function SyncChip({ compact }: { compact?: boolean }) {
-  const stored = useStoredMode();
-  if (!cloudConfigured) return null;
-  if (stored.mode === 'cloud') {
-    return (
-      <Suspense fallback={<LocalChip compact={compact} cloud />}>
-        <CloudChip compact={compact} />
-      </Suspense>
-    );
-  }
-  return <LocalChip compact={compact} />;
+  const user = useAccountUser();
+  if (!cloudConfigured || !user) return null;
+  return (
+    <Suspense fallback={<WaitChip compact={compact} name={user.name ?? user.email ?? user.phone ?? 'Account'} free={!isPaid(user.plan)} />}>
+      <CloudChip compact={compact} />
+    </Suspense>
+  );
 }
 
-function LocalChip({ compact, cloud }: { compact?: boolean; cloud?: boolean }) {
-  const Icon = cloud ? LiveCloud : LiveDrive;
+/** The same chip before the sync code has loaded. */
+function WaitChip({ compact, name, free }: { compact?: boolean; name: string; free: boolean }) {
   return (
-    <Link to="/account" className={`sync-chip${compact ? ' is-compact' : ''}`} aria-label="Storage and sync" title="Storage and sync">
-      <Icon size={compact ? 19 : 21} />
+    <Link to="/account" className={`sync-chip${compact ? ' is-compact' : ''}`} aria-label={`${name}, your account`} title="Your account">
+      {free ? <UserRound size={compact ? 19 : 21} /> : <LiveCloud size={compact ? 19 : 21} />}
       <span className="sync-chip-text">
-        <b>{cloud ? 'Cloud' : 'This browser only'}</b>
-        <span>{cloud ? 'Loading…' : 'Sign in to sync'}</span>
+        <b>{name}</b>
+        <span>{free ? 'Free plan · this browser only' : 'Cloud on'}</span>
       </span>
     </Link>
   );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Images } from 'lucide-react';
+import { Images } from '~/components/icons/glyph';
 
 import { COLLAGE_LAYOUTS, collageHtml, type CollageGap, type CollageLayout } from '@/lib/printables/collage';
 import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';

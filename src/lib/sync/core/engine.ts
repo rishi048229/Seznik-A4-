@@ -82,6 +82,10 @@ type State = {
   account?: string;
   /** The account that was signed in here before signing out: its data may still be on this device. */
   lastAccount?: string;
+  /** The data on this device came from more than one account: it is only uploaded when the person says so. */
+  mixed?: boolean;
+  /** The account had no cloud (free plan) until now: once it has, everything already here is uploaded. */
+  localOnly?: boolean;
   /** A full re-pull is under way: if the app closes halfway, it starts over so deletes elsewhere are still noticed. */
   resync?: boolean;
 };
@@ -203,6 +207,8 @@ export class SyncEngine {
    */
   markPlanRequired(): void {
     if (this.planBlocked) return;
+    this.state.localOnly = true;
+    this.persistSoon();
     this.planBlocked = true;
     this.status = 'plan-required';
     this.state.lastError = null;
@@ -231,7 +237,7 @@ export class SyncEngine {
     this.running = null;
     this.again = false;
     this.newConflicts = [];
-    this.state = { ...this.freshState(), deviceId: this.state.deviceId, lastAccount: this.state.account ?? this.state.lastAccount };
+    this.state = { ...this.freshState(), deviceId: this.state.deviceId, lastAccount: this.state.account ?? this.state.lastAccount, ...(this.state.mixed ? { mixed: true } : {}) };
     this.status = 'off';
     this.planBlocked = false;
     this.readOnly = false;
@@ -245,6 +251,7 @@ export class SyncEngine {
    */
   async useAccount(account: string): Promise<void> {
     if (this.state.account === account) return;
+    if (this.isOtherAccount(account)) this.state.mixed = true;
     if (this.state.account !== undefined) await this.reset();
     this.state.account = account;
     await this.save();
@@ -256,9 +263,21 @@ export class SyncEngine {
     return last !== undefined && last !== account;
   }
 
+  /** Some of the data on this device was made with a different account (and nobody has claimed it yet). */
+  hasOtherData(): boolean {
+    return this.state.mixed === true;
+  }
+
+  /** The person said everything on this device is theirs. */
+  claimAll(): void {
+    delete this.state.mixed;
+    this.persistSoon();
+  }
+
   /** The previous account's data was removed from this device. */
   async forgetLastAccount(): Promise<void> {
     delete this.state.lastAccount;
+    delete this.state.mixed;
     await this.save();
   }
 
@@ -374,7 +393,14 @@ export class SyncEngine {
         // page) must not keep this device's own edits from being sent: push anyway, then report the pull error.
         let pullError: unknown = null;
         try {
+          // First sync after the free plan: queue what is already here before pulling, so an older cloud copy
+          // is compared with it instead of replacing it. Another account's data stays out until it is claimed.
+          if (this.state.localOnly && !this.state.mixed) {
+            await this.enqueueAll();
+            this.assertRun(epoch);
+          }
           await this.pullAll(epoch);
+          delete this.state.localOnly;
           await this.retryQuarantined(epoch);
         } catch (error) {
           this.assertRun(epoch);
@@ -428,6 +454,7 @@ export class SyncEngine {
     if (error instanceof ApiError && error.code === 'plan_required') {
       // The free plan has no cloud sync. This is a fact about the account, not a failure: say so and stop trying.
       this.planBlocked = true;
+      this.state.localOnly = true;
       this.status = 'plan-required';
       this.state.lastError = null;
       this.state.nextRetryAt = this.now() + PLAN_RETRY_MS;

@@ -87,7 +87,7 @@ const pdfIn = { accept: PDF_ACCEPT, mimeTypes: PDF_MIME };
 
 export const CONVERT_TOOLS: ConvertTool[] = [
   // Edit & sign
-  { id: 'edit', title: 'Edit PDF', caption: 'Text, sign, draw, highlight, white-out, fill forms', group: 'edit', ...pdfIn, web: true, app: true, keywords: 'fill form type annotate' },
+  { id: 'edit', title: 'Edit PDF', caption: 'Change the words, add text, sign, white-out, fill forms', group: 'edit', ...pdfIn, web: true, app: true, keywords: 'fill form type annotate' },
   { id: 'sign', title: 'Sign PDF', caption: 'Draw your signature and place it on the page', group: 'edit', ...pdfIn, web: true, app: true, tag: 'New', keywords: 'signature esign autograph' },
   { id: 'redact', title: 'Redact PDF', caption: 'Black out private details so they are really gone', group: 'edit', ...pdfIn, web: true, app: false, tag: 'New', keywords: 'black out hide remove aadhaar pan private censor' },
   { id: 'numbers', title: 'Page numbers', caption: '1, 2, 3… or Page 1 of 9', group: 'edit', ...pdfIn, web: true, app: true, keywords: 'number pages count' },

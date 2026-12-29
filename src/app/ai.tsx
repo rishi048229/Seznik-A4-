@@ -9,6 +9,7 @@ import { GlassCard } from '@/components/glass-card';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { attempt } from '@/lib/attempt';
 import { loadBills } from '@/lib/bills/store';
@@ -19,10 +20,11 @@ import type { DesignCreator, DocSummary } from '@/lib/canvas/types';
 import { copyText } from '@/lib/clipboard';
 import { confirm, showError, toast, withLoading } from '@/lib/dialog';
 import { listConnections, mcpServerUrl, revokeConnection, siteUrl, whenText, type McpConnection } from '@/lib/mcp/phone-client';
-import { syncController, useSync } from '@/lib/sync/manager';
+import { planAllows } from '@/lib/plan';
+import { useSync } from '@/lib/sync/manager';
 
 /**
- * "Use with your AI": people ask the AI app they already have (Claude, ChatGPT...) to make a notice, letter or
+ * "Connect an AI" (Plus only; a free account sees just what Plus adds): people ask the AI app they already have (Claude, ChatGPT...) to make a notice, letter or
  * worksheet; the Seznik connector (the MCP server, backend/server/mcp) saves it to their account and it shows up
  * here, ready to print. Steps checked against the apps' help pages on 2026-12-22:
  *   Claude   https://support.claude.com/en/articles/11175166 (Free plan: one custom connector; add on web or desktop)
@@ -84,13 +86,11 @@ function open(url: string) {
 
 export default function UseWithAiScreen() {
   const sync = useSync();
-  const signedIn = sync.configured && sync.mode === 'cloud' && !!sync.user;
-  const plus = sync.user?.plan === 'plus' || sync.user?.plan === 'business';
+  const plus = planAllows(sync.user?.plan, 'connect_ai');
   const lastSyncAt = sync.sync.lastSyncAt;
   const [app, setApp] = useState<AppId>('claude');
   const [made, setMade] = useState<Made[] | null>(null);
   const [conns, setConns] = useState<{ list: McpConnection[] | null; error: string | null }>({ list: null, error: null });
-  const [checking, setChecking] = useState(false);
   const address = mcpServerUrl() ?? '';
 
   const loadConnections = useCallback(async () => {
@@ -103,17 +103,11 @@ export default function UseWithAiScreen() {
   useFocusEffect(
     useCallback(() => {
       void madeByAi().then(setMade, () => setMade([]));
-      if (signedIn) void loadConnections();
+      if (plus) void loadConnections();
       // lastSyncAt is a trigger only: each finished sync may have brought a new document.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [signedIn, loadConnections, lastSyncAt]),
+    }, [plus, loadConnections, lastSyncAt]),
   );
-
-  async function checkPlan() {
-    setChecking(true);
-    await attempt(() => syncController().me());
-    setChecking(false);
-  }
 
   async function remove(c: McpConnection) {
     const yes = await confirm({
@@ -152,13 +146,23 @@ export default function UseWithAiScreen() {
   const openItem = (item: Made) =>
     router.push((item.type === 'bill' ? `/bills/${encodeURIComponent(item.id)}` : `/canvas/editor?id=${encodeURIComponent(item.id)}`) as Href);
 
+  if (!plus) {
+    return (
+      <Screen title="Connect an AI" eyebrow="Seznik Plus" tabBar={false}>
+        <Panel icon="star" title="Part of Seznik Plus" body="With Plus, Claude or ChatGPT can make and print documents through your account.">
+          <PrimaryButton label="See Plus" icon="star" onPress={() => router.replace('/plus' as Href)} />
+        </Panel>
+      </Screen>
+    );
+  }
+
   return (
-    <Screen title="Use with your AI" eyebrow="Seznik" tabBar={false}>
+    <Screen title="Connect an AI" eyebrow="Seznik Plus" tabBar={false}>
       <FadeIn delay={20}>
         <GlassCard tint="green" radius={28} style={styles.hero}>
           <AppIcon name="sparkles" size={30} color={Colors.light.white} />
           <ThemedText type="subheading" style={styles.onGreen}>
-            Ask Claude or ChatGPT to make your notice, letter or worksheet — it appears here, ready to print.
+            Ask Claude or ChatGPT for a notice, letter or worksheet. It appears here, ready to print.
           </ThemedText>
           <ThemedText type="small" style={styles.onGreenSoft}>
             Connect Seznik once in your AI app. No keys, no codes: you just sign in to Seznik and press Allow.
@@ -166,35 +170,11 @@ export default function UseWithAiScreen() {
         </GlassCard>
       </FadeIn>
 
-      {!sync.ready ? (
-        <ActivityIndicator color={Colors.light.primaryInk} />
-      ) : !sync.configured ? (
-        <Panel icon="cloud-offline" title="Not available in this build" body="Cloud is not set up in this version of the app, so AI apps cannot reach your Seznik account." />
-      ) : !signedIn ? (
-        <Panel
-          icon="person-circle"
-          title="Sign in to your Seznik account first"
-          body={
-            sync.mode === 'offline'
-              ? 'You are using Seznik on this phone only. Your AI app reaches Seznik through your account, so sign in (it is free to make one). AI connections then need Seznik Plus, which also syncs your work to the website.'
-              : 'Your AI app reaches Seznik through your account. Sign in (it is free to make one). AI connections then need Seznik Plus, which also syncs your work to the website.'
-          }>
-          <PrimaryButton label="Sign in" icon="log-in" onPress={() => router.push('/auth' as Href)} />
-        </Panel>
-      ) : !plus ? (
-        <Panel icon="star" title="AI connections come with Seznik Plus" body="Your account is on the Free plan. Plus lets your AI app save documents to your account, syncs them here and to the website, and prints from anywhere.">
-          <View style={styles.row}>
-            <PrimaryButton label="See Plus" icon="star" variant="secondary" compact onPress={() => router.push('/plus' as Href)} style={styles.flex} />
-            <PrimaryButton label={checking ? 'Checking…' : 'Check again'} icon="refresh" variant="secondary" compact disabled={checking} onPress={() => void checkPlan()} style={styles.flex} />
-          </View>
-        </Panel>
-      ) : null}
-
       <Section title="Connect your AI app" caption="Pick the app you use.">
         <View style={styles.tabs}>
           {APPS.map((a) => (
             <Pressable key={a.id} accessibilityRole="tab" accessibilityState={{ selected: app === a.id }} onPress={() => setApp(a.id)} style={[styles.tab, app === a.id && styles.tabOn]}>
-              <ThemedText type="smallBold" style={app === a.id ? styles.tabTextOn : undefined}>
+              <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={1.1} style={app === a.id ? styles.tabTextOn : undefined}>
                 {a.label}
               </ThemedText>
             </Pressable>
@@ -215,7 +195,7 @@ export default function UseWithAiScreen() {
         ))}
       </Section>
 
-      <Section title="Made by your AI" caption="Newest first. Open to edit in Canvas, or preview and print.">
+      <Section title="Made for you" caption="Newest first. Open to edit in Canvas, or preview and print.">
         {made === null ? (
           <ActivityIndicator color={Colors.light.primaryInk} />
         ) : made.length === 0 ? (
@@ -258,8 +238,7 @@ export default function UseWithAiScreen() {
         )}
       </Section>
 
-      {signedIn ? (
-        <Section title="Connected AIs" caption="AI apps that can use your Seznik account. Remove one to stop it at once.">
+      <Section title="Connected apps" caption="AI apps that can use your Seznik account. Remove one to stop it at once.">
           {conns.list === null && !conns.error ? (
             <ActivityIndicator color={Colors.light.primaryInk} />
           ) : (
@@ -280,7 +259,7 @@ export default function UseWithAiScreen() {
               {(conns.list ?? []).map((c) => (
                 <GlassCard key={c.id} radius={20} tint="solid" style={styles.conn}>
                   <View style={styles.connIcon}>
-                    <AppIcon name={c.kind === 'key' ? 'key' : 'link'} size={20} color={Colors.light.primaryInk} />
+                    <StoryIcon name={c.kind === 'key' ? 'key' : 'link'} size={34} />
                   </View>
                   <View style={styles.flex}>
                     <ThemedText type="smallBold">{c.name}</ThemedText>
@@ -293,8 +272,7 @@ export default function UseWithAiScreen() {
               ))}
             </>
           )}
-        </Section>
-      ) : null}
+      </Section>
     </Screen>
   );
 }
@@ -341,10 +319,10 @@ function ClaudeSteps({ address }: { address: string }) {
       <Note>Works on Claude’s free plan (one custom connector). Add it once on claude.ai in a browser or the Claude desktop app; the Claude phone app then uses it too.</Note>
       <Step n={1} title="Copy the Seznik address">
         <AddressBox address={address} />
-        <PrimaryButton label="Copy Seznik address" icon="copy" onPress={() => void copy(address, 'Seznik address')} disabled={!address} />
+        <PrimaryButton label="Copy address" icon="copy" onPress={() => void copy(address, 'Seznik address')} disabled={!address} />
       </Step>
       <Step n={2} title="Open Claude’s connector settings">
-        <PrimaryButton label="Open Claude settings" icon="open-outline" variant="secondary" onPress={() => open(LINKS.claudeConnectors)} />
+        <PrimaryButton label="Open settings" icon="open-outline" variant="secondary" onPress={() => open(LINKS.claudeConnectors)} />
         <Note>Sign in to Claude if it asks.</Note>
       </Step>
       <Step n={3} title="Add custom connector → paste → Connect">
@@ -372,10 +350,10 @@ function ChatGptSteps({ address }: { address: string }) {
       </View>
       <Step n={1} title="Copy the Seznik address">
         <AddressBox address={address} />
-        <PrimaryButton label="Copy Seznik address" icon="copy" onPress={() => void copy(address, 'Seznik address')} disabled={!address} />
+        <PrimaryButton label="Copy address" icon="copy" onPress={() => void copy(address, 'Seznik address')} disabled={!address} />
       </Step>
       <Step n={2} title="Open Plugins on chatgpt.com">
-        <PrimaryButton label="Open ChatGPT plugins" icon="open-outline" variant="secondary" onPress={() => open(LINKS.chatgptPlugins)} />
+        <PrimaryButton label="Open plugins" icon="open-outline" variant="secondary" onPress={() => open(LINKS.chatgptPlugins)} />
         <Note>On Business plans only an admin or owner can add it.</Note>
       </Step>
       <Step n={3} title="Add custom MCP server">
@@ -418,7 +396,7 @@ function ComputerSteps({ address }: { address: string }) {
         </ThemedText>
       </View>
       <PrimaryButton label="Copy setup prompt" icon="copy" onPress={() => void copy(prompt, 'Setup prompt')} />
-      <PrimaryButton label="Copy Seznik address" icon="link" variant="secondary" onPress={() => void copy(address, 'Seznik address')} disabled={!address} />
+      <PrimaryButton label="Copy address" icon="link" variant="secondary" onPress={() => void copy(address, 'Seznik address')} disabled={!address} />
       <Pressable accessibilityRole="link" onPress={() => open(`${siteUrl()}/account/ai`)}>
         <ThemedText type="linkPrimary">Setup page on the Seznik website</ThemedText>
       </Pressable>
@@ -464,13 +442,13 @@ const styles = themedStyles(() =>
     section: { gap: 10, marginTop: Spacing.two },
     flex: { flex: 1 },
     row: { flexDirection: 'row', gap: Spacing.two },
-    tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    tab: { paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
-    tabOn: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    tabs: { flexDirection: 'row', gap: 6 },
+    tab: { flexGrow: 1, paddingHorizontal: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    tabOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     tabTextOn: { color: Colors.light.onPrimary },
     card: { padding: Spacing.three, gap: 14 },
     step: { flexDirection: 'row', gap: 12 },
-    stepNum: { width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.light.primaryInk, alignItems: 'center', justifyContent: 'center' },
+    stepNum: { width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.light.primarySolid, alignItems: 'center', justifyContent: 'center' },
     stepNumText: { color: Colors.light.onPrimary },
     stepBody: { flex: 1, gap: 8 },
     address: { flexDirection: 'row', padding: 12, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.background },
@@ -481,6 +459,6 @@ const styles = themedStyles(() =>
     madeHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     thumb: { width: 48, height: 60, alignItems: 'center', justifyContent: 'center' },
     conn: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
-    connIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.background },
+    connIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', },
   }),
 );

@@ -104,4 +104,4 @@
 .cz-return[data-kind='unverified'] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--peach-soft); }
 .cz-return[data-kind='unverified'] svg { color: var(--danger); }
 .cz-trust { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--border-strong); border-radius: 12px; font-size: 13px; cursor: pointer; }
-.cz-trust input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--green-deep); }
+.cz-trust input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--green-ink); }

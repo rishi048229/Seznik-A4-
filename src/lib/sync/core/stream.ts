@@ -22,6 +22,8 @@ export type StreamDeps = {
   onChanged: () => void;
   /** A print job was created or changed on another device (no pull needed). */
   onPrintJob?: (hint: { id: string; status?: string; deviceId?: string }) => void;
+  /** Another device of this account came, went, or changed its printer. */
+  onDevices?: () => void;
   /** The socket is open and authenticated (true) or is not (false). */
   onLive: (live: boolean) => void;
   schedule?: Scheduler;
@@ -170,6 +172,8 @@ export class StreamClient {
       } else if (message.t === 'changed') {
         if (typeof message.deviceId === 'string' && message.deviceId === this.deps.deviceId()) return;
         this.nudge();
+      } else if (message.t === 'devices') {
+        this.deps.onDevices?.();
       } else if (message.t === 'print-job') {
         if (typeof message.deviceId === 'string' && message.deviceId === this.deps.deviceId()) return;
         if (typeof message.id === 'string' && message.id.length <= 64) {

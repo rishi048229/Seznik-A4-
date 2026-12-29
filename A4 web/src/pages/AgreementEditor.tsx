@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Sparkles } from '~/components/icons/glyph';
 import { useParams } from 'react-router';
 
 import { confirm } from '~/lib/dialog';

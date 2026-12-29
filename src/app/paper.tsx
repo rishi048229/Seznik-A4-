@@ -125,7 +125,7 @@ export default function PaperScreen() {
       tabBar={false}
       backdrop="quiet"
       footer={<FormActionBar summary={{ label: 'A4, true to size', value: `${opts.pages} page${opts.pages === 1 ? '' : 's'}` }} primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chips}>
         {PAPER_SECTIONS.map((item) => (
           <Chip key={item.id} label={item.title} selected={item.id === section} onPress={() => setSection(item.id)} />
         ))}

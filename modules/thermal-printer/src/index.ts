@@ -64,8 +64,9 @@ export type NativePrintOptions = {
   feedDots: number;
   /** Previews only: lay the page out as printFile does, never longer than A4. */
   fitPage?: boolean;
-  /** Separate A4 sheets: every page stays on its own sheet. */
+  /** Sheet or black mark paper: every page stays on its own sheet. */
   sheets?: boolean;
+  sheetMm?: number;
   /** Page length on a roll: 'a4', 'fit' (ends after the last line) or 'custom' (rollMm). */
   rollLength?: string;
   rollMm?: number;
@@ -131,7 +132,7 @@ type NativeThermalPrinter = {
   /** Missing in builds before this was added. */
   cancelPrint?(): boolean;
   /** Missing in builds before this was added. */
-  learnSheets?(): Promise<void>;
+  learnSheets?(blackMark: boolean): Promise<string | null>;
   getDocumentInfo(uri: string, page: number): Promise<DocumentInfo>;
   renderPreview(uri: string, page: number, options: NativePrintOptions): Promise<PreviewImage>;
   printFile(uri: string, options: NativePrintOptions): Promise<void>;
@@ -227,11 +228,11 @@ export const thermalPrinter = {
   cancelPrint() {
     return native?.cancelPrint?.() ?? false;
   },
-  /** Lets the printer find where its A4 sheets start and end. It may feed a sheet or two. */
-  async learnSheets() {
+  /** Moves the paper to its next gap or black mark. "found" when the printer confirmed it, "unsure" when it said nothing. */
+  async learnSheets(blackMark = false) {
     const module = requireNative();
     if (!module.learnSheets) throw new Error('Update the app to use this.');
-    return module.learnSheets();
+    return module.learnSheets(blackMark);
   },
   async getDocumentInfo(uri: string, page = 0) {
     return requireNative().getDocumentInfo(uri, page);

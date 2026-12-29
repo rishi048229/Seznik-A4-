@@ -21,7 +21,7 @@ import {
 
 const KINDS: { kind: DocBlockKind; label: string; icon: AppIconName }[] = [
   { kind: 'paragraph', label: 'Text', icon: 'text' },
-  { kind: 'heading', label: 'Heading', icon: 'reorder-two' },
+  { kind: 'heading', label: 'Heading', icon: 'heading' },
   { kind: 'list', label: 'List', icon: 'list' },
   { kind: 'table', label: 'Table', icon: 'grid' },
   { kind: 'field', label: 'Field', icon: 'pricetag' },

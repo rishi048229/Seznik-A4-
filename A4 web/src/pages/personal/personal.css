@@ -41,26 +41,33 @@
   background: rgba(0, 0, 0, 0.62); color: #fff; display: grid; place-items: center; cursor: pointer;
 }
 .ps-thumbs-item .ps-remove:hover { background: var(--danger); }
+.ps-thumbs-item .ps-edit { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 5px; height: 30px; border: 0; border-radius: 9px; background: var(--green-solid); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ps-thumbs-add {
   aspect-ratio: 1; border-radius: 12px; border: 1.5px dashed var(--border-strong); background: var(--surface-2);
   display: grid; place-items: center; align-content: center; gap: 2px; color: var(--primary-text); font-size: 12.5px; font-weight: 600; cursor: pointer;
 }
 .ps-thumbs-add:hover { border-color: var(--green); background: var(--mint); }
 
-/* ID photo crop frame. */
-.ps-crop-wrap { display: grid; justify-items: center; gap: 10px; }
+/*
+ * ID photo crop. The frame, the zoom slider and the buttons are one column with the same left and right edges.
+ * The frame's line is drawn on top of the photo (inset), so the photo always reaches the frame's edge.
+ */
+.ps-crop-wrap { display: grid; gap: 14px; width: min(100%, var(--crop-w)); margin-inline: auto; }
 .ps-crop {
-  position: relative; overflow: hidden; border-radius: 4px; background: #fff; border: 1px solid var(--border-strong);
+  position: relative; overflow: hidden; width: 100%; border-radius: 12px; background: var(--surface-2);
   cursor: grab; touch-action: none; user-select: none;
 }
 .ps-crop:active { cursor: grabbing; }
-.ps-crop img { position: absolute; max-width: none; pointer-events: none; -webkit-user-drag: none; }
-.ps-face {
-  position: absolute; left: 21%; width: 58%; top: 10%; height: 70%; border-radius: 50%; pointer-events: none;
-  border: 2px dashed rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
-}
-.ps-range { width: 100%; accent-color: var(--green); }
-.ps-zoom { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--text-2); }
+.ps-crop img { position: absolute; max-width: none; max-height: none; pointer-events: none; -webkit-user-drag: none; }
+.ps-crop::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); pointer-events: none; }
+/* The face guide: a clear oval in the middle, the rest a little darker, a white line with a dark one around it. */
+.ps-face { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ps-range { flex: 1; min-width: 0; width: 100%; margin: 0; accent-color: var(--green); }
+.ps-zoom { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 10px; }
+.ps-zoom button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.ps-zoom button:disabled { opacity: 0.45; }
+.ps-crop-wrap .ps-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ps-crop-wrap .ps-actions > * { min-width: 0; width: 100%; padding-inline: 8px; white-space: nowrap; }
 
 /* ID card side preview. */
 .ps-card-side {

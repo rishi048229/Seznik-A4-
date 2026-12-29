@@ -1,35 +1,48 @@
-import { useState } from 'react';
-import { X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { X } from '~/components/icons/glyph';
 
 import { colouringPageHtml } from '@/lib/printables/kids';
-import { EditorPage, Group, PhotoInput, TextField, useStoredState, useToast } from '~/components/ui';
+import { makeStencilMask } from '@/lib/tattoos/stencil-core';
+import { EditorPage, Group, PhotoInput, Segmented, TextField, useStoredState, useToast } from '~/components/ui';
 import { fileToDataUri } from '~/lib/print';
+import { canvasPixels, loadImage, maskToCanvas, toCanvas } from '~/lib/stencil';
 
 import './kids.css';
 
-/**
- * The phone draws the outlines on the device (a native stencil module). The web has no such step,
- * so this places the picked picture as it is: line art, cartoon outlines or a printed colouring sheet work best.
- */
+type Look = 'outline' | 'lines' | 'asis';
+
+/** A photo becomes outlines to colour in (the stencil maker's shared line drawing); ready line art can print as it is. */
 export function Colouring() {
   const [image, setImage] = useState<string | null>(null);
+  const [pixels, setPixels] = useState<ReturnType<typeof canvasPixels> | null>(null);
+  const [look, setLook] = useState<Look>('outline');
+  const [detail, setDetail] = useState(3);
+  const [thickness, setThickness] = useState(3);
   const [title, setTitle] = useStoredState('kids.colouring.title', '');
   const [toast, setToast] = useToast();
 
   async function pick(file: File) {
     try {
-      setImage(await fileToDataUri(file));
+      const uri = await fileToDataUri(file);
+      const picture = await loadImage(uri);
+      setPixels(canvasPixels(toCanvas(picture, 1500, '#fff')));
+      setImage(uri);
     } catch {
       setToast('Could not read that picture. Try another one.');
     }
   }
 
+  const page = useMemo(() => {
+    if (!pixels || look === 'asis') return image;
+    return maskToCanvas(makeStencilMask(pixels, { mode: look, detail, thickness, clean: true, threshold: 50, invert: false })).toDataURL('image/png');
+  }, [image, pixels, look, detail, thickness]);
+
   return (
     <EditorPage
       title="Colouring page"
-      caption="Put a line drawing or cartoon outline on a full A4 page, with a big title and name and date lines."
+      caption="Turn a photo into outlines to colour in, on a full A4 page with a big title and name and date lines."
       back="/kids"
-      html={colouringPageHtml(image ?? '', title)}
+      html={colouringPageHtml(page ?? '', title)}
       fileName={title.trim() || 'Colouring page'}
       kind="template"
       canPrint={Boolean(image)}
@@ -48,10 +61,26 @@ export function Colouring() {
         ) : (
           <PhotoInput label="Add a picture" onPick={([file]) => void pick(file)} />
         )}
-        <p className="caption">
-          Black outlines on white print best. The picture prints as it is, so a colour photo comes out in black and grey. To turn a photo into
-          outlines, use the A4 app on your phone.
-        </p>
+        <p className="caption">Clear photos with one big subject and a plain background work best.</p>
+      </Group>
+      <Group title="Lines">
+        <Segmented<Look>
+          value={look}
+          onChange={setLook}
+          options={[
+            { value: 'outline', label: 'Outlines' },
+            { value: 'lines', label: 'Fine lines' },
+            { value: 'asis', label: 'As it is' },
+          ]}
+        />
+        {look === 'asis' ? (
+          <p className="caption">For pictures that are already black outlines on white.</p>
+        ) : (
+          <>
+            <Segmented<number> label="Detail" value={detail} onChange={setDetail} options={[1, 2, 3, 4, 5]} />
+            <Segmented<number> label="Line thickness" value={thickness} onChange={setThickness} options={[1, 2, 3, 4, 5]} />
+          </>
+        )}
       </Group>
       <Group title="Title">
         <TextField label="Title" hint="optional" value={title} onChange={setTitle} placeholder="My pet Bruno" />

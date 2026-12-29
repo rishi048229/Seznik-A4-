@@ -17,12 +17,12 @@ import { Segmented, StepSlider, Stepper, Swatches, ToolButton, Text, TextInput }
 type Patch = (patch: Partial<El>, key?: string) => void;
 
 /** A number box that commits when editing ends, so typing "12.5" does not jump around. */
-function NumberField({ label, value, onCommit, suffix }: { label: string; value: number; onCommit: (v: number) => void; suffix: string }) {
+function NumberField({ label, value, onCommit, suffix, anywhere = false }: { anywhere?: boolean; label: string; value: number; onCommit: (v: number) => void; suffix: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft !== null) {
       const v = Number(draft.replace(',', '.'));
-      if (Number.isFinite(v) && v > 0) onCommit(v);
+      if (draft.trim() && Number.isFinite(v) && (anywhere || v > 0)) onCommit(v);
     }
     setDraft(null);
   };
@@ -34,7 +34,7 @@ function NumberField({ label, value, onCommit, suffix }: { label: string; value:
         onChangeText={setDraft}
         onEndEditing={commit}
         onSubmitEditing={commit}
-        keyboardType="decimal-pad"
+        keyboardType={anywhere ? 'numbers-and-punctuation' : 'decimal-pad'}
         selectTextOnFocus
         accessibilityLabel={`${label} in ${suffix}`}
         style={styles.fieldInput}
@@ -69,8 +69,8 @@ export function SvgSizePanel({ el, patch }: { el: SvgEl; patch: Patch }) {
         <NumberField label="H" value={toUnit(el.h, unit)} suffix={unit} onCommit={(v) => set('h', v)} />
       </View>
       <View style={styles.inline}>
-        <NumberField label="X" value={toUnit(el.x, unit)} suffix={unit} onCommit={(v) => patch({ x: fromUnit(v, unit) })} />
-        <NumberField label="Y" value={toUnit(el.y, unit)} suffix={unit} onCommit={(v) => patch({ y: fromUnit(v, unit) })} />
+        <NumberField anywhere label="X" value={toUnit(el.x, unit)} suffix={unit} onCommit={(v) => patch({ x: fromUnit(v, unit) })} />
+        <NumberField anywhere label="Y" value={toUnit(el.y, unit)} suffix={unit} onCommit={(v) => patch({ y: fromUnit(v, unit) })} />
       </View>
       <View style={styles.inline}>
         <ToolButton icon="arrow-undo" label="Turn left" onPress={() => turn(-90)} />
@@ -201,7 +201,7 @@ const styles = themedStyles(() =>
     fieldInput: { minWidth: 58, paddingVertical: 6, fontFamily: BrandFonts.semibold, fontSize: 15, color: Colors.light.text },
     fieldSuffix: { fontFamily: BrandFonts.medium, fontSize: 12, color: Colors.light.muted },
     lock: { paddingHorizontal: 12, minHeight: 36, borderRadius: Radius.pill, borderWidth: 1, borderColor: Colors.light.borderStrong, justifyContent: 'center' },
-    lockOn: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    lockOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     lockText: { fontFamily: BrandFonts.medium, fontSize: 12, color: Colors.light.text },
     lockTextOn: { color: Colors.light.onPrimary },
     colorRow: { gap: 8, paddingVertical: 2 },

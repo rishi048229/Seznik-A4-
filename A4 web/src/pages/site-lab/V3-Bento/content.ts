@@ -22,7 +22,7 @@ export const COUNTS = {
 };
 
 export const APP_HREF = ANDROID_APP_URL || '/download';
-export const PRINTER_PRODUCTS = STORE_PRODUCTS.filter((item) => item.category === 'printers');
+export const PRINTER_PRODUCTS = STORE_PRODUCTS.filter((item) => item.category === 'a4' && item.id.startsWith('a4-') && !/rolls|sheets/.test(item.id));
 
 export type DocKind = 'invoice' | 'resume' | 'agreement' | 'labels' | 'worksheet' | 'poster' | 'biodata' | 'photos' | 'tags' | 'canvas' | 'pdf' | 'ruled';
 

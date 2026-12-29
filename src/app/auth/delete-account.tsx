@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
@@ -37,7 +36,6 @@ export default function DeleteAccountScreen() {
     void run(async () => {
       await controller.signOut({ deleteCloud: sent ? { code } : { password } });
       toast({ message: 'Your account was deleted', tone: 'success' });
-      router.back();
     });
 
   return (

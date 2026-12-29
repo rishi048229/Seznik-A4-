@@ -4,7 +4,7 @@
  * are turned a quarter on the sheet when that lets them print larger.
  *
  * - center: one copy, never larger than real size; a full-size page shrinks to fit inside the margins.
- * - actual: one copy at exactly real size, centred; whatever falls past the sheet is cut.
+ * - actual: one copy at exactly real size, centred (landscape is turned); whatever falls past the sheet is cut.
  * - repeat: as many copies as fit at real size (labels, cards).
  * - copies: the sheet is split into `copies` equal parts (2 = halves, 4 = quarters), one copy each.
  * - fit: one copy, as big as the sheet allows.
@@ -46,9 +46,10 @@ export function layoutOnSheet(pw: number, ph: number, options: LayoutOptions): S
   const ors = orientations(pw, ph, turn);
 
   if (mode === 'actual') {
-    const cw = pw;
-    const ch = ph;
-    return { cells: [{ x: (box.width - cw) / 2, y: (box.height - ch) / 2, w: cw, h: ch, scale: 1, turned: false }], scale: 1, turned: false, cols: 1, rows: 1 };
+    // A landscape page is wider than the sheet: turn it a quarter when less of it is cut that way.
+    const cut = (o: (typeof ors)[number]) => Math.max(0, o.w - box.width) + Math.max(0, o.h - box.height);
+    const o = ors.reduce((a, b) => (cut(b) < cut(a) - 0.01 ? b : a));
+    return { cells: [{ x: (box.width - o.w) / 2, y: (box.height - o.h) / 2, w: o.w, h: o.h, scale: 1, turned: o.turned }], scale: 1, turned: o.turned, cols: 1, rows: 1 };
   }
 
   if (mode === 'copies') {

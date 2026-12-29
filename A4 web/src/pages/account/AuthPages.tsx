@@ -57,7 +57,7 @@ export function SignIn() {
   const nextParam = params.get('next');
   useEffect(() => rememberNext(nextParam), [nextParam]);
 
-  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/account'} replace />;
+  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/studio'} replace />;
 
   const submit = () =>
     void action.run(async () => {
@@ -66,7 +66,7 @@ export function SignIn() {
     });
 
   return (
-    <AuthCard title="Sign in" caption="Sync your documents and designs between this website and your phone." back="/account" busy={action.busy} error={action.error} done={done}>
+    <AuthCard title="Sign in" caption={safeNext(nextParam)?.startsWith('/connect/') ? 'Sign in to continue.' : 'The Studio needs a free Seznik account. The one from the phone app works here too.'} back="/" busy={action.busy} error={action.error} done={done}>
       <form
         className="as-form"
         noValidate
@@ -107,9 +107,6 @@ export function SignIn() {
       <SceneFoot>
         New here? <Link to="/auth/sign-up">Create an account</Link>
       </SceneFoot>
-      <SceneFoot>
-        <Link to="/studio">Keep using this browser only</Link>
-      </SceneFoot>
     </AuthCard>
   );
 }
@@ -129,7 +126,7 @@ export function SignUp() {
   const mismatch = again !== '' && again !== password;
   const problem = password ? passwordProblem(password) : null;
   return (
-    <AuthCard title="Create account" caption="One account for the website and the phone app." back="/auth" busy={action.busy} error={action.error} done={done} doneTitle="Code sent" doneSub="Check your email for a 6-digit code.">
+    <AuthCard title="Create account" caption="Free. One account for the website and the phone app." back="/auth" busy={action.busy} error={action.error} done={done} doneTitle="Code sent" doneSub="Check your email for a 6-digit code.">
       <form
         className="as-form"
         noValidate
@@ -392,7 +389,7 @@ export function Upload() {
   return (
     <AuthCard title="Upload what is on this browser?" caption="This browser already has saved documents, designs and settings." back="/account" busy={action.busy} error={action.error}>
       <SceneNote>
-        {count === null ? 'Counting…' : `${count} item${count === 1 ? '' : 's'} found.`} Uploading puts them in your account so they show up on your phone and any other browser. Nothing on this browser is removed.
+        {count === null ? 'Counting…' : `${count} item${count === 1 ? '' : 's'} found.`} Uploading puts them in your account so they show up on your phone and any other browser. Nothing in this browser is removed.
       </SceneNote>
       <ErrorText message={action.error} />
       <SceneButton

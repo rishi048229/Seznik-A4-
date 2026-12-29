@@ -10,7 +10,7 @@ import { loadPrintSettings } from '@/lib/printer/settings';
 import { ApiError, copyBatches, offerJob, printJobPlan, type PrintJob as RemoteJob, type PrintJobHint, type PrintJobStatus } from '@/lib/sync/core';
 import { syncController } from '@/lib/sync/manager';
 import * as Print from 'expo-print';
-import { thermalPrinter } from 'thermal-printer';
+import { addConnectionListener, thermalPrinter } from 'thermal-printer';
 
 import { designToHtml } from '@/lib/canvas/export';
 import { DEFAULT_EXPORT, imageUris } from '@/lib/canvas/html';
@@ -71,14 +71,28 @@ export function useRemotePrintInbox(): InboxState {
   );
 }
 
+/** The account's other devices see which printer is connected here, and can send pages to it. */
+function tellPrinter() {
+  const connected = thermalPrinter.getConnectedPrinter();
+  void syncController().reportPrinter(connected ? { name: connected.name || 'Printer', state: state.active ? 'printing' : 'ready' } : null, state.autoPrint);
+}
+
 /** Starts listening. Called once from the root layout; safe to call again. */
 export function startRemotePrintInbox() {
   if (started) return;
   started = true;
   const controller = syncController();
   AsyncStorage.getItem(AUTO_KEY)
-    .then((v) => set({ autoPrint: v === '1' }))
+    .then((v) => {
+      set({ autoPrint: v === '1' });
+      tellPrinter();
+    })
     .catch(() => undefined);
+  addConnectionListener(() => {
+    tellPrinter();
+    // Waiting jobs print by themselves the moment the printer is back.
+    void refresh();
+  });
   controller.onPrintJob((hint: PrintJobHint) => {
     // A job finished elsewhere (another phone took it, or the sender cancelled it): drop it from the list now.
     if (hint.id && hint.status && hint.status !== 'queued') set({ jobs: state.jobs.filter((j) => j.id !== hint.id || j.claimedBy === controller.deviceId()) });
@@ -88,7 +102,10 @@ export function startRemotePrintInbox() {
     const available = controller.canPrintRemotely();
     if (available !== state.available) {
       set({ available, jobs: available ? state.jobs : [] });
-      if (available) void refresh();
+      if (available) {
+        tellPrinter();
+        void refresh();
+      }
     }
   });
   AppState.addEventListener('change', (s) => {
@@ -147,6 +164,7 @@ async function flushReports(): Promise<void> {
 
 export async function setAutoPrint(on: boolean) {
   set({ autoPrint: on });
+  tellPrinter();
   await AsyncStorage.setItem(AUTO_KEY, on ? '1' : '0').catch(() => undefined);
   if (on) maybeAutoPrint();
 }
@@ -175,6 +193,7 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
   // A job this app cannot print is still taken and reported as failed (with the reason), printer or not.
   if (plan.kind !== 'unsupported' && !thermalPrinter.isConnected()) throw new Error('Connect your printer first. Open Connect and tap it.');
   set({ active: { id: job.id, step: plan.kind === 'pdf' ? 'downloading' : 'preparing' } });
+  tellPrinter();
   let claimed = false;
   let seenAt = job.updatedAt;
   try {
@@ -220,6 +239,7 @@ export async function printRemoteJob(job: RemoteJob): Promise<void> {
     throw error instanceof Error ? error : new Error(message);
   } finally {
     set({ active: null, jobs: state.jobs.filter((j) => j.id !== job.id) });
+    tellPrinter();
     void refresh();
   }
 }

@@ -1,4 +1,4 @@
-import { Brush, Camera, FileImage, PenTool, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, Search, Shapes, Smile, Sparkles, Trash2, Type, QrCode, File as PageIcon } from 'lucide-react';
+import { Morph, Brush, Camera, FileImage, PenTool, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, Search, Shapes, Smile, Sparkles, Trash2, Type, QrCode, File as PageIcon } from '~/components/icons/glyph';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { getTattooCatalog, matchesQuery } from '@/constants/tattoos/catalog';
@@ -423,7 +423,7 @@ function LayersPanel({ page, selectedId, onSelect, onToggleLock, onDelete }: Pro
             <span className="cv-layer-name">{summary(el)}</span>
           </button>
           <IconBtn label={el.locked ? 'Unlock' : 'Lock'} onClick={() => onToggleLock(el.id)} active={!!el.locked}>
-            {el.locked ? <Lock size={16} /> : <LockOpen size={16} />}
+            <Morph when={el.locked} on={Lock} off={LockOpen} size={16} />
           </IconBtn>
           <IconBtn label="Delete" danger onClick={() => onDelete(el.id)}>
             <Trash2 size={16} />

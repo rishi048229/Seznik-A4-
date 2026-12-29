@@ -11,6 +11,8 @@ import { checkPassword } from '../passwords';
 import { DEVICE_ID, istParts, normalizeEmail, normalizeIndianMobile, normalizePhone, sha256, sha256hex } from '../util';
 import { parse } from '../validate';
 
+const SHOWN_ACTIVITY = ['login', 'login_google', 'login_phone', 'google_linked', 'password_changed', 'password_reset', 'device_revoked', 'others_signed_out', 'logout_all', 'email_verified'];
+
 const email = z.string().trim().min(3).max(254).email().transform(normalizeEmail);
 const password = z.string().min(1).max(128);
 const code = z.string().regex(/^\d{6}$/);
@@ -491,12 +493,43 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   app.get('/v1/auth/devices', async (req) => {
     const user = await ctx.authenticate(req);
     const r = await ctx.db.tx(
-      (q) => q.query(`select device_id, platform, name, created_at, last_seen_at from devices where user_id = $1 order by last_seen_at desc limit 50`, [user.id]),
+      (q) => q.query(`select device_id, platform, name, created_at, last_seen_at, printer_name, printer_state, auto_print from devices where user_id = $1 order by last_seen_at desc limit 50`, [user.id]),
       { userId: user.id },
     );
+    const online = ctx.streams.deviceIds(user.id);
     return {
-      devices: r.rows.map((d: any) => ({ deviceId: d.device_id, platform: d.platform, name: d.name, createdAt: new Date(d.created_at).getTime(), lastSeenAt: new Date(d.last_seen_at).getTime() })),
+      devices: r.rows.map((d: any) => ({ online: online.has(d.device_id), printer: d.printer_name ? { name: d.printer_name, state: d.printer_state ?? 'ready' } : null, auto: d.auto_print, deviceId: d.device_id, platform: d.platform, name: d.name, createdAt: new Date(d.created_at).getTime(), lastSeenAt: new Date(d.last_seen_at).getTime() })),
     };
+  });
+
+  /** Signs every other device out at once (their access ends now, not when their token runs out) and gives this one a new session. */
+  app.post('/v1/auth/devices/sign-out-others', async (req) => {
+    const user = await ctx.authenticate(req);
+    const b = parse(strict({ ...device }), req.body);
+    await ctx.limiter.enforce(`others:u:${user.id}`, 10, 900);
+    const session = await ctx.db.tx(
+      async (q) => {
+        await q.query('update users set token_version = token_version + 1 where id = $1', [user.id]);
+        await revokeAll(q, user.id);
+        await q.query('delete from devices where user_id = $1 and device_id <> $2', [user.id, b.deviceId]);
+        await ctx.audit(q, user.id, 'others_signed_out', req);
+        return startSession(q, (await findUser(q, 'id', user.id))!, b);
+      },
+      { privileged: true },
+    );
+    ctx.endSessions(user.id);
+    return session;
+  });
+
+  /** What happened to this account lately, for its owner: sign-ins, password changes, devices signed out. */
+  app.get('/v1/auth/activity', async (req) => {
+    const user = await ctx.authenticate(req);
+    ctx.memLimit(`activity:${user.id}`, 60, 60_000);
+    const r = await ctx.db.tx(
+      (q) => q.query<{ action: string; user_agent: string | null; created_at: Date }>('select action, user_agent, created_at from audit_log where user_id = $1 and action = any($2) order by created_at desc limit 20', [user.id, SHOWN_ACTIVITY]),
+      { privileged: true },
+    );
+    return { activity: r.rows.map((a) => ({ action: a.action, userAgent: a.user_agent, at: new Date(a.created_at).getTime() })) };
   });
 
   app.delete('/v1/auth/devices/:deviceId', async (req, reply) => {
@@ -511,6 +544,7 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       { userId: user.id },
     );
     ctx.streams.closeDevice(user.id, deviceId);
+    ctx.streams.tell(user.id, deviceId);
     return reply.status(204).send();
   });
 }

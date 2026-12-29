@@ -272,15 +272,22 @@ function subdivide(points: Pt[], count: number): Pt[] {
   return pts;
 }
 
+/** Points at equal distances along a closed curve, so dots never bunch up at its corners. */
+function evenDots(curve: Pt[], count: number): Pt[] {
+  const at = [0];
+  for (let i = 1; i < curve.length; i += 1) at.push(at[i - 1] + Math.hypot(curve[i][0] - curve[i - 1][0], curve[i][1] - curve[i - 1][1]));
+  const total = at[at.length - 1];
+  return Array.from({ length: count }, (_, k) => curve[Math.max(0, at.findIndex((d) => d >= (k * total) / count))]);
+}
+
 function shapePoints(shape: string, count: number): Pt[] {
   if (shape === 'star') return subdivide(starPoints(50, 54, 48, 0.42, 5).map(([x, y]) => [x, y] as Pt), count);
   if (shape === 'heart') {
-    const out: Pt[] = [];
-    for (let i = 0; i < count; i += 1) {
-      const t = (i / count) * Math.PI * 2;
-      out.push([50 + 3 * 16 * Math.pow(Math.sin(t), 3) * 0.95, 46 - 3 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.95]);
-    }
-    return out;
+    const curve = Array.from({ length: 721 }, (_, i): Pt => {
+      const t = (i / 720) * Math.PI * 2;
+      return [50 + 3 * 16 * Math.pow(Math.sin(t), 3) * 0.95, 46 - 3 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.95];
+    });
+    return evenDots(curve, count);
   }
   return subdivide(SHAPES[shape] ?? SHAPES.house, count);
 }

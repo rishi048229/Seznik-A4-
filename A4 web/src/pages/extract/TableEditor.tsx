@@ -1,4 +1,4 @@
-import { Minus, Plus, X } from 'lucide-react';
+import { Minus, Plus, X } from '~/components/icons/glyph';
 
 import { addColumn, addRow, normalizeRows, removeColumn, removeRow, setCell } from '@/lib/ocr';
 

@@ -7,8 +7,9 @@ import { Children, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { type AppIconName } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { BrandFonts, Colors, InkOnLight, themedStyles } from '@/constants/theme';
 
 /** Pastel tile colours, the same set Home's Top tools use. Always light, with dark ink, in both schemes. */
@@ -36,8 +37,8 @@ type TileProps = {
 export function TintedToolTile({ label, hint, icon, tint, onPress, accessibilityLabel, style }: TileProps) {
   return (
     <AnimatedPressable accessibilityLabel={accessibilityLabel ?? (hint ? `${label}. ${hint}` : label)} onPress={onPress} style={[styles.tile, style]}>
-      <View style={[styles.icon, { backgroundColor: tint }]}>
-        <AppIcon name={icon} size={22} color={InkOnLight} />
+      <View style={styles.icon}>
+        <StoryIcon name={icon} size={42} align="start" />
       </View>
       <ThemedText style={styles.label} numberOfLines={2}>
         {label}
@@ -99,7 +100,6 @@ const styles = themedStyles(() =>
     icon: {
       width: 42,
       height: 42,
-      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 7,

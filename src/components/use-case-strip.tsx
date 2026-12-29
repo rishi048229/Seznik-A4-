@@ -6,6 +6,7 @@ import { AppIcon } from '@/components/app-icon';
 import { FadeIn } from '@/components/fade-in';
 import { GlassCard } from '@/components/glass-card';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { USE_CASE_TINTS, USE_CASES } from '@/constants/use-cases';
 
@@ -50,8 +51,8 @@ export function UseCaseStrip({ title = 'What people print', delay = 0, style }: 
                 onPress={() => router.push(`/use-cases?focus=${item.id}` as Href)}
                 style={styles.cardPress}>
                 <GlassCard radius={22} style={styles.card}>
-                  <View style={[styles.icon, { backgroundColor: tint.wash, borderColor: tint.border }]}>
-                    <AppIcon name={item.icon} size={24} color={tint.ink} accent={tint.ink} />
+                  <View style={styles.icon}>
+                    <StoryIcon name={item.icon} size={42} align="start" />
                   </View>
                   <View style={styles.copy}>
                     <ThemedText type="caption" themeColor="primaryDark" numberOfLines={1}>
@@ -111,10 +112,8 @@ const styles = themedStyles(() =>
     minHeight: 150,
   },
   icon: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    borderWidth: 1,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },

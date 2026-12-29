@@ -1,10 +1,12 @@
 import { Navigate, type RouteObject } from 'react-router';
 
 import { page } from '~/lazy';
+import { FEATURES } from '~/lib/features';
 
 /**
  * Studio routes: the app's tabs (Home, Tattoos, Jobs, Me), the + menu and one route per tool.
  * Paths follow the phone app's screens (src/app). Each page loads as its own chunk.
+ * All of them need an account (AccountGate in Layout.tsx) except /auth/* and "page not found" (`handle.open`).
  * `/use-cases` is the website's page, so the app's use-case browser lives at `/studio/use-cases`.
  */
 
@@ -61,7 +63,6 @@ const Colouring = page(() => import('~/pages/kids/Colouring'), 'Colouring');
 const Paper = page(() => import('~/pages/kids/Paper'), 'Paper');
 const Store = page(() => import('~/pages/store/Store'), 'Store');
 const Product = page(() => import('~/pages/store/Product'), 'Product');
-const Cart = page(() => import('~/pages/store/Cart'), 'Cart');
 const CanvasHub = page(() => import('~/pages/canvas/CanvasHub'), 'CanvasHub');
 const CanvasEditor = page(() => import('~/pages/canvas/CanvasEditor'), 'CanvasEditor');
 const SignIn = page(() => import('~/pages/account/AuthPages'), 'SignIn');
@@ -72,12 +73,14 @@ const Forgot = page(() => import('~/pages/account/AuthPages'), 'Forgot');
 const Upload = page(() => import('~/pages/account/AuthPages'), 'Upload');
 const GoogleReturn = page(() => import('~/pages/account/AuthPages'), 'GoogleReturn');
 const Account = page(() => import('~/pages/account/Account'), 'Account');
+const PlusPage = page(() => import('~/pages/account/PlusPage'), 'PlusPage');
 const ConnectedAis = page(() => import('~/pages/account/ConnectedAis'), 'ConnectedAis');
-const Assistant = page(() => import('~/pages/assistant/Assistant'), 'Assistant');
+const Assistant = FEATURES.assistant ? page(() => import('~/pages/assistant/Assistant'), 'Assistant') : null;
 // PDF & Convert: converters, page tools and the PDF editor (signed in; daily limits)
 const PdfHub = page(() => import('~/pages/pdf/PdfHub'), 'PdfHub');
 const PdfEditor = page(() => import('~/pages/pdf/PdfEditor'), 'PdfEditor');
 const PdfTool = page(() => import('~/pages/pdf/PdfTool'), 'PdfTool');
+const CloudFiles = page(() => import('~/pages/files/CloudFiles'), 'CloudFiles');
 const NotFound = page(() => import('~/pages/NotFound'), 'NotFound');
 
 export const studioRoutes: RouteObject[] = [
@@ -88,11 +91,13 @@ export const studioRoutes: RouteObject[] = [
   { path: '/profile', element: <Profile /> },
   { path: '/me', element: <Navigate to="/profile" replace /> },
 
-  // Account and cloud sync (optional; the site works without it)
+  // Account, and cloud sync for Plus
   { path: '/account', element: <Account /> },
+  { path: '/account/plus', element: <PlusPage /> },
   { path: '/account/ai', element: <ConnectedAis /> },
-  // Seznik Assistant: AI chat on the user's own Claude / Gemini / ChatGPT key (signed in, Plus)
-  { path: '/assistant', element: <Assistant /> },
+  // Seznik Assistant: off in this version (lib/features.ts); old links go to the Studio
+  { path: '/assistant', element: Assistant ? <Assistant /> : <Navigate to="/studio" replace /> },
+  { path: '/assistant/*', element: <Navigate to={FEATURES.assistant ? '/assistant' : '/studio'} replace /> },
   { path: '/auth', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/auth/verify', element: <Verify /> },
@@ -153,11 +158,12 @@ export const studioRoutes: RouteObject[] = [
   { path: '/paper', element: <Paper /> },
   { path: '/store', element: <Store /> },
   { path: '/store/:id', element: <Product /> },
-  { path: '/cart', element: <Cart /> },
+  { path: '/cart', element: <Navigate to="/store" replace /> },
   { path: '/canvas', element: <CanvasHub /> },
   { path: '/canvas/:id', element: <CanvasEditor /> },
+  { path: '/files', element: <CloudFiles /> },
   { path: '/pdf', element: <PdfHub /> },
   { path: '/pdf/edit', element: <PdfEditor /> },
   { path: '/pdf/:tool', element: <PdfTool /> },
-  { path: '*', element: <NotFound /> },
+  { path: '*', element: <NotFound />, handle: { open: true } },
 ];

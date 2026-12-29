@@ -1,4 +1,4 @@
-import { ArrowUpRight, Info } from 'lucide-react';
+import { ArrowUpRight, Info } from '~/components/icons/glyph';
 import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';

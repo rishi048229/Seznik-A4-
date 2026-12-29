@@ -1,6 +1,7 @@
 import type { Ctx, AuthUser } from './context';
 import type { Queryable } from './db';
 import { E } from './errors';
+import { PLAN_FEATURES, planAllows, type PlanFeature } from './shared/plan';
 
 /**
  * Plan gate for sync routes.
@@ -14,6 +15,15 @@ export async function requireSync(ctx: Ctx, q: Queryable, user: AuthUser, mode: 
     if (r.rows[0] && Number(r.rows[0].seq) > 0) return;
   }
   throw E.planRequired(mode === 'write' ? 'Cloud sync needs a paid plan. Your data stays on this device.' : 'Cloud sync needs a paid plan');
+}
+
+/**
+ * Gate for the paid features that are not "your own saved data": printing from anywhere, AI connections, live updates.
+ * A plan that ended counts as Free here at once, for reading too. The table is src/lib/plan.ts (shared with the apps).
+ */
+export function requireFeature(user: AuthUser, feature: PlanFeature): void {
+  if (user.limits.sync && planAllows(user.plan, feature)) return;
+  throw E.planRequired(`${PLAN_FEATURES[feature].title} is part of the Plus plan`);
 }
 
 /** Newest devices kept per account. Clients choose their own device ids, so without a cap the list could grow forever. */

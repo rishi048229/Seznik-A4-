@@ -1,16 +1,21 @@
-import { Cloud, CloudOff, Download, HardDrive, KeyRound, LogOut, MonitorSmartphone, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { Morph, Cloud, Download, KeyRound, LogOut, MonitorSmartphone, Plug, RefreshCw, Sparkles, Trash2, User } from '~/components/icons/glyph';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import { FEATURE_ORDER, isPaid, PLAN_FEATURES, PLUS_ON_SALE } from '@/lib/plan';
 import { passwordProblem } from '@/lib/sync/core/identity';
 import type { DeviceInfo, MeResponse } from '@/lib/sync/core/types';
+import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { Rise } from '~/components/studio/SectionCard';
 import { PageHead, TextField } from '~/components/ui';
 import { confirm, toast } from '~/lib/dialog';
 import { cloudConfigured, cloudHost } from '~/lib/sync/config';
 import { describeSync, dismissConflicts, startSync, syncController, syncNowEverywhere, useSync } from '~/lib/sync/manager';
+import { hasOtherWork, releaseBrowser } from '~/lib/sync/owner';
 import { ErrorText, NotSetUp, useAction } from './authUi';
+import { DevicesCard } from './DevicesCard';
 import './account.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -18,7 +23,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** /account: where this browser's data lives, and everything about the cloud copy. */
+/** /account: who is signed in, the plan, where the work lives, devices, password and leaving. */
 export function Account() {
   const sync = useSync();
   const navigate = useNavigate();
@@ -26,7 +31,6 @@ export function Account() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [understood, setUnderstood] = useState(false);
-  const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -54,25 +58,17 @@ export function Account() {
     };
   }, [cloud, lastSyncAt]);
 
-  const loadDevices = () =>
+  const downloadAccount = () =>
     void action.run(async () => {
-      setDevices(await syncController().devices());
+      const items = await syncController().exportAll();
+      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'seznik-a4-data.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
-
-  const revoke = async (device: DeviceInfo) => {
-    const yes = await confirm({
-      title: 'Sign out this device?',
-      message: `${device.name || 'This device'} will be signed out. It can sign in again any time. This can take up to 15 minutes to reach a device that is online.`,
-      confirmLabel: 'Sign it out',
-      cancelLabel: 'Keep it',
-      tone: 'danger',
-    });
-    if (!yes) return;
-    await action.run(async () => {
-      await syncController().revokeDevice(device.deviceId);
-      setDevices(await syncController().devices());
-    });
-  };
 
   const signOutEverywhere = async () => {
     const yes = await confirm({
@@ -85,7 +81,7 @@ export function Account() {
     if (!yes) return;
     await action.run(async () => {
       await syncController().signOutEverywhere();
-      navigate('/account', { replace: true });
+      navigate('/auth', { replace: true });
     });
   };
 
@@ -114,12 +110,15 @@ export function Account() {
     </>
   );
 
-  const planProblem = sync.sync.status === 'plan-required';
+  const free = !!sync.user && !isPaid(sync.user.plan);
+  // Plus has ended: this browser works like Free, and the account still holds what was synced before.
+  const ended = me?.planStatus === 'lapsed' || sync.sync.readOnly;
+  const [otherWork] = useState(hasOtherWork);
   const newProblem = newPassword ? passwordProblem(newPassword) : null;
 
   return (
     <div className="account-page">
-      <PageHead title="Storage & sync" caption="Choose where your documents and designs are kept." back="/profile" eyebrow="Me" />
+      <PageHead title="Account" caption={free ? 'Your sign-in, your plan and where your work is kept.' : 'Your sign-in, sync and devices.'} back="/profile" eyebrow="Me" />
 
       {!cloudConfigured ? (
         <Rise>
@@ -130,64 +129,22 @@ export function Account() {
       ) : null}
 
       {cloudConfigured && !cloud ? (
-        <>
-          <Rise>
-            <div className="glass-card account-card">
-              <span className="account-icon">
-                <HardDrive size={24} />
-              </span>
-              <div className="grow">
-                <b>This browser only</b>
-                <p className="small muted">Your documents, designs and settings are saved in this browser on this device. Nothing is sent to us.</p>
-              </div>
-            </div>
-          </Rise>
-          <Rise delay={0.05}>
-            <div className="glass-card account-card">
-              <span className="account-icon is-cloud">
-                <Cloud size={24} />
-              </span>
-              <div className="grow">
-                <b>Sync with your account</b>
-                <p className="small muted">Sign in to keep your bills, saved designs, shop details and settings in your account. They show up on your phone and on any browser where you sign in.</p>
-                <div className="account-actions">
-                  <Link to="/auth" className="btn btn-primary btn-sm">
-                    Sign in
-                  </Link>
-                  <Link to="/auth/sign-up" className="btn btn-ghost btn-sm">
-                    Create account
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </Rise>
-        </>
+        <p className="small muted" role="status">
+          Loading your account…
+        </p>
       ) : null}
 
       {cloud ? (
         <>
-          {planProblem ? (
+          {ended ? (
             <Rise>
               <div className="glass-card account-card is-notice">
-                <span className="account-icon is-cloud">
-                  <Sparkles size={22} />
-                </span>
                 <div className="grow">
-                  <b>Cloud sync is a Plus feature</b>
-                  <p className="small muted">
-                    Your account is on the free plan. Everything keeps working in this browser and nothing is lost. Plus saves your data to your account and shows it on your phone and every browser you sign in on.
-                  </p>
+                  <b>Your plan has ended</b>
+                  <p className="small muted">Everything keeps working in this browser, and nothing here is removed. New changes stay here only. What you synced before is still in your account and can be downloaded.</p>
                   <div className="account-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={action.busy}
-                      onClick={() =>
-                        void action.run(async () => {
-                          setMe(await syncController().me());
-                        })
-                      }>
-                      <RefreshCw size={16} /> Check my plan again
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={downloadAccount}>
+                      <Download size={16} /> Download what is in my account
                     </button>
                   </div>
                 </div>
@@ -195,22 +152,9 @@ export function Account() {
             </Rise>
           ) : null}
 
-          {sync.sync.readOnly ? (
-            <Rise>
-              <div className="glass-card account-card is-notice">
-                <div className="grow">
-                  <b>Your plan has ended</b>
-                  <p className="small muted">You can still see and download everything. New changes stay in this browser until the plan is renewed.</p>
-                </div>
-              </div>
-            </Rise>
-          ) : null}
-
           <Rise>
             <div className="glass-card account-card">
-              <span className="account-icon is-cloud">
-                <Cloud size={24} />
-              </span>
+              <span className={`account-icon${free ? '' : ' is-cloud'}`}><Morph when={free} on={User} off={Cloud} size={24} /></span>
               <div className="grow">
                 <b>{sync.user?.email ?? sync.user?.phone ?? 'Signed in'}</b>
                 <p className="small muted">
@@ -218,7 +162,9 @@ export function Account() {
                   {sync.sync.pending > 0 ? ` · ${sync.sync.pending} waiting` : ''}
                 </p>
                 {sync.sync.error ? <p className="auth-error">{sync.sync.error}</p> : null}
-                {cloudHost() ? <p className="caption muted">Cloud: connected to {cloudHost()}</p> : null}
+                {free ? <FreePlanNote /> : null}
+                {otherWork ? <p className="caption">Work made here with another account is kept in this browser and shows again when that account signs in.</p> : null}
+                {cloudHost() && !free ? <p className="caption muted">Cloud: connected to {cloudHost()}</p> : null}
                 {sync.sync.rejected > 0 ? (
                   <details className="caption">
                     <summary>
@@ -237,14 +183,70 @@ export function Account() {
                     <p>They stay in this browser. Edit one to try again.</p>
                   </details>
                 ) : null}
-                <div className="account-actions">
-                  <button type="button" className="btn btn-primary btn-sm" disabled={sync.sync.status === 'syncing'} onClick={() => syncNowEverywhere()}>
-                    <RefreshCw size={16} /> Sync now
-                  </button>
-                </div>
+                {!free ? (
+                  <div className="account-actions">
+                    <button type="button" className="btn btn-primary btn-sm" disabled={sync.sync.status === 'syncing'} onClick={() => syncNowEverywhere()}>
+                      <RefreshCw size={16} /> Sync now
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           </Rise>
+
+          {free ? (
+            <Rise delay={0.03}>
+              <div className="glass-card account-card">
+                <StoryBox className="account-icon">
+                  <Sparkles size={22} />
+                </StoryBox>
+                <div className="grow">
+                  <b>Seznik Plus</b>
+                  <ul className="account-perks">
+                    {FEATURE_ORDER.map((feature) => (
+                      <li key={feature}>{PLAN_FEATURES[feature].title}</li>
+                    ))}
+                  </ul>
+                  <p className="caption">{PLUS_ON_SALE ? '' : 'Coming soon. '}When Plus starts, what is in this browser is uploaded and your other devices’ work appears here.</p>
+                  <div className="account-actions">
+                    <Link to="/account/plus" className="btn btn-primary btn-sm">
+                      See Plus
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={action.busy}
+                      onClick={() =>
+                        void action.run(async () => {
+                          const next = await syncController().me();
+                          setMe(next);
+                          toast(!isPaid(next.plan) ? { message: 'Your account is on the free plan' } : { message: 'Plus is on. Syncing your work now.', tone: 'success' });
+                        })
+                      }>
+                      <RefreshCw size={16} /> Check my plan again
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </Rise>
+          ) : (
+            <Rise delay={0.03}>
+              <div className="glass-card account-card">
+                <StoryBox className="account-icon">
+                  <Plug size={22} />
+                </StoryBox>
+                <div className="grow">
+                  <b>Connect an AI app</b>
+                  <p className="small muted">Part of Plus. An AI app you already use can make and print documents in your account (MCP). You choose what it may do and can remove it any time.</p>
+                  <div className="account-actions">
+                    <Link to="/account/ai" className="btn btn-ghost btn-sm">
+                      Set it up
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </Rise>
+          )}
 
           {sync.conflicts.length > 0 ? (
             <Rise delay={0.03}>
@@ -263,8 +265,13 @@ export function Account() {
             </Rise>
           ) : null}
 
+          {!free ? (
+          <>
           <Rise delay={0.05}>
             <div className="glass-card account-card">
+              <StoryBox className="account-icon is-cloud">
+                <Cloud size={22} />
+              </StoryBox>
               <div className="grow">
                 <b>What is stored</b>
                 {me ? (
@@ -286,78 +293,35 @@ export function Account() {
 
           <Rise delay={0.07}>
             <div className="glass-card account-card">
-              <span className="account-icon">
+              <StoryBox className="account-icon">
                 <Download size={22} />
-              </span>
+              </StoryBox>
               <div className="grow">
                 <b>Download my data</b>
                 <p className="small muted">A JSON file with everything stored in your account.</p>
-                <ErrorText message={action.error} />
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   disabled={action.busy}
-                  onClick={() =>
-                    void action.run(async () => {
-                      const items = await syncController().exportAll();
-                      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2)], { type: 'application/json' });
-                      const url = URL.createObjectURL(blob);
-                      const link = document.createElement('a');
-                      link.href = url;
-                      link.download = 'seznik-a4-data.json';
-                      link.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    })
-                  }>
+                  onClick={downloadAccount}>
                   {action.busy ? 'Preparing…' : 'Download JSON'}
                 </button>
               </div>
             </div>
           </Rise>
+          </>
+          ) : null}
+          <ErrorText message={action.error} />
 
           <Rise delay={0.08}>
-            <div className="glass-card account-card">
-              <span className="account-icon">
-                <MonitorSmartphone size={22} />
-              </span>
-              <div className="grow">
-                <b>My devices</b>
-                <p className="small muted">Phones and browsers signed in to this account.</p>
-                {devices === null ? (
-                  <div className="account-actions">
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={loadDevices}>
-                      Show my devices
-                    </button>
-                  </div>
-                ) : (
-                  <div className="device-list">
-                    {devices.map((device) => (
-                      <div className="device-row" key={device.deviceId}>
-                        <div>
-                          <b>
-                            {device.name || (device.platform === 'web' ? 'Web browser' : device.platform === 'android' ? 'Android phone' : 'Device')}
-                            {device.deviceId === syncController().deviceId() ? ' · this browser' : ''}
-                          </b>
-                          <span className="caption">Last active {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : 'unknown'}</span>
-                        </div>
-                        {device.deviceId === syncController().deviceId() ? null : (
-                          <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={() => void revoke(device)}>
-                            Sign out
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <DevicesCard plus={!free} />
           </Rise>
 
           <Rise delay={0.085}>
             <div className="glass-card account-card">
-              <span className="account-icon">
+              <StoryBox className="account-icon">
                 <KeyRound size={22} />
-              </span>
+              </StoryBox>
               <div className="grow">
                 <b>{hasPassword ? 'Change password' : 'Set a password'}</b>
                 <p className="small muted">Your other devices are signed out when you change it.</p>
@@ -408,39 +372,41 @@ export function Account() {
 
           <Rise delay={0.09}>
             <div className="glass-card account-card">
-              <span className="account-icon">
-                <CloudOff size={22} />
-              </span>
+              <StoryBox className="account-icon">
+                <LogOut size={22} />
+              </StoryBox>
               <div className="grow">
-                <b>Switch back to this browser only</b>
-                <p className="small muted">Signs you out and stops syncing. Everything on this browser stays; your account and its copy are kept, so you can sign in again later.</p>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={action.busy}
-                  onClick={() =>
-                    void action.run(async () => {
-                      await syncController().signOut();
-                      navigate('/account', { replace: true });
-                    })
-                  }>
-                  <LogOut size={16} /> Sign out
-                </button>{' '}
-                <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={() => void signOutEverywhere()}>
-                  <LogOut size={16} /> Sign out everywhere
-                </button>
+                <b>Sign out</b>
+                <p className="small muted">The Studio closes in this browser until someone signs in. Your work here is kept and shows again when you sign in with this account.</p>
+                <div className="account-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={action.busy}
+                    onClick={() =>
+                      void action.run(async () => {
+                        await syncController().signOut();
+                        navigate('/auth', { replace: true });
+                      })
+                    }>
+                    Sign out
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={action.busy} onClick={() => void signOutEverywhere()}>
+                    Sign out everywhere
+                  </button>
+                </div>
               </div>
             </div>
           </Rise>
 
           <Rise delay={0.11}>
             <div className="glass-card account-card is-danger">
-              <span className="account-icon is-danger">
+              <StoryBox className="account-icon is-danger">
                 <Trash2 size={22} />
-              </span>
+              </StoryBox>
               <div className="grow">
                 <b>Delete my account</b>
-                <p className="small muted">Erases your account and every item stored in the cloud. Copies on this browser and on your phone are kept.</p>
+                <p className="small muted">Erases your account{free ? '' : ' and every item stored in the cloud'}. Copies in this browser and on your phone are kept.</p>
                 {!confirmDelete ? (
                   <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => {
                     resetProof();
@@ -452,7 +418,7 @@ export function Account() {
                 ) : (
                   <div className="account-confirm">
                     <label className="toggle">
-                      I understand the cloud copy will be gone for good
+                      I understand {free ? 'my account' : 'my account and its cloud copy'} will be gone for good
                       <input type="checkbox" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} />
                     </label>
                     {hasPassword && codeTo === null ? (
@@ -470,7 +436,10 @@ export function Account() {
                             resetProof();
                             setConfirmDelete(false);
                             setUnderstood(false);
-                            navigate('/account', { replace: true });
+                            // What is left in this browser belongs to nobody now.
+                            releaseBrowser();
+                            await syncController().forgetLastAccount();
+                            navigate('/auth', { replace: true });
                           })
                         }>
                         {action.busy ? 'Deleting…' : 'Yes, delete my account'}

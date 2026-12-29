@@ -57,6 +57,7 @@ export default function TattooPapersScreen() {
   // Appointment
   const [cards, setCards] = useState(10);
   // Estimate
+  const [hours, setHours] = useState(1);
   const [lines, setLines] = useState<EstimateLine[] | null>(null);
   const [terms, setTerms] = useState(DEFAULT_TERMS);
   const [validDays, setValidDays] = useState(30);
@@ -64,7 +65,9 @@ export default function TattooPapersScreen() {
   const studio = data.studio;
   const estimateLines: EstimateLine[] = lines ?? [
     { label: 'Design and stencil', amount: 0 },
-    { label: studio.hourlyRate ? `Tattooing (hours × ${studio.hourlyRate})` : 'Tattooing', amount: session.price || 0 },
+    session.price || !studio.hourlyRate
+      ? { label: 'Tattooing', amount: session.price || 0 }
+      : { label: `Tattooing (${hours} ${hours === 1 ? 'hour' : 'hours'} × ₹${studio.hourlyRate})`, amount: hours * studio.hourlyRate },
     { label: 'Touch-up', amount: 0 },
   ];
 
@@ -196,6 +199,11 @@ export default function TattooPapersScreen() {
         {doc === 'estimate' ? (
           <>
             <View style={controlStyles.card}>
+              {studio.hourlyRate && !session.price && lines === null ? (
+                <SettingGroup title="Hours" note={`At your rate of ₹${studio.hourlyRate} an hour. You can still change every line below.`}>
+                  <Stepper label="Hours" value={hours} min={0.5} max={40} step={0.5} onChange={setHours} />
+                </SettingGroup>
+              ) : null}
               <ThemedText type="subheading">Lines</ThemedText>
               {estimateLines.map((line, index) => (
                 <View key={index} style={styles.row}>
@@ -270,7 +278,7 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
     },
     ynYes: { backgroundColor: '#C2412A', borderColor: '#C2412A' },
-    ynNo: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    ynNo: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     ynTextOn: { color: '#FFFFFF' },
   })
 );

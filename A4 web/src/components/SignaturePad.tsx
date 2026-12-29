@@ -1,4 +1,4 @@
-import { Eraser, Undo2 } from 'lucide-react';
+import { Eraser, Undo2 } from '~/components/icons/glyph';
 import { useRef, useState, type PointerEvent } from 'react';
 
 import { SIGNATURE_BOX } from '@/lib/signature-svg';

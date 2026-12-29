@@ -1,10 +1,10 @@
-import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
-import { FootText, GhostButton, OrDivider, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote } from '@/components/auth-scene/scene-fields';
-import { ErrorText, goNext, nextKind, useAction, useFinish } from '@/components/auth-ui';
+import { AgreeNote, FootText, GhostButton, OrDivider, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote } from '@/components/auth-scene/scene-fields';
+import { ErrorText, goNext, NO_SERVER, nextKind, useAction, useFinish } from '@/components/auth-ui';
 import { signInWithGoogle, syncController, useCapabilities, useSync } from '@/lib/sync/manager';
 
 export default function SignInScreen() {
@@ -17,26 +17,16 @@ export default function SignInScreen() {
   // Asks the server which sign-in methods it has set up, so a button never leads to "not available".
   const { caps, google } = useCapabilities();
 
-  // Leaving without finishing must not leave the app half signed in.
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        void controller.cancelAuth();
-      },
-      [controller],
-    ),
-  );
-
   if (!sync.configured) {
     return (
       <AuthShell title="Sign in">
-        <SceneNote>Cloud sync is not set up yet. The app keeps working on this phone.</SceneNote>
+        <SceneNote>{NO_SERVER}</SceneNote>
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Sign in" subtitle="Sync your bills, designs and settings." busy={busy} error={error} done={done}>
+    <AuthShell title="Sign in" subtitle="Internet is needed once. After that the app works offline." busy={busy} error={error} done={done}>
       <SceneField label="Email or mobile number" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
       <SceneField label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secure autoCapitalize="none" autoComplete="current-password" textContentType="password" />
       <View style={{ alignItems: 'flex-end', marginTop: 10 }}>
@@ -85,6 +75,7 @@ export default function SignInScreen() {
         <FootText>New to Seznik?</FootText>
         <SceneLink label="Create account" onPress={() => router.push('/auth/sign-up' as Href)} />
       </SceneFoot>
+      <AgreeNote />
     </AuthShell>
   );
 }

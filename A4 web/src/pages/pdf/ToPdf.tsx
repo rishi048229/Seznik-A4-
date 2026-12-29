@@ -1,4 +1,4 @@
-import { Bluetooth, ClipboardPaste, Download, FileText, LoaderCircle, Printer, RefreshCw, Type, Upload } from 'lucide-react';
+import { Morph, Bluetooth, ClipboardPaste, Download, FileText, LoaderCircle, Printer, RefreshCw, Type, Upload } from '~/components/icons/glyph';
 import { useEffect, useMemo, useState } from 'react';
 
 import { baseName, htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
@@ -7,17 +7,18 @@ import { expectKind, friendlyError, garbageRatio, type SniffedKind } from '@/lib
 import { toolById, type ConvertToolId } from '@/lib/convert/tools';
 import { A4Preview } from '~/components/A4Preview';
 import { PaperBar } from '~/components/PaperSetup';
-import { SendToPhone } from '~/components/SendToPhone';
+import { SendToPhone, SendToPhoneLocked } from '~/components/SendToPhone';
 import { Segmented, Toggle, useDirectPrint } from '~/components/ui';
 import { addJob } from '~/lib/jobs';
 import { downloadBytes, htmlToPdfBytes, sizeLabel } from '~/lib/pdf/render';
 import { printHtml } from '~/lib/print';
 import { cancelPrint } from '~/lib/printer';
 import { syncController } from '~/lib/sync/manager';
-import { useStoredMode } from '~/lib/sync/status';
+import { useFreePlan, useStoredMode } from '~/lib/sync/status';
 import { useChargeStatus, useToolUsage } from '~/lib/tools-usage';
 
 import { DropArea, FileChip, Honest, Progress, ToolFrame, connectFirst, outName, useCharge, useToastLine, type Say } from './parts';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 type DocTool = 'word' | 'markdown' | 'text' | 'sheet' | 'html' | 'odt' | 'rtf' | 'epub' | 'svg';
 
@@ -222,7 +223,7 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
               <FileChip
                 name={source.kind === 'file' ? source.file.name : 'Pasted text'}
                 meta={source.kind === 'file' ? sizeLabel(source.file.size) : `${source.text.length.toLocaleString()} characters`}
-                icon={<FileText size={20} />}
+                icon={source.kind === 'file' ? undefined : <FileText size={20} />}
                 onRemove={reset}
               />
               {source.kind === 'paste' ? (
@@ -296,9 +297,9 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
             <Progress label="Converting…" />
           ) : (
             <div className="card pdf-panel">
-              <span className="big-ico">
+              <StoryBox className="big-ico">
                 <Type size={28} />
-              </span>
+              </StoryBox>
               <h2>Your A4 pages show here</h2>
               <p>Pick a file and you will see every page before you save or print. Nothing is uploaded.</p>
             </div>
@@ -317,6 +318,7 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
   const { printer, busy, printDirect } = useDirectPrint();
   const charging = useChargeStatus().charging > 0;
   const mode = useStoredMode();
+  const freePlan = useFreePlan();
   const [making, setMaking] = useState<{ done: number; total: number } | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [acting, setActing] = useState(false);
@@ -384,10 +386,10 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
     <div className="card" style={{ overflow: 'hidden' }}>
       <div className="pdf-actions" style={{ borderTop: 0 }}>
         <button type="button" className="btn btn-primary" disabled={blocked} aria-busy={blocked} onClick={() => void download()}>
-          {blocked ? <LoaderCircle size={18} className="pdf-spin" /> : <Download size={18} />} {making ? 'Making PDF…' : charging ? 'Preparing…' : 'Download PDF'}
+          <Morph when={blocked} on={LoaderCircle} off={Download} size={18} /> {making ? 'Making PDF…' : charging ? 'Preparing…' : 'Download PDF'}
         </button>
         <button type="button" className="btn btn-ghost" disabled={busy || blocked} onClick={() => void seznik()}>
-          {printer.status === 'connected' || busy ? <Printer size={18} /> : <Bluetooth size={18} />}{' '}
+          <Morph when={printer.status === 'connected' || busy} on={Printer} off={Bluetooth} size={18} />{' '}
           {printer.status === 'printing' ? `Printing${printer.progress ? ` ${printer.progress.page}/${printer.progress.pages}` : ''}…` : printer.status === 'connecting' ? 'Connecting…' : 'Print on Seznik'}
         </button>
         {printer.status === 'printing' ? (
@@ -398,7 +400,9 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
         <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void sharp()} title="The print dialog: pick Save as PDF, or any printer">
           <Printer size={18} /> Print…
         </button>
-        {mode.mode === 'cloud' ? (
+        {freePlan ? (
+          <SendToPhoneLocked newTab />
+        ) : mode.mode === 'cloud' ? (
           sendReady ? (
             <SendToPhone html={html} name={name} />
           ) : (

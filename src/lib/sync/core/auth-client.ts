@@ -88,10 +88,12 @@ export class AuthClient {
       if (error instanceof OfflineModeError) throw error;
       throw error instanceof NetworkError ? error : new NetworkError();
     }
-    if (res.status === 400 || res.status === 401 || res.status === 403) {
+    const payload = await readJson(res);
+    // Only our own server may end a sign-in: its errors carry a code. A hotel Wi-Fi login page or a proxy that
+    // answers 401/403 says nothing about the account, so the person stays signed in.
+    if ((res.status === 400 || res.status === 401 || res.status === 403) && errorParts(payload).code) {
       throw new AuthError('expired', 'Your sign-in has expired. Please sign in again.');
     }
-    const payload = await readJson(res);
     if (!res.ok) throw toApiError(res, payload);
     return parseAuthSession(payload);
   }

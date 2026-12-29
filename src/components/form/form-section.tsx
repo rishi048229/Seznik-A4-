@@ -7,7 +7,9 @@ import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { controlStyles } from '@/components/print-controls';
 import { useScreenScroll } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
+import { bleed } from '@/constants/layout';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 
 /* ---------- Section registry (for the jump bar) ---------- */
@@ -32,7 +34,7 @@ export function FormJumpBar({ items }: { items: JumpItem[] }) {
   const { scrollToView } = useScreenScroll();
   if (!registry || items.length < 3) return null;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.jump} accessibilityRole="tablist" accessibilityLabel="Jump to a part of the form">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={bleed.row} contentContainerStyle={styles.jump} accessibilityRole="tablist" accessibilityLabel="Jump to a part of the form">
       {items.map((item, index) => (
         <AnimatedPressable
           key={item.id}
@@ -119,7 +121,7 @@ export function FormSection({ id, title, hint, icon, badge, optional, children }
       <View style={styles.head}>
         {icon ? (
           <View style={styles.icon}>
-            <AppIcon name={icon} size={18} color={Colors.light.primaryDark} />
+            <StoryIcon name={icon} size={32} />
           </View>
         ) : null}
         <View style={styles.flex}>
@@ -158,15 +160,14 @@ export function FormSection({ id, title, hint, icon, badge, optional, children }
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    flex: { flex: 1, gap: 2 },
+    // At least as tall as the icon beside it, so a title without a hint sits on the icon's middle.
+    flex: { flex: 1, minHeight: 32, justifyContent: 'center', gap: 2 },
     head: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
     icon: {
       width: 32,
       height: 32,
-      borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
     badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: Colors.light.backgroundElement },
     hide: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
@@ -184,14 +185,14 @@ const styles = themedStyles(() =>
       backgroundColor: Glass.fill,
     },
     addIcon: {
-      width: 36,
-      height: 36,
+      width: 40,
+      height: 40,
       borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: Colors.light.backgroundElement,
     },
-    jump: { gap: Spacing.two, paddingVertical: 2, paddingRight: Spacing.four },
+    jump: { gap: Spacing.two, paddingVertical: 2, ...bleed.content },
     jumpChip: {
       minHeight: 40,
       flexDirection: 'row',

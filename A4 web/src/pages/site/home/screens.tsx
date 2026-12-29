@@ -2,7 +2,7 @@
  * Real-looking app screens for the home page (from the V11 lab), built in HTML/CSS and driven by a progress value `t` (see engine.ts).
  * Screens are authored at fixed pixel sizes (browser 720 × 450, phone 300 × 620) and scaled with <Fit>.
  */
-import { Battery, Check, ChevronLeft, Cloud, FileText, Home, Layers, Palette, Printer, Search, Signal, Wifi } from 'lucide-react';
+import { Battery, Check, ChevronLeft, Cloud, FileText, Home, Layers, Palette, Printer, Search, Signal, Wifi, Morph } from '~/components/icons/glyph';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { PRINTER_PHOTO_INFO, type PrinterPhotoModel } from '~/components/PrinterPhoto';
@@ -355,7 +355,7 @@ export function StudioFlow({ flow, t, accent }: { flow: Flow; t: number; accent:
 
         {/* toast */}
         <div className="s-toast" style={{ opacity: win(t, 0.68, 0.98, 0.03), transform: `translateY(${(1 - ph(t, 0.66, 0.72)) * 16}px)` }}>
-          {done ? <Check size={14} className="s-ok" /> : <Printer size={14} />}
+          <Morph when={done} on={Check} off={Printer} size={14} className={done ? 's-ok' : undefined} />
           <span>{done ? 'Printed · 1 page' : 'Printing on Seznik A4 Lite'}</span>
           <span className="s-bar s-bar-sm">
             <i style={{ width: `${printing * 100}%` }} />
@@ -505,7 +505,7 @@ export function AppFlow({ flow, t, accent }: { flow: Flow; t: number; accent: st
         <div className="s-app-sheetup" style={{ transform: `translateY(${(1 - sheetUp) * 110}%)` }}>
           <span className="s-grab" />
           <div className="s-app-sheetup-row">
-            {done ? <Check size={18} className="s-ok" /> : <Printer size={18} />}
+            <Morph when={done} on={Check} off={Printer} size={18} className={done ? 's-ok' : undefined} />
             <span>
               <b>{done ? 'Printed' : 'Printing…'}</b>
               <small>Page 1 of 1 · Seznik A4 Lite</small>

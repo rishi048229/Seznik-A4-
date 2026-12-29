@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X } from '~/components/icons/glyph';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -66,7 +66,7 @@ export function UpiPage() {
 
 /* ---------- Price tags ---------- */
 
-type Row = { key: string; name: string; price: string; mrp: string; unit: string };
+type Row = { key: string; name: string; price: string; mrp: string; unit: string; code?: string };
 
 const newRow = (patch: Partial<Row> = {}): Row => ({ key: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: '', price: '', mrp: '', unit: '', ...patch });
 
@@ -82,7 +82,7 @@ function PriceTags({ switcher, shop }: { switcher: ReactNode; shop: string }) {
 
   const items: PriceTagItem[] = rows
     .filter((row) => row.name.trim() || num(row.price) > 0)
-    .map((row) => ({ name: row.name, price: num(row.price), mrp: num(row.mrp) || undefined, unit: row.unit }));
+    .map((row) => ({ name: row.name, price: num(row.price), mrp: num(row.mrp) || undefined, unit: row.unit, code: row.code }));
   const perPage = priceTagsPerPage(size);
   const tagCount = fill ? Math.max(1, Math.ceil(items.length / perPage)) * perPage : items.length;
   const sheets = Math.max(1, Math.ceil(tagCount / perPage));
@@ -122,6 +122,9 @@ function PriceTags({ switcher, shop }: { switcher: ReactNode; shop: string }) {
                 <TextField label="MRP ₹" type="number" value={row.mrp} onChange={(mrp) => update(row.key, { mrp })} placeholder="Optional" />
                 <TextField label="Per" value={row.unit} onChange={(unit) => update(row.key, { unit })} placeholder="kg" />
               </div>
+              {showBarcode ? (
+                <TextField label="Barcode number" value={row.code ?? ''} onChange={(code) => update(row.key, { code })} placeholder="8901234567894" hint="leave empty to use the item name" />
+              ) : null}
             </div>
           );
         })}
@@ -138,7 +141,7 @@ function PriceTags({ switcher, shop }: { switcher: ReactNode; shop: string }) {
         />
         <TextField label="Shop name on tags" value={shopName} onChange={setShopName} placeholder="Your shop name" hint="medium and large tags; empty hides it" />
         <Toggle label="MRP and % off" checked={showMrp} onChange={setShowMrp} />
-        <Toggle label="Barcode (made from the item name)" checked={showBarcode} onChange={setShowBarcode} />
+        <Toggle label="Barcode (your number, or the item name)" checked={showBarcode} onChange={setShowBarcode} />
         <Toggle label="Fill the sheet (repeat items so no paper is wasted)" checked={fill} onChange={setFill} />
         <p className="caption">
           {tagCount} tags · {sheets} {sheets === 1 ? 'sheet' : 'sheets'} · cut along the dashed lines

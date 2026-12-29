@@ -1,17 +1,19 @@
-import { ArrowRight, Check, Flame, SunDim } from 'lucide-react';
+import { ArrowRight, Check, Flame, SunDim } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router';
 
-import { STORE_PRODUCTS, percentOff, rupees, type StoreProduct } from '@/constants/store';
+import { STORE_PRODUCTS, priceLabel, type StoreProduct } from '@/constants/store';
 import { EASE, Reveal, SectionHead, Stagger, StaggerItem, TiltCard } from '~/components/motion';
 import { PrinterPhoto, PRINTER_PHOTO_INFO, type PrinterPhotoModel } from '~/components/PrinterPhoto';
 import { PairingArt } from '~/pages/site/parts/Art';
 import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
+import { shopPhoto } from '~/pages/store/photos';
 import { StoreArt } from '~/pages/store/StoreArt';
 
 import './site-pages.css';
 
-const PRINTERS = STORE_PRODUCTS.filter((item) => item.category === 'printers');
+/** This page is about A4 printing: the shop's other printers stay in the shop. */
+const PRINTERS = STORE_PRODUCTS.filter((item) => item.id === 'a4-lite');
 
 /** The printer families the app supports. These are the only specs the site states. */
 const FAMILIES = [
@@ -21,12 +23,11 @@ const FAMILIES = [
 
 function PrinterCard({ product, index }: { product: StoreProduct; index: number }) {
   const option = product.options[0];
-  const off = percentOff(option);
   return (
     <StaggerItem className="pr-card-wrap">
       <TiltCard className="panel pr-card">
         <div className="pr-art" style={{ animationDelay: `${index * -1.3}s` }}>
-          <StoreArt kind={product.art} size={190} />
+          <img src={shopPhoto(option.image)} alt={product.name} width={220} height={220} style={{ borderRadius: 20 }} />
         </div>
         {product.badge ? <span className="chip chip-peach pr-badge">{product.badge}</span> : null}
         <div className="pr-card-body">
@@ -43,13 +44,7 @@ function PrinterCard({ product, index }: { product: StoreProduct; index: number 
         </div>
         <div className="pr-buy">
           <div className="pr-price">
-            <b className="tabular">{rupees(option.price)}</b>
-            {option.mrp && off > 0 ? (
-              <>
-                <s className="tabular">{rupees(option.mrp)}</s>
-                <span className="chip chip-green">{off}% off</span>
-              </>
-            ) : null}
+            <b className="tabular">{priceLabel(product)}</b>
             <small>{option.label}</small>
           </div>
           <Link to={`/store/${product.id}`} className="btn btn-primary">
@@ -171,8 +166,8 @@ export function Printers() {
 
       <section className="band band-alt">
         <div className="container">
-          <SectionHead eyebrow="The lineup" title="Pick your printer" accent={['printer']} lead="All of them print over Bluetooth and never need ink." />
-          <Stagger className="grid-3 pr-grid" gap={0.12}>
+          <SectionHead eyebrow="Order" title="Get your printer" accent={['printer']} lead="It prints over Bluetooth and never needs ink." />
+          <Stagger className="pr-order" gap={0.12}>
             {PRINTERS.map((product, i) => (
               <PrinterCard key={product.id} product={product} index={i} />
             ))}
@@ -212,11 +207,11 @@ export function Printers() {
           />
           <Stagger className="grid-2" gap={0.12}>
             <StaggerItem>
-              <Link to="/store?cat=paper" className="panel panel-hover pr-paper">
+              <Link to="/store/a4-sheets" className="panel panel-hover pr-paper">
                 <StoreArt kind="sheets" size={120} />
                 <div>
                   <h3 className="h-card">Thermal A4 sheets</h3>
-                  <p className="muted">Everyday sheets, long-life paper for records, fan-fold stacks and tattoo stencil paper.</p>
+                  <p className="muted">200 joined A4 sheets in a pack, for longer print runs.</p>
                   <span className="site-link pr-paper-go">
                     Shop A4 paper <ArrowRight size={16} aria-hidden />
                   </span>
@@ -224,11 +219,11 @@ export function Printers() {
               </Link>
             </StaggerItem>
             <StaggerItem>
-              <Link to="/store?cat=rolls" className="panel panel-hover pr-paper">
+              <Link to="/store/a4-rolls" className="panel panel-hover pr-paper">
                 <StoreArt kind="roll-pack" size={120} />
                 <div>
                   <h3 className="h-card">Paper rolls</h3>
-                  <p className="muted">Rolls for long pages, and 57 mm and 80 mm billing rolls for receipt printers.</p>
+                  <p className="muted">Rolls for long pages and for many pages in one go.</p>
                   <span className="site-link pr-paper-go">
                     Shop rolls <ArrowRight size={16} aria-hidden />
                   </span>
@@ -267,8 +262,8 @@ export function Printers() {
 
       <CtaBand
         title="Get a printer that never needs ink"
-        lead="Add it to your cart and send the order to us on WhatsApp."
-        primary={{ to: '/store?cat=printers', label: 'Shop printers' }}
+        lead="Pick it in the shop and order it on Amazon."
+        primary={{ to: '/store?cat=a4', label: 'Shop printers' }}
         secondary={{ to: '/features', label: 'See what it prints' }}
       />
     </>

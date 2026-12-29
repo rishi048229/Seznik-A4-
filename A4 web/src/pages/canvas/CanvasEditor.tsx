@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Cloud, Contrast, Download, Hand, Lock, LockOpen, Maximize, Minus, MoreHorizontal, Plus, Printer, Redo2, Ruler, Undo2, UserRound } from 'lucide-react';
+import { Morph, ArrowLeft, Check, Cloud, Contrast, Download, Hand, Lock, LockOpen, Maximize, Minus, MoreHorizontal, Plus, Printer, Redo2, Ruler, Undo2, UserRound } from '~/components/icons/glyph';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -716,7 +716,7 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
         <Hand size={17} />
       </button>
       <button type="button" className={`cv-icon-btn cv-wide-only${viewLocked ? ' on' : ''}`} aria-label="Lock the view" aria-pressed={viewLocked} title={viewLocked ? 'View locked: the page cannot move' : 'Lock the view so the page cannot move'} onClick={() => setViewLocked((v) => !v)}>
-        {viewLocked ? <Lock size={17} /> : <LockOpen size={17} />}
+        <Morph when={viewLocked} on={Lock} off={LockOpen} size={17} />
       </button>
     </>
   );
@@ -783,7 +783,7 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
                 <Hand size={17} /> Hand: drag to move the page
               </button>
               <button type="button" role="menuitemcheckbox" aria-checked={viewLocked} className={viewLocked ? 'on' : ''} onClick={() => setViewLocked((v) => !v)}>
-                {viewLocked ? <Lock size={17} /> : <LockOpen size={17} />} Lock the view
+                <Morph when={viewLocked} on={Lock} off={LockOpen} size={17} /> Lock the view
               </button>
               <button type="button" role="menuitem" onClick={() => sceneRef.current?.fit()}>
                 <Maximize size={17} /> Fit the page

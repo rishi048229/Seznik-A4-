@@ -135,14 +135,15 @@ function clock(mins: number) {
 }
 
 export function parseClock(text: string, fallback: number) {
-  const m = /^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/i.exec(text.trim());
+  // "8:30", "8.30", "0830", "9", "9 am", "1:00 pm".
+  const m = /^(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm)?$/i.exec(text.trim());
   if (!m) return fallback;
   let h = Number(m[1]);
   if (m[3]) {
     if (/pm/i.test(m[3]) && h < 12) h += 12;
     if (/am/i.test(m[3]) && h === 12) h = 0;
   }
-  return Math.min(23, h) * 60 + Math.min(59, Number(m[2]));
+  return Math.min(23, h) * 60 + Math.min(59, Number(m[2] ?? 0));
 }
 
 export function timetable(v: Values): string[] {
@@ -150,8 +151,9 @@ export function timetable(v: Values): string[] {
   const days = Math.round(num(v, 'days', 6, 5, 7));
   const periods = Math.round(num(v, 'periods', 8, 4, 10));
   const length = Math.round(num(v, 'minutes', 40, 25, 90));
-  const breakAfter = Math.round(num(v, 'breakafter', 4, 0, 9));
-  const lunchAfter = Math.round(num(v, 'lunchafter', 0, 0, 9));
+  // After the last period there is nothing to break from.
+  const breakAfter = Math.min(periods - 1, Math.round(num(v, 'breakafter', 4, 0, 9)));
+  const lunchAfter = Math.min(periods - 1, Math.round(num(v, 'lunchafter', 0, 0, 9)));
   const start = parseClock(str(v, 'start', '8:00'), 480);
   const t = pageTitle(title);
   let svg = t.svg + nameRow(t.y + 3, [['Name', 0.45], ['Class', 0.25], ['Term', 0.3]]);
@@ -203,8 +205,8 @@ export function timetable(v: Values): string[] {
 // Handwriting practice
 
 export function handwriting(v: Values): string[] {
-  const text = str(v, 'text', 'The quick brown fox jumps over the lazy dog.').trim();
   const script = str(v, 'script', 'english');
+  const text = (script === 'hindi' ? str(v, 'texthi', str(v, 'text', '')) : str(v, 'text', 'The quick brown fox jumps over the lazy dog.')).trim();
   const size = num(v, 'size', 9, 6, 14);
   const copies = Math.round(num(v, 'copies', 1, 1, 3));
   if (!text) return [pageTitle('Handwriting practice').svg + emptyPage('Type a sentence to practise')];

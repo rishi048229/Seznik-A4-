@@ -36,7 +36,7 @@ export default function CertificateScreen() {
   const [rightSigner, setRightSigner] = useState('');
   const [signature, setSignature] = useState<string[]>([]);
   const [useSignature, setUseSignature] = useState(false);
-  const [template, setTemplate] = useTemplateChoice('certificate', 'classic', CERTIFICATE_TEMPLATES);
+  const [template, setTemplate] = useTemplateChoice('certificate', 'classic', CERTIFICATE_TEMPLATES, CERTIFICATE_OPTIONS);
 
   useEffect(() => {
     let alive = true;
@@ -73,7 +73,7 @@ export default function CertificateScreen() {
   const footer = <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />;
 
   return (
-    <Screen title="Certificate" eyebrow="Office forms" subtitle="A landscape certificate on one A4 sheet, in six designs." tabBar={false} footer={footer}>
+    <Screen title="Certificate" eyebrow="Office forms" subtitle="A landscape certificate on one A4 sheet, in eight designs." tabBar={false} footer={footer}>
       <FormSection id="kind" title="Certificate" hint="Pick the kind; the wording below follows it." icon="ribbon-outline">
         <SettingGroup title="Certificate of">
           <ChipRow<string> options={CERTIFICATE_TITLES} value={title} onChange={chooseTitle} />

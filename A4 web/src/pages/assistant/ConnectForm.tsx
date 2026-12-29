@@ -1,4 +1,4 @@
-import { ArrowUpRight, Eye, EyeOff, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { Morph, ArrowUpRight, Eye, EyeOff, LoaderCircle, ShieldCheck } from '~/components/icons/glyph';
 import { useId, useState } from 'react';
 
 import type { ProviderId, Status } from '@/lib/assistant/types';
@@ -87,7 +87,7 @@ export function ConnectForm({ status, onSaved, onCancel, submitLabel }: { status
             aria-describedby={error ? `${fieldId}-err` : undefined}
           />
           <button type="button" className="asst-icon" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide key' : 'Show key'}>
-            {show ? <EyeOff size={16} /> : <Eye size={16} />}
+            <Morph when={show} on={EyeOff} off={Eye} size={16} />
           </button>
         </span>
       </label>

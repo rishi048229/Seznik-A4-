@@ -51,6 +51,13 @@ function blankBill(type: BillType): Bill {
 }
 
 
+/** "2026-01-31", and a day that exists. The bill number counter and the sales register both read the year from it. */
+function isRealDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export default function EditBillScreen() {
   const params = useLocalSearchParams<{ id?: string; copy?: string; type?: BillType; convert?: string }>();
   const [profile, setProfile] = useState<BusinessProfile>(EMPTY_PROFILE);
@@ -172,7 +179,11 @@ export default function EditBillScreen() {
       Alert.alert('Add an item', 'A bill needs at least one item with a name and quantity.');
       return;
     }
-    if (bill.customer.gstin && !isValidGstin(bill.customer.gstin)) {
+    if (!isRealDate(bill.date)) {
+      Alert.alert('Bill date', 'Write the date as year-month-day, for example 2026-01-31.');
+      return;
+    }
+    if (bill.type !== 'estimate' && bill.customer.gstin && !isValidGstin(bill.customer.gstin)) {
       Alert.alert('Customer GSTIN', 'The GSTIN does not look right. Fix it or leave it empty.');
       return;
     }
@@ -235,8 +246,8 @@ export default function EditBillScreen() {
         <FormSection id="bill" title="Bill" hint="The kind of bill, its number and date." icon="receipt-outline">
           <Segmented
             options={[
-              { value: 'tax', label: 'Tax invoice', hint: 'With GST' },
-              { value: 'supply', label: 'Bill of supply', hint: 'No GST' },
+              { value: 'tax', label: 'GST', hint: 'Tax invoice' },
+              { value: 'supply', label: 'No GST', hint: 'Bill of supply' },
               { value: 'estimate', label: 'Estimate', hint: 'Quotation' },
             ]}
             value={bill.type}
@@ -257,7 +268,7 @@ export default function EditBillScreen() {
               placeholder="2026-01-31"
               hint="Year-month-day"
               action={{ label: 'Today', onPress: () => patch({ date: today() }) }}
-              validate={(value) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? undefined : 'Write the date as 2026-01-31.')}
+              validate={(value) => (isRealDate(value) ? undefined : 'Write the date as 2026-01-31.')}
             />
           </FieldRow>
         </FormSection>
@@ -312,9 +323,9 @@ export default function EditBillScreen() {
         <FormSection
           id="b2b"
           title="Business customer"
-          hint="GSTIN and address, for B2B bills."
+          hint={bill.type === 'estimate' ? 'Address, printed on the estimate.' : 'GSTIN and address, for B2B bills.'}
           icon="business-outline"
-          optional={{ addLabel: 'Add GSTIN and address', filled: anyFilled(bill.customer.gstin, bill.customer.address) }}>
+          optional={{ addLabel: bill.type === 'estimate' ? 'Add address' : 'Add GSTIN and address', filled: anyFilled(bill.type === 'estimate' ? '' : bill.customer.gstin, bill.customer.address) }}>
           {bill.type !== 'estimate' ? (
             <FormField
               label="Customer GSTIN"
@@ -553,8 +564,7 @@ const styles = themedStyles(() =>
     minHeight: 44,
   },
   hsn: {
-    flex: 0,
-    width: 150,
+    flex: 1,
   },
   amount: {
     flex: 1,
@@ -588,8 +598,8 @@ const styles = themedStyles(() =>
     backgroundColor: Colors.light.surface,
   },
   toggleChipOn: {
-    backgroundColor: Colors.light.primaryInk,
-    borderColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
+    borderColor: Colors.light.primarySolid,
   },
   onInk: {
     color: Colors.light.white,

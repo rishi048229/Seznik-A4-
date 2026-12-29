@@ -281,6 +281,17 @@ export const DEFAULT_STYLE: LabelStyle = {
   codeType: 'barcode',
 };
 
+/** Kinds where the number is added after the words ("Table 001"); on the others it takes the field's place. */
+const SERIAL_JOINS: ReadonlySet<LabelKind> = new Set(['text', 'name']);
+
+/** Where the numbers go, for the hint under "Numbers". */
+export function serialNote(kind: LabelKind) {
+  const slot = KIND_INFO[kind].serialSlot;
+  if (slot === null) return '';
+  const field = KIND_SLOTS[kind][slot].label;
+  return SERIAL_JOINS.has(kind) ? `One label per number, added after “${field}”.` : `One label per number. It is used as the “${field}”.`;
+}
+
 /** Turns pasted lines ("Name | Address | Phone") into rows of slot values. */
 export function parseBulk(text: string): string[][] {
   return text
@@ -306,7 +317,8 @@ export function expandEntries(job: LabelJob): string[][] {
     const count = Math.min(MAX_LABELS, Math.max(1, Math.floor(job.serial.count)));
     entries = Array.from({ length: count }, (_, i) => {
       const entry = [...base];
-      entry[serialSlot] = serialValue(job.serial as LabelSerial, i);
+      const number = serialValue(job.serial as LabelSerial, i);
+      entry[serialSlot] = SERIAL_JOINS.has(job.kind) && base[serialSlot] ? `${base[serialSlot]} ${number}` : number;
       return entry;
     });
   } else if (job.rows && job.rows.length > 0) {

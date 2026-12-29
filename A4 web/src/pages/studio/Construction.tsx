@@ -1,4 +1,4 @@
-import { Camera, FileText, Image, Info, Map } from 'lucide-react';
+import { Camera, FileText, Image, Info, Map } from '~/components/icons/glyph';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SHEET_CONTENT_H_MM, SHEET_W_MM, sheetName } from '@/lib/printables/poster';
@@ -8,6 +8,7 @@ import { renderPdfPage } from '~/lib/pdf-page';
 import { planFitHtml, planLayout, planTilesHtml, type PlanInput } from '~/lib/plans';
 import { fileToDataUri, imageSize } from '~/lib/print';
 import { posterImageSvg } from '~/pages/personal/posterHtml';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 type SheetSize = 'own' | 'A0' | 'A1' | 'A2' | 'A3' | 'A4';
 type Mode = 'tile' | 'fit';
@@ -69,8 +70,8 @@ export function Construction() {
       .then((next) => {
         if (!live) return;
         setDrawing(next);
-        // Big CAD exports carry their real paper size; use it.
-        if (next.widthMm && Math.max(next.widthMm, next.heightMm ?? 0) > 400) setSheet('own');
+        // A PDF page bigger than A4 carries the drawing's real paper size; an A4 page is usually a shrunk copy.
+        if (next.widthMm && Math.max(next.widthMm, next.heightMm ?? 0) > 300) setSheet('own');
       })
       .catch(() => {
         if (!live) return;
@@ -145,28 +146,28 @@ export function Construction() {
         {pickers}
         <Rise className="pick-tiles">
           <button type="button" className="pick-tile" onClick={() => fileInput.current?.click()}>
-            <span className="hub-tile-icon">
+            <StoryBox className="hub-tile-icon">
               <FileText size={26} />
-            </span>
+            </StoryBox>
             <b>PDF or drawing</b>
             <span className="caption">CAD exports keep their real size</span>
           </button>
           <button type="button" className="pick-tile" onClick={() => imageInput.current?.click()}>
-            <span className="hub-tile-icon">
+            <StoryBox className="hub-tile-icon">
               <Image size={26} />
-            </span>
+            </StoryBox>
             <b>Photo of a plan</b>
             <span className="caption">From this device</span>
           </button>
           <button type="button" className="pick-tile" onClick={() => cameraInput.current?.click()}>
-            <span className="hub-tile-icon">
+            <StoryBox className="hub-tile-icon">
               <Camera size={26} />
-            </span>
+            </StoryBox>
             <b>Take a photo</b>
             <span className="caption">Shoot the plan flat, from above</span>
           </button>
         </Rise>
-        <p className="honest-note" style={{ marginTop: 16, maxWidth: 640 }}>
+        <p className="honest-note" style={{ marginTop: 16 }}>
           <Info size={16} />
           <span>PDFs and pictures (JPG, PNG). DWG and other CAD files: export to PDF first. Everything stays in this browser.</span>
         </p>

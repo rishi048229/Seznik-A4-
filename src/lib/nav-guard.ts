@@ -34,37 +34,15 @@ export function installNavGuard() {
   });
 }
 
-type RouteState = { index?: number; routes: { name: string; state?: unknown }[] };
-type NavigationRef = { isReady: () => boolean; getRootState: () => unknown };
+let afterLogin: Href | null = null;
 
-let navigation: NavigationRef | null = null;
-
-/** The root layout hands over its navigation container, so plain functions can see what is on the stack. */
-export function setNavigationRef(ref: NavigationRef | null) {
-  navigation = ref;
+/** A screen to open once the login gate has opened (it does not exist before that). */
+export function openAfterLogin(href: Href) {
+  afterLogin = href;
 }
 
-/** The names on the app's stack, bottom first ("(tabs)", "account", "auth/index"). */
-function stackNames(): string[] {
-  let state = navigation?.isReady() ? (navigation.getRootState() as RouteState | undefined) : undefined;
-  while (state && !state.routes.some((route) => route.name === '(tabs)')) {
-    state = state.routes[state.index ?? state.routes.length - 1]?.state as RouteState | undefined;
-  }
-  return state?.routes.map((route) => route.name) ?? [];
-}
-
-const isSignInScreen = (name: string) => name === 'welcome' || name === 'auth' || name.startsWith('auth/');
-
-/** Signing in is finished: take every sign-in screen off the stack, so Back never returns to one. */
-export function leaveAuth(href: '/account') {
-  const names = stackNames();
-  let count = 0;
-  while (count < names.length && isSignInScreen(names[names.length - 1 - count])) count += 1;
-  const below = names[names.length - 1 - count];
-  if (count > 0 && below === 'account') {
-    router.dismiss(count);
-    return;
-  }
-  if (count > 1) router.dismiss(count - 1);
-  router.replace(href as Href);
+export function takeAfterLogin(): Href | null {
+  const href = afterLogin;
+  afterLogin = null;
+  return href;
 }

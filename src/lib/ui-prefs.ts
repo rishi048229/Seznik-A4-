@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
 
 /**
@@ -8,23 +8,31 @@ import { AccessibilityInfo, Platform } from 'react-native';
  * - simple: "Simple view (high contrast)": solid surfaces, flat backdrop, no motion.
  *   On by choice, or automatically when the phone asks for reduced motion/transparency.
  * - reduceMotion: no idle loops, no draw-in, no drifting backdrop.
- * - realBlur: true glass is allowed on the dock and + menu (off on phones under 4 GB RAM).
+ * - realBlur: true glass is allowed on the dock and + menu. Not on Android: there the page is drawn once more for
+ *   every glass part in every frame, which tripled the work of scrolling Home.
  */
 export type UiPrefs = {
   simple: boolean;
   simpleChosen: boolean;
   reduceMotion: boolean;
   realBlur: boolean;
+  /** Feature icons act out their story. Off with less motion, unless the person switched them on here. */
+  iconsMove: boolean;
+  /** The phone's own "remove animations" setting is on. */
+  systemStill: boolean;
 };
 
 const KEY = 'a4.ui.simple-view';
-const LOW_MEMORY_BYTES = 4 * 1024 * 1024 * 1024 * 0.9;
+const ICONS_KEY = 'a4.ui.moving-icons';
+/** Live blur redraws with everything that moves under it; phones sold with less than 6 GB get the frosted fill. */
+const LOW_MEMORY_BYTES = 6 * 1024 * 1024 * 1024 * 0.9;
 
 let chosen = false;
+let iconsChosen: boolean | null = null;
 let systemMotion = false;
 let systemTransparency = false;
 let started = false;
-const listeners = new Set<(prefs: UiPrefs) => void>();
+const listeners = new Set<() => void>();
 
 function current(): UiPrefs {
   const lowMemory = typeof Device.totalMemory === 'number' && Device.totalMemory < LOW_MEMORY_BYTES;
@@ -33,13 +41,20 @@ function current(): UiPrefs {
     simple,
     simpleChosen: chosen,
     reduceMotion: simple || systemMotion,
-    realBlur: !simple && !lowMemory,
+    realBlur: Platform.OS === 'ios' && !simple && !lowMemory,
+    iconsMove: iconsChosen ?? !(simple || systemMotion),
+    systemStill: systemMotion,
   };
 }
 
+let prefs = current();
+
+/** Every icon listens here, so they only hear about real changes. */
 function emit() {
-  const prefs = current();
-  listeners.forEach((listener) => listener(prefs));
+  const next = current();
+  if ((Object.keys(next) as (keyof UiPrefs)[]).every((key) => next[key] === prefs[key])) return;
+  prefs = next;
+  listeners.forEach((listener) => listener());
 }
 
 function start() {
@@ -48,6 +63,12 @@ function start() {
   void AsyncStorage.getItem(KEY)
     .then((value) => {
       chosen = value === '1';
+      emit();
+    })
+    .catch(() => undefined);
+  void AsyncStorage.getItem(ICONS_KEY)
+    .then((value) => {
+      iconsChosen = value === null ? null : value === '1';
       emit();
     })
     .catch(() => undefined);
@@ -77,14 +98,21 @@ export function setSimpleView(value: boolean) {
   void AsyncStorage.setItem(KEY, value ? '1' : '0');
 }
 
+export function setMovingIcons(value: boolean) {
+  iconsChosen = value;
+  emit();
+  void AsyncStorage.setItem(ICONS_KEY, value ? '1' : '0');
+}
+
+const snapshot = () => prefs;
+function subscribe(listener: () => void) {
+  start();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function useUiPrefs(): UiPrefs {
-  const [prefs, setPrefs] = useState(current);
-  useEffect(() => {
-    start();
-    listeners.add(setPrefs);
-    return () => {
-      listeners.delete(setPrefs);
-    };
-  }, []);
-  return prefs;
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

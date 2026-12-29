@@ -1,12 +1,15 @@
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { FadeIn } from '@/components/fade-in';
 import { Screen } from '@/components/screen';
 import { TemplateThumb, type ThumbSpec } from '@/components/template-picker';
 import { TEMPLATE_PREVIEW_IMAGES } from '@/components/template-preview-images';
 import { ThemedText } from '@/components/themed-text';
+import { PickTabs } from '@/components/tool-picker';
+import { Motion } from '@/constants/motion';
 import { A4_RATIO, Brand, Colors, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import { previewKey } from '@/lib/printables/template-previews';
@@ -44,18 +47,15 @@ export default function TemplatesScreen() {
   const content = Math.min(width, MaxContentWidth) - Spacing.four * 2;
   const cell = Math.floor((content - GAP * (COLUMNS - 1)) / COLUMNS);
   const thumb = cell - 16;
+  const [group, setGroup] = useState<string>(TEMPLATE_GROUPS[0]);
 
   return (
     <Screen
       title="Templates"
       eyebrow="Blank pages"
-      subtitle={`${TEMPLATES.length} ready pages to fill in by hand: planners, registers, bills and study sheets.`}
       tabBar={false}>
-      {TEMPLATE_GROUPS.map((group, groupIndex) => (
-        <FadeIn key={group} delay={groupIndex * 60} style={styles.group}>
-          <ThemedText type="subheading" accessibilityRole="header">
-            {group}
-          </ThemedText>
+      <PickTabs tabs={TEMPLATE_GROUPS.map((g) => ({ id: g, title: g }))} value={group} onChange={setGroup} />
+      <Animated.View key={group} entering={FadeIn.duration(Motion.enterMs)} style={styles.group}>
           <View style={styles.grid}>
             {TEMPLATES.filter((item) => item.group === group).map((item) => (
               <AnimatedPressable
@@ -85,8 +85,7 @@ export default function TemplatesScreen() {
               </AnimatedPressable>
             ))}
           </View>
-        </FadeIn>
-      ))}
+      </Animated.View>
     </Screen>
   );
 }

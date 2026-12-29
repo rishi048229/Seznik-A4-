@@ -3,6 +3,8 @@
  * This folder is pure TypeScript: no react-native, no DOM, no Node imports.
  */
 
+import type { Plan } from '../../plan';
+
 export const COLLECTIONS = ['documents', 'designs', 'settings', 'recents'] as const;
 export type Collection = (typeof COLLECTIONS)[number];
 
@@ -19,6 +21,8 @@ export type SyncMode = 'offline' | 'connecting' | 'cloud';
 
 export const ID_PATTERN = /^[A-Za-z0-9_:.-]{1,64}$/;
 export const BLOB_KEY_PATTERN = /^b\/[0-9a-f]{64}$/;
+/** A string `cloud-file:b/<sha>` in a record names a stored file: counted as used, never downloaded by the sync itself. */
+export const CLOUD_FILE_PREFIX = 'cloud-file:';
 export const MAX_ITEM_BYTES = 256 * 1024;
 export const MAX_BLOB_BYTES = 8 * 1024 * 1024;
 export const MAX_PUSH_ITEMS = 50;
@@ -59,7 +63,7 @@ export type PushResult = {
 
 export type PullResponse = { items: Item[]; cursor: string; hasMore: boolean };
 
-export type Plan = 'free' | 'plus' | 'business';
+export type { Plan };
 export type PlanStatus = 'free' | 'active' | 'lapsed';
 
 export type MeResponse = {
@@ -103,7 +107,16 @@ export type AuthUser = { sub: string; email?: string; phone?: string; plan: Plan
 /** What every sign-in and refresh returns (backend/API.md). */
 export type AuthSessionTokens = { accessToken: string; refreshToken: string; expiresInSec: number; user: AuthUser };
 
-export type DeviceInfo = { deviceId: string; platform: string; name?: string; createdAt?: number; lastSeenAt?: number };
+export type DeviceInfo = { deviceId: string; platform: string; name?: string; createdAt?: number; lastSeenAt?: number;
+  /** Connected to Seznik right now. Undefined: the server does not say. */
+  online?: boolean;
+  /** The printer it has connected, for far print. */
+  printer?: DevicePrinter | null;
+  /** Jobs sent to it print without asking. */
+  auto?: boolean;
+};
+export type DevicePrinter = { name: string; state: 'ready' | 'printing' };
+export type AccountActivity = { action: string; userAgent: string | null; at: number };
 
 /** What the server says it can do (GET /v1/auth/config). */
 export type AuthCapabilities = { email: boolean; google: boolean; phone: boolean };

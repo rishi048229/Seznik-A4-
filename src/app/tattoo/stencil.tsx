@@ -15,6 +15,7 @@ import { Screen } from '@/components/screen';
 import { Ink, InkChip, InkHero, NeedleArt } from '@/components/tattoo/ink';
 import { ThemedText } from '@/components/themed-text';
 import { getTattooById } from '@/constants/tattoos/catalog';
+import { cardBleed } from '@/constants/layout';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { showError, toast } from '@/lib/dialog';
 import { pickPhoto } from '@/lib/documents/pick';
@@ -238,6 +239,7 @@ export default function StencilScreen() {
     <View style={styles.footer}>
       <PrimaryButton label="Save" icon="heart" variant="secondary" compact disabled={!result || working} onPress={() => void saveDesign()} style={styles.saveButton} />
       <PrimaryButton
+        compact
         label={oneSheet ? 'Print stencil' : `Print ${plan.sheets} sheets`}
         icon="print"
         disabled={!result || working}
@@ -285,7 +287,7 @@ export default function StencilScreen() {
               ) : null}
               {working ? (
                 <View style={styles.working}>
-                  <ActivityIndicator color={Ink.purple} />
+                  <ActivityIndicator color={Ink.green} />
                   <ThemedText type="caption" style={{ color: Ink.text }}>
                     Drawing lines…
                   </ThemedText>
@@ -350,7 +352,7 @@ export default function StencilScreen() {
 
           <View style={controlStyles.card}>
             <SettingGroup title="Placement" note={placement?.note}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={cardBleed.row} contentContainerStyle={styles.chips}>
                 {PLACEMENTS.map((item) => (
                   <InkChip
                     key={item.id}
@@ -431,7 +433,7 @@ function PickTile({ icon, title, hint, onPress }: { icon: 'images' | 'camera' | 
   return (
     <AnimatedPressable accessibilityLabel={`${title}. ${hint}`} onPress={onPress} style={styles.pickTile}>
       <View style={styles.pickIcon}>
-        <AppIcon name={icon} size={26} color={Ink.purple} accent={Ink.purple} live />
+        <AppIcon name={icon} size={26} color={Ink.purple} accent={Ink.purple} />
       </View>
       <ThemedText type="smallBold" style={{ color: Ink.text }}>
         {title}
@@ -531,7 +533,7 @@ const styles = themedStyles(() =>
       gap: 6,
     },
     stageNote: { color: Ink.sub, textAlign: 'center' },
-    chips: { gap: 8, paddingRight: Spacing.three },
+    chips: { gap: 8, ...cardBleed.content },
     sheetCard: { gap: 10, paddingVertical: Spacing.two, alignItems: 'center' },
     sheet: {
       backgroundColor: '#FFFFFF',

@@ -1,8 +1,8 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
-import { FootText, SceneButton, SceneField, SceneFoot, SceneLink, StrengthMeter } from '@/components/auth-scene/scene-fields';
+import { AgreeNote, FootText, SceneButton, SceneField, SceneFoot, SceneLink, StrengthMeter } from '@/components/auth-scene/scene-fields';
 import { ErrorText, goNext, nextKind, useAction, useFinish } from '@/components/auth-ui';
 import { passwordProblem } from '@/lib/sync/core/identity';
 import { syncController } from '@/lib/sync/manager';
@@ -14,8 +14,6 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const controller = syncController();
-
-  useFocusEffect(useCallback(() => () => void controller.cancelAuth(), [controller]));
 
   const problem = password ? passwordProblem(password) : null;
   const mismatch = again.length > 0 && again !== password ? 'The passwords do not match.' : undefined;
@@ -40,8 +38,9 @@ export default function SignUpScreen() {
       />
       <SceneFoot>
         <FootText>Already have an account?</FootText>
-        <SceneLink label="Sign in" onPress={() => router.back()} />
+        <SceneLink label="Sign in" onPress={() => router.replace('/auth' as Href)} />
       </SceneFoot>
+      <AgreeNote />
     </AuthShell>
   );
 }

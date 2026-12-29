@@ -186,8 +186,8 @@ export default function BillScreen() {
         </View>
 
         <View style={styles.grid}>
-          <Action icon="logo-whatsapp" label={busy === 'wa' ? 'Opening…' : 'Send on WhatsApp'} onPress={() => void task('wa', () => sendBillOnWhatsApp(current, profile))} />
-          <Action icon="share-social" label={busy === 'share' ? 'Opening…' : 'Share PDF'} onPress={() => void task('share', () => shareBillPdf(current, profile))} />
+          <Action icon="logo-whatsapp" label={busy === 'wa' ? 'Opening…' : 'Send on WhatsApp'} onPress={() => void task('wa', () => sendBillOnWhatsApp(current, profile, withQr))} />
+          <Action icon="share-social" label={busy === 'share' ? 'Opening…' : 'Share PDF'} onPress={() => void task('share', () => shareBillPdf(current, profile, withQr))} />
           {!estimate && due > 0 && current.customer.phone ? (
             <Action icon="notifications" label="Payment reminder" onPress={() => void task('remind', () => sendReminder(current, profile))} />
           ) : null}
@@ -217,7 +217,7 @@ export default function BillScreen() {
                 onChange={setCopies}
               />
             </SettingGroup>
-            {profile.upiId ? (
+            {due <= 0 ? null : profile.upiId ? (
               <ToggleRow title="UPI QR on the bill" hint="Customer scans to pay the exact amount" icon="qr-code" value={withQr} onChange={setWithQr} />
             ) : (
               <AnimatedPressable onPress={() => router.push('/bills/business' as Href)} style={styles.hintRow}>

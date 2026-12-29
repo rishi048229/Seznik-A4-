@@ -1,13 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { isPaid } from '@/lib/plan';
 import { SyncController, type AuthNext, type ControllerSnapshot } from '@/lib/sync/core/controller';
 import { AuthError } from '@/lib/sync/core/errors';
 import { getGoogleIdToken } from '@/lib/sync/core/google';
+import type { PrintJobHint } from '@/lib/sync/core/print-jobs';
 import { setSyncNotifier } from '@/lib/sync/hooks';
 import type { AuthCapabilities, Collection, ConflictInfo, SyncSnapshot } from '@/lib/sync/core/types';
 import { refreshCanvasLists } from '~/lib/canvas-store';
 import { onExternalWrite, onStorageWrite } from '~/lib/storageEvents';
 import { readCloudConfig, readGoogleHost } from './config';
+import { claimBrowser } from './owner';
 import { modeChanged } from './status';
 import { createWebAdapters, signaturesOf, WATCHED_KEYS, type ItemSignatures } from './webData';
 import { webBlobs, webCrypto, webFetch, webKv, webLock, webSecure, webSocket } from './webPorts';
@@ -17,8 +20,12 @@ import { webBlobs, webCrypto, webFetch, webKv, webLock, webSecure, webSocket } f
  *
  * Several tabs can be open at once, so exactly ONE tab (the "leader", chosen with a Web Lock) talks to
  * the cloud. Other tabs forward their changes to it over a BroadcastChannel and show the leader's status.
- * Nothing here runs in Offline mode: the file is not even downloaded unless Cloud was chosen or the
+ * Nothing here runs while signed out: the file is not even downloaded unless someone is signed in or the
  * sign-in / account pages are open.
+ *
+ * On the FREE plan nothing syncs: the account is signed in, this browser shows only its own work, and no sync
+ * state or error is ever shown. The plan is asked for now and then, and the moment it becomes Plus everything in
+ * this browser is uploaded and the other devices' work arrives.
  *
  * Changes made on the phone arrive within a second or two while the tab is visible (a WebSocket nudge, then a
  * pull); while the socket is down the controller polls every 45 seconds.
@@ -54,6 +61,10 @@ type Message =
   | { t: 'designs' }
   | { t: 'status'; sync: SyncSnapshot; live?: boolean }
   | { t: 'conflicts'; list: ConflictInfo[] }
+  | { t: 'printjob'; hint: PrintJobHint }
+  | { t: 'devices' }
+  /** A tab has a printer connected: the live connection stays up while it is in the background. */
+  | { t: 'printer'; on: boolean }
   | { t: 'who' };
 
 const send = (message: Message) => {
@@ -96,9 +107,14 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
+const freeUser = (snap: ControllerSnapshot) => !!snap.user && !isPaid(snap.user.plan);
+
+/** What a free account sees: no "syncing", nothing waiting, no errors. Its work simply stays in this browser. */
+const NO_SYNC: SyncSnapshot = { status: 'plan-required', lastSyncAt: null, pending: 0, rejected: 0, error: null, nextRetryAt: null, readOnly: false };
+
 function current(): SyncView {
   const snap = controller.getSnapshot();
-  const sync = !isLeader && remoteSync && snap.mode === 'cloud' ? remoteSync : snap.sync;
+  const sync = freeUser(snap) ? NO_SYNC : !isLeader && remoteSync && snap.mode === 'cloud' ? remoteSync : snap.sync;
   const live = !isLeader && snap.mode === 'cloud' ? remoteLive : snap.live;
   if (
     !view ||
@@ -130,8 +146,22 @@ function cloudOn() {
   return controller.getSnapshot().mode === 'cloud';
 }
 
+const PLAN_CHECK_MS = 5 * 60_000;
+let lastPlanCheck = 0;
+
+/** Free plan: has it become Plus? me() saves the new plan and starts the first sync. */
+export function checkPlan(force = false) {
+  if (!cloudOn() || !isLeader || (!force && Date.now() - lastPlanCheck < PLAN_CHECK_MS)) return;
+  lastPlanCheck = Date.now();
+  controller.me().catch(() => undefined);
+}
+
 function trySync(manual = false) {
   if (!cloudOn() || !isLeader) return;
+  if (freeUser(controller.getSnapshot())) {
+    checkPlan(manual);
+    return;
+  }
   controller.syncNow({ manual }).catch(() => undefined);
 }
 
@@ -144,7 +174,7 @@ function scheduleRetry() {
   if (retry) clearTimeout(retry);
   retry = null;
   const at = controller.getSnapshot().sync.nextRetryAt;
-  if (!cloudOn() || !isLeader || !at) return;
+  if (!cloudOn() || freeUser(controller.getSnapshot()) || !isLeader || !at) return;
   retry = setTimeout(() => trySync(), Math.max(1_000, at - Date.now()));
 }
 
@@ -178,6 +208,11 @@ function becomeLeaderWhenFree() {
       remoteSync = null;
       emit();
       // The previous leader may have left changes in the saved state: read it fresh, then sync.
+      printerElsewhere = false;
+      send({ t: 'who' });
+      setTimeout(() => {
+        if (!printerHere && !printerElsewhere) void controller.reportPrinter(null, false);
+      }, 2000);
       void controller.load().then(() => {
         trySync();
         applyRealtime();
@@ -230,7 +265,20 @@ if (channel) {
           emit();
         }
         break;
+      case 'printjob':
+        if (!isLeader) controller.emitPrintHint(message.hint);
+        break;
+      case 'devices':
+        if (!isLeader) controller.emitDevices();
+        break;
+      case 'printer':
+        printerElsewhere = message.on;
+        // That tab was closed: nobody else would tell the account its printer is gone.
+        if (!message.on && isLeader && !printerHere) void controller.reportPrinter(null, false);
+        applyRealtime();
+        break;
       case 'who':
+        if (printerHere) send({ t: 'printer', on: true });
         if (isLeader) send({ t: 'status', sync: controller.getSnapshot().sync, live: controller.getSnapshot().live });
         break;
     }
@@ -238,6 +286,9 @@ if (channel) {
 }
 
 let applyingRemote = false;
+let claimed = '';
+let switchedAccount = false;
+let lastPlan = '';
 
 async function reloadFromStorage() {
   applyingRemote = true;
@@ -252,7 +303,18 @@ async function reloadFromStorage() {
 /** Runs whenever the controller changes: mode/user changes, syncs, errors. */
 function react() {
   const snap = controller.getSnapshot();
-  const key = `${snap.mode}|${snap.user?.sub ?? ''}|${snap.chosen}`;
+  // Before anything reads or sends this browser's work: is it this account's? (Not in answer to another tab: that tab did it.)
+  if (snap.user && snap.user.sub !== claimed) {
+    claimed = snap.user.sub;
+    if (claimBrowser(claimed)) switchedAccount = true;
+    // The other account's work was put aside, so everything still here is this account's own.
+    controller.engine.claimAll();
+  }
+  if (!snap.user) claimed = '';
+  const plan = snap.user ? `${snap.user.sub}|${snap.user.plan}` : '';
+  const upgraded = snap.mode === 'cloud' && !!snap.user && isPaid(snap.user.plan) && lastPlan === `${snap.user.sub}|free`;
+  lastPlan = plan;
+  const key = `${snap.mode}|${plan}|${snap.chosen}`;
   if (key !== lastKey) {
     lastKey = key;
     modeChanged();
@@ -276,11 +338,41 @@ function react() {
   scheduleRetry();
   applyRealtime();
   emit();
+  // Free became Plus: the engine now uploads everything made in this browser and brings the other devices' work.
+  if (upgraded) trySync(true);
+}
+
+/** The sign-in that just finished was for a different account than this browser's last one (asked once). */
+export function takeSwitched(): boolean {
+  const was = switchedAccount;
+  switchedAccount = false;
+  return was;
+}
+
+/** The server refused this sign-in: forget it, which opens the sign-in page. Unsent work stays queued. */
+export function signInAgain() {
+  void controller.signInAgain();
 }
 
 /** The realtime channel runs only in the one leader tab, while that tab is visible, with Cloud on. */
+let printerHere = false;
+let printerElsewhere = false;
+
+/** Far print: this tab has (or no longer has) a printer, so pages must reach it also while it is in the background. */
+export function keepLiveForPrinter(on: boolean) {
+  if (printerHere === on) return;
+  printerHere = on;
+  send({ t: 'printer', on });
+  applyRealtime();
+}
+
+/** Print job and device news, whichever tab holds the live connection. */
+export const onAnyPrintJob = (listener: (hint: PrintJobHint) => void) => controller.onPrintJob(listener);
+export const onAnyDevices = (listener: () => void) => controller.onDevices(listener);
+
 function applyRealtime() {
-  if (cloudOn() && isLeader && document.visibilityState === 'visible') controller.startRealtime();
+  const snap = controller.getSnapshot();
+  if (cloudOn() && !freeUser(snap) && isLeader && (document.visibilityState === 'visible' || printerHere || printerElsewhere)) controller.startRealtime();
   else controller.stopRealtime();
 }
 
@@ -345,6 +437,12 @@ export async function startSync(): Promise<void> {
     deleted: (collection, id) => localChange(collection, id, true),
   });
   controller.subscribe(react);
+  controller.onPrintJob((hint) => {
+    if (isLeader) send({ t: 'printjob', hint });
+  });
+  controller.onDevices(() => {
+    if (isLeader) send({ t: 'devices' });
+  });
   window.addEventListener('online', () => trySync());
   window.addEventListener('focus', () => trySync());
   document.addEventListener('visibilitychange', () => {
@@ -460,9 +558,10 @@ export function useCapabilities(): { caps: AuthCapabilities | null; google: bool
 }
 
 /** One line for the sync chip. */
-export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured' | 'live'>): string {
+export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured' | 'live' | 'user'>): string {
   if (v.mode === 'offline') return v.configured ? 'This browser only' : 'This browser only · cloud not set up';
   if (v.mode === 'connecting') return 'Signing in…';
+  if (v.user && !isPaid(v.user.plan)) return 'Free plan · this browser only';
   switch (v.sync.status) {
     case 'syncing':
       return 'Syncing…';

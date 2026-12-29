@@ -1,4 +1,4 @@
-import { Award, Building2, CalendarDays, Contact, CreditCard, FileText, Globe, Palette, User, Users, Wallet } from 'lucide-react';
+import { Award, Building2, CalendarDays, Contact, CreditCard, FileText, Globe, Palette, User, Users, Wallet } from '~/components/icons/glyph';
 
 import { formatDate, isValidUpiId, rupees, today } from '@/lib/bills/gst';
 import {
@@ -21,7 +21,9 @@ import {
 } from '@/lib/printables/office';
 import { CARD_OPTIONS, CERTIFICATE_OPTIONS, RENT_OPTIONS, SLIP_OPTIONS } from '@/lib/printables/template-options';
 import { ClearFormButton, Field, FieldRow, RepeatRows } from '~/components/form';
+import { rememberedDesign } from '@/lib/canvas/plan';
 import { DesignPicker } from '~/components/DesignPicker';
+import { useAccountUser } from '~/lib/sync/status';
 import { EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
 import { anyFilled } from '@/lib/forms/fields';
 
@@ -122,7 +124,8 @@ export function RentReceipt() {
     perPage: '3',
     stampBox: true,
   });
-  const [template, setTemplate] = useStoredState<RentTemplate>('office.rent.template', 'classic');
+  const [lastTemplate, setTemplate] = useStoredState<RentTemplate>('office.rent.template', 'classic');
+  const template = rememberedDesign(RENT_OPTIONS, lastTemplate, 'classic', useAccountUser()?.plan);
   const [start, setStart] = useStoredState('office.rent.start', currentMonth());
   const [end, setEnd] = useStoredState('office.rent.end', currentMonth());
   const set = (patch: Partial<RentForm>) => setForm((current) => ({ ...current, ...patch }));
@@ -247,7 +250,8 @@ export function SalarySlip() {
   const [earnings, setEarnings] = useStoredState<MoneyRow[]>('office.salary.earnings', toRows(DEFAULT_EARNINGS));
   const [deductions, setDeductions] = useStoredState<MoneyRow[]>('office.salary.deductions', toRows(DEFAULT_DEDUCTIONS));
   const [month, setMonth] = useStoredState('office.salary.month', shiftMonth(currentMonth(), -1));
-  const [template, setTemplate] = useStoredState<SlipTemplate>('office.salary.template', 'classic');
+  const [lastTemplate, setTemplate] = useStoredState<SlipTemplate>('office.salary.template', 'classic');
+  const template = rememberedDesign(SLIP_OPTIONS, lastTemplate, 'classic', useAccountUser()?.plan);
   const setP = (patch: Partial<Employee>) => setPerson((current) => ({ ...current, ...patch }));
 
   const gross = earnings.reduce((sum, row) => sum + num(row.amount), 0);
@@ -398,7 +402,8 @@ export function Certificate() {
     leftSigner: '',
     rightSigner: '',
   });
-  const [template, setTemplate] = useStoredState<CertificateTemplate>('office.certificate.template', 'classic');
+  const [lastTemplate, setTemplate] = useStoredState<CertificateTemplate>('office.certificate.template', 'classic');
+  const template = rememberedDesign(CERTIFICATE_OPTIONS, lastTemplate, 'classic', useAccountUser()?.plan);
   const set = (patch: Partial<CertForm>) => setForm((current) => ({ ...current, ...patch }));
 
   function chooseTitle(next: string) {

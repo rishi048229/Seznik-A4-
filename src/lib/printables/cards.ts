@@ -1192,7 +1192,7 @@ function panel(ctx: Ctx, w: number, h: number, part: PanelPart) {
   const arch = style === 'jharokha' ? jharokhaGeometry(w, h) : null;
   const wide = w > h * 1.2;
   const lace = style === 'lace' ? Math.min(w, h) * 0.105 : 0;
-  const s = Math.max(0.6, scale) * (arch ? (arch.wide ? 0.86 : 0.93) : lace && wide ? 0.88 : 1);
+  const s = Math.max(0.6, scale) * (arch ? (arch.wide ? 0.86 : 0.93) : lace && wide ? 0.88 : style === 'floral' && wide && part === 'full' ? 0.86 : 1);
   // Styles without corner art need less room around the text.
   const c = style === 'modern' || style === 'minimal' ? 0 : style === 'royal' ? Math.min(Math.min(w, h) * 0.22, 32) * 0.9 : cornerSize(w, h);
   const pad = Math.min(w, h) * (style === 'minimal' ? 0.13 : 0.1);

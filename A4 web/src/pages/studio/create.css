@@ -23,10 +23,10 @@
 }
 .cx-tabs::-webkit-scrollbar { display: none; }
 .cx-tabs button { position: relative; flex: none; height: 32px; padding: 0 14px; border-radius: 16px; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 550; color: var(--text-2); cursor: pointer; white-space: nowrap; }
-.cx-tabs button[aria-pressed='true'] { color: var(--text); font-weight: 650; }
+.cx-tabs button[aria-pressed='true'] { color: #fff; font-weight: 650; }
 .cx-tabs button > span { position: relative; z-index: 1; }
-.cx-tab-bubble { position: absolute; inset: 0; border-radius: 16px; background: var(--sx-glass-strong, var(--surface)); box-shadow: 0 1px 2px rgba(20, 40, 30, 0.08), 0 4px 12px -6px rgba(20, 40, 30, 0.28); }
-:root[data-theme='dark'] .cx-tab-bubble { background: #34403a; }
+.cx-tabs button > .cx-tab-bubble { position: absolute; z-index: 0; inset: 0; border-radius: 16px; background: var(--green-solid); box-shadow: 0 1px 2px rgba(20, 40, 30, 0.08), 0 4px 12px -6px rgba(20, 40, 30, 0.28); }
+:root[data-theme='dark'] .cx-tab-bubble { background: var(--green-solid); }
 
 .cx-group { margin-top: 30px; }
 .cx-group-h { display: flex; align-items: center; gap: 12px; margin: 0 4px 14px; }

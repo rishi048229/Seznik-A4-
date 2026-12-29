@@ -4,9 +4,9 @@ import type { PrinterModel } from 'thermal-printer';
 
 /**
  * Printer families as people know them, told apart by the printer's Bluetooth name:
- *   A4 Lite: names start with "seznik_A4lite_" (any capitalisation), then a number.
+ *   A4 Lite: names start with "seznik_A4lite_" (any capitalisation) or "C80" (C80_BA49), then a number.
  *   A4 HD:   names start with "A80" (A80…, A80H…).
- * Both print with the SDK's A80 command set; only the name and photo differ. Only these two families are
+ * All print with the same command set (the C80 through our own driver, DirectPrinter.java); only the name and photo differ. Only these two families are
  * listed on the Connect screen.
  */
 export type PrinterFamily = 'a4-lite' | 'a4-hd' | 'label';
@@ -19,7 +19,7 @@ export const SEZNIK_FAMILIES: readonly SeznikFamily[] = ['a4-lite', 'a4-hd'];
 export function seznikFamily(...names: (string | null | undefined)[]): SeznikFamily | null {
   for (const raw of names) {
     const name = (raw ?? '').trim();
-    if (/^seznik_a4lite_/i.test(name)) return 'a4-lite';
+    if (/^(seznik_a4lite_|c80)/i.test(name)) return 'a4-lite';
     if (/^a80/i.test(name)) return 'a4-hd';
   }
   return null;
@@ -27,7 +27,7 @@ export function seznikFamily(...names: (string | null | undefined)[]): SeznikFam
 
 /** Hint under each family button: how its Bluetooth names look. */
 export const FAMILY_NAME_HINT: Record<SeznikFamily, string> = {
-  'a4-lite': 'Seznik_A4lite_…',
+  'a4-lite': 'Seznik_A4lite_… / C80…',
   'a4-hd': 'A80… / A80H…',
 };
 

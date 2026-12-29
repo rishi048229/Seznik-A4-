@@ -8,12 +8,13 @@ import { isThermalPrinterAvailable, thermalPrinter } from 'thermal-printer';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
+import { FileMark } from '@/components/file-mark';
 import { EmptyState } from '@/components/empty-state';
 import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { GlassCard } from '@/components/glass-card';
 import { TOOL_ICONS } from '@/components/pdf-tools/icons';
 import { imagesOnA4, textOnA4, useMoreTool, type MoreResult } from '@/components/pdf-tools/more-tools';
-import { SignInCard, UsageStrip, useChargeOnce, useToolsUsage } from '@/components/pdf-tools/usage';
+import { UsageStrip, useChargeOnce, useToolsUsage } from '@/components/pdf-tools/usage';
 import { WebsiteButton } from '@/components/pdf-tools/website-link';
 import { PrimaryButton } from '@/components/primary-button';
 import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
@@ -44,7 +45,6 @@ import { toolById, type ConvertTool } from '@/lib/convert/tools';
 import { friendlyError, toast, withLoading } from '@/lib/dialog';
 import { loadPrintSettings, nativePrintOptions } from '@/lib/printer/settings';
 import { openPreview } from '@/lib/open-preview';
-import { useSync } from '@/lib/sync/manager';
 
 /**
  * One PDF & Convert tool on the phone (/pdf-tools/word, /pdf-tools/merge, …). Pick → options → Make PDF →
@@ -86,7 +86,6 @@ export default function PdfToolScreen() {
 }
 
 function ToolBody({ tool }: { tool: ConvertTool }) {
-  const sync = useSync();
   const usage = useToolsUsage();
   const pay = useChargeOnce(usage.charge, 'convert');
   const [files, setFiles] = useState<Picked[]>([]);
@@ -252,7 +251,8 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
         if (p.index !== null) return { src: 0, index: p.index, rotate: p.rotate };
         const near = org.slice(0, i).reverse().find((q) => q.index !== null);
         const size = near && near.index !== null && info ? info.pages[near.index] : A4_PT;
-        return { src: 0, index: null, blankSize: { width: size.width, height: size.height } };
+        const turned = p.rotate % 180 !== 0;
+        return { src: 0, index: null, blankSize: turned ? { width: size.height, height: size.width } : { width: size.width, height: size.height } };
       });
       return one(await assemblePdf([all[0]], picks), ' organised', org.length);
     }
@@ -364,7 +364,6 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   return (
     <Screen title={tool.title} eyebrow="PDF & Convert" subtitle={tool.caption} tabBar={false} footer={footer}>
       <UsageStrip usage={usage.usage} kind="convert" />
-      {usage.access === 'guest' && !result ? <SignInCard configured={sync.configured} /> : null}
 
       {result ? (
         <GlassCard style={styles.result}>
@@ -396,7 +395,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
           </View>
           {outFiles.files.map((f) => (
             <View key={f.uri} style={styles.fileRow}>
-              {f.type.startsWith('image/') ? <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" /> : <AppIcon name="document-text" size={22} color={Colors.light.text} />}
+              {f.type.startsWith('image/') ? <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" /> : <FileMark title={f.name} mimeType={f.type} />}
               <View style={styles.flex}>
                 <ThemedText type="smallBold" numberOfLines={1}>
                   {f.name}
@@ -426,7 +425,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
         <FormSection id="parts" title={`${parts.length} files`} hint="Print or share each part. The split counts once." icon="documents-outline">
           {parts.map((p, i) => (
             <View key={p.uri} style={styles.fileRow}>
-              <AppIcon name="document" size={20} color={Colors.light.text} />
+              <FileMark title="part.pdf" />
               <View style={styles.flex}>
                 <ThemedText type="smallBold">Part {i + 1}</ThemedText>
                 <ThemedText type="caption" themeColor="textSecondary">
@@ -450,7 +449,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
           <FormSection id="files" title={isImages ? 'Photos' : tool.multiple ? 'Files' : 'File'} hint={isImages ? 'In the order they will print. Up to 60.' : tool.id === 'merge' ? 'Two or more PDFs, in order.' : undefined} icon={TOOL_ICONS[tool.id]}>
             {files.map((f, i) => (
               <View key={`${f.uri}-${i}`} style={styles.fileRow}>
-                {isImages ? <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" /> : <AppIcon name="document-attach" size={22} color={Colors.light.text} />}
+                {isImages ? <Image source={{ uri: f.uri }} style={styles.fileThumb} contentFit="cover" /> : <FileMark title={f.name} />}
                 <View style={styles.flex}>
                   <ThemedText type="smallBold" numberOfLines={1}>
                     {f.name}
@@ -498,9 +497,11 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
               <SettingGroup title="Margins">
                 <Segmented options={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} value={margin} onChange={setMargin} />
               </SettingGroup>
-              <SettingGroup title="Font">
+              {tool.id === 'svg' ? null : (
+              <SettingGroup title="Font" note={tool.id === 'html' ? 'A whole web page keeps its own font and margins.' : undefined}>
                 <Segmented options={[{ value: 'sans', label: 'Clean' }, { value: 'serif', label: 'Classic' }]} value={font} onChange={setFont} />
               </SettingGroup>
+              )}
               {tool.id === 'text' ? <ToggleRow title="Typewriter font" hint="Keeps columns lined up" value={mono} onChange={setMono} /> : null}
             </FormSection>
           ) : null}

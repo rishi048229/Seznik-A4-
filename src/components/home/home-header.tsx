@@ -1,5 +1,5 @@
 /**
- * Home header (design "Search First"): date and greeting on the left, print-inbox bell and avatar on the right,
+ * Home header (design "Search First"): date and greeting on the left, the cloud (or Plus) and the shop on the right,
  * then the search field and space chips. The search row is sticky on Home (see the screen), so it lives in
  * its own component.
  */
@@ -8,8 +8,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
+import { CloudButton, ShopButton, type CloudState } from '@/components/home/header-buttons';
 import { ThemedText } from '@/components/themed-text';
-import { BrandFonts, Colors, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Spacing, themedStyles } from '@/constants/theme';
 
 function greeting(now = new Date()) {
   const h = now.getHours();
@@ -32,38 +33,21 @@ export function initialsOf(name?: string | null) {
 type HeaderProps = {
   /** First name, when we know it. */
   name: string | null;
-  initials: string;
-  plus: boolean;
-  /** Pages waiting in the print inbox. */
-  waiting: number;
+  cloud: { state: CloudState; line: string };
 };
 
-export function HomeHeader({ name, initials, plus, waiting }: HeaderProps) {
+export function HomeHeader({ name, cloud }: HeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
         <ThemedText style={styles.date}>{dateLine()}</ThemedText>
-        <ThemedText accessibilityRole="header" style={styles.hello} numberOfLines={2}>
+        <ThemedText accessibilityRole="header" style={styles.hello} numberOfLines={2} adjustsFontSizeToFit={!name} minimumFontScale={0.8}>
           {name ? `${greeting()}, ${name}` : greeting()}
         </ThemedText>
       </View>
       <View style={styles.headerRight}>
-        <AnimatedPressable
-          accessibilityLabel={waiting ? `Print inbox, ${waiting} waiting` : 'Jobs and print inbox'}
-          onPress={() => router.push('/jobs' as Href)}
-          style={styles.round}>
-          <AppIcon name="notifications-outline" size={21} color={Colors.light.text} />
-          {waiting ? (
-            <View style={styles.dot}>
-              <ThemedText style={styles.dotText}>{waiting > 9 ? '9+' : waiting}</ThemedText>
-            </View>
-          ) : null}
-        </AnimatedPressable>
-        <AnimatedPressable accessibilityLabel="Your account" onPress={() => router.push('/profile' as Href)} style={[styles.avatarRing, plus && styles.avatarRingPlus]}>
-          <View style={styles.avatar}>
-            {initials ? <ThemedText style={styles.avatarText}>{initials}</ThemedText> : <AppIcon name="person" size={20} color={Colors.light.onPrimary} />}
-          </View>
-        </AnimatedPressable>
+        <CloudButton state={cloud.state} line={cloud.line} />
+        <ShopButton />
       </View>
     </View>
   );
@@ -81,16 +65,16 @@ export const SPACE_CHIPS: SpaceChip[] = [
   { key: 'tattoo', label: 'Tattoo', color: '#7C4DFF', href: '/tattoos' },
 ];
 
-/** The search field and the space chips. Sticky on Home; `compact` once the greeting has scrolled away. */
-export function HomeSearch({ compact }: { compact?: boolean }) {
+/** The search field and the space chips. Sticky on Home; `stuck` (once the greeting has scrolled away) draws a line under it. */
+export function HomeSearch({ stuck }: { stuck?: boolean }) {
   return (
-    <View style={[styles.searchWrap, compact && styles.searchWrapCompact]}>
+    <View style={styles.searchWrap}>
       {/* Two buttons side by side in one field, not one inside the other: a screen reader reaches both. */}
-      <View style={[styles.search, compact && styles.searchCompact]}>
+      <View style={styles.search}>
         <AnimatedPressable accessibilityRole="search" accessibilityLabel="Search tools, templates and files" onPress={() => router.push('/search' as Href)} style={styles.searchMain}>
           <AppIcon name="search" size={20} color={Colors.light.textSecondary} />
           <ThemedText style={styles.searchText} numberOfLines={1}>
-            Search tools, templates, files
+            Search tools and files
           </ThemedText>
         </AnimatedPressable>
         <View style={styles.searchDivider} />
@@ -106,6 +90,7 @@ export function HomeSearch({ compact }: { compact?: boolean }) {
           </AnimatedPressable>
         ))}
       </ScrollView>
+      {stuck ? <View pointerEvents="none" style={styles.stuckLine} /> : null}
     </View>
   );
 }
@@ -114,7 +99,7 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     header: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'center',
       gap: 12,
       paddingTop: 6,
     },
@@ -130,9 +115,9 @@ const styles = themedStyles(() =>
     },
     hello: {
       fontFamily: BrandFonts.bold,
-      fontSize: 28,
-      lineHeight: 33,
-      letterSpacing: -0.7,
+      fontSize: 24,
+      lineHeight: 30,
+      letterSpacing: -0.6,
       color: Colors.light.text,
     },
     headerRight: {
@@ -140,70 +125,18 @@ const styles = themedStyles(() =>
       alignItems: 'center',
       gap: 8,
     },
-    round: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
-    },
-    dot: {
-      position: 'absolute',
-      top: 4,
-      right: 3,
-      minWidth: 18,
-      height: 18,
-      paddingHorizontal: 4,
-      borderRadius: 9,
-      backgroundColor: Colors.light.danger,
-      borderWidth: 2,
-      borderColor: Colors.light.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    dotText: {
-      fontFamily: BrandFonts.bold,
-      fontSize: 10,
-      lineHeight: 12,
-      color: '#FFFFFF',
-    },
-    avatarRing: {
-      width: 46,
-      height: 46,
-      borderRadius: 23,
-      padding: 2,
-      borderWidth: 2,
-      borderColor: Colors.light.border,
-    },
-    avatarRingPlus: {
-      borderColor: Colors.light.primary,
-    },
-    avatar: {
-      flex: 1,
-      borderRadius: 999,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: Colors.light.primaryDeep,
-    },
-    avatarText: {
-      fontFamily: BrandFonts.bold,
-      fontSize: 14,
-      lineHeight: 18,
-      color: '#FFFFFF',
-    },
     searchWrap: {
       gap: 12,
-      paddingTop: 14,
-      paddingBottom: 10,
-      backgroundColor: Colors.light.background,
+      paddingVertical: 10,
     },
-    searchWrapCompact: {
-      paddingTop: 8,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: Colors.light.borderStrong,
+    // Edge to edge, and outside the layout so nothing moves when it appears.
+    stuckLine: {
+      position: 'absolute',
+      left: -Spacing.four,
+      right: -Spacing.four,
+      bottom: 0,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: Colors.light.borderStrong,
     },
     search: {
       flexDirection: 'row',
@@ -217,10 +150,6 @@ const styles = themedStyles(() =>
       borderWidth: 1,
       borderColor: Colors.light.border,
       boxShadow: '0 6px 18px -10px rgba(0, 84, 38, 0.28)',
-    },
-    searchCompact: {
-      height: 46,
-      borderRadius: 15,
     },
     searchMain: {
       flex: 1,
@@ -250,11 +179,11 @@ const styles = themedStyles(() =>
     },
     // Chips scroll to the screen edges instead of being cut at the page padding.
     chipsBleed: {
-      marginHorizontal: -24,
+      marginHorizontal: -Spacing.four,
     },
     chips: {
       gap: 8,
-      paddingHorizontal: 24,
+      paddingHorizontal: Spacing.four,
       paddingVertical: 1,
     },
     chip: {

@@ -1,9 +1,11 @@
-import { Copy, FilePlus2, PenTool, Pencil, Trash2 } from 'lucide-react';
+import { Copy, FilePlus2, PenTool, Pencil, Trash2 } from '~/components/icons/glyph';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
+import { StoryIcon } from '~/components/icons/story/StoryIcon';
 import { PageHead } from '~/components/ui';
 import { deleteDoc, duplicateDoc, renameDoc, saveDoc, useCanvasIndex } from '~/lib/canvas-store';
+import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { syncController, useSync } from '~/lib/sync/manager';
 
 import { PAGE_PRESETS } from '@/lib/canvas/pages';
@@ -13,6 +15,8 @@ import { templateById, type Audience, type CanvasTemplate } from '@/lib/canvas/t
 
 import { Sketch } from './Sketch';
 import { SvgPrintDialog } from './SvgPrint';
+import { PickTabs } from '~/components/ToolPicker';
+
 import { TemplateBrowser, TemplateCard } from './TemplateBrowser';
 import { TemplatePreview, UpgradePanel } from './TemplatePreview';
 import './canvas.css';
@@ -55,7 +59,7 @@ function ForYou({ premiumOk, onPreview, onUse }: { premiumOk: boolean; onPreview
         <div className="cv-who">
           {PROFESSIONS.map((p) => (
             <button key={p.key} type="button" className={`cv-who-card${p.key === who ? ' on' : ''}`} onClick={() => pick(p.key)}>
-              <span aria-hidden>{p.emoji}</span>
+              <StoryIcon name={p.icon} size={40} align="start" />
               <b>{p.label}</b>
               <small>{p.hint}</small>
             </button>
@@ -83,7 +87,16 @@ function ForYou({ premiumOk, onPreview, onUse }: { premiumOk: boolean; onPreview
   );
 }
 
+type Tab = 'you' | 'all' | 'mine' | 'sizes';
+const TABS: { id: Tab; title: string }[] = [
+  { id: 'you', title: 'For you' },
+  { id: 'all', title: 'All templates' },
+  { id: 'mine', title: 'My designs' },
+  { id: 'sizes', title: 'Page sizes' },
+];
+
 export function CanvasHub() {
+  const [tab, setTab] = useState<Tab>(() => (location.hash === '#templates' ? 'all' : 'you'));
   const index = useCanvasIndex();
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -128,7 +141,7 @@ export function CanvasHub() {
       // Refreshes the saved plan, so an upgrade made in the app shows up here.
       const me = await syncController().me();
       if (canUsePremium(me.plan)) navigate(`/canvas/new?template=${upgradeFor.id}`);
-      else setNote('Still on the Free plan. It can take a minute after paying.');
+      else setNote('Still on the Free plan. Your account does not have Plus yet.');
     } catch {
       setNote('Could not check. Check your internet connection and try again.');
     }
@@ -148,11 +161,14 @@ export function CanvasHub() {
         </span>
       } />
 
-      <ForYou premiumOk={premiumOk} onPreview={(tpl) => setParam('preview', tpl.id)} onUse={startTemplate} />
+      <PickTabs tabs={TABS} value={tab} onChange={(id) => setTab(id as Tab)} />
 
+      {tab === 'you' ? <ForYou premiumOk={premiumOk} onPreview={(tpl) => setParam('preview', tpl.id)} onUse={startTemplate} /> : null}
+
+      {tab === 'sizes' ? (
       <section className="cv-hub-section">
         <h2>Start with a page size</h2>
-        <div className="cv-rail" role="list">
+        <div className="cv-rail cv-sizes" role="list">
           {PAGE_PRESETS.map((preset) => (
             <Link key={preset.id} role="listitem" to={`/canvas/new?preset=${preset.id}`} className="cv-rail-card card">
               <span className="cv-rail-art">
@@ -167,13 +183,18 @@ export function CanvasHub() {
         </div>
         <p className="cv-note">Any size from 20 to 420 mm works: change it in the editor.</p>
       </section>
+      ) : null}
 
+      {tab === 'mine' ? (
       <section className="cv-hub-section">
         <h2>Recent designs</h2>
         {index === null ? (
           <p className="muted">Loading…</p>
         ) : index.length === 0 ? (
-          <p className="muted">Nothing yet. Pick a page size or a template to begin; {signedIn ? 'your designs are saved here and synced to your account.' : 'your designs are saved here in this browser.'}</p>
+          <>
+          <p className="muted">Nothing yet. Pick a page size or a template to begin; {premiumOk ? 'your designs are saved here and synced to your account.' : 'your designs are saved here in this browser.'}</p>
+            <FreePlanNote />
+          </>
         ) : (
           <div className="cv-grid">
             {index.map((entry) => (
@@ -222,11 +243,14 @@ export function CanvasHub() {
           </div>
         )}
       </section>
+      ) : null}
 
+      {tab === 'all' ? (
       <section className="cv-hub-section" id="templates">
         <h2>Templates</h2>
         <TemplateBrowser premiumOk={premiumOk} onPreview={(tpl) => setParam('preview', tpl.id)} onUse={startTemplate} />
       </section>
+      ) : null}
 
       {previewing ? <TemplatePreview tpl={previewing} locked={!!previewing.premium && !premiumOk} onClose={() => setParam('preview', null)} onUse={startTemplate} /> : null}
       {upgradeFor ? <UpgradePanel tpl={upgradeFor} signedIn={signedIn} checking={checking} note={note} onClose={() => setUpgradeFor(null)} onCheck={() => void checkPlan()} /> : null}

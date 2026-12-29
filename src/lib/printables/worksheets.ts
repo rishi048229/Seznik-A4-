@@ -489,13 +489,14 @@ export function placeValueSheet(v: Values): string[] {
     values.forEach((value, i) => {
       svg += T(`${i + 1}.  ${fmt(value)}`, ML, y + rowH * 0.62, 4.6, { weight: 700 });
       for (let k = 0; k < digits; k += 1) svg += Rc(x0 + k * colW, y, colW, rowH, { sw: 0.35 });
-      key.push(`${i + 1}. ${fmt(value)}`);
+      key.push(`${i + 1}. ${fmt(value)} = ${String(value).split('').map((d, k, all) => `${short[all.length - k - 1]} ${d}`).join('  ·  ')}`);
       y += rowH;
     });
     svg += T(`${names.slice(0, digits).reverse().join(' · ')}`.slice(0, 90), PW / 2, MB + 3, 2.6, { anchor: 'middle' });
   }
-  void key;
-  return [svg];
+  if (!bool(v, 'key', true)) return [svg];
+  const k = pageTitle('Place value · answers');
+  return [svg, k.svg + key.map((line, i) => T(line, ML, k.y + 8 + i * 11, 4.6, { weight: 600 })).join('')];
 }
 
 // ---------------------------------------------------------------------------

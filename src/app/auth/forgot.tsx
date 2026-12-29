@@ -1,10 +1,10 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
-import { CodeBoxes, FootText, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote, StrengthMeter } from '@/components/auth-scene/scene-fields';
-import { ErrorText, useAction, useFinish } from '@/components/auth-ui';
-import { leaveAuth } from '@/lib/nav-guard';
+import { CodeBoxes, FootText, SceneButton, SceneField, SceneFoot, SceneLink, StrengthMeter } from '@/components/auth-scene/scene-fields';
+import { ErrorText, goNext, useAction, useFinish } from '@/components/auth-ui';
+import { toast } from '@/lib/dialog';
 import { passwordProblem } from '@/lib/sync/core/identity';
 import { syncController } from '@/lib/sync/manager';
 
@@ -15,19 +15,7 @@ export default function ForgotScreen() {
   const [asked, setAsked] = useState(false);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [done, setDone] = useState(false);
   const controller = syncController();
-
-  useFocusEffect(useCallback(() => () => void controller.cancelAuth(), [controller]));
-
-  if (done) {
-    return (
-      <AuthShell title="Password changed" screenKey="forgot-done" back={false}>
-        <SceneNote>Your password is changed and your other devices were signed out. You are signed in here.</SceneNote>
-        <SceneButton label="Done" onPress={() => leaveAuth('/account')} />
-      </AuthShell>
-    );
-  }
 
   const problem = password ? passwordProblem(password) : null;
 
@@ -53,8 +41,9 @@ export default function ForgotScreen() {
             disabled={code.length < 4 || !password || !!problem}
             onPress={() =>
               void run(async () => {
-                await controller.confirmReset(code, password);
-                await finish('signed', () => setDone(true));
+                const next = await controller.confirmReset(code, password);
+                await finish('signed', () => goNext(next));
+                toast({ message: 'Password changed. Your other devices were signed out.', tone: 'success' });
               })
             }
           />

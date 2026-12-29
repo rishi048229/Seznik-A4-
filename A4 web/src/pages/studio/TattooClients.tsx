@@ -1,4 +1,4 @@
-import { CalendarClock, ClipboardSignature, Droplets, IndianRupee, Plus, Printer, Store, Trash2, Users } from 'lucide-react';
+import { CalendarClock, ClipboardSignature, Droplets, IndianRupee, Plus, Printer, Store, Trash2, Users } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -71,7 +71,7 @@ export function TattooClients() {
       <PageHead
         eyebrow="Tattoo studio"
         title="Clients & sessions"
-        caption={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'} · saved in this browser, synced with your phone when Cloud sync is on`}
+        caption={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'} · saved in this browser, and on your phone with Plus`}
         back="/tattoos"
         right={
           <button type="button" className="btn btn-primary" onClick={startNew}>

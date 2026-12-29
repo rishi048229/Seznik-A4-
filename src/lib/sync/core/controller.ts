@@ -1,3 +1,4 @@
+import { isPaid, planAllows } from '../../plan';
 import { ApiClient } from './api';
 import { AuthClient } from './auth-client';
 import { AuthError, ApiError, authErrorFrom, NetworkError, OfflineModeError } from './errors';
@@ -9,7 +10,7 @@ import { AuthSession, DEV_REFRESH } from './session';
 import { countPdfPages, MAX_PRINT_PDF_BYTES, type PrintJob, type PrintJobHint, type PrintJobStatus, uuidV4 } from './print-jobs';
 import { bytesToHex } from './base64';
 import { defaultScheduler, type Scheduler, StreamClient, streamUrl } from './stream';
-import type { AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, Item, MeResponse, OwnerProof, SyncMode, SyncSnapshot } from './types';
+import type { AccountActivity, AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, DevicePrinter, Item, MeResponse, OwnerProof, SyncMode, SyncSnapshot } from './types';
 
 /** Build-time settings. None of it is secret. */
 export type CloudConfig = {
@@ -49,6 +50,10 @@ export type ControllerSnapshot = {
   chosen: boolean;
   configured: boolean;
   user: AuthUser | null;
+  /** A saved sign-in exists. True without internet and with an expired access token; false only after a sign-out. */
+  signedIn: boolean;
+  /** Some of the work on this device was made with a different account and is not uploaded until claimed. */
+  otherData: boolean;
   sync: SyncSnapshot;
   /** The realtime socket is open: changes elsewhere arrive within a second or two. */
   live: boolean;
@@ -68,6 +73,8 @@ const CAPS_TTL_MS = 5 * 60_000;
 const POLL_DOWN_MS = 45_000;
 const POLL_LIVE_MS = 5 * 60_000;
 const REGISTER_EVERY_MS = 10 * 60_000;
+/** A free account only asks now and then whether it has Plus. */
+const PLAN_CHECK_MS = 60 * 60_000;
 
 type Flow =
   | { kind: 'verify'; email: string; password?: string }
@@ -89,6 +96,9 @@ export class SyncController {
   private flow: Flow | null = null;
   private snapshot: ControllerSnapshot;
   private readonly listeners = new Set<() => void>();
+  private readonly deviceListeners = new Set<() => void>();
+  private printerNow: { printer: DevicePrinter | null; auto: boolean } | null = null;
+  private printerSent = '';
   private readonly printListeners = new Set<(hint: PrintJobHint) => void>();
   private caps: { at: number; value: AuthCapabilities } | null = null;
   private live = false;
@@ -96,6 +106,7 @@ export class SyncController {
   private realtimeOn = false;
   private cancelPoll: (() => void) | null = null;
   private lastRegisterAt = 0;
+  private lastPlanCheckAt = 0;
   private lastPollAt = 0;
   private lastRegisterSeq = -1;
   private readonly schedule: Scheduler;
@@ -174,9 +185,13 @@ export class SyncController {
     }
     // Cloud mode needs a configured build; without one the app is offline.
     if (this.mode === 'cloud' && !this.isConfigured()) this.mode = 'offline';
+    // A saved sign-in is a signed-in person, even if saving the mode failed last time.
+    else if (this.session.isSignedIn() && this.isConfigured()) this.mode = 'cloud';
     await this.engine.init();
     const user = this.session.user();
     if (user) await this.engine.useAccount(user.sub).catch(() => undefined);
+    // The free plan works on this device only: never start by asking the cloud and being refused.
+    if (user && !isPaid(user.plan)) this.engine.markPlanRequired();
     this.refresh();
   }
 
@@ -197,6 +212,8 @@ export class SyncController {
       chosen: this.chosen,
       configured: this.isConfigured(),
       user: this.session.user(),
+      signedIn: this.session.isSignedIn(),
+      otherData: this.engine.hasOtherData(),
       sync: this.engine.getSnapshot(),
       live: this.live && this.mode === 'cloud',
     };
@@ -210,6 +227,8 @@ export class SyncController {
       next.chosen === prev.chosen &&
       next.configured === prev.configured &&
       next.user === prev.user &&
+      next.signedIn === prev.signedIn &&
+      next.otherData === prev.otherData &&
       next.sync === prev.sync &&
       next.live === prev.live
     )
@@ -389,14 +408,15 @@ export class SyncController {
   private async finish(tokens: AuthSessionTokens): Promise<AuthNext> {
     // The saved sync position belongs to one account. Signing in as someone else (the old sign-in expired, so there
     // was no sign-out) must start from the beginning, or this device would miss everything older in the new account.
-    const otherAccount = this.engine.isOtherAccount(tokens.user.sub);
     await this.engine.useAccount(tokens.user.sub);
     await this.session.setTokens(tokens);
+    const otherAccount = this.engine.hasOtherData();
     this.flow = null;
     // The free plan has no cloud sync: show the plan card right away (no refused request first) and offer no upload.
-    if (tokens.user.plan === 'free') this.engine.markPlanRequired();
+    if (!isPaid(tokens.user.plan)) this.engine.markPlanRequired();
     await this.setMode('cloud', true);
-    const localCount = tokens.user.plan === 'free' ? 0 : await this.engine.countLocal();
+    this.lastPlanCheckAt = this.now();
+    const localCount = !isPaid(tokens.user.plan) ? 0 : await this.engine.countLocal();
     return otherAccount ? { next: 'done', localCount, otherAccount } : { next: 'done', localCount };
   }
 
@@ -415,13 +435,22 @@ export class SyncController {
 
   // ---- after signing in -----------------------------------------------------------------
 
-  /** Offline -> Cloud: put what is already on this phone into the cloud as well. */
+  /** Put what is already on this device into the account as well (another account's leftovers included). */
   async uploadLocalAndSync(): Promise<void> {
+    this.engine.claimAll();
+    this.refresh();
     await this.engine.enqueueAll();
     await this.engine.sync({ manual: true });
   }
 
   async syncNow(opts: { manual?: boolean } = { manual: true }): Promise<void> {
+    // The free plan neither sends nor reads anything. All it does is notice, now and then, that Plus has started.
+    if (this.mode === 'cloud' && this.onFreePlan()) {
+      if (!opts.manual && this.now() - this.lastPlanCheckAt < PLAN_CHECK_MS) return;
+      this.lastPlanCheckAt = this.now();
+      await this.me().catch(() => undefined);
+      return;
+    }
     await this.engine.sync(opts);
     void this.reportProgress();
   }
@@ -429,6 +458,18 @@ export class SyncController {
   /** Signed in again after the session expired. */
   needsSignIn(): boolean {
     return this.mode === 'cloud' && !this.session.isSignedIn();
+  }
+
+  /** The server refused this sign-in: forget it here so the sign-in screen shows. Unsent work stays queued. */
+  async signInAgain(): Promise<void> {
+    this.stopRealtime();
+    await this.session.clear();
+  }
+
+  /** Signed in without a paid plan (a plan that ended counts as Free). */
+  private onFreePlan(): boolean {
+    const user = this.session.user();
+    return !!user && !isPaid(user.plan);
   }
 
   private requireCloud() {
@@ -442,15 +483,38 @@ export class SyncController {
     const user = this.session.user();
     if (user && user.plan !== me.plan) {
       await this.session.setUser({ ...user, plan: me.plan });
-      if (me.plan !== 'free') {
+      if (isPaid(me.plan)) {
         this.engine.clearPlanBlock();
         void this.syncNow({ manual: true }).catch(() => undefined);
       }
-    } else if (me.plan !== 'free' && me.planStatus === 'active' && this.engine.planBlock() !== 'none') {
+    } else if (isPaid(me.plan) && me.planStatus === 'active' && this.engine.planBlock() !== 'none') {
       this.engine.clearPlanBlock();
     }
-    if (me.planStatus === 'free') this.engine.markPlanRequired();
+    // Free, or Plus has ended: this device goes on by itself. Its work stays and is sent if Plus comes back.
+    if (!isPaid(me.plan)) {
+      this.engine.markPlanRequired();
+      this.stream?.stop();
+      this.stream = null;
+      this.setLive(false);
+    }
     return me;
+  }
+
+  /** Cloud files (lib/cloud-files.ts): uploads once per content and returns the key to keep in the record. */
+  async uploadFile(bytes: Uint8Array, contentType: string): Promise<string> {
+    this.requireCloud();
+    const sha256 = bytesToHex(await this.deps.crypto.sha256(bytes));
+    const res = await this.api.uploadUrl({ sha256, size: bytes.length, contentType });
+    if (!res.exists) {
+      if (!res.url) throw new Error('No upload address');
+      await this.api.putBlob(res.url, res.headers ?? {}, bytes);
+    }
+    return res.key;
+  }
+
+  async downloadFile(key: string): Promise<Uint8Array> {
+    this.requireCloud();
+    return this.api.getBlob(await this.api.printPdfUrl(key));
   }
 
   async exportAll(): Promise<Item[]> {
@@ -612,6 +676,7 @@ export class SyncController {
       },
       onLive: (live) => this.setLive(live),
       onPrintJob: (hint) => this.emitPrintHint(hint as PrintJobHint),
+      onDevices: () => this.emitDevices(),
       schedule: this.schedule,
       random: this.deps.random,
     });
@@ -622,7 +687,11 @@ export class SyncController {
     if (this.live === live) return;
     this.live = live;
     // Jobs may have arrived while the socket was down.
-    if (live) this.emitPrintHint({});
+    if (live) {
+      this.emitPrintHint({});
+      this.emitDevices();
+      void this.sendPrinter(true);
+    }
     // The polling interval depends on whether the socket is up.
     if (this.realtimeOn) this.armPoll();
     this.refresh();
@@ -655,7 +724,7 @@ export class SyncController {
 
   /** Cloud on, signed in, and the plan includes the cloud: print jobs can be sent and received. */
   canPrintRemotely(): boolean {
-    return this.mode === 'cloud' && Boolean(this.deps.config) && this.session.isSignedIn() && this.engine.planBlock() === 'none';
+    return this.mode === 'cloud' && Boolean(this.deps.config) && this.session.isSignedIn() && planAllows(this.session.user()?.plan, 'print_anywhere') && this.engine.planBlock() === 'none';
   }
 
   /** Called on a print-job socket message (with the job id), when the socket comes up and at each poll. */
@@ -666,7 +735,55 @@ export class SyncController {
     };
   }
 
-  private emitPrintHint(hint: PrintJobHint) {
+  /** Called when another device came online, went away or changed its printer. */
+  onDevices(listener: () => void): () => void {
+    this.deviceListeners.add(listener);
+    return () => {
+      this.deviceListeners.delete(listener);
+    };
+  }
+
+  /** Also called by a browser tab that hears it from the tab holding the socket. */
+  emitDevices() {
+    for (const listener of [...this.deviceListeners]) listener();
+  }
+
+  /** The printer this device has connected now: the account's other devices see it and can send pages to it. */
+  reportPrinter(printer: DevicePrinter | null, auto: boolean): Promise<void> {
+    this.printerNow = { printer, auto };
+    return this.sendPrinter(false);
+  }
+
+  private async sendPrinter(again: boolean): Promise<void> {
+    const now = this.printerNow;
+    if (!now || !this.canPrintRemotely()) return;
+    const key = JSON.stringify([this.session.user()?.sub, now]);
+    if (key === this.printerSent && !again) return;
+    this.printerSent = key;
+    try {
+      await this.api.reportPrinter({ deviceId: this.engine.deviceId(), printer: now.printer && { name: now.printer.name.trim().slice(0, 60) || 'Printer', state: now.printer.state }, auto: now.auto });
+    } catch {
+      this.printerSent = ''; // Offline, or a server without far print: told again when the connection is back.
+    }
+  }
+
+  async accountActivity(): Promise<AccountActivity[]> {
+    this.requireCloud();
+    return this.api.activity();
+  }
+
+  /** Every other phone and browser is signed out now; this one stays signed in. */
+  async signOutOthers(): Promise<void> {
+    this.requireCloud();
+    const name = this.deps.deviceName?.()?.trim().slice(0, 60);
+    try {
+      await this.session.setTokens(await this.api.signOutOthers({ deviceId: this.engine.deviceId(), platform: this.deps.platform, ...(name ? { deviceName: name } : {}) }));
+    } catch (error) {
+      throw mapAuthError(error);
+    }
+  }
+
+  emitPrintHint(hint: PrintJobHint) {
     for (const listener of [...this.printListeners]) {
       try {
         listener(hint);
@@ -704,11 +821,13 @@ export class SyncController {
 
   /** Jobs waiting for this phone (open, from other devices, not taken by another phone). */
   incomingPrintJobs(): Promise<PrintJob[]> {
+    if (this.onFreePlan()) return Promise.resolve([]);
     return this.api.listPrintJobs({ status: 'open', forDevice: this.engine.deviceId() });
   }
 
   /** The last day's jobs, every status (the sender's view). */
   recentPrintJobs(): Promise<PrintJob[]> {
+    if (this.onFreePlan()) return Promise.resolve([]);
     return this.api.listPrintJobs({ status: 'recent' });
   }
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, KeyRound, LoaderCircle, MessageSquareText, Printer, Receipt, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowLeft, CircleAlert, KeyRound, LoaderCircle, MessageSquareText, Printer, Receipt, RefreshCw, Sparkles } from '~/components/icons/glyph';
 import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
@@ -11,6 +11,7 @@ import { NotSetUp } from '~/pages/account/authUi';
 import { ConnectForm } from './ConnectForm';
 import { Workspace } from './Workspace';
 import './assistant.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * /assistant: the Seznik Assistant, an AI chat that makes and edits GST bills with the user's OWN API key
@@ -49,9 +50,9 @@ export function Assistant() {
     body = (
       <Center>
         <div className="asst-panel asst-panel-sm" role="alert">
-          <span className="asst-panel-ico asst-ico-bad">
+          <StoryBox className="asst-panel-ico asst-ico-bad">
             <CircleAlert size={22} />
-          </span>
+          </StoryBox>
           <h1>Could not open the assistant</h1>
           <p>{error}</p>
           <button type="button" className="asst-btn" onClick={() => void load()}>
@@ -70,9 +71,9 @@ export function Assistant() {
     body = (
       <Center>
         <div className="asst-panel asst-panel-sm">
-          <span className="asst-panel-ico">
+          <StoryBox className="asst-panel-ico">
             <MessageSquareText size={22} />
-          </span>
+          </StoryBox>
           <h1>The assistant is not switched on yet</h1>
           <p>Seznik has not turned the assistant on for this server. Everything else works as usual. Check back soon.</p>
           <Link to="/studio" className="asst-btn">
@@ -87,9 +88,9 @@ export function Assistant() {
     body = (
       <Center>
         <div className="asst-panel">
-          <span className="asst-panel-ico">
+          <StoryBox className="asst-panel-ico">
             <KeyRound size={22} />
-          </span>
+          </StoryBox>
           <h1>Connect your AI</h1>
           <p>The assistant runs on your own Claude, Gemini or ChatGPT account. Pick one and paste an API key from it. Seznik has no AI of its own.</p>
           <ConnectForm status={status} onSaved={setStatus} />
@@ -121,9 +122,9 @@ function Upgrade({ onCheck }: { onCheck: () => void }) {
   return (
     <Center>
       <div className="asst-panel asst-upgrade">
-        <span className="asst-panel-ico asst-ico-sun">
+        <StoryBox className="asst-panel-ico asst-ico-sun">
           <Sparkles size={22} />
-        </span>
+        </StoryBox>
         <span className="asst-eyebrow">Seznik Plus</span>
         <h1>The assistant is a Plus feature</h1>
         <p>Chat in plain words and the assistant makes and edits your GST bills, finds customers and past bills, and shows each bill ready to print.</p>

@@ -5,7 +5,7 @@
  * Edits save through update_bill (debounced); Approve print calls print_document and follows the job with
  * get_print_job every 2 s. Everything the widget does goes through `host` (see bridge.ts).
  */
-import { AlertTriangle, Check, CircleAlert, ExternalLink, LoaderCircle, Maximize2, Minimize2, Minus, Pencil, Plus, Printer, RefreshCw, Smartphone, Trash2, X } from 'lucide-react';
+import { Morph, AlertTriangle, Check, CircleAlert, ExternalLink, LoaderCircle, Maximize2, Minimize2, Minus, Pencil, Plus, Printer, RefreshCw, Smartphone, Trash2, X } from '~/components/icons/glyph';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { billHtml } from '@/lib/bills/bill-html';
@@ -395,7 +395,7 @@ function BillWorkspace({ initial, host, full }: { initial: BillToolResult; host:
           ) : null}
           <div className="szw-actions">
             <button type="button" className="szw-btn szw-btn-primary szw-go" onClick={() => void approve()} disabled={locked || rows.length === 0}>
-              {printBusy ? <LoaderCircle size={15} className="szw-spin" /> : <Check size={15} />} {printBusy ? 'Sending…' : `Approve print · ${rupees(totals.total, 0)}`}
+              <Morph when={printBusy} on={LoaderCircle} off={Check} size={15} /> {printBusy ? 'Sending…' : `Approve print · ${rupees(totals.total, 0)}`}
             </button>
             {!full ? (
               <button type="button" className="szw-btn" aria-pressed={editing} onClick={() => setEditing((v) => !v)}>

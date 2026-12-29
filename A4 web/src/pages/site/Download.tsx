@@ -13,22 +13,23 @@ import {
   Signature,
   Smartphone,
   type LucideIcon,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router';
 
 import { EASE, Magnetic, Parallax, Reveal, SectionHead, Stagger, StaggerItem, TiltCard } from '~/components/motion';
-import { whatsappUrl } from '~/lib/cart';
+import { whatsappUrl } from '~/site';
 import { ANDROID_APP_URL } from '~/site';
 import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
-import { TOOL_SECTIONS } from '~/tools';
+import { SITE_TOOL_SECTIONS } from './tools';
 
 import './site-pages.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 const APP_TEXT = 'Hi Seznik, please tell me when the A4 Print Android app is on Google Play.';
 
 /** Tiles on the drawn phone: the first tools of each home section, as in the app. */
-const PHONE_TILES = TOOL_SECTIONS.flatMap((section) => section.tools.slice(0, 2).map((tool) => ({ tool, tone: section.tone }))).slice(0, 9);
+const PHONE_TILES = SITE_TOOL_SECTIONS.flatMap((section) => section.tools.slice(0, 2).map((tool) => ({ tool, tone: section.tone }))).slice(0, 9);
 
 const APP_EXTRAS: { icon: LucideIcon; title: string; body: string; tone: string }[] = [
   { icon: ScanLine, title: 'Camera scan', body: 'Scan papers with your camera and print a clean copy.', tone: 'mint' },
@@ -80,9 +81,9 @@ function PhoneMockup() {
                   initial={reduce ? false : { opacity: 0, scale: 0.5 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: 0.7 + i * 0.06, type: 'spring', stiffness: 380, damping: 20 }}>
-                  <span className={`dl-tile-icon tone-${tone}`}>
+                  <StoryBox start className={`dl-tile-icon tone-${tone}`}>
                     <Icon size={15} />
-                  </span>
+                  </StoryBox>
                   <small>{tool.label}</small>
                 </motion.span>
               );
@@ -174,9 +175,9 @@ export function Download() {
               return (
                 <StaggerItem key={item.title} className="dl-extra-wrap">
                   <TiltCard className="panel dl-extra">
-                    <span className={`icon-badge tone-${item.tone}`}>
+                    <StoryBox start className={`icon-badge tone-${item.tone}`}>
                       <Icon size={24} />
-                    </span>
+                    </StoryBox>
                     <h3 className="h-card">{item.title}</h3>
                     <p className="muted">{item.body}</p>
                   </TiltCard>
@@ -198,15 +199,15 @@ export function Download() {
           />
           <Reveal className="dl-studio">
             <Stagger className="dl-studio-grid" gap={0.05}>
-              {TOOL_SECTIONS.map((section) => {
+              {SITE_TOOL_SECTIONS.map((section) => {
                 const tool = section.tools[0];
                 const Icon = tool.icon;
                 return (
                   <StaggerItem key={section.title}>
                     <Link to={tool.path} className="dl-studio-tile panel-hover">
-                      <span className={`fx-tool-icon tone-${section.tone}`}>
+                      <StoryBox className={`fx-tool-icon tone-${section.tone}`}>
                         <Icon size={20} />
-                      </span>
+                      </StoryBox>
                       <span>
                         <b>{section.title}</b>
                         <small>{section.caption}</small>

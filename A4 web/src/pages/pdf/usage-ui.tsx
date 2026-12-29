@@ -1,11 +1,13 @@
-import { Crown, Gauge, LogIn, Sparkles, WifiOff } from 'lucide-react';
+import { Crown, Gauge, LogIn, Sparkles, WifiOff } from '~/components/icons/glyph';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { noun, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
+import { asPlan, isPaid, PLAN_NAMES } from '@/lib/plan';
 import { signInHref } from '~/lib/mcp/account';
 
 import './pdf.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * The usage widgets of PDF & Convert (ring chip, meters, limit panel). Kept apart from parts.tsx so the
@@ -82,7 +84,7 @@ export function UsageMeter({ usage }: { usage: ToolUsage }) {
       <Meter usage={usage} kind="convert" label="Conversions today" />
       <Meter usage={usage} kind="pdf_save" label="Edited PDF saves today" />
       <div className="pdf-usage-plus">
-        {usage.plan === 'free' ? (
+        {!isPaid(usage.plan) ? (
           <>
             <Crown size={18} />
             <span>
@@ -93,13 +95,13 @@ export function UsageMeter({ usage }: { usage: ToolUsage }) {
           <>
             <Sparkles size={18} />
             <span>
-              {usage.plan === 'business' ? 'Business' : 'Plus'} limits. {resetText(usage)}.
+              {PLAN_NAMES[asPlan(usage.plan)]} limits. {resetText(usage)}.
             </span>
           </>
         )}
         {usage.offline || usage.device ? (
           <span>
-            <WifiOff size={14} /> {usage.offline ? 'Offline: counted on this browser' : 'No account: counted on this browser'}
+            <WifiOff size={14} /> {usage.offline ? 'Offline: counted in this browser' : 'Counted in this browser'}
           </span>
         ) : null}
       </div>
@@ -119,13 +121,13 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const guest = !!usage.device;
-  const free = usage.plan === 'free';
+  const free = !isPaid(usage.plan);
   return (
     <div className="pdf-overlay" role="dialog" aria-modal="true" aria-labelledby="pdf-limit-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="pdf-panel">
-        <span className="big-ico sun">
+        <StoryBox className="big-ico sun">
           <Gauge size={30} />
-        </span>
+        </StoryBox>
         <h2 id="pdf-limit-title">That’s today’s {noun(kind, 2)}</h2>
         <p>
           {message.replace(/\.$/, '')}. Your file is still here: {guest ? 'sign in (free) and it is ready straight away, ' : ''}it will be ready the moment the count resets{free ? ', or right away with Plus' : ''}.
@@ -147,7 +149,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           </div>
         </div>
         {guest ? <p className="small">You are not signed in, so this browser counts the free uses. A free Seznik account has its own daily numbers on every device; sign-in opens in a new tab and this page keeps your file.</p> : null}
-        {free ? <p className="small">Seznik Plus gives {usage.plus[kind]} {noun(kind, 2)} a day, plus cloud sync, print from anywhere and the AI assistant. Plans are in the phone app (Me → Plan); pricing will be announced soon.</p> : null}
+        {free ? <p className="small">Seznik Plus gives {usage.plus[kind]} {noun(kind, 2)} a day, and keeps your phone and browsers in sync. Plus is coming soon.</p> : null}
         <div className="pdf-row">
           {guest ? (
             <a href={signInHref()} target="_blank" rel="noopener" className="btn btn-primary">
@@ -158,7 +160,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
             OK
           </button>
           {free ? (
-            <Link to="/profile" className="btn btn-ghost" target={guest ? '_blank' : undefined}>
+            <Link to="/account/plus" className="btn btn-ghost" target="_blank">
               <Crown size={16} /> Plus gives {usage.plus[kind]} a day
             </Link>
           ) : null}

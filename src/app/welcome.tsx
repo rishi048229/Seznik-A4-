@@ -1,70 +1,65 @@
-import { type Href, router } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { type AppIconName } from '@/components/app-icon';
 import { AuthShell } from '@/components/auth-scene/auth-shell';
-import { GhostButton, SceneButton, sheetColors } from '@/components/auth-scene/scene-fields';
+import { GhostButton, SceneButton, SceneNote, sheetColors } from '@/components/auth-scene/scene-fields';
+import { NO_SERVER } from '@/components/auth-ui';
+import { StoryIcon } from '@/components/story-icon';
 import { BrandFonts } from '@/constants/theme';
-import { showError } from '@/lib/dialog';
 import { syncController, useSync } from '@/lib/sync/manager';
 
-function Choice({ icon, title, body, children }: { icon: AppIconName; title: string; body: string; children: React.ReactNode }) {
-  const c = sheetColors();
-  return (
-    <View style={[styles.choice, { borderColor: c.line, backgroundColor: c.paper2 }]}>
-      <View style={styles.choiceHead}>
-        <View style={[styles.icon, { backgroundColor: c.paper }]}>
-          <AppIcon name={icon} size={22} color={c.greenInk} />
-        </View>
-        <Text style={[styles.choiceTitle, { color: c.ink }]}>{title}</Text>
-      </View>
-      <Text style={[styles.choiceBody, { color: c.sub }]}>{body}</Text>
-      {children}
-    </View>
-  );
-}
+const POINTS: { icon: AppIconName; title: string; body: string }[] = [
+  { icon: 'person-circle', title: 'A free account', body: 'Sign in once with internet. After that the app opens and prints offline.' },
+  { icon: 'phone-portrait', title: 'Your work stays on this phone', body: 'Bills, designs and photos are not uploaded. Anything already here is kept.' },
+  { icon: 'cloud', title: 'Plus adds your other devices', body: 'See your work on the website and your other phones when you get Plus.' },
+];
 
-/** Shown once, the first time the app opens: where should your data live? */
+/** The first screen while nobody is signed in: an account is needed to use the app. */
 export default function WelcomeScreen() {
-  const sync = useSync();
+  const { configured } = useSync();
   const c = sheetColors();
 
-  async function stayOffline() {
-    try {
-      await syncController().chooseOffline();
-    } catch (error) {
-      showError('Could not save your choice', error, 'Try again.');
-      return;
-    }
-    // Opened over Home: go back to it instead of stacking a second one.
-    if (router.canGoBack()) router.back();
-    else router.replace('/' as Href);
-  }
+  // Back here from a half-finished sign-in: forget it.
+  useFocusEffect(
+    useCallback(() => {
+      void syncController().cancelAuth();
+    }, []),
+  );
 
   return (
-    <AuthShell title="Where should your data live?" subtitle="You can change this any time in Me › Storage & sync." back={false}>
-      <Choice icon="phone-portrait" title="Keep everything on this phone" body="No account, nothing leaves your phone. Bills, designs and settings stay here. If you lose the phone, they are gone.">
-        <GhostButton label="Use this phone only" onPress={() => void stayOffline()} />
-      </Choice>
-      <Choice
-        icon="cloud"
-        title="Sign in to sync across devices"
-        body="Your bills, designs and settings are saved to your account and appear on the website and your other phones. The app keeps working without internet.">
-        {sync.configured ? (
-          <SceneButton label="Sign in or create account" onPress={() => router.push('/auth' as Href)} />
-        ) : (
-          <Text style={[styles.off, { color: c.sub }]}>Cloud sync is not set up yet.</Text>
-        )}
-      </Choice>
+    <AuthShell title="Welcome to A4 Print" subtitle="Sign in or create an account to start." back={false}>
+      <View style={styles.points}>
+        {POINTS.map((point) => (
+          <View key={point.title} style={styles.point}>
+            <View style={styles.icon}>
+              <StoryIcon name={point.icon} size={34} />
+            </View>
+            <View style={styles.text}>
+              <Text style={[styles.title, { color: c.ink }]}>{point.title}</Text>
+              <Text style={[styles.body, { color: c.sub }]}>{point.body}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+      {configured ? (
+        <>
+          <SceneButton label="Sign in" onPress={() => router.push('/auth' as Href)} />
+          <GhostButton label="Create account" onPress={() => router.push('/auth/sign-up' as Href)} />
+        </>
+      ) : (
+        <SceneNote>{NO_SERVER}</SceneNote>
+      )}
     </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  choice: { marginTop: 16, padding: 16, borderRadius: 16, borderWidth: 1.5 },
-  choiceHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  choiceTitle: { flex: 1, fontFamily: BrandFonts.bold, fontSize: 16.5 },
-  choiceBody: { marginTop: 8, fontFamily: BrandFonts.regular, fontSize: 13.5, lineHeight: 19 },
-  off: { marginTop: 12, fontFamily: BrandFonts.semibold, fontSize: 13.5 },
+  points: { marginTop: 20, gap: 16 },
+  point: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  text: { flex: 1, gap: 2 },
+  title: { fontFamily: BrandFonts.bold, fontSize: 15, lineHeight: 20 },
+  body: { fontFamily: BrandFonts.regular, fontSize: 13.5, lineHeight: 19 },
 });

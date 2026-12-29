@@ -1,7 +1,7 @@
 /**
  * Me, in the Home design language ("Search First" + "Printer Card"): a large title, the account card (initials
- * avatar with a green ring on Plus), a dark Seznik Cloud card with sync and storage, the printer card, connected
- * AIs, Seznik paper, then grouped settings (appearance, simple view, paper size…) and help.
+ * avatar with a green ring on Plus), a dark Seznik Cloud card with sync and storage, the printer card, the AI
+ * connection (a Plus tag on Free), Seznik paper, then grouped settings (appearance, simple view…) and help.
  */
 import Constants from 'expo-constants';
 import { type Href, router, useFocusEffect } from 'expo-router';
@@ -18,27 +18,30 @@ import { FadeIn } from '@/components/fade-in';
 import { initialsOf } from '@/components/home/home-header';
 import { SectionHeader } from '@/components/home/section-header';
 import { ToggleRow } from '@/components/print-controls';
+import { PlusTag } from '@/components/plus-tag';
 import { PrinterPhoto } from '@/components/printer-photo';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { SyncBanner } from '@/components/sync-banner';
 import { ThemedText } from '@/components/themed-text';
 import { switchThemeMode, ThemeToggleButton } from '@/components/theme-ripple';
+import { StoryIcon } from '@/components/story-icon';
+import { PAGE_MARGIN } from '@/constants/layout';
 import { BottomTabInset, BrandFonts, Colors, currentThemeMode, MaxContentWidth, themedStyles } from '@/constants/theme';
-import { ORDERS_ON_WHATSAPP } from '@/constants/store';
+import { setAppLock, useAppLock } from '@/lib/app-lock';
+import { attempt } from '@/lib/attempt';
 import { Alert, choose, confirm, showError, toast } from '@/lib/dialog';
+import { isPaid, PLAN_NAMES, type Plan } from '@/lib/plan';
 import { familyLabel, printerFamily } from '@/lib/printer/models';
 import { turnNoticesBackOn } from '@/lib/printer/notice-store';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
-import { loadSettings, paperLabel, saveSettings } from '@/lib/storage/settings';
 import { LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
 import type { MeResponse } from '@/lib/sync/core/types';
 import { describeSync, syncController, useSync } from '@/lib/sync/manager';
 import type { ThemeMode } from '@/lib/theme-store';
-import { setSimpleView, useUiPrefs } from '@/lib/ui-prefs';
+import { setMovingIcons, setSimpleView, useUiPrefs } from '@/lib/ui-prefs';
 
 const go = (path: string) => () => router.push(path as Href);
 
-const PLAN_LABEL = { free: 'Free plan', plus: 'Plus', business: 'Business' } as const;
 
 const THEME_LABEL: Record<ThemeMode, string> = {
   system: 'Auto · follows your phone',
@@ -53,43 +56,30 @@ function mb(bytes: number) {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const [paper, setPaper] = useState('A4 / 210×297mm');
   const [me, setMe] = useState<MeResponse | null>(null);
   const printer = usePrinterStatus();
   const prefs = useUiPrefs();
+  const lock = useAppLock();
+  async function changeLock(on: boolean) {
+    const r = await attempt(() => setAppLock(on));
+    if (!r.ok) showError('Could not change App lock', r.error, 'Try again.');
+    else toast(r.value ? { message: r.value } : { message: on ? 'App lock is on' : 'App lock is off', tone: 'success' });
+  }
   const sync = useSync();
 
-  const signedIn = sync.mode === 'cloud' && !!sync.user;
+  // The app never opens without an account; the profile can still be missing for a moment while it loads.
+  const signedIn = sync.signedIn;
 
   useFocusEffect(
     useCallback(() => {
-      void loadSettings().then((settings) => setPaper(paperLabel(settings.paper)));
       if (signedIn) syncController().me().then(setMe, () => setMe(null));
     }, [signedIn])
   );
 
   const user = sync.user;
-  const plus = user?.plan === 'plus' || user?.plan === 'business';
+  const plus = isPaid(user?.plan);
   const syncLine = describeSync(sync);
   const storage = signedIn && me && me.planStatus !== 'free' ? { used: me.usage.bytes, quota: me.usage.quotaBytes } : null;
-
-  function pickPaper() {
-    void choose<'a4' | 'letter' | 'square'>({
-      title: 'Paper size',
-      message: 'Used when the app lays out pages for you.',
-      options: [
-        { value: 'a4', label: 'A4', hint: '210 × 297 mm', icon: 'document-text' },
-        { value: 'letter', label: 'Letter', hint: '216 × 279 mm', icon: 'document' },
-        { value: 'square', label: 'Square', hint: '216 × 216 mm', icon: 'square' },
-      ],
-    }).then((picked) => {
-      if (picked)
-        void saveSettings({ paper: picked }).then(
-          (s) => setPaper(paperLabel(s.paper)),
-          (error: unknown) => showError('Could not save the paper size', error, 'Try again.')
-        );
-    });
-  }
 
   function pickTheme() {
     void choose<ThemeMode>({
@@ -130,9 +120,6 @@ export default function ProfileScreen() {
             <View style={styles.body}>
               <FadeIn delay={20}>
                 <AccountCard
-                  signedIn={signedIn}
-                  configured={sync.configured}
-                  connecting={sync.mode === 'connecting'}
                   name={user?.name?.trim() || null}
                   contact={user?.email || user?.phone || null}
                   plan={user?.plan ?? 'free'}
@@ -143,7 +130,7 @@ export default function ProfileScreen() {
               <SyncBanner />
 
               <FadeIn delay={50}>
-                <CloudCard signedIn={signedIn} configured={sync.configured} plus={plus} line={syncLine} storage={storage} />
+                <CloudCard plus={plus} line={syncLine} storage={storage} />
               </FadeIn>
 
               <FadeIn delay={80}>
@@ -154,27 +141,35 @@ export default function ProfileScreen() {
               </FadeIn>
 
               <View style={styles.listCard}>
-                <Row icon="sparkles" title="Connected AIs" subtitle="Let Claude, ChatGPT or Gemini make pages that print here" onPress={go('/ai')} first />
+                <Row
+                  icon="sparkles"
+                  title="Connect an AI"
+                  subtitle={plus ? 'Claude or ChatGPT can make pages that print here' : 'With Plus, Claude or ChatGPT can make pages that print here'}
+                  onPress={go(plus ? '/ai' : '/plus')}
+                  right={plus ? undefined : <PlusTag />}
+                  first
+                />
               </View>
 
               <AnimatedPressable accessibilityLabel="Seznik paper and rolls. Shop from us, delivered." onPress={go('/store')} style={styles.paperCard}>
                 <View style={styles.paperIcon}>
-                  <AppIcon name="bag-handle" size={22} color="#A4472A" />
+                  <StoryIcon name="bag-handle" size={34} />
                 </View>
                 <View style={styles.flex}>
                   <ThemedText style={styles.paperTitle}>Seznik paper & rolls</ThemedText>
-                  <ThemedText style={styles.paperText}>{ORDERS_ON_WHATSAPP ? 'Long-life thermal paper, delivered. Order on WhatsApp.' : 'Long-life thermal paper, delivered to you.'}</ThemedText>
+                  <ThemedText style={styles.paperText}>Rolls, sheets, labels and printers, delivered by Amazon.</ThemedText>
                 </View>
                 <AppIcon name="chevron-forward" size={18} color="#A4472A" />
               </AnimatedPressable>
 
               <SectionHeader title="Settings" />
               <View style={styles.listCard}>
-                <Row icon="cloud" title="Storage & sync" subtitle={syncLine} onPress={go('/account')} first />
+                <Row icon={plus ? 'cloud' : 'phone-portrait'} title="Storage & sync" subtitle={syncLine} onPress={go('/account')} first />
+                <Row icon="folder-open" title="Cloud files" subtitle={plus ? 'Your PDFs, documents and photos' : 'Keep files in your account, with Plus'} onPress={go('/files')} />
                 <Row icon="contrast-outline" title="Appearance" subtitle={THEME_LABEL[currentThemeMode()]} onPress={pickTheme} right={<ThemeToggleButton />} />
                 <View style={[styles.toggleWrap, styles.rowDivider]}>
                   <View style={styles.rowIcon}>
-                    <AppIcon name="contrast" size={19} color={Colors.light.primaryInk} />
+                    <StoryIcon name="contrast" size={34} />
                   </View>
                   <View style={styles.flex}>
                     <ToggleRow
@@ -189,7 +184,32 @@ export default function ProfileScreen() {
                     />
                   </View>
                 </View>
-                <Row icon="document-text" title="Paper size" value={paper} onPress={pickPaper} />
+                <View style={[styles.toggleWrap, styles.rowDivider]}>
+                  <View style={styles.rowIcon}>
+                    <StoryIcon name="sparkles" size={34} />
+                  </View>
+                  <View style={styles.flex}>
+                    <ToggleRow
+                      title="Moving icons"
+                      hint={
+                        prefs.systemStill && !prefs.iconsMove
+                          ? 'Still because your phone has animations switched off. Switch on to move them anyway.'
+                          : 'Icons on the page move one after another.'
+                      }
+                      value={prefs.iconsMove}
+                      onChange={setMovingIcons}
+                    />
+                  </View>
+                </View>
+                <View style={[styles.toggleWrap, styles.rowDivider]}>
+                  <View style={styles.rowIcon}>
+                    <StoryIcon name="lock-closed" size={34} />
+                  </View>
+                  <View style={styles.flex}>
+                    <ToggleRow title="App lock" hint="Asks for your fingerprint, face or phone PIN to open the app." value={lock.on} onChange={(on) => void changeLock(on)} />
+                  </View>
+                </View>
+                <Row icon="key" title="Devices & security" subtitle="Who is signed in, their printers, recent activity" onPress={go('/auth/devices')} />
                 <Row icon="time" title="Thermal paper notices" subtitle="The reminder before official prints that thermal paper fades" onPress={noticesOn} />
               </View>
 
@@ -240,20 +260,14 @@ export default function ProfileScreen() {
 }
 
 function AccountCard({
-  signedIn,
-  configured,
-  connecting,
   name,
   contact,
   plan,
   plus,
 }: {
-  signedIn: boolean;
-  configured: boolean;
-  connecting: boolean;
   name: string | null;
   contact: string | null;
-  plan: keyof typeof PLAN_LABEL;
+  plan: Plan;
   plus: boolean;
 }) {
   const initials = initialsOf(name);
@@ -263,30 +277,8 @@ function AccountCard({
     </View>
   );
 
-  if (!signedIn) {
-    const canSignIn = configured && !connecting;
-    return (
-      <AnimatedPressable accessibilityLabel={canSignIn ? 'Sign in to your Seznik account' : 'Your account'} disabled={!canSignIn} onPress={go('/welcome')} style={styles.account}>
-        {avatar}
-        <View style={styles.flex}>
-          <ThemedText style={styles.accountName} numberOfLines={1}>
-            {connecting ? 'Signing in…' : 'Not signed in'}
-          </ThemedText>
-          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>
-            {configured ? 'Sign in to sync with the website and print from anywhere.' : 'Your files stay on this phone.'}
-          </ThemedText>
-        </View>
-        {canSignIn ? (
-          <View style={[styles.accountBtn, styles.accountBtnPrimary]}>
-            <ThemedText style={[styles.accountBtnText, styles.accountBtnTextPrimary]}>Sign in</ThemedText>
-          </View>
-        ) : null}
-      </AnimatedPressable>
-    );
-  }
-
   return (
-    <AnimatedPressable accessibilityLabel={`${name ?? contact ?? 'Your account'}, ${PLAN_LABEL[plan]}. Manage account`} onPress={go('/account')} style={styles.account}>
+    <AnimatedPressable accessibilityLabel={`${name ?? contact ?? 'Your account'}, ${PLAN_NAMES[plan]}. Manage account`} onPress={go('/account')} style={styles.account}>
       {avatar}
       <View style={styles.flex}>
         <ThemedText style={styles.accountName} numberOfLines={1}>
@@ -300,7 +292,7 @@ function AccountCard({
         <View style={styles.planLine}>
           <View style={[styles.planPill, plus && styles.planPillPlus]}>
             {plus ? <AppIcon name="star" size={11} color="#FFFFFF" /> : null}
-            <ThemedText style={[styles.planPillText, plus && styles.planPillTextPlus]}>{PLAN_LABEL[plan]}</ThemedText>
+            <ThemedText style={[styles.planPillText, plus && styles.planPillTextPlus]}>{PLAN_NAMES[plan]}</ThemedText>
           </View>
         </View>
       </View>
@@ -311,20 +303,16 @@ function AccountCard({
 
 /** Always-dark card, like Home's second (Cloud) card. */
 function CloudCard({
-  signedIn,
-  configured,
   plus,
   line,
   storage,
 }: {
-  signedIn: boolean;
-  configured: boolean;
   plus: boolean;
   line: string;
   storage: { used: number; quota: number } | null;
 }) {
   const share = storage && storage.quota > 0 ? Math.min(1, storage.used / storage.quota) : 0;
-  const action = signedIn ? (plus ? { label: 'Manage', href: '/account' } : { label: 'Get Plus', href: '/plus' }) : configured ? { label: 'Turn on Cloud', href: '/welcome' } : null;
+  const action = plus ? { label: 'Manage', href: '/account' } : { label: 'See Plus', href: '/plus' };
   return (
     <View style={styles.cloud}>
       <View style={styles.cloudTop}>
@@ -350,8 +338,9 @@ function CloudCard({
         </View>
       ) : (
         <View style={styles.cloudPitch}>
-          <ThemedText style={styles.cloudTitle}>{signedIn ? 'Your pages, everywhere' : 'Keep pages safe'}</ThemedText>
-          {['All premium templates', 'Sync across phone and website', 'Print from anywhere, even from your AI'].map((item) => (
+          <ThemedText style={styles.cloudTitle}>{plus ? 'Your pages, everywhere' : 'On this phone only'}</ThemedText>
+          {plus ? null : <ThemedText style={styles.tickText}>Plus shows your work on your other devices and the website.</ThemedText>}
+          {(plus ? ['Synced across phone and website', 'All premium templates', 'Print from anywhere'] : []).map((item) => (
             <View key={item} style={styles.tick}>
               <AppIcon name="checkmark" size={16} color="#7CF5B0" />
               <ThemedText style={styles.tickText}>{item}</ThemedText>
@@ -362,17 +351,15 @@ function CloudCard({
 
       <View style={styles.cloudFoot}>
         <AnimatedPressable accessibilityLabel={`Storage and sync: ${line}`} onPress={go('/account')} style={styles.cloudStatus}>
-          <AppIcon name={signedIn ? 'cloud-done' : 'phone-portrait'} size={16} color="rgba(255,255,255,0.72)" />
+          <AppIcon name={plus ? 'cloud-done' : 'phone-portrait'} size={16} color="rgba(255,255,255,0.72)" />
           <ThemedText style={styles.cloudStatusText} numberOfLines={2}>
-            {line}
+            {plus ? line : 'Works offline'}
           </ThemedText>
         </AnimatedPressable>
-        {action ? (
-          <AnimatedPressable accessibilityLabel={action.label} onPress={go(action.href)} style={styles.cloudBtn}>
-            <ThemedText style={styles.cloudBtnText}>{action.label}</ThemedText>
-            <AppIcon name="arrow-forward" size={15} color={Colors.light.primaryDeep} />
-          </AnimatedPressable>
-        ) : null}
+        <AnimatedPressable accessibilityLabel={action.label} onPress={go(action.href)} style={styles.cloudBtn}>
+          <ThemedText style={styles.cloudBtnText}>{action.label}</ThemedText>
+          <AppIcon name="arrow-forward" size={15} color={Colors.light.primaryDeep} />
+        </AnimatedPressable>
       </View>
     </View>
   );
@@ -389,12 +376,12 @@ function PrinterBlock({ printer }: { printer: ReturnType<typeof usePrinterStatus
       <View style={styles.printer}>
         <View style={styles.printerHead}>
           <View style={styles.offPhotos}>
-            <PrinterPhoto family="a4-lite" width={72} height={50} />
-            <PrinterPhoto family="a4-hd" width={58} height={50} />
+            <PrinterPhoto family="a4-lite" width={62} height={50} />
+            <PrinterPhoto family="a4-hd" width={62} height={50} />
           </View>
           <View style={styles.flex}>
             <ThemedText style={styles.printerName} numberOfLines={1}>
-              No printer yet
+              No printer
             </ThemedText>
             <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>
               A4 Lite or A4 HD, over Bluetooth
@@ -421,7 +408,7 @@ function PrinterBlock({ printer }: { printer: ReturnType<typeof usePrinterStatus
           <PrinterPhoto family={family} width={112} height={72} />
         ) : (
           <View style={styles.printerIcon}>
-            <AppIcon name="print" size={28} color={Colors.light.primaryInk} />
+            <StoryIcon name="print" size={64} />
           </View>
         )}
         <View style={styles.flex}>
@@ -486,7 +473,7 @@ function Row({
   return (
     <AnimatedPressable accessibilityLabel={[title, subtitle, value].filter(Boolean).join('. ')} onPress={onPress} style={[styles.row, !first && styles.rowDivider]}>
       <View style={styles.rowIcon}>
-        <AppIcon name={icon} size={19} color={Colors.light.primaryInk} />
+        <StoryIcon name={icon} size={34} />
       </View>
       <View style={styles.flex}>
         <ThemedText type="smallBold" numberOfLines={1}>
@@ -557,7 +544,7 @@ const styles = themedStyles(() =>
     },
     pad: {
       alignItems: 'center',
-      paddingHorizontal: 24,
+      paddingHorizontal: PAGE_MARGIN,
     },
     inner: {
       width: '100%',
@@ -645,8 +632,8 @@ const styles = themedStyles(() =>
       borderColor: Colors.light.border,
     },
     planPillPlus: {
-      backgroundColor: Colors.light.primaryInk,
-      borderColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
+      borderColor: Colors.light.primarySolid,
     },
     planPillText: {
       fontFamily: BrandFonts.semibold,
@@ -655,29 +642,6 @@ const styles = themedStyles(() =>
       color: Colors.light.text,
     },
     planPillTextPlus: {
-      color: '#FFFFFF',
-    },
-    accountBtn: {
-      height: 36,
-      paddingHorizontal: 14,
-      borderRadius: 999,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: Colors.light.surfaceRaised,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
-    },
-    accountBtnPrimary: {
-      backgroundColor: Colors.light.primaryInk,
-      borderColor: Colors.light.primaryInk,
-    },
-    accountBtnText: {
-      fontFamily: BrandFonts.semibold,
-      fontSize: 13.5,
-      lineHeight: 18,
-      color: Colors.light.text,
-    },
-    accountBtnTextPrimary: {
       color: '#FFFFFF',
     },
     cloud: {
@@ -709,7 +673,7 @@ const styles = themedStyles(() =>
       height: 24,
       paddingHorizontal: 10,
       borderRadius: 999,
-      backgroundColor: '#00B451',
+      backgroundColor: '#007A36',
     },
     plusTagText: {
       fontFamily: BrandFonts.bold,
@@ -792,7 +756,7 @@ const styles = themedStyles(() =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      minHeight: 40,
+      minHeight: 44,
     },
     cloudStatusText: {
       flex: 1,
@@ -805,7 +769,7 @@ const styles = themedStyles(() =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      height: 42,
+      height: 44,
       paddingHorizontal: 16,
       borderRadius: 999,
       backgroundColor: '#FFFFFF',
@@ -836,10 +800,8 @@ const styles = themedStyles(() =>
     printerIcon: {
       width: 112,
       height: 72,
-      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
     printerName: {
       fontFamily: BrandFonts.bold,
@@ -910,8 +872,8 @@ const styles = themedStyles(() =>
       borderColor: Colors.light.border,
     },
     printerBtnPrimary: {
-      backgroundColor: Colors.light.primaryInk,
-      borderColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
+      borderColor: Colors.light.primarySolid,
     },
     printerBtnText: {
       fontFamily: BrandFonts.semibold,
@@ -933,12 +895,10 @@ const styles = themedStyles(() =>
       borderColor: '#FFD9CB',
     },
     paperIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#FFE2D9',
     },
     paperTitle: {
       fontFamily: BrandFonts.semibold,
@@ -972,12 +932,10 @@ const styles = themedStyles(() =>
       borderTopColor: Colors.light.border,
     },
     rowIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
     rowValue: {
       maxWidth: '40%',

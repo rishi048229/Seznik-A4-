@@ -11,8 +11,9 @@ import {
   Search,
   Upload,
   Users,
-  WandSparkles,
-} from 'lucide-react';
+  Stencil,
+  Tattoo,
+} from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -28,8 +29,8 @@ import './tattoo.css';
 type Tool = { to: string; title: string; caption: string; icon: ReactNode; color: string; badge?: string };
 
 const TOOLS: Tool[] = [
-  { to: '/tattoo/stencil', title: 'Stencil maker', caption: 'Photo, drawing or SVG into clean linework, true to size', icon: <WandSparkles size={22} />, color: '#e24a6a', badge: 'Pro' },
-  { to: '#flash', title: 'Flash library', caption: 'Hand-picked designs, size and print in one tap', icon: <Library size={22} />, color: '#7a5cff' },
+  { to: '/tattoo/stencil', title: 'Stencil maker', caption: 'Photo, drawing or SVG into clean linework, true to size', icon: <Stencil size={22} />, color: '#e24a6a', badge: 'Pro' },
+  { to: '#flash', title: 'Flash library', caption: 'Hand-picked designs, size and print in one tap', icon: <Tattoo size={22} />, color: '#7a5cff' },
   { to: '/tattoo/clients', title: 'Clients & sessions', caption: 'Design, placement, size, date and notes per session', icon: <Users size={22} />, color: '#2f9e6b' },
   { to: '/tattoo/papers?doc=consent', title: 'Consent form', caption: 'Health check, initials and signature', icon: <ClipboardSignature size={22} />, color: '#d9822b' },
   { to: '/tattoo/papers?doc=aftercare', title: 'Aftercare card', caption: 'English and हिन्दी, two to a sheet', icon: <Droplets size={22} />, color: '#2b8fd9' },
@@ -107,7 +108,7 @@ export function Tattoos() {
           </div>
           <div className="ink-cta">
             <Link to="/tattoo/stencil" className="ink-btn ink-btn-hot">
-              <WandSparkles size={18} /> Make a stencil
+              <Stencil size={18} /> Make a stencil
             </Link>
             <Link to="/tattoo/clients" className="ink-btn ink-btn-ghost">
               <Users size={18} /> New client

@@ -4,7 +4,7 @@
  * Hover or the zoom button opens it large. Plus designs carry a badge; on a Free account choosing
  * one opens the preview with a lock and then the upgrade panel.
  */
-import { Check, Lock, Star, X, ZoomIn } from 'lucide-react';
+import { Morph, Check, Lock, Star, X, ZoomIn } from '~/components/icons/glyph';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router';
@@ -66,7 +66,7 @@ export function DesignPicker<T extends string>({ kind, options, value, onChange,
           setUpgradeFor(null);
           onChange(option.value);
         } else {
-          setNote('Still on the Free plan. It can take a minute after paying.');
+          setNote('Still on the Free plan. Your account does not have Plus yet.');
         }
       })
       .catch(() => {
@@ -227,7 +227,7 @@ function DesignPreview<T extends string>({
       </div>
       <div className="dp-bottom" onClick={(event) => event.stopPropagation()}>
         <button type="button" className={`btn btn-primary${locked ? ' dp-locked' : ''}`} onClick={() => (selected ? onClose() : onUse(option))}>
-          {locked ? <Lock size={16} /> : <Check size={16} />} {locked ? 'Use this design · Plus' : selected ? 'Chosen · close' : 'Use this design'}
+          <Morph when={locked} on={Lock} off={Check} size={16} /> {locked ? 'Use this design · Plus' : selected ? 'Chosen · close' : 'Use this design'}
         </button>
       </div>
     </div>,

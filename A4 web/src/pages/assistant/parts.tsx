@@ -1,4 +1,4 @@
-import { Check, CircleAlert, CircleSlash, ExternalLink, Eye, LoaderCircle, Printer } from 'lucide-react';
+import { Morph, Check, CircleAlert, CircleSlash, ExternalLink, Eye, LoaderCircle, Printer } from '~/components/icons/glyph';
 import { motion } from 'motion/react';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -159,7 +159,7 @@ export function BillCard({ card, active, onPreview, onPrint, printing }: { card:
         </span>
         <div className="asst-card-actions">
           <button type="button" className="asst-btn asst-btn-primary asst-btn-sm" onClick={() => onPrint(html)} disabled={printing}>
-            {printing ? <LoaderCircle size={14} className="asst-spin" /> : <Printer size={14} />} Print
+            <Morph when={printing} on={LoaderCircle} off={Printer} size={14} /> Print
           </button>
           <button type="button" className="asst-btn asst-btn-sm" onClick={onPreview} aria-pressed={active}>
             <Eye size={14} /> Preview

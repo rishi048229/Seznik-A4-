@@ -1,4 +1,4 @@
-import { Copy, ExternalLink, Locate, Mail, Phone, Search } from 'lucide-react';
+import { Copy, ExternalLink, Locate, Mail, Phone, Search } from '~/components/icons/glyph';
 
 import { ENTITY_LABELS, formatRupees, type EntityKind, type OcrEntity } from '@/lib/ocr';
 

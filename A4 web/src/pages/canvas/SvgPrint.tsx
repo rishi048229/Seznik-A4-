@@ -2,7 +2,7 @@
  * "Print an SVG": pick an .svg file, see it, choose its size on paper (its own size, a width in
  * mm / cm / in, as big as the page, or a sheet of sticker copies) and open it as a new A4 design.
  */
-import { FileUp, PenTool } from 'lucide-react';
+import { FileUp, PenTool } from '~/components/icons/glyph';
 import { useRef, useState } from 'react';
 
 import { LENGTH_UNITS, fromUnit, importSvg, svgMarkup, type ImportedSvg, type LengthUnit } from '@/lib/canvas/svg';

@@ -4,6 +4,7 @@ import { useToolUsage } from '~/lib/tools-usage';
 
 import { message, OnePdf, useResult, type LoadedPdf } from './PageTools';
 import { Honest, PdfResult, Progress, ToolFrame, useCharge, useToastLine, type ResultFile } from './parts';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * The common shape of a "one PDF in, one PDF out" tool page (rotate, crop, resize, protect…): the file on the
@@ -111,7 +112,7 @@ export function OnePdfPage({
             preview
           ) : (
             <div className="card pdf-panel">
-              <span className="big-ico">{icon}</span>
+              <StoryBox className="big-ico">{icon}</StoryBox>
               <h2>{emptyTitle}</h2>
               <p>{emptyText}</p>
             </div>

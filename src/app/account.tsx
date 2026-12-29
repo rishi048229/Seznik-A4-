@@ -13,6 +13,7 @@ import { SyncBanner } from '@/components/sync-banner';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, themedStyles } from '@/constants/theme';
 import { saveToPhone } from '@/lib/extract/save';
+import { isPaid, PLAN_NAMES } from '@/lib/plan';
 import { cloudHost, LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
 import { exportLocalData, removeLocalData } from '@/lib/sync/local-data';
 import type { MeResponse } from '@/lib/sync/core/types';
@@ -27,23 +28,39 @@ export default function AccountScreen() {
   const controller = syncController();
   const { busy, error, run } = useAction();
   const [me, setMe] = useState<MeResponse | null>(null);
-  const cloud = sync.mode === 'cloud';
+  // The free plan works on this phone only: nothing on this screen may speak of syncing, or show a cloud error.
+  const synced = isPaid(sync.user?.plan);
+  // Plus has ended: this phone works like Free, and the account still holds what was synced before.
+  const ended = (!synced && me?.planStatus === 'lapsed') || sync.sync.readOnly;
+  const signedOut = sync.sync.status === 'signed-out';
   const host = cloudHost();
   const site = websiteUrl();
 
   useFocusEffect(
     useCallback(() => {
-      if (!cloud) return;
       controller.me().then(setMe, () => setMe(null));
-    }, [cloud, controller]),
+    }, [controller]),
   );
 
   async function exportData() {
-    // The account holds nothing on the free plan, or without an account: export what is on this phone.
-    const inCloud = cloud && sync.sync.status !== 'plan-required' && sync.sync.status !== 'signed-out';
+    // The account holds nothing on the free plan: export what is on this phone.
+    const inCloud = synced && sync.sync.status !== 'plan-required' && !signedOut;
     const items = inCloud ? await controller.exportAll() : await exportLocalData();
     const ok = await saveToPhone('a4-print-my-data.json', 'application/json', JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2));
     if (ok) Alert.alert('Saved', `${items.length} items exported. Photos are not inside the file.`);
+  }
+
+  /** Plus has ended: what the account still holds (this phone may not have all of it). */
+  async function exportAccount() {
+    const items = await controller.exportAll();
+    const ok = await saveToPhone('a4-print-my-account.json', 'application/json', JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2));
+    if (ok) Alert.alert('Saved', `${items.length} items downloaded from your account. Photos are not inside the file.`);
+  }
+
+  async function checkPlan() {
+    const me = await controller.me();
+    if (isPaid(me.plan)) toast({ message: 'You have Plus. Everything in it is turned on.', tone: 'success' });
+    else Alert.alert('Still on the Free plan', 'Your account does not have Plus yet.');
   }
 
   function showFailures() {
@@ -53,13 +70,13 @@ export default function AccountScreen() {
     Alert.alert('Items that could not be synced', `${lines.join('\n')}\n\nThey stay on this phone. Edit one to try again.`);
   }
 
-  function goOffline() {
+  function signOut() {
     void (async () => {
       const pick = await choose<'keep' | 'remove'>({
-        title: 'Use this phone only?',
-        message: 'You will be signed out. Your account and its cloud copy stay.',
+        title: 'Sign out?',
+        message: 'The app needs an account, so you will have to sign in again to use it. Signing in needs the internet.',
         options: [
-          { value: 'keep', label: 'Keep everything on this phone', icon: 'phone-portrait' },
+          { value: 'keep', label: 'Keep my work on this phone', hint: 'It is here when you sign in again', icon: 'phone-portrait' },
           { value: 'remove', label: 'Also remove it from this phone', hint: 'For a shared or shop phone', icon: 'trash' },
         ],
       });
@@ -121,98 +138,91 @@ export default function AccountScreen() {
   }
 
   return (
-    <Screen title="Storage & sync" subtitle="Where your data lives." tabBar={false}>
+    <Screen title="Storage & sync" subtitle="Where your work is kept." tabBar={false}>
       <SyncBanner />
+
       <GlassCard radius={22} style={styles.card}>
-        <ThemedText type="subheading">{cloud ? 'Cloud sync is on' : 'This phone only'}</ThemedText>
+        <ThemedText type="subheading">{synced ? 'Cloud sync is on' : 'On this phone only'}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {cloud
-            ? 'Your data is saved to your account and shows on the website and your other devices.'
-            : 'Nothing leaves this phone. No account is used.'}
+          {synced
+            ? 'Your work is saved to your account and shows on the website and your other devices.'
+            : 'Plus shows your work on your other devices and the website. On the Free plan everything stays here and works without internet.'}
         </ThemedText>
-        {cloud ? (
-          <>
-            <ThemedText type="smallBold">{sync.user?.email ?? sync.user?.phone ?? 'Signed in'}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
+        <View style={styles.lines}>
+          <ThemedText type="smallBold">{sync.user?.email ?? sync.user?.phone ?? 'Signed in'}</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            {synced && me && me.planStatus !== 'free'
+              ? `${PLAN_NAMES[me.plan]} · ${me.usage.items} items · ${megabytes(me.usage.bytes)} of ${megabytes(me.usage.quotaBytes)} used`
+              : PLAN_NAMES[sync.user?.plan ?? 'free']}
+          </ThemedText>
+          {synced ? (
+            <ThemedText type="caption" themeColor="textSecondary">
               {describeSync(sync)}
               {sync.sync.pending > 0 ? ` · ${sync.sync.pending} waiting` : ''}
             </ThemedText>
-            {sync.sync.rejected > 0 ? (
-              <ThemedText type="small" themeColor="primaryDark" onPress={showFailures} accessibilityRole="button" style={styles.details}>
-                {sync.sync.rejected} {sync.sync.rejected === 1 ? 'item' : 'items'} could not be synced · Details
-              </ThemedText>
-            ) : null}
-            {me ? (
-              <ThemedText type="caption" themeColor="textSecondary">
-                {me.plan === 'free' ? 'Free plan' : `${me.plan[0].toUpperCase()}${me.plan.slice(1)} plan`}
-                {me.planStatus !== 'free' ? ` · ${me.usage.items} items · ${megabytes(me.usage.bytes)} of ${megabytes(me.usage.quotaBytes)} used` : ''}
-              </ThemedText>
-            ) : null}
-            {host ? (
-              <ThemedText type="caption" themeColor="textSecondary">
-                Cloud: connected to {host}
-              </ThemedText>
-            ) : null}
-          </>
-        ) : null}
+          ) : null}
+          {synced && host ? (
+            <ThemedText type="caption" themeColor="textSecondary">
+              Connected to {host}
+            </ThemedText>
+          ) : null}
+          {synced && sync.sync.rejected > 0 ? (
+            <ThemedText type="small" themeColor="primaryDark" onPress={showFailures} accessibilityRole="button" style={styles.details}>
+              {sync.sync.rejected} {sync.sync.rejected === 1 ? 'item' : 'items'} could not be synced · Details
+            </ThemedText>
+          ) : null}
+        </View>
+        {synced ? null : (
+          <View style={styles.stack}>
+            <PrimaryButton label="See Plus" icon="star" onPress={() => router.push('/plus' as Href)} />
+            <PrimaryButton label={busy ? 'Checking…' : 'Check my plan again'} icon="refresh" variant="secondary" disabled={busy} onPress={() => void run(checkPlan)} />
+          </View>
+        )}
       </GlassCard>
 
-      {cloud && sync.sync.status === 'plan-required' ? (
-        <GlassCard radius={22} style={styles.card}>
-          <ThemedText type="subheading">Cloud sync is a Plus feature</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Your account is on the free plan. Everything keeps working on this phone, and nothing is lost. Plus saves your data to your account and shows it on the website and your other devices.
-          </ThemedText>
-          <PrimaryButton label="About Plus" icon="star" onPress={() => router.push('/plus' as Href)} />
-          <PrimaryButton label="Check my plan again" variant="secondary" disabled={busy} onPress={() => void run(async () => void (await controller.me()))} />
-        </GlassCard>
-      ) : null}
-      {cloud && sync.sync.readOnly ? (
+      {ended ? (
         <GlassCard radius={22} style={styles.card}>
           <ThemedText type="smallBold">Your plan has ended</ThemedText>
-          <ThemedText type="caption" themeColor="textSecondary">
-            You can still see and export everything. New changes stay on this phone until the plan is renewed.
+          <ThemedText type="small" themeColor="textSecondary">
+            Everything keeps working on this phone, and nothing here is removed. New changes stay here only. What you synced before is still in your account and can be downloaded.
           </ThemedText>
+          <PrimaryButton label="Download what is in my account" icon="download" variant="secondary" disabled={busy} onPress={() => void run(exportAccount)} />
         </GlassCard>
       ) : null}
 
-      <ErrorText message={error ?? (cloud ? sync.sync.error : null)} />
+      {sync.otherData ? (
+        <GlassCard radius={22} style={styles.card}>
+          <ThemedText type="smallBold">Work from another account is on this phone</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            It stays on this phone and is not added to your account unless you say it is yours.
+          </ThemedText>
+          <PrimaryButton label="Choose what to do" variant="secondary" onPress={() => router.push('/auth/upload' as Href)} />
+        </GlassCard>
+      ) : null}
 
-      {cloud ? (
-        sync.sync.status === 'signed-out' ? (
-          <PrimaryButton label="Sign in again" onPress={() => router.push('/auth' as Href)} />
-        ) : (
-          <PrimaryButton label={sync.sync.status === 'syncing' ? 'Syncing…' : 'Sync now'} icon="sync" disabled={busy || sync.sync.status === 'syncing'} onPress={() => void run(() => controller.syncNow({ manual: true }))} />
-        )
-      ) : sync.configured ? (
-        <PrimaryButton label="Sign in to sync" icon="cloud" onPress={() => router.push('/auth' as Href)} />
-      ) : (
-        <ThemedText type="smallBold" themeColor="textSecondary">
-          Cloud sync is not set up yet.
-        </ThemedText>
-      )}
+      <ErrorText message={error ?? (synced ? sync.sync.error : null)} />
 
-      {cloud ? (
-        <View style={styles.stack}>
-          <PrimaryButton label="Export my data" icon="download" variant="secondary" disabled={busy} onPress={() => void run(exportData)} />
-          <PrimaryButton label="My devices" icon="phone-portrait" variant="secondary" disabled={busy} onPress={() => router.push('/auth/devices' as Href)} />
-          <PrimaryButton label="Change password" icon="lock-closed" variant="secondary" disabled={busy} onPress={() => router.push('/auth/change-password' as Href)} />
-          <PrimaryButton label="Sign out everywhere" icon="log-out" variant="secondary" disabled={busy} onPress={signOutEverywhere} />
-          <PrimaryButton label="Use this phone only" icon="phone-portrait" variant="secondary" disabled={busy} onPress={goOffline} />
-        </View>
-      ) : (
+      {signedOut ? (
+        <PrimaryButton label="Sign in again" icon="log-in" disabled={busy} onPress={() => void run(() => controller.signInAgain())} />
+      ) : synced ? (
+        <PrimaryButton label={sync.sync.status === 'syncing' ? 'Syncing…' : 'Sync now'} icon="sync" live={sync.sync.status === 'syncing'} disabled={busy || sync.sync.status === 'syncing'} onPress={() => void run(() => controller.syncNow({ manual: true }))} />
+      ) : null}
+
+      <View style={styles.stack}>
         <PrimaryButton label="Export my data" icon="download" variant="secondary" disabled={busy} onPress={() => void run(exportData)} />
-      )}
+        <PrimaryButton label="My devices" icon="phone-portrait" variant="secondary" disabled={busy} onPress={() => router.push('/auth/devices' as Href)} />
+        <PrimaryButton label="Change password" icon="lock-closed" variant="secondary" disabled={busy} onPress={() => router.push('/auth/change-password' as Href)} />
+        <PrimaryButton label="Sign out" icon="log-out" variant="secondary" disabled={busy} onPress={signOut} />
+        <PrimaryButton label="Sign out everywhere" icon="log-out" variant="secondary" disabled={busy} onPress={signOutEverywhere} />
+      </View>
 
-      {cloud ? (
-        <GlassCard radius={22} style={[styles.card, styles.danger]}>
-          <ThemedText type="smallBold">Delete account</ThemedText>
-          <ThemedText type="caption" themeColor="textSecondary">
-            Erases your account and everything in the cloud for good. This phone keeps its copy.
-          </ThemedText>
-          <PrimaryButton label="Delete my account" variant="danger" disabled={busy} onPress={deleteAccount} />
-        </GlassCard>
-      ) : null}
+      <GlassCard radius={22} style={styles.card}>
+        <ThemedText type="smallBold">Delete account</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Erases your account{synced ? ' and everything in the cloud' : ''} for good. This phone keeps its copy.
+        </ThemedText>
+        <PrimaryButton label="Delete my account" variant="danger" disabled={busy} onPress={deleteAccount} />
+      </GlassCard>
 
       {site ? (
         <View style={styles.legal}>
@@ -239,11 +249,11 @@ export default function AccountScreen() {
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    card: { padding: Spacing.three, gap: Spacing.one },
+    card: { padding: Spacing.three, gap: 12 },
+    lines: { gap: 2 },
     details: { paddingVertical: 12 },
-    danger: { marginTop: Spacing.three, gap: Spacing.two },
     stack: { gap: Spacing.two },
     legalLink: { paddingVertical: 12, textDecorationLine: 'underline' },
-    legal: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three, rowGap: Spacing.one, paddingTop: Spacing.two },
+    legal: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three, rowGap: Spacing.one },
   }),
 );

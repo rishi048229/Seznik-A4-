@@ -16,6 +16,8 @@ import {
   StandardFonts,
 } from 'pdf-lib';
 
+import { layoutText, noteBox, paintOrder, symbolPath } from './pdf-marks';
+import { applyTextEdits, type TextEdit } from './pdf-text';
 import { A4_PT, drawViewText, hexColor, loadPdf, type TextRaster, viewTransform } from './pdf-tools';
 
 /**
@@ -33,13 +35,14 @@ export type FontFamily = 'sans' | 'serif' | 'mono';
 type Box = { x: number; y: number; w: number; h: number };
 
 export type Annotation =
-  | ({ id: string; type: 'text'; text: string; sizePt: number; color: string; font: FontFamily; bold?: boolean } & { x: number; y: number })
-  | ({ id: string; type: 'highlight'; color: string } & Box)
+  | ({ id: string; type: 'text'; text: string; sizePt: number; color: string; font: FontFamily; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; align?: 'left' | 'center' | 'right'; /** Colour behind the words (a note). */ bg?: string | null; opacity?: number } & { x: number; y: number })
+  | ({ id: string; type: 'highlight' | 'underline' | 'strikeout'; color: string } & Box)
+  | ({ id: string; type: 'symbol'; kind: 'tick' | 'cross' | 'dot'; color: string } & Box)
   | { id: string; type: 'ink'; strokes: [number, number][][]; color: string; width: number }
   | ({ id: string; type: 'rect' | 'ellipse'; stroke: string; fill: string | null; width: number } & Box)
   | { id: string; type: 'line' | 'arrow'; x1: number; y1: number; x2: number; y2: number; color: string; width: number }
-  | ({ id: string; type: 'image'; src: string } & Box)
-  | ({ id: string; type: 'stamp'; text: string; color: string } & Box)
+  | ({ id: string; type: 'image'; src: string; /** A signature: tapping Sign again reuses it. */ sign?: boolean; opacity?: number } & Box)
+  | ({ id: string; type: 'stamp'; text: string; color: string; opacity?: number } & Box)
   | ({ id: string; type: 'whiteout' | 'redact' } & Box);
 
 export type AnnotationType = Annotation['type'];
@@ -61,7 +64,11 @@ export type EditState = {
   pages: EditPage[];
   marks: Record<string, Annotation[]>;
   form: Record<string, FormValue>;
+  /** Changed words of the PDF itself, by textKey(). */
+  text?: Record<string, TextEdit>;
 };
+
+export const textKey = (e: { page: number; line: string }) => `${e.page}:${e.line}`;
 
 export type FlattenHooks = {
   /** Draws one page of `bytes` (its own rotation + `rotate`) as a JPEG, for redaction. Web: pdf.js. */
@@ -87,16 +94,15 @@ export function boxOf(a: Annotation): Box {
     case 'arrow':
       return { x: Math.min(a.x1, a.x2), y: Math.min(a.y1, a.y2), w: Math.abs(a.x2 - a.x1), h: Math.abs(a.y2 - a.y1) };
     case 'text': {
-      const lines = a.text.split('\n');
-      const longest = Math.max(1, ...lines.map((l) => Array.from(l).length));
-      return { x: a.x, y: a.y, w: longest * a.sizePt * (a.font === 'mono' ? 0.6 : 0.52), h: lines.length * a.sizePt * LINE_HEIGHT };
+      const { w, h } = layoutText(a);
+      return { x: a.x, y: a.y, w, h };
     }
     default:
       return { x: a.x, y: a.y, w: a.w, h: a.h };
   }
 }
 
-export const LINE_HEIGHT = 1.25;
+export { LINE_HEIGHT } from './pdf-marks';
 
 /** Moves an annotation by (dx, dy). */
 export function moveAnnotation(a: Annotation, dx: number, dy: number): Annotation {
@@ -213,8 +219,11 @@ export function fillForm(doc: PDFDocument, values: Record<string, FormValue>): s
   return failed;
 }
 
-/** The PDF with the form filled in (fields still editable), for the live preview. */
-export async function previewFilledForm(bytes: Uint8Array, values: Record<string, FormValue>) {
+/** The PDF with its own words changed and the form filled in (fields still editable), for the live preview. */
+export async function previewEdits(original: Uint8Array, state: Pick<EditState, 'form' | 'text'>, textRaster?: TextRaster) {
+  const bytes = await applyTextEdits(original, Object.values(state.text ?? {}), textRaster);
+  const values = state.form;
+  if (!Object.keys(values).length) return bytes;
   const doc = await loadPdf(bytes);
   fillForm(doc, values);
   return doc.save();
@@ -222,10 +231,11 @@ export async function previewFilledForm(bytes: Uint8Array, values: Record<string
 
 /* ------------------------------------------------------------------ flatten */
 
-const FONTS: Record<FontFamily, [StandardFonts, StandardFonts]> = {
-  sans: [StandardFonts.Helvetica, StandardFonts.HelveticaBold],
-  serif: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold],
-  mono: [StandardFonts.Courier, StandardFonts.CourierBold],
+/** Regular, bold, italic, bold italic. */
+const FONTS: Record<FontFamily, [StandardFonts, StandardFonts, StandardFonts, StandardFonts]> = {
+  sans: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique, StandardFonts.HelveticaBoldOblique],
+  serif: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic],
+  mono: [StandardFonts.Courier, StandardFonts.CourierBold, StandardFonts.CourierOblique, StandardFonts.CourierBoldOblique],
 };
 
 function decodeDataUri(src: string): { bytes: string; png: boolean } {
@@ -236,7 +246,7 @@ function decodeDataUri(src: string): { bytes: string; png: boolean } {
 /** The edited document as a new PDF: pages in the editor's order and turn, marks drawn in, forms flattened. */
 export async function flattenEdits(original: Uint8Array, state: EditState, hooks: FlattenHooks = {}): Promise<Uint8Array> {
   if (!state.pages.length) throw new Error('Keep at least one page.');
-  const src = await loadPdf(original);
+  const src = await loadPdf(await applyTextEdits(original, Object.values(state.text ?? {}), hooks.textRaster));
   const failed = fillForm(src, state.form);
   try {
     if (src.getForm().getFields().length) src.getForm().flatten();
@@ -253,10 +263,10 @@ export async function flattenEdits(original: Uint8Array, state: EditState, hooks
   const title = src.getTitle();
   if (title) out.setTitle(title);
   const fontCache = new Map<string, PDFFont>();
-  const font = async (family: FontFamily, bold?: boolean) => {
-    const key = `${family}${bold ? 'b' : ''}`;
+  const font = async (family: FontFamily, bold?: boolean, italic?: boolean) => {
+    const key = `${family}${bold ? 'b' : ''}${italic ? 'i' : ''}`;
     let f = fontCache.get(key);
-    if (!f) fontCache.set(key, (f = await out.embedFont(FONTS[family][bold ? 1 : 0])));
+    if (!f) fontCache.set(key, (f = await out.embedFont(FONTS[family][(bold ? 1 : 0) + (italic ? 2 : 0)])));
     return f;
   };
 
@@ -297,7 +307,7 @@ function pruneDanglingAnnots(doc: PDFDocument) {
   }
 }
 
-async function drawMarks(doc: PDFDocument, page: PDFPage, marks: Annotation[], font: (f: FontFamily, bold?: boolean) => Promise<PDFFont>, textRaster?: TextRaster) {
+async function drawMarks(doc: PDFDocument, page: PDFPage, marks: Annotation[], font: (f: FontFamily, bold?: boolean, italic?: boolean) => Promise<PDFFont>, textRaster?: TextRaster) {
   const t = viewTransform(page);
   const H = t.view.height;
   const r = degrees(t.rotation);
@@ -305,11 +315,10 @@ async function drawMarks(doc: PDFDocument, page: PDFPage, marks: Annotation[], f
   const corner = (b: Box) => t.toUser(b.x, H - b.y - b.h);
   const pt = (x: number, y: number) => t.toUser(x, H - y);
 
-  // Paint order: cover-ups first, then highlights, then everything else in the order it was added.
-  const order = (a: Annotation) => (a.type === 'whiteout' || a.type === 'redact' ? 0 : a.type === 'highlight' ? 1 : 2);
-  const sorted = [...marks].sort((a, b) => order(a) - order(b));
+  const line = (x1: number, y1: number, x2: number, y2: number, thickness: number, color: string, opacity = 1) =>
+    page.drawLine({ start: pt(x1, y1), end: pt(x2, y2), thickness, color: hexColor(color), opacity, lineCap: LineCapStyle.Round });
 
-  for (const a of sorted) {
+  for (const a of paintOrder(marks)) {
     switch (a.type) {
       case 'whiteout':
       case 'redact': {
@@ -320,6 +329,22 @@ async function drawMarks(doc: PDFDocument, page: PDFPage, marks: Annotation[], f
       case 'highlight': {
         const c = corner(a);
         page.drawRectangle({ x: c.x, y: c.y, width: a.w, height: a.h, color: hexColor(a.color), opacity: 0.4, blendMode: BlendMode.Multiply, rotate: r });
+        break;
+      }
+      case 'underline':
+      case 'strikeout': {
+        const y = a.y + a.h * (a.type === 'underline' ? 0.98 : 0.56);
+        line(a.x, y, a.x + a.w, y, Math.max(0.8, a.h * 0.07), a.color);
+        break;
+      }
+      case 'symbol': {
+        if (a.kind === 'dot') {
+          const c = pt(a.x + a.w / 2, a.y + a.h / 2);
+          page.drawEllipse({ x: c.x, y: c.y, xScale: a.w * 0.36, yScale: a.h * 0.36, color: hexColor(a.color) });
+          break;
+        }
+        for (const stroke of symbolPath(a.kind, a))
+          for (let i = 1; i < stroke.length; i += 1) line(stroke[i - 1][0], stroke[i - 1][1], stroke[i][0], stroke[i][1], Math.max(1, a.w * 0.13), a.color);
         break;
       }
       case 'rect': {
@@ -376,14 +401,14 @@ async function drawMarks(doc: PDFDocument, page: PDFPage, marks: Annotation[], f
         const data = decodeDataUri(a.src);
         const img = data.png ? await doc.embedPng(data.bytes) : await doc.embedJpg(data.bytes);
         const c = corner(a);
-        page.drawImage(img, { x: c.x, y: c.y, width: a.w, height: a.h, rotate: r });
+        page.drawImage(img, { x: c.x, y: c.y, width: a.w, height: a.h, rotate: r, opacity: a.opacity ?? 1 });
         break;
       }
       case 'stamp': {
         const color = hexColor(a.color);
         const c = corner(a);
         const border = Math.max(1.5, Math.min(a.w, a.h) * 0.06);
-        page.drawRectangle({ x: c.x, y: c.y, width: a.w, height: a.h, borderColor: color, borderWidth: border, opacity: 0, borderOpacity: 0.9, rotate: r });
+        page.drawRectangle({ x: c.x, y: c.y, width: a.w, height: a.h, borderColor: color, borderWidth: border, opacity: 0, borderOpacity: 0.9 * (a.opacity ?? 1), rotate: r });
         const f = await font('sans', true);
         const text = a.text.toUpperCase();
         let size = a.h * 0.5;
@@ -395,16 +420,22 @@ async function drawMarks(doc: PDFDocument, page: PDFPage, marks: Annotation[], f
           }
         };
         while (size > 4 && width(size) > a.w - border * 4) size -= 0.5;
-        await drawViewText(doc, page, text, { x: a.x + (a.w - width(size)) / 2, y: H - (a.y + a.h / 2 + size * 0.35) }, { font: f, sizePt: size, color: a.color, opacity: 0.9, bold: true }, textRaster);
+        await drawViewText(doc, page, text, { x: a.x + (a.w - width(size)) / 2, y: H - (a.y + a.h / 2 + size * 0.35) }, { font: f, sizePt: size, color: a.color, opacity: 0.9 * (a.opacity ?? 1), bold: true }, textRaster);
         break;
       }
       case 'text': {
-        const f = await font(a.font, a.bold);
-        const lines = a.text.split('\n');
-        for (const [i, line] of lines.entries()) {
-          if (!line) continue;
-          const baseline = a.y + a.sizePt * (0.95 + i * LINE_HEIGHT);
-          await drawViewText(doc, page, line, { x: a.x, y: H - baseline }, { font: f, sizePt: a.sizePt, color: a.color, bold: a.bold }, textRaster);
+        const f = await font(a.font, a.bold, a.italic);
+        if (a.bg) {
+          const b = noteBox(a);
+          const c = corner(b);
+          page.drawRectangle({ x: c.x, y: c.y, width: b.w, height: b.h, color: hexColor(a.bg), opacity: a.opacity ?? 1, rotate: r });
+        }
+        for (const l of layoutText(a).lines) {
+          if (!l.text.trim()) continue;
+          await drawViewText(doc, page, l.text, { x: l.x, y: H - l.baseline }, { font: f, sizePt: a.sizePt, color: a.color, bold: a.bold, opacity: a.opacity }, textRaster);
+          const thick = Math.max(0.6, a.sizePt * 0.06);
+          if (a.underline) line(l.x, l.baseline + a.sizePt * 0.13, l.x + l.w, l.baseline + a.sizePt * 0.13, thick, a.color, a.opacity);
+          if (a.strike) line(l.x, l.baseline - a.sizePt * 0.27, l.x + l.w, l.baseline - a.sizePt * 0.27, thick, a.color, a.opacity);
         }
         break;
       }
@@ -442,7 +473,7 @@ export async function initialPages(bytes: Uint8Array, newId: () => string): Prom
 /** Quick check used by the apps: does the state change anything at all? */
 export function hasEdits(state: EditState, original: EditPage[]) {
   if (Object.values(state.marks).some((m) => m.length)) return true;
-  if (Object.keys(state.form).length) return true;
+  if (Object.keys(state.form).length || Object.keys(state.text ?? {}).length) return true;
   if (state.pages.length !== original.length) return true;
   return state.pages.some((p, i) => p.id !== original[i]?.id || p.rotate !== 0);
 }

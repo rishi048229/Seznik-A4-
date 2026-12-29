@@ -1,4 +1,5 @@
 import {
+  Morph,
   AlignCenterHorizontal,
   AlignCenterVertical,
   AlignEndHorizontal,
@@ -15,7 +16,7 @@ import {
   Replace,
   Trash2,
   X,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { QR_LEVELS, QUIET_OPTIONS, codeIssue, switchKind, symbologyOf } from '@/lib/canvas/code';
@@ -120,7 +121,7 @@ export function Inspector({ el, actions, focusText }: { el: El; actions: Inspect
             <Copy size={16} />
           </IconBtn>
           <IconBtn label={lock ? 'Unlock' : 'Lock'} active={lock} onClick={actions.onToggleLock}>
-            {lock ? <Lock size={16} /> : <LockOpen size={16} />}
+            <Morph when={lock} on={Lock} off={LockOpen} size={16} />
           </IconBtn>
           <IconBtn label="Delete" danger onClick={actions.onDelete}>
             <Trash2 size={16} />

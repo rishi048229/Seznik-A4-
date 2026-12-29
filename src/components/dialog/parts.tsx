@@ -1,15 +1,15 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { BrandFonts, byScheme, Colors, Glass, Gradients, Radius, themedStyles } from '@/constants/theme';
 import type { ButtonEmphasis, DialogTone, AlertButtonStyle } from '@/lib/dialog-types';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+type IconName = AppIconName;
 
 export const ENTER_MS = 190;
 export const EXIT_MS = 140;
@@ -118,7 +118,7 @@ export function ToneIcon({ tone, failure = false, size = 56 }: { tone: DialogTon
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       style={[styles.toneCircle, { width: size, height: size, borderRadius: size / 2, backgroundColor: look.bg }]}>
-      <Ionicons name={look.icon} size={Math.round(size * 0.55)} color={look.fg} />
+      <AppIcon name={look.icon} size={Math.round(size * 0.55)} color={look.fg} />
     </View>
   );
 }

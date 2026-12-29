@@ -1,4 +1,4 @@
-import { Building2, Calculator, Copy, FilePlus2, Package, Printer, Receipt, Save, Trash2, User, Wallet } from 'lucide-react';
+import { Building2, Calculator, Copy, FilePlus2, Package, Printer, Receipt, Save, Trash2, User, Wallet } from '~/components/icons/glyph';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -20,6 +20,7 @@ import {
 } from '@/lib/bills/gst';
 import type { Bill, BillLine, BillStatus, BillTemplate, BillType, BusinessProfile } from '@/lib/bills/types';
 import { BILL_OPTIONS } from '@/lib/printables/template-options';
+import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { Field, FieldRow, NumberField, NumberInput, RepeatRows } from '~/components/form';
 import { DesignPicker } from '~/components/DesignPicker';
 import { EditorPage, Group, Segmented, TextField, Toggle, useStoredState, useToast } from '~/components/ui';
@@ -179,7 +180,7 @@ export function Bills() {
       canPrint={lines.length > 0}>
       <Fold
         title="Your business"
-        summary={profile.name ? `${profile.name}${profile.gstin ? ` · ${profile.gstin}` : ''}` : 'Printed at the top of every bill. Kept in this browser.'}
+        summary={profile.name ? `${profile.name}${profile.gstin ? ` · ${profile.gstin}` : ''}` : 'Printed at the top of every bill.'}
         open={!profile.name}>
         <Field label="Business name" kind="name" required value={profile.name} onChange={(v) => setBiz('name', v)} placeholder="Sharma General Store" />
         <TextField label="Address" value={profile.address} onChange={(v) => setBiz('address', v)} placeholder="Shop no., street, city, PIN" multiline rows={2} />
@@ -468,7 +469,7 @@ export function Bills() {
               );
             })}
           </div>
-          <p className="caption">Kept in this browser only.</p>
+          <FreePlanNote />
         </Group>
       ) : null}
       {toast}

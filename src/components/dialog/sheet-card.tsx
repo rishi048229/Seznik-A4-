@@ -1,7 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppIcon, isAppIconName, type AppIconName } from '@/components/app-icon';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { BrandFonts, Colors, Glass, Radius, themedStyles } from '@/constants/theme';
 import type { SheetChoice } from '@/lib/dialog-types';
@@ -19,8 +19,8 @@ type SheetProps = {
 };
 
 /** True for an Ionicons name ("print", "trash-outline"); anything else (an emoji) is drawn as text. */
-function isIconName(value: string): value is keyof typeof Ionicons.glyphMap {
-  return /^[a-z0-9-]+$/.test(value) && value in Ionicons.glyphMap;
+function isIconName(value: string): value is AppIconName {
+  return /^[a-z0-9-]+$/.test(value) && isAppIconName(value);
 }
 
 /** A bottom sheet of choices: rows, or a grid of chips when `columns` > 1 (stickers, emoji). */
@@ -67,7 +67,7 @@ export function SheetCard({ title, message, choices, columns, cancelLabel, onCho
               {choice.icon ? (
                 <View style={styles.rowIcon}>
                   {isIconName(choice.icon) ? (
-                    <Ionicons name={choice.icon} size={22} color={choice.destructive ? Colors.light.danger : Colors.light.primaryInk} />
+                    <AppIcon name={choice.icon} size={22} color={choice.destructive ? Colors.light.danger : Colors.light.primaryInk} />
                   ) : (
                     <Text style={styles.emoji}>{choice.icon}</Text>
                   )}

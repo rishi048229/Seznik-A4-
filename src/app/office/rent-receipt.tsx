@@ -42,7 +42,7 @@ export default function RentReceiptScreen() {
   const [stampBox, setStampBox] = useState(true);
   const [signature, setSignature] = useState<string[]>([]);
   const [useSignature, setUseSignature] = useState(false);
-  const [template, setTemplate] = useTemplateChoice('rent-receipt', 'classic', RENT_TEMPLATES);
+  const [template, setTemplate] = useTemplateChoice('rent-receipt', 'classic', RENT_TEMPLATES, RENT_OPTIONS);
 
   useEffect(() => {
     let alive = true;
@@ -70,9 +70,10 @@ export default function RentReceiptScreen() {
 
   function moveEnd(by: number) {
     const next = shiftMonth(end, by);
-    if (next < start) return;
-    if (monthSpan(start, next) > MAX_MONTHS) return;
     setEnd(next);
+    // The other end follows, so the arrows always work and every month shown is really printed.
+    if (next < start) setStart(next);
+    else if (monthSpan(start, next) > MAX_MONTHS) setStart(shiftMonth(next, 1 - MAX_MONTHS));
   }
 
   function print() {
@@ -146,6 +147,7 @@ export default function RentReceiptScreen() {
         <SettingGroup title="Paid by">
           <Segmented
             options={(['Cash', 'UPI', 'Bank transfer', 'Cheque'] as Mode[]).map((value) => ({ value, label: value === 'Bank transfer' ? 'Bank' : value }))}
+            columns={2}
             value={mode}
             onChange={setMode}
           />

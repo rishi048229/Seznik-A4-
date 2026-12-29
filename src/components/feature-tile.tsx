@@ -1,9 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { type AppIconName } from '@/components/app-icon';
 import { GlassCard } from '@/components/glass-card';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Spacing, themedStyles, byScheme, Glass } from '@/constants/theme';
 
 type Props = {
@@ -19,7 +20,7 @@ export function FeatureTile({ label, icon, onPress, hint }: Props) {
     <AnimatedPressable onPress={onPress}>
       <GlassCard radius={22} style={styles.tile}>
         <View style={styles.icon}>
-          <AppIcon name={icon} size={26} color={Colors.light.text} />
+          <StoryIcon name={icon} size={42} />
         </View>
         <ThemedText type="smallBold" numberOfLines={1} style={styles.label}>
           {label}
@@ -44,12 +45,8 @@ const styles = themedStyles(() =>
     gap: 8,
   },
   icon: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: byScheme('rgba(217, 241, 227, 0.9)', 'rgba(21, 40, 30, 0.9)'),
-    borderWidth: 1,
-    borderColor: Glass.solidBorder,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, StyleSheet, Vibration, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, Vibration, View } from 'react-native';
 import { File } from 'expo-file-system';
-import { useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
-import { Alert, showError } from '@/lib/dialog';
+import { Alert, showError, toast } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
-import { type RadarState } from '@/components/bluetooth-radar';
-import { ConnectScene } from '@/components/connect-scene';
 import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
 import { PaperPicker } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
@@ -18,16 +16,23 @@ import { ThermalPaperCard } from '@/components/thermal-notice';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { nativePrintOptions, loadPrintSettings } from '@/lib/printer/settings';
+import { paperName } from '@/lib/printer/paper';
 import { usePaperSetup } from '@/lib/printer/paper-store';
 import { createA4TestPdf } from '@/lib/printer/test-page';
 import { batteryLabel } from '@/lib/printer/use-printer';
+import { planAllows } from '@/lib/plan';
+import { useSync } from '@/lib/sync/manager';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { FAMILY_NAME_HINT, SEZNIK_FAMILIES, familyLabel, printerFamily, seznikFamily, type SeznikFamily } from '@/lib/printer/models';
+import { PlusTag } from '@/components/plus-tag';
+import { PrinterHero, type ConnectState } from '@/components/printer-hero';
 import { PrinterPhoto } from '@/components/printer-photo';
 import { setAutoPrint, useRemotePrintInbox } from '@/lib/remote-print/inbox';
 import {
   addConnectionListener,
+  addPrintProgressListener,
   addPrinterDeviceListener,
+  isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
   unavailableMessage,
@@ -40,7 +45,7 @@ const SEARCH_TIMEOUT_MS = 20000;
 /** The printer family picked with the A4 Lite / A4 HD buttons (kept between visits). */
 const FAMILY_KEY = 'a4.printer.family';
 
-/** Seznik printers only: A4 Lite (seznik_A4lite_…) and A4 HD (A80… / A80H…). */
+/** Seznik printers only: A4 Lite (seznik_A4lite_…, C80…) and A4 HD (A80… / A80H…). */
 function deviceFamily(device: PrinterDevice): SeznikFamily | null {
   return seznikFamily(device.btName, device.name);
 }
@@ -62,7 +67,7 @@ function deleteQuietly(uri: string | null) {
   }
 }
 
-const HINT_COPY: Record<RadarState, string> = {
+const HINT_COPY: Record<ConnectState, string> = {
   idle: 'Turn your printer on, then search.',
   searching: 'Looking for your printer… Turn it on and keep it close.',
   found: 'Tap your printer to connect.',
@@ -77,7 +82,7 @@ export default function ConnectScreen() {
   const [paired, setPaired] = useState<PrinterDevice[]>([]);
   const [nearby, setNearby] = useState<PrinterDevice[]>([]);
   const [connected, setConnected] = useState<ConnectedPrinter | null>(() => thermalPrinter.getConnectedPrinter());
-  const [phase, setPhase] = useState<RadarState>(() => (thermalPrinter.isConnected() ? 'connected' : 'idle'));
+  const [phase, setPhase] = useState<ConnectState>(() => (thermalPrinter.isConnected() ? 'connected' : 'idle'));
   const [connectingTo, setConnectingTo] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [info, setInfo] = useState<PrinterInfo | null>(null);
@@ -86,11 +91,11 @@ export default function ConnectScreen() {
   const [pickedAutoOff, setPickedAutoOff] = useState<AutoOff | null>(null);
   const [family, setFamily] = useState<SeznikFamily | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [otherModel, setOtherModel] = useState(false);
   const searchRun = useRef(0);
   /** Set at once on tap: a second tap before the screen redraws would cancel the first connection. */
   const connecting = useRef(false);
   const working = useRef(false);
-  const { height: windowHeight } = useWindowDimensions();
 
   /** False when Bluetooth is off or not allowed (already explained to the person). */
   const loadPaired = useCallback(async () => {
@@ -236,6 +241,13 @@ export default function ConnectScreen() {
     setPhase(thermalPrinter.isConnected() ? 'connected' : 'found');
   }
 
+  // Separate sheets: the printer waits for one before it prints.
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const subscription = addPrintProgressListener((progress) => setWaiting(!progress.done && progress.waiting === true));
+    return () => subscription.remove();
+  }, []);
+
   async function printA4Test() {
     if (working.current) return;
     working.current = true;
@@ -248,8 +260,9 @@ export default function ConnectScreen() {
       await thermalPrinter.printFile(uri, nativePrintOptions(settings));
       Alert.alert('Test page printed', 'All four black corners and the frame should be on the paper.');
     } catch (error) {
-      showPrinterError('Could not print', error);
+      if (!isPrintStopped(error)) showPrinterError('Could not print', error);
     }
+    setWaiting(false);
     deleteQuietly(uri);
     working.current = false;
     setBusy(null);
@@ -274,6 +287,15 @@ export default function ConnectScreen() {
     setPickedAutoOff(value);
     try {
       await thermalPrinter.setAutoOff(Number(value));
+      // Ask the printer what it is set to now: not every printer takes this setting.
+      const now = await thermalPrinter.getPrinterInfo();
+      const kept = printerAutoOff(now.autoOff);
+      if (kept && kept !== value) {
+        setPickedAutoOff(before);
+        Alert.alert('Setting not changed', 'The printer kept its own switch-off time.');
+      } else {
+        toast({ message: kept ? 'Saved in the printer.' : 'Sent to the printer.', tone: 'success' });
+      }
     } catch (error) {
       setPickedAutoOff(before);
       showPrinterError('Could not change the setting', error);
@@ -290,25 +312,28 @@ export default function ConnectScreen() {
   const shownPaired = paired.filter(shown);
   const newNearby = nearby.filter((device) => !pairedAddresses.has(device.address) && shown(device));
   const hiddenCount = paired.length + nearby.filter((device) => !pairedAddresses.has(device.address)).length - shownPaired.length - newNearby.length;
-  const blips = [...shownPaired, ...newNearby].map((device) => ({
-    id: device.address,
-    label: device.name,
-    likely: deviceFamily(device) !== null,
-  }));
+  const listed = [...shownPaired, ...newNearby];
   // What is on screen follows the printers actually listed: other Bluetooth devices nearby are not "found" printers.
-  const state: RadarState = phase === 'searching' && blips.length ? 'found' : phase === 'found' && !blips.length ? 'timeout' : phase;
+  const state: ConnectState = phase === 'searching' && listed.length ? 'found' : phase === 'found' && !listed.length ? 'timeout' : phase;
   const paper = usePaperSetup();
   const autoOff = pickedAutoOff ?? printerAutoOff(info?.autoOff);
   const battery = batteryLabel(info);
   const byAddress = new Map([...paired, ...nearby].map((device) => [device.address, device]));
   const hint = state === 'failed' && failure ? failure : HINT_COPY[state];
-  const headline = statusLine(state, blips.length, connected?.name ?? null);
+  const headline = statusLine(state, listed.length, connected?.name ?? null);
   const subline =
     state === 'connected' ? (battery ? `Ready to print · Battery ${battery}` : 'Ready to print.') : state === 'searching' || state === 'connecting' ? null : hint;
-  const sceneHeight = Math.round(Math.min(420, Math.max(260, windowHeight * 0.42)));
   const connectedDevice = connected ? byAddress.get(connected.address) : undefined;
   const connectedFamily = connected ? printerFamily(connected.model ?? connectedDevice?.model, connectedDevice?.btName, connected.name) : null;
+  // The photo is of the printer in use: the one connecting or connected, else the model picked or found.
+  const target = connectingTo ? byAddress.get(connectingTo) : undefined;
+  const foundFamilies = new Set(listed.map(deviceFamily).filter((f) => f !== null));
+  const heroFamily: SeznikFamily | null =
+    (target && deviceFamily(target)) ?? (connectedFamily === 'a4-lite' || connectedFamily === 'a4-hd' ? connectedFamily : null) ?? family ?? (foundFamilies.size === 1 ? [...foundFamilies][0] : null);
   const familyWord = family ? familyLabel(family) : 'Seznik';
+
+  const searchable = state === 'failed' || state === 'timeout' || state === 'idle' || (state === 'found' && phase === 'found');
+  const searchLabel = state === 'failed' ? 'Try again' : state === 'idle' ? 'Search' : 'Search again';
 
   return (
     <Screen title="Connect printer" eyebrow="Bluetooth" tabBar={false} backdrop="quiet">
@@ -318,64 +343,14 @@ export default function ConnectScreen() {
         </View>
       ) : null}
 
-      <View style={styles.hero}>
-        <ConnectScene
-          state={state}
-          height={sceneHeight}
-          blips={state === 'connected' ? [] : blips}
-          onBlip={(id) => {
-            const device = byAddress.get(id);
-            if (device) void connect(device);
-          }}
-        />
-        <Animated.View key={`${state}-${headline}`} entering={FadeIn.duration(Motion.enterMs)} style={styles.statusBlock}>
-          <ThemedText type="subheading" style={styles.center} accessibilityLiveRegion="polite" accessibilityRole="text">
-            {headline}
-          </ThemedText>
-          {subline ? (
-            <ThemedText
-              type={state === 'connected' ? 'smallBold' : 'small'}
-              themeColor={state === 'connected' ? 'primaryDark' : 'textSecondary'}
-              style={styles.center}>
-              {subline}
-            </ThemedText>
-          ) : null}
-        </Animated.View>
-        {state === 'failed' || state === 'timeout' || state === 'idle' || (state === 'found' && phase === 'found') ? (
-          <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.row}>
-            <PrimaryButton
-              label={state === 'failed' ? 'Try again' : state === 'idle' ? 'Search' : 'Search again'}
-              icon="search"
-              onPress={() => void search()}
-              style={styles.flex}
-            />
-            {state === 'timeout' ? (
-              <PrimaryButton label="Help" icon="help-circle" variant="secondary" onPress={showHelp} style={styles.flex} />
-            ) : null}
-          </Animated.View>
-        ) : null}
-      </View>
+      <PrinterHero family={heroFamily} state={state} headline={headline} subline={subline} searchLabel={searchable ? searchLabel : null} onSearch={() => void search()} onHelp={state === 'timeout' ? showHelp : undefined} />
 
       {connected ? (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} layout={LinearTransition.duration(Motion.change.duration)} style={controlStyles.card}>
-          {connectedFamily === 'a4-lite' || connectedFamily === 'a4-hd' ? (
-            <View style={styles.photoRow}>
-              <PrinterPhoto family={connectedFamily} width={150} height={84} label={`${familyLabel(connectedFamily)} printer`} />
-              <View style={styles.flex}>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  Seznik
-                </ThemedText>
-                <ThemedText type="subheading">{familyLabel(connectedFamily)}</ThemedText>
-                <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
-                  {connected.name ?? connected.address}
-                </ThemedText>
-              </View>
-            </View>
-          ) : null}
           <View style={styles.infoRow}>
             <InfoTile label="Battery" value={battery ?? '—'} icon="battery-half" />
             <InfoTile label="Firmware" value={info?.version ?? '—'} icon="layers" />
-            <InfoTile label="Paper" value={paper.kind === 'sheet' ? 'A4 sheets' : 'Roll'} icon="document-text" />
+            <InfoTile label="Paper" value={paperName(paper)} icon="document-text" />
           </View>
           <PaperPicker showLength={false} />
           <PrimaryButton
@@ -385,6 +360,12 @@ export default function ConnectScreen() {
             onPress={() => void printA4Test()}
             disabled={Boolean(busy)}
           />
+          {waiting ? (
+            <View style={controlStyles.card} accessibilityLiveRegion="polite">
+              <ThemedText type="smallBold">Put in a sheet of paper</ThemedText>
+              <PrimaryButton label="Stop" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} />
+            </View>
+          ) : null}
           <SettingGroup title="Switch off when idle for" note="Saves battery between prints.">
             <Segmented<AutoOff | ''>
               options={[
@@ -410,29 +391,33 @@ export default function ConnectScreen() {
         </Animated.View>
       ) : null}
 
-      {available && !connected ? (
-        <FamilyPicker value={family} onChange={chooseFamily} />
-      ) : null}
-
       {available ? (
         <>
-          <DeviceSection
-            title={`Your paired ${familyWord} printers`}
-            empty={`No paired ${familyWord} printer yet. Turn it on and search, or pair it in Bluetooth settings.`}
-            devices={shownPaired}
-            connected={connected}
-            connectingTo={connectingTo}
-            onConnect={(device) => void connect(device)}
-          />
+          {shownPaired.length || !newNearby.length ? (
+            <DeviceSection
+              title={`Your ${familyWord} printers`}
+              empty={`No ${familyWord} printer paired yet. Turn it on and search, or pair it in Bluetooth settings.`}
+              devices={shownPaired}
+              connected={connected}
+              connectingTo={connectingTo}
+              onConnect={(device) => void connect(device)}
+            />
+          ) : null}
           {newNearby.length ? (
             <DeviceSection
-              title="Nearby"
+              title={shownPaired.length ? 'Nearby' : 'Found nearby'}
               devices={newNearby}
               connected={connected}
               connectingTo={connectingTo}
               onConnect={(device) => void connect(device)}
             />
           ) : null}
+          {/* With printers in the list the question is already answered; it stays open for whoever wants the other model. */}
+          {connected ? null : listed.length && !otherModel ? (
+            <PrimaryButton label="I have another model" variant="ghost" compact onPress={() => setOtherModel(true)} />
+          ) : (
+            <FamilyPicker value={family} onChange={chooseFamily} />
+          )}
           {hiddenCount > 0 || showAll ? (
             <PrimaryButton
               label={showAll ? 'Show only Seznik printers' : `Not listed? Show every Bluetooth device (${hiddenCount} more)`}
@@ -484,7 +469,8 @@ function DeviceSection({
           // A4 Lite or A4 HD, from the Bluetooth name.
           familyLabel(family),
           device.btName && device.btName !== device.name ? device.btName : null,
-          device.address,
+          // Enough to tell two of the same model apart.
+          device.address.slice(-5),
         ]
           .filter(Boolean)
           .join(' · ');
@@ -501,7 +487,7 @@ function DeviceSection({
               disabled={Boolean(connectingTo) || isConnected}
               style={[styles.device, isConnected && styles.deviceConnected, family && !isConnected && styles.deviceLikely]}>
               {family ? (
-                <PrinterPhoto family={family} width={72} height={44} style={isConnected ? styles.devicePhotoOn : undefined} />
+                <PrinterPhoto family={family} width={76} height={52} style={isConnected ? styles.devicePhotoOn : undefined} />
               ) : (
                 <View style={[styles.deviceIcon, isConnected && styles.deviceIconOn]}>
                   <AppIcon
@@ -513,7 +499,7 @@ function DeviceSection({
                 </View>
               )}
               <View style={styles.flex}>
-                <ThemedText type="smallBold" numberOfLines={1}>
+                <ThemedText type="smallBold" numberOfLines={2}>
                   {device.name}
                 </ThemedText>
                 <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
@@ -531,7 +517,7 @@ function DeviceSection({
                 </View>
               ) : (
                 <View style={styles.pill}>
-                  <ThemedText type="smallBold" themeColor="primaryDark">
+                  <ThemedText type="smallBold" style={styles.pillText}>
                     Connect
                   </ThemedText>
                 </View>
@@ -580,9 +566,29 @@ function FamilyPicker({ value, onChange }: { value: SeznikFamily | null; onChang
   );
 }
 
-/** Print from anywhere: shown only when Cloud is on and the plan includes it. */
+/** Print from anywhere: the settings on Plus, a locked card that opens the Plus screen on Free. */
 function RemotePrintSettings() {
   const inbox = useRemotePrintInbox();
+  const sync = useSync();
+  if (sync.user && !planAllows(sync.user.plan, 'print_anywhere')) {
+    return (
+      <AnimatedPressable
+        accessibilityLabel="Print from anywhere, a Plus feature. See Plus"
+        onPress={() => router.push('/plus' as Href)}
+        style={controlStyles.card}>
+        <View style={styles.remoteHead}>
+          <AppIcon name="cloud" size={22} color={Colors.light.text} accent={Colors.light.primaryInk} />
+          <View style={styles.flex}>
+            <ThemedText type="smallBold">Print from anywhere</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              With Plus, your other phones and browsers can print here.
+            </ThemedText>
+          </View>
+          <PlusTag />
+        </View>
+      </AnimatedPressable>
+    );
+  }
   if (!inbox.available) return null;
   const waiting = inbox.jobs.length;
   return (
@@ -592,7 +598,7 @@ function RemotePrintSettings() {
         <View style={styles.flex}>
           <ThemedText type="smallBold">Print from anywhere</ThemedText>
           <ThemedText type="caption" themeColor="textSecondary">
-            Send a page from the website or another phone with “Send to my phone”. It prints here while the app is open.
+            Your other phones and browsers see this printer and can print on it while the app is open here.
           </ThemedText>
         </View>
       </View>
@@ -632,7 +638,7 @@ function InfoTile({ label, value, icon }: { label: string; value: string; icon: 
 }
 
 /** "Looking for your printer…", "Found 2 printers", "Connected to A80-1234". */
-function statusLine(state: RadarState, found: number, name: string | null) {
+function statusLine(state: ConnectState, found: number, name: string | null) {
   switch (state) {
     case 'searching':
       return found ? `Found ${found} printer${found === 1 ? '' : 's'}…` : 'Looking for your printer…';
@@ -685,18 +691,6 @@ async function openBluetoothSettings() {
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-  hero: {
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingBottom: Spacing.two,
-  },
-  statusBlock: {
-    gap: 4,
-    paddingHorizontal: Spacing.three,
-  },
-  center: {
-    textAlign: 'center',
-  },
   row: {
     flexDirection: 'row',
     gap: Spacing.two,
@@ -737,25 +731,23 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   deviceIconOn: {
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
   },
   pill: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: Glass.greenFill,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: Colors.light.primarySolid,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pillText: {
+    color: Colors.light.white,
   },
   pillOn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  photoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
   },
   familyRow: {
     flexDirection: 'row',
@@ -796,7 +788,7 @@ const styles = themedStyles(() =>
   },
   familyCheckOn: {
     borderColor: Colors.light.primaryInk,
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
   },
   devicePhotoOn: {
     borderWidth: 2,

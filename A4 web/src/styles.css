@@ -8,6 +8,7 @@
 
 :root {
   color-scheme: light;
+  accent-color: #00b451;
   --green: #00b451;
   --green-ink: #007a36;
   --green-text: #00652d;
@@ -200,7 +201,7 @@ h1, h2, h3, h4, p { margin: 0; }
   border: 1px solid var(--glass-border); box-shadow: var(--shadow); transition: transform 0.15s, box-shadow 0.15s;
 }
 .tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-strong); }
-.tile-icon { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; }
+.tile-icon { width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; }
 .tile-label { font-weight: 600; font-size: 15px; }
 .tile-tag { position: absolute; top: 12px; right: 12px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--peach); color: #141b18; }
 .tone-mint { background: var(--mint); color: var(--primary-text); }
@@ -252,7 +253,7 @@ textarea.input { min-height: 96px; resize: vertical; line-height: 1.45; }
 select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 
 /* ---------- Shared form kit (components/form) ---------- */
-.form-section { scroll-margin-top: calc(var(--header-h) + 64px); }
+.form-section { scroll-margin-top: calc(var(--header-h) + 72px); }
 .form-section-head { display: flex; align-items: flex-start; gap: 10px; }
 .form-section-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .form-section-head .group-title { margin: 0; }
@@ -288,12 +289,21 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 .form-error { margin: 0; font-size: 12.5px; color: var(--danger); font-weight: 500; }
 .form-field.has-error .input { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent); }
 
-.form-jump {
-  position: sticky; top: calc(var(--header-h) + 8px); z-index: 5; display: flex; gap: 6px; overflow-x: auto; padding: 6px;
-  margin: -4px 0 0; border-radius: 999px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--border);
-  box-shadow: var(--shadow); scrollbar-width: none;
+/* The bar sticks right under the top bar. While stuck, a solid backing the page's colour hides the form behind it. */
+.form-jump { position: sticky; top: var(--header-h); z-index: 6; margin: -8px 0; padding: 8px 0; }
+.form-jump[data-stuck]::before {
+  content: ''; position: absolute; inset: 0 -12px -8px; pointer-events: none;
+  background: linear-gradient(var(--bg) calc(100% - 14px), transparent);
 }
-.form-jump::-webkit-scrollbar { display: none; }
+.form-jump-pill { position: relative; overflow: hidden; border-radius: 999px; background: linear-gradient(var(--surface), var(--surface)), var(--bg); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.form-jump-row { position: relative; display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 5px; scrollbar-width: none; --fade-l: 0px; --fade-r: 0px; }
+.form-jump-row::-webkit-scrollbar { display: none; }
+.form-jump-row[data-more-left] { --fade-l: 44px; }
+.form-jump-row[data-more-right] { --fade-r: 44px; }
+.form-jump-row[data-more-left], .form-jump-row[data-more-right] {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
 .form-jump-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 5px 12px 5px 5px; border-radius: 999px; border: 1px solid transparent;
   background: transparent; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; white-space: nowrap;
@@ -320,11 +330,14 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 .repeat-tools .icon-btn:disabled { opacity: 0.35; cursor: default; }
 .form-clear { justify-self: start; color: var(--danger); }
 
-.segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmented { display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 24px; border: 1px solid var(--border); background: var(--surface-2); }
 .segmented button {
-  padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 14px; font-weight: 600; color: var(--text-2);
+  flex: 1 1 auto; min-height: 36px; padding: 7px 14px; border-radius: 10px; border: 0; background: transparent; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer;
+  transition: background 0.18s, color 0.18s;
 }
-.segmented button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
+.segmented button:hover { color: var(--text); background: var(--surface); }
+.segmented button[aria-pressed='true'] { background: var(--green-solid); color: #fff; box-shadow: 0 2px 6px rgba(0, 60, 27, 0.25); }
+@media (pointer: coarse) { .segmented button { min-height: 42px; } }
 
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; font-weight: 500; cursor: pointer; }
 .toggle input { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: var(--border-strong); position: relative; transition: background 0.2s; cursor: pointer; flex: none; }
@@ -333,12 +346,24 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
 .toggle input:checked::after { transform: translateX(18px); }
 
 .choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.choice-grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 460px; }
 .choice {
-  display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: var(--surface-2); text-align: left;
+  position: relative; display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); text-align: left; cursor: pointer;
+  transition: border-color 0.18s, box-shadow 0.18s;
 }
+.choice:hover { border-color: var(--border-strong); }
 .choice b { font-size: 14px; }
-.choice small { font-size: 12px; color: var(--text-2); }
-.choice[aria-pressed='true'] { border-color: var(--green); background: var(--mint); }
+.choice small { font-size: 12.5px; line-height: 1.4; color: var(--text-2); }
+.choice[aria-pressed='true'] { border-color: var(--green-solid); box-shadow: 0 4px 12px rgba(0, 60, 27, 0.12); }
+.choice[aria-pressed='true'] b { color: var(--primary-text); padding-right: 14px; }
+/* The tick on the chosen card. */
+.choice[aria-pressed='true']::after {
+  content: ''; position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--green-solid) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9.300l2.700 2.700L13 6.500'/%3E%3C/svg%3E");
+}
+.choice:has(.choice-art) { justify-items: center; text-align: center; }
+.choice:has(.choice-art)[aria-pressed='true'] b { padding-right: 0; }
+.choice-art { width: 40px; height: 40px; margin-bottom: 4px; }
 
 /* ---------- A4 preview ---------- */
 .a4-stage { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; overflow: hidden; }
@@ -382,7 +407,7 @@ select.input { height: 44px; padding-block: 0; line-height: 1.2; }
   .editor-preview { scroll-margin-top: calc(var(--header-h) + 12px); }
   /* A field scrolled into view (focus, the jump bar) stays clear of the sticky top bar and of the floating
      button and tab bar at the bottom. */
-  .editor-form :is(input, select, textarea, .form-section) { scroll-margin-top: calc(var(--header-h) + 64px); scroll-margin-bottom: 170px; }
+  .editor-form :is(input, select, textarea, .form-section) { scroll-margin-top: calc(var(--header-h) + 72px); scroll-margin-bottom: 170px; }
   /* While typing, the floating button steps aside so it never covers the field being edited. */
   .editor:has(.editor-form :is(input, select, textarea):focus) ~ .jump-preview { opacity: 0; transform: translateY(24px); pointer-events: none; }
 }

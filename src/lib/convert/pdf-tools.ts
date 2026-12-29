@@ -103,7 +103,11 @@ export async function assemblePdf(sources: Uint8Array[], picks: PagePick[], titl
   if (!picks.length) throw new PdfToolError('Keep at least one page.', 'empty');
   const docs = await Promise.all(sources.map((bytes, i) => loadPdf(bytes, sources.length > 1 ? `PDF ${i + 1}` : 'This PDF')));
   const out = await PDFDocument.create();
-  if (title) out.setTitle(title);
+  // One file in: its own title and author stay with it.
+  const own = title ?? (docs.length === 1 ? docs[0].getTitle() : undefined);
+  const author = docs.length === 1 ? docs[0].getAuthor() : undefined;
+  if (own) out.setTitle(own);
+  if (author) out.setAuthor(author);
   for (const pick of picks) {
     if (pick.index === null) {
       const size = pick.blankSize ?? A4_PT;

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { memo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView as RNScrollView, StyleSheet, View } from 'react-native';
@@ -7,6 +6,7 @@ import { type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Path as SvgPath } from 'react-native-svg';
 
+import { AppIcon } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
 import { getTattooCatalog } from '@/constants/tattoos/catalog';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
@@ -87,14 +87,14 @@ export function Tray(props: Props) {
                 if (collapsed) onCollapse(false);
               }}
               style={[styles.tab, on && !collapsed && styles.tabOn]}>
-              <Ionicons name={item.icon} size={17} color={on && !collapsed ? Colors.light.onPrimary : Colors.light.text} />
+              <AppIcon name={item.icon} size={17} color={on && !collapsed ? Colors.light.onPrimary : Colors.light.text} />
               <Text style={[styles.tabText, on && !collapsed && styles.tabTextOn]}>{item.label}</Text>
             </Pressable>
           );
         })}
       </RNScrollView>
         <Pressable accessibilityRole="button" accessibilityLabel={collapsed ? 'Show the panel' : 'Hide the panel for more room'} onPress={() => onCollapse(!collapsed)} style={styles.fold} hitSlop={4}>
-          <Ionicons name={collapsed ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.light.text} />
+          <AppIcon name={collapsed ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.light.text} />
         </Pressable>
       </View>
       {collapsed ? null : <View style={styles.body}>{content(props)}</View>}
@@ -194,7 +194,11 @@ function T(p: Props, label: string, make: Maker, art: ReactNode) {
 }
 
 function typeArt(text: string, style: object) {
-  return <Text style={[styles.typeArt, style]}>{text}</Text>;
+  return (
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.typeArt, style]}>
+      {text}
+    </Text>
+  );
 }
 
 const TEXT_STYLES: { label: string; text: string; w: number; opts: Partial<Parameters<typeof makeText>[0]>; art: object }[] = [
@@ -206,7 +210,7 @@ const TEXT_STYLES: { label: string; text: string; w: number; opts: Partial<Param
   { label: 'Handwritten', text: 'Hello!', w: 90, opts: { size: 30, font: 'casual' }, art: { fontFamily: 'casual', fontSize: 18 } },
   { label: 'Serif title', text: 'Elegant', w: 110, opts: { size: 32, font: 'serif', italic: true }, art: { fontFamily: 'serif', fontSize: 17, fontStyle: 'italic' } },
   { label: 'हिंदी', text: 'नमस्ते', w: 100, opts: { size: 34, bold: true }, art: { fontSize: 18, fontWeight: '700' } },
-  { label: 'Outlined box', text: 'Notice', w: 90, opts: { size: 20, bold: true, align: 'center' }, art: { fontFamily: BrandFonts.bold, fontSize: 15 } },
+  { label: 'Centred', text: 'Notice', w: 90, opts: { size: 20, bold: true, align: 'center' }, art: { fontFamily: BrandFonts.bold, fontSize: 15 } },
 ];
 
 function TextTiles(p: Props) {
@@ -275,8 +279,8 @@ function PhotoTiles(p: Props) {
   };
   return (
     <Row>
-      {T(p, 'Gallery', fromPicker(false), <Ionicons name="images" size={30} color={Colors.light.text} />)}
-      {T(p, 'Camera', fromPicker(true), <Ionicons name="camera" size={30} color={Colors.light.text} />)}
+      {T(p, 'Gallery', fromPicker(false), <AppIcon name="images" size={30} color={Colors.light.text} />)}
+      {T(p, 'Camera', fromPicker(true), <AppIcon name="camera" size={30} color={Colors.light.text} />)}
       {T(p, 'SVG file', svgFromFile, <Text style={styles.svgBadge}>SVG</Text>)}
       <View style={styles.note}>
         <ThemedText type="caption" themeColor="textSecondary">
@@ -315,20 +319,20 @@ function CodeTiles(p: Props) {
     <Row>
       <Pressable accessibilityRole="button" accessibilityLabel="QR wizard: UPI, WhatsApp, contact, Wi-Fi" onPress={p.onQrWizard} style={styles.tile}>
         <View style={[styles.tileArt, styles.wizardArt]}>
-          <Ionicons name="sparkles" size={26} color={Colors.light.onPrimary} />
+          <AppIcon name="sparkles" size={26} color={Colors.light.onPrimary} />
           <Text style={styles.wizardText}>UPI · Wi-Fi{'\n'}WhatsApp</Text>
         </View>
         <Text numberOfLines={1} style={styles.tileLabel}>
           QR wizard
         </Text>
       </Pressable>
-      {T(p, 'QR code', () => makeCode({ kind: 'qr' }), <Ionicons name="qr-code" size={30} color={Colors.light.text} />)}
-      {T(p, 'Barcode', () => makeCode({ kind: 'barcode' }), <Ionicons name="barcode" size={32} color={Colors.light.text} />)}
+      {T(p, 'QR code', () => makeCode({ kind: 'qr' }), <AppIcon name="qr-code" size={30} color={Colors.light.text} />)}
+      {T(p, 'Barcode', () => makeCode({ kind: 'barcode' }), <AppIcon name="barcode" size={32} color={Colors.light.text} />)}
       {T(
         p,
         'Today',
         () => makeText({ text: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), w: 80, size: 14 }),
-        <Ionicons name="calendar" size={28} color={Colors.light.text} />
+        <AppIcon name="calendar" size={28} color={Colors.light.text} />
       )}
       <View style={styles.note}>
         <ThemedText type="caption" themeColor="textSecondary">
@@ -426,16 +430,16 @@ function LayersPanel({ page, selectedId, onSelect, onToggleLock, onDelete }: Pro
       {items.map((el) => (
         <View key={el.id} style={[styles.layer, el.id === selectedId && styles.layerOn]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Select ${summary(el)}`} onPress={() => onSelect(el.id)} style={styles.layerMain}>
-            <Ionicons name={TYPE_ICON[el.type]} size={18} color={Colors.light.text} />
+            <AppIcon name={TYPE_ICON[el.type]} size={18} color={Colors.light.text} />
             <Text numberOfLines={1} style={styles.layerText}>
               {summary(el)}
             </Text>
           </Pressable>
           <Pressable accessibilityLabel={el.locked ? 'Unlock' : 'Lock'} onPress={() => onToggleLock(el.id)} style={styles.layerBtn}>
-            <Ionicons name={el.locked ? 'lock-closed' : 'lock-open-outline'} size={18} color={el.locked ? Colors.light.primaryInk : Colors.light.muted} />
+            <AppIcon name={el.locked ? 'lock-closed' : 'lock-open-outline'} size={18} color={el.locked ? Colors.light.primaryInk : Colors.light.muted} />
           </Pressable>
           <Pressable accessibilityLabel="Delete" onPress={() => onDelete(el.id)} style={styles.layerBtn}>
-            <Ionicons name="trash-outline" size={18} color={Colors.light.danger} />
+            <AppIcon name="trash-outline" size={18} color={Colors.light.danger} />
           </Pressable>
         </View>
       ))}
@@ -451,12 +455,12 @@ const styles = themedStyles(() =>
     tabBar: { flexDirection: 'row', alignItems: 'center' },
     tabScroll: { flex: 1 },
     fold: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-    wizardArt: { backgroundColor: Colors.light.primaryInk, gap: 4 },
+    wizardArt: { backgroundColor: Colors.light.primarySolid, gap: 4 },
     wizardText: { fontFamily: BrandFonts.semibold, fontSize: 9, lineHeight: 11, textAlign: 'center', color: Colors.light.onPrimary },
     inlineTools: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
     tabs: { paddingHorizontal: Spacing.two, paddingVertical: 6, gap: 6 },
     tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 40, borderRadius: Radius.pill, backgroundColor: Colors.light.surfaceRaised },
-    tabOn: { backgroundColor: Colors.light.primaryInk },
+    tabOn: { backgroundColor: Colors.light.primarySolid },
     tabText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
     tabTextOn: { color: Colors.light.onPrimary },
     body: { height: 132 },

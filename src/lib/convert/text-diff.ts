@@ -88,9 +88,14 @@ const words = (s: string) => (s.match(/\S+/g) ?? []).length;
 export function diffTexts(a: string[], b: string[]): { ops: DiffOp[]; stats: DiffStats } {
   const pairs: [string, string][] = a.length === b.length ? a.map((t, i) => [t, b[i]]) : [[a.join('\n\n'), b.join('\n\n')]];
   const ops: DiffOp[] = [];
+  const push = (op: DiffOp) => {
+    const last = ops[ops.length - 1];
+    if (last?.type === op.type) last.text += op.text;
+    else ops.push({ ...op });
+  };
   for (const [i, [x, y]] of pairs.entries()) {
-    if (i) ops.push({ type: 'same', text: '\n\n' });
-    ops.push(...diffTokens(tokenize(x), tokenize(y)));
+    if (i) push({ type: 'same', text: '\n\n' });
+    for (const op of diffTokens(tokenize(x), tokenize(y))) push(op);
   }
   const stats = { added: 0, removed: 0, same: 0 };
   for (const op of ops) stats[op.type === 'add' ? 'added' : op.type === 'remove' ? 'removed' : 'same'] += words(op.text);
@@ -107,9 +112,10 @@ export function diffReportHtml(ops: DiffOp[], stats: DiffStats, names: { before:
     else {
       const t = op.text;
       if (t.length > 700) {
-        const head = i === 0 ? '' : escapeHtml(t.slice(0, 260));
-        const tail = i === ops.length - 1 ? '' : escapeHtml(t.slice(-260));
-        parts.push(`${head}<span class="gap">… ${words(t.slice(260, -260)).toLocaleString('en-IN')} unchanged words …</span>${tail}`);
+        // Cut between words, never inside one. The first and last stretch show no text on their outer side.
+        const headEnd = i === 0 ? 0 : t.slice(0, 260).search(/\s\S*$/) + 1;
+        const tailStart = i === ops.length - 1 ? t.length : t.length - 260 + Math.max(0, t.slice(-260).search(/\s/));
+        parts.push(`${escapeHtml(t.slice(0, headEnd))}<span class="gap">… ${words(t.slice(headEnd, tailStart)).toLocaleString('en-IN')} unchanged words …</span>${escapeHtml(t.slice(tailStart).trimStart())}`);
       } else parts.push(html);
     }
   }

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { accountCounter, deviceCounter, parseUsage, type ConsumeResult, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
+import { asPlan } from '@/lib/plan';
 import { readCloudConfig } from '@/lib/sync/config';
 import { errorParts } from '@/lib/sync/core/auth-client';
 import { syncController } from '@/lib/sync/manager';
@@ -8,18 +9,17 @@ import { syncController } from '@/lib/sync/manager';
 /**
  * The phone's client for backend/TOOLS-USAGE.md: today's PDF & Convert numbers and "count one use".
  *
- * Who may use the tools (nobody is ever blocked for not having an account):
+ * Who counts (a missing connection never blocks anyone):
  * - Cloud mode and signed in: the server counts (Free 10 conversions / 5 edited-PDF saves a day, Plus 500).
  * - Signed in but the server cannot be reached, is slow or rejects the session: the last numbers it gave plus
  *   the uses made since, which are sent once it answers again. A weak connection never blocks a print.
- * - "This phone only" mode or signed out ('guest'): the Free numbers, counted on this phone, with a soft
- *   "sign in for more" hint. Nothing is uploaded.
+ * - The account has to sign in again ('guest'): the Free numbers, counted on this phone.
  * - A build without cloud (developer builds): counted on the phone only.
  */
 
 const TIMEOUT_MS = 8_000;
 
-/** 'ready': the server counts. 'guest': no account, counted on the phone. 'local': no cloud in this build. */
+/** 'ready': the server counts. 'guest': not signed in right now, counted on the phone. 'local': no cloud in this build. */
 export type ToolsAccess = 'ready' | 'guest' | 'local';
 
 /** Who counts the uses. Never a reason to block: every value lets the tools run. */
@@ -45,11 +45,15 @@ const storage = {
   set: (key: string, value: string) => AsyncStorage.setItem(key, value),
 };
 
-/** The phone's own count for people without an account (usage.ts deviceCounter). */
+/** The phone's own count, used while no account is signed in (usage.ts deviceCounter). */
 const device = deviceCounter(storage);
 
 /** A signed-in person's numbers while the server cannot be reached (usage.ts accountCounter). */
-const account = accountCounter(storage, () => syncController().session.user()?.sub ?? '');
+const account = accountCounter(
+  storage,
+  () => syncController().session.user()?.sub ?? '',
+  () => asPlan(syncController().session.user()?.plan)
+);
 
 const consumeOnServer = async (kind: ToolKind, count: number) => parseUsage(await request('POST', '/v1/usage/tools/consume', count === 1 ? { kind } : { kind, count: Math.min(100, count) }));
 

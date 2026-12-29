@@ -1,0 +1,5 @@
+.free-note {
+  display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 14px; border-radius: 14px; text-align: left;
+  background: var(--mint); color: var(--text); font-size: 13.5px; line-height: 1.4;
+}
+.free-note svg { flex: none; color: var(--primary-text); }

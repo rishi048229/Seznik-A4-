@@ -12,6 +12,7 @@ import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/co
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
@@ -110,7 +111,7 @@ export default function ColouringScreen() {
       {!source ? (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.intro}>
           <View style={styles.introArt}>
-            <AppIcon name="color-palette" size={56} color={Colors.light.primaryInk} accent={Colors.light.accent} />
+            <StoryIcon name="color-palette" size={84} />
           </View>
           <ThemedText type="heading" style={styles.center}>
             Any photo, ready to colour
@@ -119,8 +120,8 @@ export default function ColouringScreen() {
             A pet, a toy, a family photo or a favourite cartoon. We draw clean outlines your child can colour in.
           </ThemedText>
           <View style={styles.pickRow}>
-            <PrimaryButton label="Gallery" icon="images" onPress={() => void choose(false)} style={styles.flex} />
-            <PrimaryButton label="Camera" icon="camera" variant="secondary" onPress={() => void choose(true)} style={styles.flex} />
+            <PrimaryButton label="Gallery" compact icon="images" onPress={() => void choose(false)} style={styles.flex} />
+            <PrimaryButton label="Camera" compact icon="camera" variant="secondary" onPress={() => void choose(true)} style={styles.flex} />
           </View>
         </Animated.View>
       ) : (
@@ -208,11 +209,8 @@ const styles = themedStyles(() =>
   introArt: {
     width: 112,
     height: 112,
-    borderRadius: 36,
-    backgroundColor: Colors.light.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: Glass.shadow,
     marginBottom: Spacing.two,
   },
   center: {

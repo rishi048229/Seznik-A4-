@@ -1,4 +1,4 @@
-import { Crop, ImageOff, RotateCcw, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { Crop, ImageOff, RotateCcw, RotateCw, SlidersHorizontal, Undo2, X } from '~/components/icons/glyph';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
 import type { DocBlock } from '@/lib/ocr';

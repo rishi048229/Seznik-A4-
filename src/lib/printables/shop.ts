@@ -1,6 +1,6 @@
 import { upiLink } from '@/lib/bills/gst';
 import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
-import { barcodeSvg, qrSvg } from '@/lib/printables/codes';
+import { barcodeModules, barcodeSvg, qrSvg } from '@/lib/printables/codes';
 
 /*
  * Shop kit printables: price tags, signs, offer posters and UPI pay standees.
@@ -55,9 +55,9 @@ export type PriceTagItem = {
 export type PriceTagSize = 'small' | 'medium' | 'large';
 
 export const PRICE_TAG_SIZES: Record<PriceTagSize, { cols: number; rows: number; label: string; hint: string }> = {
-  small: { cols: 4, rows: 8, label: 'Small', hint: '32 per sheet' },
-  medium: { cols: 3, rows: 5, label: 'Medium', hint: '15 per sheet' },
-  large: { cols: 2, rows: 3, label: 'Large', hint: '6 per sheet' },
+  small: { cols: 4, rows: 8, label: 'Small', hint: '32 a sheet' },
+  medium: { cols: 3, rows: 5, label: 'Medium', hint: '15 a sheet' },
+  large: { cols: 2, rows: 3, label: 'Large', hint: '6 a sheet' },
 };
 
 export function percentOff(price: number, mrp?: number) {
@@ -72,10 +72,27 @@ const TAG_TYPE: Record<PriceTagSize, { name: number; price: number; small: numbe
   large: { name: 18, price: 60, small: 12, pad: 5, barcodeChars: 14 },
 };
 
-function barcodeValue(item: PriceTagItem, max: number) {
-  const source = (item.code || item.name).toUpperCase().replace(/[^A-Z0-9 \-.]/g, '').trim();
-  return source.slice(0, max) || 'ITEM';
+/** Thinnest bar a 203 dpi printer still prints cleanly: two dots. */
+const MIN_BAR_MM = 0.25;
+
+/**
+ * The barcode of a tag. A typed barcode number is printed whole or, if its bars would be too thin to scan on this
+ * tag, as plain numbers: never cut short, since a shortened number scans as another product. Without a number the
+ * item name is used, as much of it as fits.
+ */
+function tagBarcode(item: PriceTagItem, max: number, cellWidthMm: number, pad: number, height: number) {
+  const fits = (value: string) => barcodeModules(value) * MIN_BAR_MM <= (cellWidthMm - 2 * pad) * BAR_SHARE;
+  const code = item.code?.trim();
+  if (code) return fits(code) && barcodeModules(code) > 0 ? `<div class="bar">${barcodeSvg(code, 240, height)}</div>` : `<div class="note">${escapeHtml(code)}</div>`;
+  let name = item.name.toUpperCase().replace(/[^A-Z0-9 \-.]/g, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+  // Bars hold English letters and numbers only: a Hindi name has none, and one made-up code on every tag would scan as the same item.
+  if (!/[A-Z0-9]/.test(name)) return '';
+  while (name.length > 1 && !fits(name)) name = name.slice(0, -1).trim();
+  return `<div class="bar">${barcodeSvg(name, 240, height)}</div>`;
 }
+
+/** How much of the tag's inner width the bars take. */
+const BAR_SHARE = 0.94;
 
 /**
  * Fits the price on one line of the tag: at full size with the unit beside it when there is room; otherwise the
@@ -106,12 +123,13 @@ function priceTag(
   const priceStyle = fit.pt < TAG_TYPE[size].price ? ` style="font-size:${fit.pt}pt"` : '';
   const mrp =
     opts.showMrp && item.mrp && item.mrp > item.price
-      ? `<div class="mrp">MRP <s>${opts.currency}${formatPrice(item.mrp)}</s></div>`
+      ? `<div class="mrp">MRP <s>${opts.currency}${formatPrice(item.mrp)}</s>${off > 0 && size === 'small' ? ` <b class="off">${off}% OFF</b>` : ''}</div>`
       : '';
-  const badge = off > 0 ? `<div class="badge">${off}% OFF</div>` : '';
+  // On a small tag the corner badge would cover the name, so the % off sits beside the MRP instead.
+  const badge = off > 0 && size !== 'small' ? `<div class="badge">${off}% OFF</div>` : '';
   const note = item.note?.trim() ? `<div class="note">${escapeHtml(item.note.trim())}</div>` : '';
   const shop = opts.shopName?.trim() && size !== 'small' ? `<div class="shop">${escapeHtml(opts.shopName.trim())}</div>` : '';
-  const code = opts.showBarcode ? `<div class="bar">${barcodeSvg(barcodeValue(item, TAG_TYPE[size].barcodeChars), 240, 64)}</div>` : '';
+  const code = opts.showBarcode ? tagBarcode(item, TAG_TYPE[size].barcodeChars, cellWidthMm, TAG_TYPE[size].pad, size === 'small' ? 50 : 64) : '';
   return `<div class="tag">
     ${badge}
     ${shop}
@@ -161,16 +179,17 @@ export function priceTagsHtml(input: {
     .tag { position: relative; box-sizing: border-box; border: 0.3mm dashed #000; margin: -0.15mm; padding: ${type.pad}mm;
       display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
     .shop { font-size: ${type.small * 0.8}pt; font-weight: 700; letter-spacing: 0.5pt; text-transform: uppercase; }
-    .name { font-size: ${type.name}pt; font-weight: 800; line-height: 1.1; max-height: 2.3em; overflow: hidden; }
+    .name { font-size: ${type.name}pt; font-weight: 800; line-height: 1.2; max-height: 2.45em; overflow: hidden; flex: none; }
     .price { font-size: ${type.price}pt; font-weight: 900; line-height: 1; margin-top: 0.6mm; white-space: nowrap; max-width: 100%; }
     .unit { font-size: ${type.small}pt; font-weight: 700; margin-left: 1mm; }
     .unit.below { display: block; margin: 0.8mm 0 0; white-space: normal; overflow-wrap: anywhere; }
     .mrp { font-size: ${type.small}pt; font-weight: 600; margin-top: 0.6mm; }
     .mrp s { text-decoration-thickness: 0.5mm; }
+    .off { background: #000; color: #fff; padding: 0.3mm 1mm; white-space: nowrap; }
     .note { font-size: ${type.small}pt; font-weight: 600; margin-top: 0.6mm; }
     .badge { position: absolute; top: 0; right: 0; background: #000; color: #fff; font-weight: 900;
       font-size: ${type.small}pt; padding: 0.6mm 1.6mm; border-bottom-left-radius: 2mm; }
-    .bar { width: 80%; margin-top: 1mm; }
+    .bar { width: ${BAR_SHARE * 100}%; margin-top: 1mm; }
     .bar svg { width: 100%; height: auto; display: block; }
     `
   );
@@ -209,15 +228,30 @@ export const READY_SIGNS: ReadySign[] = [
 function fitFont(text: string, w: number, h: number, maxMm: number, minMm = 6) {
   const clean = text.trim();
   if (!clean) return minMm;
-  const n = clean.length;
-  const longest = Math.max(...clean.split(/\s+/).map((word) => word.length), 1);
+  const words = clean.split(/\s+/).map(heavyEm);
   for (let f = maxMm; f > minMm; f -= 1) {
-    const charW = f * 0.62;
-    if (longest * charW > w) continue;
-    const lines = Math.ceil((n * charW) / (w * 0.92));
+    // No word may be wider than the box, or it would break in the middle ("PARKIN-G").
+    if (Math.max(...words) * f > w) continue;
+    // Lay the words out line by line, as the page will.
+    let lines = 1;
+    let used = 0;
+    for (const word of words) {
+      const next = used ? used + 0.3 * f + word * f : word * f;
+      if (next > w) {
+        lines += 1;
+        used = word * f;
+      } else used = next;
+    }
     if (lines * f * 1.12 <= h) return f;
   }
   return minMm;
+}
+
+/** Width of a word in the heaviest type, in em. Capitals are much wider than small letters. */
+function heavyEm(word: string) {
+  let em = 0;
+  for (const char of word) em += /[MWmw]/.test(char) ? 1 : /[IiJjl1.,:;!'|]/.test(char) ? 0.42 : /[A-Z&@%₹#]/.test(char) ? 0.8 : /[\u0900-\u0903\u093a-\u094f]/.test(char) ? 0.2 : 0.66;
+  return em;
 }
 
 function pageBox(orientation: SignOrientation) {
@@ -338,21 +372,31 @@ export function offerPosterHtml(input: {
 export type UpiLayout = 'standee' | 'twoPerSheet' | 'fourPerSheet';
 
 export const UPI_LAYOUTS: Record<UpiLayout, { label: string; hint: string }> = {
-  standee: { label: 'Standee', hint: 'Folds to stand' },
-  twoPerSheet: { label: '2 a sheet', hint: 'Counter card' },
+  standee: { label: 'Standee', hint: 'Folded' },
+  twoPerSheet: { label: '2 a sheet', hint: 'Counter' },
   fourPerSheet: { label: '4 a sheet', hint: 'Stickers' },
 };
+
+function nameLines(name: string, dims: { w: number; name: number }) {
+  return Math.max(1, Math.ceil((name.trim().split(/\s+/).reduce((sum, word) => sum + heavyEm(word) + 0.3, 0) * dims.name) / (dims.w - 8)));
+}
 
 function upiCard(
   input: { shopName: string; upiId: string; amount?: number; phone?: string; note?: string },
   dims: { w: number; h: number; qr: number; name: number; text: number }
 ) {
   const link = upiLink({ upiId: input.upiId, name: input.shopName, amount: input.amount, note: input.note });
+  // The amount, phone and note each take a line: the QR gives up that much height so nothing is cut off.
+  const lineH = 1.25;
+  const extras = [input.phone, input.note].filter((text) => text?.trim()).map((text) => Math.ceil(((text ?? '').trim().length * dims.text * 0.9 * 0.6) / (dims.w - 8)) * dims.text * 0.9 * lineH);
+  if (input.amount && input.amount > 0) extras.push(dims.name * 0.8 * lineH);
+  const others = 8 + 5 + dims.name * lineH * nameLines(input.shopName, dims) + dims.text * lineH + 3 + dims.text * lineH + 3 * 2.5 + extras.reduce((sum, h) => sum + h + 2.5, 0);
+  const qr = Math.max(34, Math.min(dims.qr, Math.floor(dims.h - others)));
   const amount = input.amount && input.amount > 0 ? `<div class="amount" style="font-size:${dims.name * 0.8}mm">Pay ₹${formatPrice(input.amount)}</div>` : '';
   return `<div class="card" style="width:${dims.w}mm;height:${dims.h}mm">
     <div class="name" style="font-size:${dims.name}mm">${escapeHtml(input.shopName.trim() || 'Our shop')}</div>
     <div class="cta" style="font-size:${dims.text}mm">Scan &amp; pay with any UPI app</div>
-    <div class="qr" style="width:${dims.qr}mm;height:${dims.qr}mm">${qrSvg(link, 400)}</div>
+    <div class="qr" style="width:${qr}mm;height:${qr}mm">${qrSvg(link, 400)}</div>
     ${amount}
     <div class="vpa" style="font-size:${dims.text}mm">UPI ID: <b>${escapeHtml(input.upiId.trim())}</b></div>
     ${input.phone?.trim() ? `<div class="phone" style="font-size:${dims.text * 0.9}mm">Ph: ${escapeHtml(input.phone.trim())}</div>` : ''}

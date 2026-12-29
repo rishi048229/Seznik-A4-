@@ -1,14 +1,16 @@
 import Lenis from 'lenis';
-import { Menu, Moon, Printer, ShoppingCart, Sun, X } from 'lucide-react';
+import { Morph, Menu, Moon, Printer, ShoppingBag, Sun, X } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react';
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useLocation, useMatches } from 'react-router';
 
+import { planAllows } from '@/lib/plan';
+import { AccountGate } from '~/components/AccountGate';
 import { DialogHost } from '~/components/dialog/DialogHost';
 import { EASE, Magnetic, ScrollProgress } from '~/components/motion';
 import { StudioShell } from '~/components/studio/StudioShell';
-import { priceCart, useCart } from '~/lib/cart';
 import { usePrinter } from '~/lib/printer';
+import { useAccountUser, useStudioAccess } from '~/lib/sync/status';
 import { toggleTheme, useScheme } from '~/lib/theme';
 import { FOOTER_COLUMNS, MARKETING_PATHS, SITE_NAV } from '~/site';
 
@@ -33,13 +35,18 @@ function useSmoothScroll(enabled: boolean) {
   return lenis;
 }
 
+const FarPrintHost = lazy(() => import('./FarPrintHost'));
+
 export function Layout() {
+  const farPrint = planAllows(useAccountUser()?.plan, 'print_anywhere');
   const scheme = useScheme();
   const printer = usePrinter();
-  const cart = useCart();
-  const count = priceCart(cart.lines).count;
   const { pathname, hash } = useLocation();
   const marketing = MARKETING_PATHS.includes(pathname);
+  const access = useStudioAccess();
+  // Sign-in pages, and "page not found" for someone who is signed out: neither the site's frame nor the Studio's.
+  const matches = useMatches();
+  const plain = pathname.startsWith('/auth') || (access !== 'in' && matches.some((match) => (match.handle as { open?: boolean } | undefined)?.open));
   const reduce = useReducedMotion();
   // The menu belongs to the page it was opened on, so it closes by itself on navigation (no effect needed).
   const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
@@ -84,13 +91,21 @@ export function Layout() {
     </Suspense>
   );
 
-  // Studio routes get the app-like frame (tabs, + menu, printer status); the website keeps its header and footer.
+  if (plain) return <PlainFrame>{page}</PlainFrame>;
+
+  // Studio routes need an account and get the app-like frame (tabs, + menu, printer status); the website keeps its
+  // header and footer.
   if (!marketing) {
     return (
-      <>
+      <AccountGate>
         <StudioShell>{page}</StudioShell>
         <DialogHost />
-      </>
+        {farPrint ? (
+          <Suspense fallback={null}>
+            <FarPrintHost />
+          </Suspense>
+        ) : null}
+      </AccountGate>
     );
   }
 
@@ -139,19 +154,12 @@ export function Layout() {
                 animate={{ rotate: 0, scale: 1, opacity: 1 }}
                 exit={{ rotate: 90, scale: 0.4, opacity: 0 }}
                 transition={{ duration: 0.25 }}>
-                {scheme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+                <Morph when={scheme === 'dark'} on={Sun} off={Moon} size={19} />
               </motion.span>
             </AnimatePresence>
           </button>
-          <Link to="/cart" className="icon-btn" aria-label={`Cart, ${count} items`}>
-            <ShoppingCart size={19} />
-            <AnimatePresence>
-              {count ? (
-                <motion.span key={count} className="badge-dot" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
-                  {count}
-                </motion.span>
-              ) : null}
-            </AnimatePresence>
+          <Link to="/store" className="icon-btn" aria-label="Shop">
+            <ShoppingBag size={19} />
           </Link>
           <Magnetic className="hide-sm">
             <Link to="/studio" className="btn btn-primary btn-sm">
@@ -159,7 +167,7 @@ export function Layout() {
             </Link>
           </Magnetic>
           <button className="icon-btn menu-btn" onClick={() => setMenuOpenOn((open) => (open === here ? null : here))} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            <Morph when={menuOpen} on={X} off={Menu} size={20} />
           </button>
         </div>
       </header>
@@ -201,6 +209,28 @@ export function Layout() {
       <SiteFooter />
 
     </>
+  );
+}
+
+/** Sign-in pages: just the brand (back to the website) and the light / dark switch around the page. */
+function PlainFrame({ children }: { children: ReactNode }) {
+  const scheme = useScheme();
+  return (
+    <div className="plain-frame">
+      <header className="plain-top">
+        <Link to="/" className="brand" aria-label="Seznik website">
+          <img src="/favicon.svg" alt="" width={32} height={32} />
+          <span>
+            Seznik <b>A4</b>
+          </span>
+        </Link>
+        <button type="button" className="icon-btn" onClick={toggleTheme} aria-label={scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+          <Morph when={scheme === 'dark'} on={Sun} off={Moon} size={19} />
+        </button>
+      </header>
+      <main className="plain-main">{children}</main>
+      <DialogHost />
+    </div>
   );
 }
 

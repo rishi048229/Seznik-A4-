@@ -60,7 +60,9 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
       const lum = f(f(f(R * data[i]) + f(G * data[i + 1])) + f(B * data[i + 2]));
       const alpha = f(a / 255);
       const paper = f(f(f(lum * a) / 255) + f(255 * f(1 - alpha)));
-      const value = f(f(paper - darker) + current[x + 1]);
+      // White paper gets no dots, however dark the photo prints.
+      if (paper >= 250) continue;
+      const value = f(f(paper - f(darker * Math.min(1, f(f(255 - paper) / 64)))) + current[x + 1]);
       const black = value < 128;
       const error = f(value - (black ? 0 : 255));
       if (black) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
@@ -103,6 +105,8 @@ export type PageJobOptions = {
   copies: number;
   /** Pull back to the edge before this page although it is not the first: a new sheet was put in. */
   lineUp?: boolean;
+  /** A blank page that looks for the edge: never pull back first. */
+  search?: boolean;
 };
 
 /**
@@ -112,13 +116,13 @@ export type PageJobOptions = {
 export function escPageJob(model: PrinterModel, raster: Raster, data: Uint8Array, options: PageJobOptions): Uint8Array {
   const { paper, copyIndex, copies } = options;
   const marked = paper !== 'continuous';
-  const lineUp = marked && (copyIndex === 1 || Boolean(options.lineUp));
+  const lineUp = marked && !options.search && (copyIndex === 1 || Boolean(options.lineUp));
   const parts: Uint8Array[] = [ESC.enable, ESC.setPaperType(paper)];
   if (options.density !== null && options.density >= 0) parts.push(ESC.setDensity(options.density));
   if (model.id === 'A80') {
     parts.push(ESC.setPaperWidth(model.paperWidthMm));
     // Gap and black-mark paper: pull back to the mark before the first copy; black mark every copy. Never on tattoo paper.
-    if (paper !== 'tattoo' && (lineUp || paper === 'blackmark')) parts.push(ESC.backoff);
+    if (paper !== 'tattoo' && (lineUp || (paper === 'blackmark' && !options.search))) parts.push(ESC.backoff);
   } else if (lineUp) {
     parts.push(ESC.backoff);
   }

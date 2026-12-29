@@ -90,7 +90,7 @@ All entries are [run], taken from the SDK's own `getData`.
 | Forward to the tear bar | `1F 11 50` | |
 | Find the next gap or mark | `1D 0C` | |
 | Feed n dots | `1B 4A nn` | The SDK truncates n to one byte (300 → `2C`), so the app's "long" 320-dot feed really feeds 64. **The web driver splits feeds into ≤255-dot steps.** |
-| Find the sheet edge (`LEARN_LABEL`) | `1F 30 60` | Sent by **Calibrate > Find the sheet edge**, as enable, paper type gap, this, disable. Bytes decoded from the SDK; what the printer does with them is **not tested on hardware**. Silence counts as sent |
+| `LEARN_LABEL` | `1F 30 60` | Not sent any more: testers saw nothing happen, and the vendor demo never uses it. **Calibrate > Find the black mark** prints an 8 mm blank page on marked paper, like a normal page but without backing off first and with nothing sent for 20 s (a status question while the paper moves seems to stop it half way), because find and forward sent without a page also did nothing |
 | `CALIBRATION` | `1F 30 52` | Bytes decoded from the SDK, effect undocumented, **not tested on hardware**. The web driver never sends it |
 | Self test | `10 FF F4` | |
 | Battery / version / serial / name | `10 FF 50 F1` / `10 FF 20 F1` / `10 FF 20 F2` / `10 FF 20 F0` | |
@@ -99,7 +99,8 @@ All entries are [run], taken from the SDK's own `getData`.
 
 ### Job order, per copy (`A80Printer.printNext` = vendor `Printer_A80` / `Printer_Y50`) [code]
 
-1. Send Status and wait for the reply (1000 ms timeout). Continue only on ready, printing or low battery.
+1. Send Status and wait for the reply (1000 ms timeout). Continue on ready, printing or low battery. No reply is not a
+   fault (a busy printer is quiet for a few seconds): ask again up to 4 or 5 times, then send the page anyway.
 2. Send one write of the following:
    1. enable
    2. paper type
@@ -113,13 +114,20 @@ All entries are [run], taken from the SDK's own `getData`.
    tattoo paper send `OK` (`4F 4B`). The timeout is `max(rows × 30 ms, 10 s)`. On the last copy, the app
    accepts any reply as done.
 
-### Paper roll and A4 sheets (web driver)
+### Paper roll, sheet paper and black mark (web driver)
+
+Sizes: A4 297 mm, Letter 279 mm, Legal 355 mm. **Black mark** (paper type `30`) is placed like sheet paper, but its sheets are joined:
+out of paper means the pack is empty, so the driver stops instead of waiting for the next sheet.
+
+The phone app drives `C80*` printers with the same bytes (DirectProtocol.java), because the SDK licence does not list that name.
 
 The rules for placing a page are shared with the phone app: `src/lib/printer/paper.ts`. None of this section has been
 tested on hardware.
 
 - **Roll** = continuous paper. The page is 297 mm, as long as what is printed, or a set length. At the default settings the
   bytes are the same as before the choice existed.
+- **"Page done" that never comes.** After about 6 ms per row (at least 6 s) the driver asks for the status every 1.5 s: ready
+  twice in a row means the page is out, and the next one is sent. Before, page 2 waited for the full 30 ms per row.
 - **A4 sheets** = gap paper. A page is at most 293 mm, so it ends before the sheet does. Back off (`1F 11 51`) once before
   the first page of the job, find the edge (`1D 0C`) after every page, forward (`1F 11 50`) only after the last one
   (`copyIndex` / `copies` count every page of the job).

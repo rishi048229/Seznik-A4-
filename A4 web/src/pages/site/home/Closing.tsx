@@ -1,5 +1,5 @@
 /** Last part of the home page: the printers, plans, FAQ and the final call to action. */
-import { ArrowRight, Battery, Bluetooth, Check, Feather, Ruler, ScanLine, Smartphone } from 'lucide-react';
+import { ArrowRight, Battery, Bluetooth, Check, Ruler, ScanLine, Smartphone, NoInk } from '~/components/icons/glyph';
 import { Link } from 'react-router';
 
 import { Reveal, Stagger, StaggerItem } from '~/components/motion';
@@ -13,7 +13,7 @@ import type { DocKind } from './docs';
 const SPECS = [
   { icon: Ruler, k: '216 mm', v: 'Full A4 width' },
   { icon: ScanLine, k: '≈ 200 dpi', v: '8 dots in every mm' },
-  { icon: Feather, k: '0 ink', v: 'Nothing to refill, ever' },
+  { icon: NoInk, k: '0 ink', v: 'Nothing to refill, ever' },
   { icon: Battery, k: 'Battery', v: 'Prints where there is no plug' },
 ];
 
@@ -109,7 +109,7 @@ export function PlansSection() {
               Free to start. <em>Plus for every day.</em>
             </>
           }
-          lead="Printing is always free. Editors and converters are free with a few uses a day. Plus gives high limits, premium templates, the cloud and the MCP."
+          lead="Printing is always free. Editors and converters are free with a few uses a day. Plus gives high limits, premium templates, and your phone and the website in sync."
         />
         <Plans />
       </div>
@@ -138,7 +138,7 @@ export function FinalCta() {
               <h2>
                 Your desk, <em>with a printer in the bag.</em>
               </h2>
-              <p>Open the Studio in your browser, or get the app on your phone. Both are free to start.</p>
+              <p>Open the Studio in your browser, or get the app on your phone. Both are free to start, with one account.</p>
               <div className="hm-ctas">
                 <Link to="/studio" className="btn btn-light btn-lg">
                   Open the Studio, free <ArrowRight size={18} className="arrow" />

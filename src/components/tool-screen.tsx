@@ -14,7 +14,7 @@ import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import { T, type Values, sheetHtml, sheetPreview } from '@/lib/printables/sheet';
-import { type Field, type ToolDef, defaultValues, toolDocTitle } from '@/lib/tools/registry';
+import { canShuffle, fieldNow, type Field, type ToolDef, defaultValues, toolDocTitle } from '@/lib/tools/registry';
 import { loadToolValues, noteToolUsed, saveToolValues } from '@/lib/tools/store';
 
 type Props = {
@@ -125,7 +125,7 @@ export function ToolScreen({ tool, eyebrow }: Props) {
         ) : null}
       </View>
 
-      {tool.random ? (
+      {canShuffle(tool, values) ? (
         <AnimatedPressable
           accessibilityLabel="Make new problems"
           onPress={() => set('seed', Math.floor(Math.random() * 900000) + 1)}
@@ -143,14 +143,14 @@ export function ToolScreen({ tool, eyebrow }: Props) {
       {words.length > 0 ? (
         <FormSection id="words" title="Your words" hint="What prints on the sheet." icon="create-outline">
           {words.map((field) => (
-            <FieldControl key={field.key} field={field} value={values[field.key]} onChange={(value) => set(field.key, value)} />
+            <FieldControl key={field.key} field={fieldNow(field, values)} value={values[field.key]} onChange={(value) => set(field.key, value)} />
           ))}
         </FormSection>
       ) : null}
       {options.length > 0 ? (
         <FormSection id="options" title="Options" hint="Change any of these; the preview follows." icon="options-outline">
           {options.map((field) => (
-            <FieldControl key={field.key} field={field} value={values[field.key]} onChange={(value) => set(field.key, value)} />
+            <FieldControl key={field.key} field={fieldNow(field, values)} value={values[field.key]} onChange={(value) => set(field.key, value)} />
           ))}
         </FormSection>
       ) : null}
@@ -176,7 +176,7 @@ function FieldControl({ field, value, onChange }: { field: Field; value: string 
           {field.max - field.min > 60 ? (
             <NumberBox value={Number(value)} min={field.min} max={field.max} label={field.label} onChange={onChange} />
           ) : (
-            <Stepper label={field.label} value={Number(value)} min={field.min} max={field.max} step={field.step ?? 1} onChange={onChange} />
+            <Stepper label={field.label} value={Math.min(field.max, Number(value))} min={field.min} max={field.max} step={field.step ?? 1} onChange={onChange} />
           )}
         </SettingGroup>
       );

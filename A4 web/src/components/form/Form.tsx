@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronUp, Copy, Plus, Trash2, X } from 'lucide-react';
+import { Morph, ArrowDown, ArrowUp, Check, ChevronUp, Copy, Plus, Trash2, X } from '~/components/icons/glyph';
 
 import { type FieldKind, KINDS, fieldError } from '@/lib/forms/fields';
 import { confirm } from '~/lib/dialog';
 
 import { SectionStore, SectionStoreContext, slug, useSectionStore, useSections } from './registry';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /* ---------- Provider + jump bar ---------- */
 
@@ -14,31 +15,80 @@ export function FormSections({ children }: { children: ReactNode }) {
   return <SectionStoreContext value={store}>{children}</SectionStoreContext>;
 }
 
-/** Chips for every titled section; a click scrolls to it. Shows only for forms with 3+ sections. */
+/**
+ * Chips for every titled section; a click scrolls to it. Shows only for forms with 3+ sections.
+ * Sticks under the top bar on a solid backing, so the form never shows through it. When the chips do not fit, they
+ * scroll sideways and fade out at the side that has more.
+ */
 export function FormJumpBar() {
   const store = useSectionStore();
   const sections = useSections(store);
-  if (sections.length < 3) return null;
+  const bar = useRef<HTMLElement>(null);
+  const chips = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  const [more, setMore] = useState({ left: false, right: false });
+  const shown = sections.length >= 3;
+
+  // Stuck: the bar sits exactly at its sticky line, so its top edge is outside a viewport cut 1px below that line.
+  useEffect(() => {
+    const nav = bar.current;
+    if (!shown || !nav || typeof IntersectionObserver === 'undefined') return;
+    const line = Number.parseFloat(getComputedStyle(nav).top) || 0;
+    const watch = new IntersectionObserver(([entry]) => setStuck(entry.intersectionRatio < 1 && entry.boundingClientRect.top <= line + 1), {
+      rootMargin: `-${line + 1}px 0px 0px 0px`,
+      threshold: [0, 1],
+    });
+    watch.observe(nav);
+    return () => watch.disconnect();
+  }, [shown]);
+
+  useEffect(() => {
+    const row = chips.current;
+    if (!shown || !row || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const left = row.scrollLeft > 4;
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 4;
+      setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
+    };
+    const size = new ResizeObserver(measure);
+    size.observe(row);
+    for (const chip of row.children) size.observe(chip);
+    row.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      size.disconnect();
+      row.removeEventListener('scroll', measure);
+    };
+  }, [shown, sections.length]);
+
+  if (!shown) return null;
   return (
-    <nav className="form-jump" aria-label="Jump to a part of the form">
-      {sections.map((section, index) => (
-        <button
-          key={section.id}
-          type="button"
-          className="form-jump-chip"
-          data-done={section.done || undefined}
-          onClick={() => {
-            const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            section.el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-            section.el?.querySelector<HTMLElement>('input, textarea, select, button')?.focus({ preventScroll: true });
-          }}>
-          <span className="form-jump-dot" aria-hidden>
-            {section.done ? <Check size={12} strokeWidth={3} /> : index + 1}
-          </span>
-          {section.title}
-          {section.done ? <span className="sr-only">, filled</span> : null}
-        </button>
-      ))}
+    <nav ref={bar} className="form-jump" aria-label="Jump to a part of the form" data-stuck={stuck || undefined}>
+      <div className="form-jump-pill">
+        <div ref={chips} className="form-jump-row" data-more-left={more.left || undefined} data-more-right={more.right || undefined}>
+          {sections.map((section, index) => (
+            <button
+              key={section.id}
+              type="button"
+              className="form-jump-chip"
+              data-done={section.done || undefined}
+              onClick={(event) => {
+                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const behavior = reduce ? 'auto' : 'smooth';
+                const row = chips.current;
+                const chip = event.currentTarget;
+                row?.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior });
+                section.el?.scrollIntoView({ behavior, block: 'start' });
+                section.el?.querySelector<HTMLElement>('input, textarea, select, button')?.focus({ preventScroll: true });
+              }}>
+              <span className="form-jump-dot" aria-hidden>
+                {section.done ? <Check size={12} strokeWidth={3} /> : index + 1}
+              </span>
+              {section.title}
+              {section.done ? <span className="sr-only">, filled</span> : null}
+            </button>
+          ))}
+        </div>
+      </div>
     </nav>
   );
 }
@@ -96,9 +146,9 @@ export function FormSection({ title, id, hint, icon, badge, done, optional, noJu
       {title ? (
         <div className="form-section-head">
           {icon ? (
-            <span className="form-section-icon" aria-hidden>
+            <StoryBox className="form-section-icon" aria-hidden>
               {icon}
-            </span>
+            </StoryBox>
           ) : null}
           <div className="grow">
             <h3 className="group-title" id={headingId}>
@@ -305,7 +355,7 @@ export function RepeatRows<T>({
               disabled={items.length <= min}
               aria-label={`Remove ${noun} ${index + 1}`}
               onClick={() => onChange(items.filter((_, i) => i !== index))}>
-              {compact ? <X size={16} /> : <Trash2 size={16} />}
+              <Morph when={compact} on={X} off={Trash2} size={16} />
             </button>
           </div>
         </div>

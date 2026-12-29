@@ -87,8 +87,9 @@ verified email).
 - A free account calling a sync route gets **`402 { "error": { "code": "plan_required" } }`**. Clients show "Cloud sync
   is part of Plus" and stay in Offline mode. `GET /v1/me`, `GET /v1/export`, `DELETE /v1/me` and the `/v1/auth/*`
   calls always work.
-- A plan that **lapsed** (paid plan past its end date) is read-only: `pull`, `download-url`, `export` and the stream
-  still work so people can get their data out; `push` and `upload-url` answer `402 plan_required`.
+- A plan that **lapsed** (paid plan past its end date) counts as Free: `push`, `upload-url`, `confirm`, the stream, print jobs
+  (sending, listing, taking) and AI connections answer `402 plan_required`. `pull`, `download-url` and `export` still
+  work so people can get their data out, and a phone may still report how a job it already took went.
 - The plan is read from the database on every request, so a plan change applies immediately.
 
 ## Data model

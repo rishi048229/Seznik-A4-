@@ -12,6 +12,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { Ink, InkChip, InkHero } from '@/components/tattoo/ink';
 import { ThemedText } from '@/components/themed-text';
+import { cardBleed } from '@/constants/layout';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { confirm, showError, toast } from '@/lib/dialog';
 import { PLACEMENTS } from '@/lib/tattoos/placements';
@@ -176,8 +177,8 @@ export default function ClientsScreen() {
         backdrop="flat"
         footer={
           <View style={styles.footer}>
-            <PrimaryButton label="Cancel" variant="ghost" onPress={closeForm} style={styles.cancel} />
-            <PrimaryButton label="Save session" icon="checkmark-circle" onPress={() => void save()} style={styles.flex} />
+            <PrimaryButton label="Cancel" compact variant="ghost" onPress={closeForm} style={styles.cancel} />
+            <PrimaryButton label="Save session" compact icon="checkmark-circle" onPress={() => void save()} style={styles.flex} />
           </View>
         }>
         <View style={controlStyles.card}>
@@ -195,7 +196,7 @@ export default function ClientsScreen() {
         <View style={controlStyles.card}>
           <FormField label="Design" value={editing.designName} onChangeText={(value) => set('designName', value)} placeholder="Rose with script, client's own sketch…" />
           <SettingGroup title="Placement">
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={cardBleed.row} contentContainerStyle={styles.chips}>
               {PLACEMENTS.map((item) => (
                 <InkChip
                   key={item.id}
@@ -256,7 +257,7 @@ export default function ClientsScreen() {
       <InkHero
         eyebrow="Your book"
         title={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'}`}
-        body={`${upcoming} booked · saved on this phone and synced when cloud sync is on.`}
+        body={`${upcoming} booked · saved with your work.`}
         right={
           <AnimatedPressable accessibilityLabel="Studio details" onPress={editStudio} style={styles.studioButton}>
             <AppIcon name="storefront" size={22} color={Ink.purple} />
@@ -324,7 +325,7 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     flex: { flex: 1 },
     row: { flexDirection: 'row', gap: Spacing.two },
-    chips: { gap: 8, paddingRight: Spacing.three },
+    chips: { gap: 8, ...cardBleed.content },
     footer: { flexDirection: 'row', gap: Spacing.two },
     cancel: { minWidth: 100 },
     studioButton: {

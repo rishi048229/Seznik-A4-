@@ -87,6 +87,8 @@ export default function BrowserScreen() {
     const next = normalize(raw);
     if (!next) return;
     setInput(next);
+    // The same address as last time, after following links: the view sees no change, so tell the page itself.
+    if (next === loadedUrl) webRef.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`);
     setLoadedUrl(next);
     setFailed(false);
   }
@@ -161,7 +163,7 @@ export default function BrowserScreen() {
                   {group.items.map((item) => (
                     <AnimatedPressable key={item.name} onPress={() => go(item.url)} style={styles.shortcut}>
                       <AppIcon name={item.icon} size={18} />
-                      <ThemedText type="smallBold">{item.name}</ThemedText>
+                      <ThemedText type="smallBold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.1}>{item.name}</ThemedText>
                     </AnimatedPressable>
                   ))}
                 </View>
@@ -195,7 +197,15 @@ export default function BrowserScreen() {
         icon="print"
         onPress={() =>
           webRef.current?.injectJavaScript(`
-            window.ReactNativeWebView.postMessage(JSON.stringify({ nonce: ${JSON.stringify(nonce)}, title: document.title, html: document.documentElement.outerHTML }));
+            (function () {
+              // The page is printed on its own: its pictures and styles are found from its address.
+              var page = document.documentElement.cloneNode(true);
+              var base = document.createElement('base');
+              base.href = document.baseURI;
+              var head = page.querySelector('head');
+              if (head) head.insertBefore(base, head.firstChild);
+              window.ReactNativeWebView.postMessage(JSON.stringify({ nonce: ${JSON.stringify(nonce)}, title: document.title, html: page.outerHTML }));
+            })();
             true;
           `)
         }
@@ -214,7 +224,7 @@ const styles = themedStyles(() =>
   },
   input: {
     flex: 1,
-    minHeight: 52,
+    height: 54,
     borderRadius: 16,
     paddingHorizontal: Spacing.three,
     backgroundColor: Colors.light.card,
@@ -261,8 +271,9 @@ const styles = themedStyles(() =>
     backgroundColor: Colors.light.backgroundElement,
     borderRadius: 16,
     paddingVertical: 14,
-    paddingHorizontal: 16,
-    minWidth: 96,
+    paddingHorizontal: 4,
+    // Three equal columns; a short last row keeps the same tile width.
+    width: '31%',
     alignItems: 'center',
     gap: 6,
   },

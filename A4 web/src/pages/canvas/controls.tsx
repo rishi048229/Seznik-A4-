@@ -1,4 +1,4 @@
-import { Ban } from 'lucide-react';
+import { Ban } from '~/components/icons/glyph';
 import type { ReactNode } from 'react';
 
 import { PALETTE } from '@/lib/canvas/factory';

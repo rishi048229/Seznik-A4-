@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
@@ -13,6 +13,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { useThermalNotice } from '@/components/thermal-notice';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { pickPhoto } from '@/lib/documents/pick';
 import { loadPrintSettings, nativePrintOptions, type PrintSettings } from '@/lib/printer/settings';
@@ -100,6 +101,7 @@ export default function ConstructionScreen() {
         north,
       }
     : null;
+  const sizedFor = useRef<string | null>(null);
   const specKey = spec ? JSON.stringify(spec) : '';
 
   useEffect(() => {
@@ -110,7 +112,11 @@ export default function ConstructionScreen() {
       .then((next) => {
         if (cancelled) return;
         setInfo(next);
-        if (next.kind === 'pdf' && next.widthMm && next.widthMm > 400) setSheet('own');
+        // A PDF page bigger than A4 carries the drawing's real paper size; an A4 page is usually a shrunk copy.
+        const longMm = next.widthMm ? (next.widthMm * Math.max(next.width, next.height)) / next.width : 0;
+        // Only when the file opens: turning its pages must not undo the size that was chosen.
+        if (next.kind === 'pdf' && longMm > 300 && sizedFor.current !== source.uri) setSheet('own');
+        sizedFor.current = source.uri;
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -392,7 +398,7 @@ function PickTile({ icon, title, hint, onPress }: { icon: 'document-text' | 'ima
   return (
     <AnimatedPressable onPress={onPress} style={styles.pick}>
       <View style={styles.pickIcon}>
-        <AppIcon name={icon} size={30} color={Colors.light.text} />
+        <StoryIcon name={icon} size={42} />
       </View>
       <View style={styles.flex}>
         <ThemedText type="subheading">{title}</ThemedText>
@@ -493,10 +499,8 @@ const styles = themedStyles(() =>
     boxShadow: Glass.shadow,
   },
   pickIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -562,7 +566,7 @@ const styles = themedStyles(() =>
     color: Colors.light.text,
   },
   cellLabelOn: {
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
     color: Colors.light.white,
   },
   sheetWrap: {

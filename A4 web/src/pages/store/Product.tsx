@@ -1,28 +1,27 @@
 import { useState } from 'react';
-import { Check, CircleCheck, MessageCircle, Minus, Package, Plus, ShoppingBag } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 
-import { findOption, findProduct, FREE_DELIVERY_FROM, rupees, STORE_PRODUCTS, type StoreProduct } from '@/constants/store';
-import { Group, PageHead, Segmented, useToast } from '~/components/ui';
-import { addToCart, CART_MAX_QTY } from '~/lib/cart';
-import { StoreArt } from '~/pages/store/StoreArt';
-import { CartLink, PriceLine, ProductBadge, ProductCard } from '~/pages/store/StoreUi';
+import { findOption, findProduct, PRICE_NOTE, printerNote, relatedProducts, rupees, sitePage, type StoreProduct } from '@/constants/store';
+import { ArrowUpRight, Check, Package } from '~/components/icons/glyph';
+import { PageHead } from '~/components/ui';
+import { shopPhoto } from '~/pages/store/photos';
+import { Reminder } from '~/pages/store/Reminder';
+import { ProductCard } from '~/pages/store/StoreUi';
 
 import './store.css';
 
 export function Product() {
-  const { id } = useParams();
-  const product = findProduct(id);
+  const product = findProduct(useParams().id);
   if (!product) {
     return (
       <>
-        <PageHead title="Shop from us" back="/store" />
+        <PageHead title="Seznik Shop" back="/store" />
         <div className="card empty">
           <Package size={34} />
           <p>
             <b>Not in the shop</b>
             <br />
-            This item is no longer sold. Have a look at the rest of the shop.
+            This item is no longer listed. Have a look at everything else.
           </p>
           <Link to="/store" className="btn btn-primary">
             Browse the shop
@@ -35,134 +34,57 @@ export function Product() {
 }
 
 function ProductView({ product }: { product: StoreProduct }) {
-  const navigate = useNavigate();
-  const [optionId, setOptionId] = useState(product.options[0]?.id ?? '');
-  const [qty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
-  const [toast, setToast] = useToast();
-
+  const [optionId, setOptionId] = useState<string>();
   const option = findOption(product, optionId);
-  const related = STORE_PRODUCTS.filter((item) => item.id !== product.id && item.category === product.category).slice(0, 3);
-
-  function add(goToCart: boolean) {
-    addToCart(product.id, option.id, qty);
-    if (goToCart) {
-      navigate('/cart');
-    } else {
-      setAdded(true);
-      setToast('Added to the cart');
-    }
-  }
-
+  const page = sitePage(option);
+  const note = printerNote(product);
+  const reminds = product.id === 'a4-rolls' ? 'rolls' : product.id === 'a4-sheets' ? 'sheets' : null;
   return (
     <>
-      <PageHead title={product.name} caption={product.tagline} back="/store" right={<CartLink />} />
-
-      <div className="product-layout">
-        <div className="product-hero fade-in">
-          <StoreArt kind={product.art} size={300} />
-          {product.badge ? (
-            <span className="badge-spot">
-              <ProductBadge label={product.badge} />
-            </span>
-          ) : null}
+      <PageHead title={product.name} caption={product.tagline} back="/store" />
+      <div className="shop-product">
+        <div className="shop-stage">
+          <img key={option.image} src={shopPhoto(option.image)} alt={`${product.name}, ${option.label}`} width={520} height={520} />
         </div>
-
-        <div className="product-side fade-in">
-          <div style={{ display: 'grid', gap: 4 }}>
-            <PriceLine option={option} big />
-            <span className="caption">Inclusive of GST · Free delivery over {rupees(FREE_DELIVERY_FROM)}</span>
+        <div className="shop-side">
+          <div>
+            <b className="shop-price">{option.price ? rupees(option.price) : 'See the price on Amazon'}</b>
+            <p className="caption">{PRICE_NOTE}</p>
           </div>
-
-          <Group>
-            {product.options.length > 1 ? (
-              <Segmented
-                label="Pack"
-                value={option.id}
-                options={product.options.map((item) => ({ value: item.id, label: `${item.label} · ${rupees(item.price)}` }))}
-                onChange={(value) => {
-                  setOptionId(value);
-                  setAdded(false);
-                }}
-              />
-            ) : (
-              <div className="field">
-                <span>Pack</span>
-                <b className="small">{option.label}</b>
-              </div>
-            )}
-            <div className="field">
-              <span>Quantity</span>
-              <div className="qty">
-                <button
-                  type="button"
-                  aria-label="One fewer"
-                  disabled={qty <= 1}
-                  onClick={() => {
-                    setQty(qty - 1);
-                    setAdded(false);
-                  }}>
-                  <Minus size={16} />
+          {product.options.length > 1 ? (
+            <div className="shop-options" role="group" aria-label="Choices">
+              {product.options.map((item) => (
+                <button key={item.id} type="button" aria-pressed={item.id === option.id} onClick={() => setOptionId(item.id)}>
+                  <img src={shopPhoto(item.image)} alt="" width={40} height={40} /> {item.label}
                 </button>
-                <b aria-live="polite">{qty}</b>
-                <button
-                  type="button"
-                  aria-label="One more"
-                  disabled={qty >= CART_MAX_QTY}
-                  onClick={() => {
-                    setQty(qty + 1);
-                    setAdded(false);
-                  }}>
-                  <Plus size={16} />
-                </button>
-                {qty > 1 ? (
-                  <span className="caption">
-                    {qty} × {rupees(option.price)} = {rupees(qty * option.price)}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            <div className="btn-pair">
-              <button type="button" className="btn btn-ghost" onClick={() => add(false)}>
-                {added ? <Check size={18} /> : <ShoppingBag size={18} />} {added ? 'Added' : 'Add to cart'}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => add(true)}>
-                <MessageCircle size={18} /> Buy now
-              </button>
-            </div>
-          </Group>
-
-          <Group title="Why you'll like it">
-            <div className="points">
-              {product.points.map((point) => (
-                <div key={point}>
-                  <CircleCheck size={20} />
-                  <span>{point}</span>
-                </div>
               ))}
             </div>
-          </Group>
-
-          <div className="how">
-            <MessageCircle size={22} />
-            <span>Your order goes to us on WhatsApp. We confirm stock, share a UPI link or arrange cash on delivery, and send tracking there.</span>
-          </div>
+          ) : null}
+          <a className="btn btn-primary btn-lg" href={option.amazon} target="_blank" rel="noreferrer">
+            Buy on Amazon <ArrowUpRight size={18} />
+          </a>
+          {note ? <p className="shop-note">{note}</p> : null}
+          <ul className="shop-points">
+            {product.points.map((point) => (
+              <li key={point}>
+                <Check size={17} /> {point}
+              </li>
+            ))}
+          </ul>
+          {page ? (
+            <a className="shop-more" href={page} target="_blank" rel="noreferrer">
+              More details on seznik.in <ArrowUpRight size={15} />
+            </a>
+          ) : null}
         </div>
       </div>
-
-      {related.length ? (
-        <section className="section">
-          <div className="section-head">
-            <h2 className="subheading">More like this</h2>
-          </div>
-          <div className="product-grid">
-            {related.map((item) => (
-              <ProductCard key={item.id} product={item} onAdded={setToast} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {toast}
+      {reminds ? <Reminder start={reminds} /> : null}
+      <h2 className="shop-h2">Goes well with it</h2>
+      <div className="shop-grid">
+        {relatedProducts(product).map((item) => (
+          <ProductCard key={item.id} product={item} />
+        ))}
+      </div>
     </>
   );
 }

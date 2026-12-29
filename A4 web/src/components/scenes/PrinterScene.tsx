@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { DOC_TITLES, DocArt, PAGE_H, PAGE_W, type DocKind } from './DocArt';
 
-const DOCS: DocKind[] = ['invoice', 'resume', 'stencil', 'worksheet', 'agreement', 'label'];
+const DOCS: DocKind[] = ['invoice', 'resume', 'stencil', 'worksheet', 'agreement'];
 const SLOT_Y = 474;
 const PAPER_X = 200;
 const PRINT_S = 3.4;

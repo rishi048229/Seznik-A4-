@@ -1,4 +1,4 @@
-import { CalendarClock, ClipboardSignature, Droplets, IndianRupee, Plus, Store, Trash2 } from 'lucide-react';
+import { CalendarClock, ClipboardSignature, Droplets, IndianRupee, Plus, Store, Trash2 } from '~/components/icons/glyph';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 

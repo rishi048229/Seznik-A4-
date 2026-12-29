@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Bluetooth, ExternalLink, Printer } from 'lucide-react';
+import { Morph, ArrowLeft, Bluetooth, ExternalLink, Printer } from '~/components/icons/glyph';
 import { Link } from 'react-router';
 
 import { A4Preview, type FitCheck } from '~/components/A4Preview';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 import { PaperBar } from '~/components/PaperSetup';
 import { SendToPhone } from '~/components/SendToPhone';
 import { openHtmlInTab, printHtml } from '~/lib/print';
@@ -98,7 +99,7 @@ export function ChoiceGrid<T extends string>({
 }: {
   label?: string;
   value: T;
-  options: readonly { value: T; label: string; hint?: string }[];
+  options: readonly { value: T; label: string; hint?: string; /** A picture above the words. */ icon?: ReactNode }[];
   onChange: (value: T) => void;
 }) {
   return (
@@ -107,6 +108,7 @@ export function ChoiceGrid<T extends string>({
       <div className="choice-grid">
         {options.map((option) => (
           <button key={option.value} type="button" className="choice" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
+            {option.icon ? <StoryBox className="choice-art">{option.icon}</StoryBox> : null}
             <b>{option.label}</b>
             {option.hint ? <small>{option.hint}</small> : null}
           </button>
@@ -359,6 +361,7 @@ export function PrintBar({
   printOptions?: PrintOptions;
 }) {
   const [toast, setToast] = useToast();
+  const [copies, setCopies] = useState(1);
   const { printer, support, busy, printDirect: print } = useDirectPrint();
 
   /** Straight to the Seznik printer: connects first (browser chooser) if needed. */
@@ -367,7 +370,7 @@ export function PrintBar({
   const askFirst = () => notice.ask(official, officialMeta);
   const printDirect = async () => {
     if (!(await askFirst())) return;
-    await print(html, name, kind, setToast, onPrint, printOptions);
+    await print(html, name, kind, setToast, onPrint, { copies, ...printOptions });
   };
 
   const progress = printer.progress;
@@ -387,7 +390,7 @@ export function PrintBar({
   return (
     <div className="preview-bar">
       <button className="btn btn-primary print-direct" disabled={disabled || busy} onClick={printDirect} title={support.any ? 'Print straight to your Seznik printer' : 'Needs Chrome or Edge'}>
-        {printer.status === 'connected' || busy ? <Printer size={18} /> : <Bluetooth size={18} />} {label}
+        <Morph when={printer.status === 'connected' || busy} on={Printer} off={Bluetooth} size={18} /> {label}
         {printer.status === 'printing' && progress ? <span className="print-progress" style={{ width: `${Math.round(progress.fraction * 100)}%` }} /> : null}
       </button>
       {printer.status === 'printing' ? (
@@ -423,7 +426,7 @@ export function PrintBar({
       <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
         <ExternalLink size={16} /> Open
       </button>
-      <PaperBar options={printOptions} />
+      <PaperBar options={printOptions} copies={printOptions?.copies === undefined ? copies : undefined} onCopies={setCopies} />
       {toast}
       {notice.element}
     </div>

@@ -4,7 +4,7 @@ import { Directory, Paths } from 'expo-file-system';
 import { EMPTY_PROFILE, syncPutBusiness } from '@/lib/bills/store';
 import { MY_DETAILS_KEY } from '@/lib/canvas/my-details';
 import { PROFESSION_KEY } from '@/lib/canvas/professions';
-import { forgetCart } from '@/lib/storage/cart';
+import { forgetShop } from '@/lib/paper-reminder';
 
 import { createAdapters } from './adapters';
 
@@ -41,7 +41,7 @@ export async function removeLocalData(): Promise<void> {
   }
   // The adapter never deletes the shop profile, so it is written back empty.
   await syncPutBusiness(EMPTY_PROFILE);
-  forgetCart();
+  await forgetShop();
   for (const key of LOCAL_KEYS) await AsyncStorage.removeItem(key);
   for (const name of LOCAL_FOLDERS) {
     const dir = new Directory(Paths.document, name);

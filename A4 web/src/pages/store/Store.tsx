@@ -1,96 +1,99 @@
-import { ArrowRight, Box, Disc, FileText, LayoutGrid, MessageCircle, Package, Printer, ShieldCheck, ShoppingBag, Truck, type LucideIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { FREE_DELIVERY_FROM, rupees, STORE_CATEGORIES, STORE_PRODUCTS, type StoreCategory } from '@/constants/store';
-import { PageHead, useToast } from '~/components/ui';
-import { priceCart, useCart } from '~/lib/cart';
-import { CartLink, ProductCard } from '~/pages/store/StoreUi';
+import { findProduct, PRICE_NOTE, priceLabel, STORE_CATEGORIES, STORE_PRODUCTS, storeCategory, suggestProducts } from '@/constants/store';
+import { ArrowRight } from '~/components/icons/glyph';
+import { PageHead } from '~/components/ui';
+import { shopPhoto } from '~/pages/store/photos';
+import { Reminder } from '~/pages/store/Reminder';
+import { ProductCard } from '~/pages/store/StoreUi';
 
 import './store.css';
 
-type CategoryKey = 'all' | StoreCategory;
+const SLIDES = [
+  { id: 'a4-lite', title: 'A4 prints, no ink', text: 'The slim printer the Studio is made for.' },
+  { id: 'a4-rolls', title: 'Keep a spare roll', text: 'A4 rolls for your printer, two in a pack.' },
+  { id: 'a4-sheets', title: '200 sheets ready', text: 'Joined A4 sheets for longer print runs.' },
+  { id: 'minix', title: 'Small prints, big fun', text: 'Notes, photos and stickers from your pocket.' },
+];
 
-const CATEGORY_ICONS: Record<CategoryKey, LucideIcon> = {
-  all: LayoutGrid,
-  paper: FileText,
-  rolls: Disc,
-  printers: Printer,
-  extras: Box,
-};
-
-/** /store, or /store?cat=paper|rolls|printers|extras to open on one category. */
-export function Store() {
-  const [params, setParams] = useSearchParams();
-  const cat = params.get('cat');
-  const category: CategoryKey = STORE_CATEGORIES.some((item) => item.key === cat) ? (cat as CategoryKey) : 'all';
-  const cart = priceCart(useCart().lines);
-  const [toast, setToast] = useToast();
-
-  const visible = STORE_PRODUCTS.filter((item) => category === 'all' || item.category === category);
-
-  function choose(key: CategoryKey) {
-    setParams(key === 'all' ? {} : { cat: key }, { replace: true });
-  }
-
+function Hero() {
+  const [at, setAt] = useState(0);
+  const [moves, setMoves] = useState(0);
+  const still = moves >= SLIDES.length * 2;
+  // Goes round twice, then rests. Nothing moves for people who asked for less motion.
+  useEffect(() => {
+    if (still || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = window.setTimeout(() => {
+      setAt((value) => (value + 1) % SLIDES.length);
+      setMoves((value) => value + 1);
+    }, 4200);
+    return () => window.clearTimeout(id);
+  }, [moves, still]);
+  const slide = SLIDES[at];
+  const product = findProduct(slide.id)!;
   return (
-    <>
-      <PageHead title="Shop from us" caption="Paper, rolls and printers delivered to you. Order on WhatsApp." right={<CartLink />} />
-
-      <section className="store-promo fade-in">
-        <div className="grow">
-          <h2 className="subheading">Never run out of paper</h2>
-          <p className="small">Free delivery over {rupees(FREE_DELIVERY_FROM)}. Pay by UPI or cash on delivery.</p>
-        </div>
-        <Package size={44} />
-      </section>
-
-      <div className="store-chips" role="group" aria-label="Categories">
-        {STORE_CATEGORIES.map((item) => {
-          const Icon = CATEGORY_ICONS[item.key];
-          return (
-            <button key={item.key} type="button" className="store-chip" aria-pressed={category === item.key} onClick={() => choose(item.key)}>
-              <Icon size={16} /> {item.label}
-            </button>
-          );
-        })}
+    <section className="shop-hero" aria-label="From the shop">
+      <div className="shop-hero-words" key={`w${slide.id}`}>
+        <h2>{slide.title}</h2>
+        <p>{slide.text}</p>
+        <Link to={`/store/${product.id}`} className="shop-hero-btn">
+          {product.name} · {priceLabel(product)} <ArrowRight size={16} />
+        </Link>
       </div>
-
-      <div key={category} className="product-grid fade-in">
-        {visible.map((product) => (
-          <ProductCard key={product.id} product={product} onAdded={setToast} />
+      <div className="shop-hero-plate">
+        <img key={slide.id} src={shopPhoto(product.options[0].image)} alt={product.name} width={520} height={520} />
+      </div>
+      <div className="shop-dots">
+        {SLIDES.map((item, index) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-label={`Show ${item.title}`}
+            aria-current={index === at}
+            onClick={() => {
+              setMoves(SLIDES.length * 2);
+              setAt(index);
+            }}
+          />
         ))}
       </div>
+    </section>
+  );
+}
 
-      <div className="trust">
-        <div>
-          <MessageCircle size={18} /> Order and track on WhatsApp
-        </div>
-        <div>
-          <ShieldCheck size={18} /> Genuine Seznik supplies
-        </div>
-        <div>
-          <Truck size={18} /> Delivered across India
-        </div>
+/** /store, or /store?cat=rolls to open on one shelf. */
+export function Store() {
+  const [params, setParams] = useSearchParams();
+  const category = storeCategory(params.get('cat'));
+  const visible = STORE_PRODUCTS.filter((item) => category === 'all' || item.category === category);
+  return (
+    <>
+      <PageHead title="Seznik Shop" caption="Printers and paper by Seznik. Pick it here, pay on Amazon, and Amazon brings it to you." />
+      <div className="shop-top">
+        <Hero />
+        <Reminder />
       </div>
-
-      {cart.count ? (
-        <Link to="/cart" className="cart-bar fade-in" aria-label="View cart">
-          <span className="bubble">
-            <ShoppingBag size={20} />
-          </span>
-          <span className="grow">
-            <b>
-              {cart.count} {cart.count === 1 ? 'item' : 'items'} · {rupees(cart.total)}
-            </b>
-            <small>
-              {cart.subtotal >= FREE_DELIVERY_FROM ? 'Free delivery unlocked' : `Add ${rupees(FREE_DELIVERY_FROM - cart.subtotal)} more for free delivery`}
-            </small>
-          </span>
-          <b>View cart</b>
-          <ArrowRight size={18} />
-        </Link>
-      ) : null}
-      {toast}
+      <h2 className="shop-h2">Suggested for you</h2>
+      <div className="shop-grid">
+        {suggestProducts({ paper: null, connected: false }).map(({ product, why }) => (
+          <ProductCard key={product.id} product={product} why={why} />
+        ))}
+      </div>
+      <h2 className="shop-h2">Everything in the shop</h2>
+      <div className="shop-tabs" role="group" aria-label="Shelves">
+        {STORE_CATEGORIES.map((item) => (
+          <button key={item.key} type="button" aria-pressed={category === item.key} onClick={() => setParams({ cat: item.key }, { replace: true, preventScrollReset: true })}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="shop-grid is-flow" key={category}>
+        {visible.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </div>
+      <p className="caption">{PRICE_NOTE}</p>
     </>
   );
 }

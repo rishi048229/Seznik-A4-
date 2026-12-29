@@ -1,9 +1,9 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Shuffle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Shuffle } from '~/components/icons/glyph';
 import { Navigate, useParams } from 'react-router';
 
 import { T, sheetHtml, type Values } from '@/lib/printables/sheet';
-import { defaultValues, findTool, toolDocTitle, type Field, type ToolDef, type ToolGroup } from '@/lib/tools/registry';
+import { canShuffle, fieldNow, defaultValues, findTool, toolDocTitle, type Field, type ToolDef, type ToolGroup } from '@/lib/tools/registry';
 import { A4Preview } from '~/components/A4Preview';
 import { ChoiceGrid, Group, JumpToPreview, PageHead, PrintBar, Segmented, TextField, Toggle } from '~/components/ui';
 import { loadToolValues, noteToolUsed, saveToolValues } from '~/lib/toolStore';
@@ -83,7 +83,7 @@ function ToolEditor({ tool }: { tool: ToolDef }) {
       <PageHead title={tool.title} caption={tool.hint} back={`/${tool.group}`} eyebrow={EYEBROW[tool.group]} />
       <div className="editor">
         <div className="editor-form fade-in">
-          {tool.random ? (
+          {canShuffle(tool, values) ? (
             <button type="button" className="card tool-shuffle" onClick={() => set('seed', newSeed())}>
               <Shuffle size={20} />
               <span className="grow">
@@ -96,7 +96,7 @@ function ToolEditor({ tool }: { tool: ToolDef }) {
           {visible.length > 0 ? (
             <Group title="Options">
               {visible.map((field) => (
-                <FieldControl key={field.key} field={field} value={values[field.key]} onChange={(value) => set(field.key, value)} />
+                <FieldControl key={field.key} field={fieldNow(field, values)} value={values[field.key]} onChange={(value) => set(field.key, value)} />
               ))}
             </Group>
           ) : (
@@ -158,7 +158,7 @@ function FieldControl({ field, value, onChange }: { field: Field; value: string 
       const step = field.step ?? 1;
       return step === 1 ? (
         <>
-          <Stepper label={field.label} value={Number(value)} min={field.min} max={field.max} onChange={onChange} />
+          <Stepper label={field.label} value={Math.min(field.max, Number(value))} min={field.min} max={field.max} onChange={onChange} />
           {field.note ? <p className="caption tool-field-hint">{field.note}</p> : null}
         </>
       ) : (

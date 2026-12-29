@@ -142,8 +142,10 @@ const paletteLight = {
   primary: BrandLight.green,
   /** Small green text. */
   primaryDark: BrandLight.greenText,
-  /** Large green text, icons, selected fills behind white text. */
+  /** Large green text, icons and outlines. For a fill behind white text use `primarySolid`. */
   primaryInk: BrandLight.greenInk,
+  /** Fill behind white text and icons (5.3:1 light, 5.4:1 dark): buttons, selected chips, tabs. */
+  primarySolid: '#007A36',
   primaryDeep: BrandLight.greenDeep,
   accent: BrandLight.peach,
   accentSoft: BrandLight.peachSoft,
@@ -173,6 +175,7 @@ const paletteDark: typeof paletteLight = {
   primary: BrandDark.green,
   primaryDark: BrandDark.greenText,
   primaryInk: BrandDark.greenInk,
+  primarySolid: '#0B7A3B',
   primaryDeep: BrandDark.greenDeep,
   accent: BrandDark.peach,
   accentSoft: BrandDark.peachSoft,
@@ -249,7 +252,7 @@ export const Gradients = tokens(
     mint: `linear-gradient(180deg, #E8F6EE 0%, ${BrandLight.mint} 100%)`,
   },
   {
-    brand: 'linear-gradient(135deg, #00994A 0%, #005A2B 100%)',
+    brand: 'linear-gradient(135deg, #00843F 0%, #005A2B 100%)',
     brandDeep: 'linear-gradient(160deg, #0B5E30 0%, #052614 100%)',
     peach: 'linear-gradient(135deg, #3F2A22 0%, #2C1D18 100%)',
     mint: 'linear-gradient(180deg, #1A2E23 0%, #15281E 100%)',

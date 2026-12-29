@@ -8,6 +8,7 @@ import { ApiError, E } from '../errors';
 import { pushItems } from '../routes/sync';
 import { AI_DOC_KINDS, fillTemplate, markdownToDesign, templateById, templateFields, TEMPLATES, type AiDocKind, type CreatedBy } from '../shared/canvas/ai-docs';
 import type { Doc } from '../shared/canvas/types';
+import { planAllows } from '../shared/plan';
 import type { Principal } from './auth';
 import type { ToolOut } from './schemas';
 
@@ -141,8 +142,8 @@ export async function runCreateDocument(ctx: Ctx, w: DesignWriter, args: z.infer
   };
 }
 
-/** Plus and Business open premium templates (same rule as src/lib/canvas/plan.ts canUsePremium). */
-export const canUsePremium = (plan: string | null | undefined) => plan === 'plus' || plan === 'business';
+/** Plus and Business open premium templates (shared/plan.ts, the same table as the apps). */
+export const canUsePremium = (plan: string | null | undefined) => planAllows(plan, 'premium_templates');
 
 export async function runListTemplates(ctx: Ctx, w: Pick<Principal, 'user'>, args: z.infer<typeof listTemplatesInput>): Promise<ToolOut> {
   const premiumOk = canUsePremium(w.user.plan);
@@ -185,9 +186,7 @@ export async function runCreateFromTemplate(ctx: Ctx, w: DesignWriter, args: z.i
   const tpl = templateById(args.templateId);
   if (!tpl) throw new ApiError(404, 'not_found', `No template "${args.templateId}". Use list_templates to find one.`);
   if (tpl.premium && !canUsePremium(w.user.plan)) {
-    throw new ApiError(
-      402,
-      'premium_template',
+    throw E.planRequired(
       `"${tpl.label}" is a premium template: it needs Seznik Plus or Business. Pick a template that is not premium (list_templates shows "premium"), or make the page from Markdown with create_document.`,
     );
   }

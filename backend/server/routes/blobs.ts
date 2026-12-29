@@ -8,9 +8,22 @@ import { BLOB_KEY, SHA256_HEX } from '../util';
 import { parse } from '../validate';
 
 const MAX_BLOB = 8 * 1024 * 1024;
-/** Print-from-anywhere PDFs (rendered A4 pages) may be larger than one photo. */
+/** Print-from-anywhere PDFs (rendered A4 pages) and cloud files may be larger than one photo. */
 export const MAX_PDF = 16 * 1024 * 1024;
-const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/json', 'application/pdf'] as const;
+/** Cloud files (src/lib/cloud-files.ts). No HTML or SVG: those come as plain bytes, so storage never serves a live page. */
+const FILE_TYPES = [
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'text/csv',
+  'text/plain',
+  'application/octet-stream',
+] as const;
+const LARGE = new Set<string>(['application/pdf', ...FILE_TYPES]);
+const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/json', 'application/pdf', ...FILE_TYPES] as const;
 
 export async function blobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   const keyOf = (userId: string, sha: string) => `${userId}/b/${sha}`;
@@ -23,7 +36,7 @@ export async function blobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       z
         .object({ sha256: z.string().regex(SHA256_HEX), size: z.number().int().min(1).max(MAX_PDF), contentType: z.enum(TYPES) })
         .strict()
-        .refine((x) => x.contentType === 'application/pdf' || x.size <= MAX_BLOB, { message: 'too large', path: ['size'] }),
+        .refine((x) => LARGE.has(x.contentType) || x.size <= MAX_BLOB, { message: 'too large', path: ['size'] }),
       req.body,
     );
     const key = `b/${b.sha256}`;

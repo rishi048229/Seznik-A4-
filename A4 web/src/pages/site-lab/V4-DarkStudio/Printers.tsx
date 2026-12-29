@@ -2,7 +2,7 @@ import { ArrowRight, ArrowUpRight, BatteryFull, Bluetooth, Cloud, Flame, Globe, 
 import { motion, useInView, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { percentOff, rupees } from '@/constants/store';
+import { priceLabel } from '@/constants/store';
 import { CONNECT_WAYS, NO_INK, PRINTER_PRODUCTS, SPEC_ROWS } from './content';
 import { Cta, Head, Mesh } from './Home';
 import { DotMatrix, EASE, Glass, Kicker, Lines, LitPrinter, Page, Reveal, useWide } from './kit';
@@ -256,26 +256,19 @@ export default function Printers() {
           <div className="d-lineup">
             {PRINTER_PRODUCTS.map((p, i) => {
               const option = p.options[0];
-              const off = percentOff(option);
               return (
-                <Glass key={p.id} delay={i * 0.08} className={`d-buy ${p.id === 'printer-a4' ? 'hero' : ''}`}>
+                <Glass key={p.id} delay={i * 0.08} className={`d-buy ${p.id === 'a4-lite' ? 'hero' : ''}`}>
                   {p.badge ? <span className="d-tag sm d-buy-badge">{p.badge}</span> : null}
                   <div className="d-buy-art" aria-hidden>
-                    {p.id === 'printer-a4' ? <LitPrinter model="a4-lite" reflect={false} /> : <Page kind={p.id === 'printer-label' ? 'labels' : 'invoice'} />}
+                    {p.id === 'a4-lite' ? <LitPrinter model="a4-lite" reflect={false} /> : <Page kind={p.id === 'printer-label' ? 'labels' : 'invoice'} />}
                   </div>
                   <h3>{p.name}</h3>
                   <p>{p.tagline}</p>
                   <div className="d-buy-price">
-                    <b>{rupees(option.price)}</b>
-                    {option.mrp && off > 0 ? (
-                      <>
-                        <s>{rupees(option.mrp)}</s>
-                        <span className="d-tag sm">{off}% off</span>
-                      </>
-                    ) : null}
+                    <b>{priceLabel(p)}</b>
                   </div>
                   <small className="d-fine">{option.label}</small>
-                  <a href={`/store/${p.id}`} className={`d-btn ${p.id === 'printer-a4' ? 'd-btn-glow' : 'd-btn-ghost'} d-btn-block`}>
+                  <a href={`/store/${p.id}`} className={`d-btn ${p.id === 'a4-lite' ? 'd-btn-glow' : 'd-btn-ghost'} d-btn-block`}>
                     Buy <ArrowRight size={16} />
                   </a>
                 </Glass>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Bluetooth, Cable, Check, Clock, FileDown, Monitor, Printer, Settings2, Smartphone, X } from 'lucide-react';
+import { Bluetooth, Cable, Check, Clock, FileDown, Monitor, Printer, Settings2, Smartphone, X } from '~/components/icons/glyph';
 
-import { PaperFields } from '~/components/PaperSetup';
+import { DARKNESS_OPTIONS, PaperFields } from '~/components/PaperSetup';
 import { PrinterPhoto, PRINTER_PHOTO_INFO, photoModelFor } from '~/components/PrinterPhoto';
 import { ThermalPaperCard } from '~/components/ThermalNotice';
 import { Group, PageHead, Segmented, Toggle, useToast } from '~/components/ui';
@@ -25,11 +25,6 @@ import {
   type TransportKind,
 } from '~/lib/printer';
 
-const DENSITY_OPTIONS = [
-  { value: 2, label: 'Draft' },
-  { value: 7, label: 'Standard' },
-  { value: 12, label: 'Best' },
-];
 const PAPER_OPTIONS: { value: PaperType; label: string }[] = [
   { value: 'continuous', label: 'Roll' },
   { value: 'gap', label: 'Labels' },
@@ -37,7 +32,8 @@ const PAPER_OPTIONS: { value: PaperType; label: string }[] = [
   { value: 'tattoo', label: 'Tattoo' },
 ];
 /** The A4 printers: paper that is neither a plain roll nor A4 sheets. */
-const SPECIAL_OPTIONS = PAPER_OPTIONS.map((option) => (option.value === 'continuous' ? { ...option, label: 'None' } : option));
+// Black mark paper is one of the normal papers now (PaperFields).
+const SPECIAL_OPTIONS = PAPER_OPTIONS.filter((option) => option.value !== 'blackmark').map((option) => (option.value === 'continuous' ? { ...option, label: 'None' } : option));
 const FEED_OPTIONS = [
   { value: 40, label: 'Short' },
   { value: 80, label: 'Normal' },
@@ -218,7 +214,7 @@ export function PrinterSetup() {
           ) : null}
 
           <Group title="Print settings" icon={<Settings2 size={18} />}>
-            <Segmented label="Darkness" value={settings.density} options={DENSITY_OPTIONS} onChange={(density) => setPrinterSettings({ density })} />
+            <Segmented label="Darkness" value={settings.density} options={DARKNESS_OPTIONS} onChange={(density) => setPrinterSettings({ density })} />
             {labelPrinter ? null : <PaperFields />}
             <Segmented
               label={labelPrinter ? 'Paper' : 'Special paper'}
@@ -242,7 +238,7 @@ export function PrinterSetup() {
             </p>
             <p className="small">
               <b>Android (Chrome):</b> press the button for your printer. The list shows only Seznik printers (A4 Lite names start with
-              Seznik_A4lite_, A4 HD names with A80). This only finds printers that also offer Bluetooth LE; if yours does not
+              Seznik_A4lite_ or C80, A4 HD names with A80). This only finds printers that also offer Bluetooth LE; if yours does not
               show up, print from the Seznik A4 app instead. If your Chrome offers <b>Bluetooth serial</b>, that works too.
             </p>
             <p className="small">

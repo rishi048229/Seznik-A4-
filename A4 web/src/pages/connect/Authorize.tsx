@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BadgeCheck, Check, Clock3, FilePlus2, FileSearch, Image as ImageIcon, LoaderCircle, Monitor, Printer, ShieldAlert, ShieldCheck, Sparkles, WifiOff, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, BadgeCheck, Check, Clock3, FilePlus2, FileSearch, Image as ImageIcon, LoaderCircle, Monitor, Printer, ShieldAlert, ShieldCheck, Sparkles, WifiOff, X, type LucideIcon } from '~/components/icons/glyph';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
@@ -318,9 +318,9 @@ function ProblemView({ problem, onRetry }: { problem: Problem; onRetry: () => vo
 
 function PlanNotice() {
   return (
-    <Notice icon={Sparkles} tone="warn" title="AI apps are a Plus feature" text="Your account is on the free plan. Upgrade to Seznik Plus in the phone app (Me → Plan), then connect again from your AI app.">
-      <Link className="cz-btn" to="/account">
-        See my account
+    <Notice icon={Sparkles} tone="warn" title="AI apps are a Plus feature" text="Your account is on the free plan. Connecting an AI app is part of Seznik Plus.">
+      <Link className="cz-btn" to="/account/plus">
+        See Plus
       </Link>
     </Notice>
   );
@@ -332,7 +332,7 @@ function ActionProblem({ problem }: { problem: Problem }) {
       <div className="cz-alert" data-tone="warn" role="alert">
         <Sparkles size={16} />
         <span>
-          <b>Connecting AI apps is part of Seznik Plus.</b> Upgrade in the phone app (Me → Plan), then press Allow again.
+          <b>Connecting AI apps is part of Seznik Plus.</b> <Link to="/account/plus">See Plus</Link>
         </span>
       </div>
     );

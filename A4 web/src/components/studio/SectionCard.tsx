@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
 import type { StudioSection } from '~/studio/data';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** Fades and lifts a block in as it scrolls into view (once). Off when the person prefers less motion. */
 export function Rise({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
@@ -36,10 +37,10 @@ export function SectionCard({ section, delay = 0 }: { section: StudioSection; de
             const Icon = liveIconFor(item);
             return (
               <Link key={item.key} to={item.to} className="round-tile">
-                <span className="round-badge">
+                <StoryBox className="round-badge">
                   <Icon size={24} />
                   {item.tag ? <em className="round-tag">{item.tag}</em> : null}
-                </span>
+                </StoryBox>
                 <span className="round-label">{item.label}</span>
               </Link>
             );

@@ -1,7 +1,7 @@
 import AsyncStorage from '@/lib/sync/synced-storage';
 
 import type { AppIconName } from '@/components/app-icon';
-import { NO_CALIBRATION, type PaperSetup } from '@/lib/printer/paper';
+import { NO_CALIBRATION, placeOptions, type PaperSetup } from '@/lib/printer/paper';
 import { getPaperSetup, loadPaperSetup } from '@/lib/printer/paper-store';
 import type { PrintKind } from '@/lib/printer/types';
 
@@ -15,8 +15,8 @@ export type PrintSettings = {
   quality: 'draft' | 'standard' | 'best';
   content: 'text' | 'photo';
   contrast: 1 | 2 | 3 | 4 | 5;
-  /** 'roll' is the normal paper: the roll or the A4 sheets chosen in paper-store.ts. */
-  paper: 'roll' | 'tattoo' | 'label' | 'blackmark';
+  /** 'roll' is the normal paper: the roll, sheets or black mark paper chosen in paper-store.ts. */
+  paper: 'roll' | 'tattoo' | 'label';
   copies: number;
   pageRange: string;
   orientation: 'portrait' | 'landscape';
@@ -73,7 +73,7 @@ export function readSavedSettings(raw: string | null): Partial<PrintSettings> {
   if (saved.quality === 'draft' || saved.quality === 'standard' || saved.quality === 'best') out.quality = saved.quality;
   if (saved.content === 'text' || saved.content === 'photo') out.content = saved.content;
   if (saved.contrast === 1 || saved.contrast === 2 || saved.contrast === 3 || saved.contrast === 4 || saved.contrast === 5) out.contrast = saved.contrast;
-  if (saved.paper === 'roll' || saved.paper === 'tattoo' || saved.paper === 'label' || saved.paper === 'blackmark') out.paper = saved.paper;
+  if (saved.paper === 'roll' || saved.paper === 'tattoo' || saved.paper === 'label') out.paper = saved.paper;
   if (saved.feed === 'short' || saved.feed === 'normal' || saved.feed === 'long') out.feed = saved.feed;
   if (typeof saved.heat === 'number' && Number.isFinite(saved.heat)) out.heat = saved.heat;
   return out;
@@ -101,7 +101,8 @@ export async function savePrintSettings(group: SettingsGroup, settings: PrintSet
 export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = getPaperSetup()) {
   // Labels, tattoo and marked paper have their own rules; the roll / sheet setup is for normal paper.
   const normal = settings.paper === 'roll';
-  const sheets = normal && setup.kind === 'sheet';
+  const sheets = normal && setup.kind !== 'roll';
+  const place = placeOptions(setup);
   const calibration = normal ? setup.calibration[setup.kind] : NO_CALIBRATION;
   return {
     copies: Math.min(9, Math.max(1, settings.copies)),
@@ -113,16 +114,17 @@ export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = 
       typeof settings.heat === 'number'
         ? Math.min(15, Math.max(0, Math.round(settings.heat)))
         : settings.quality === 'draft' ? 2 : settings.quality === 'standard' ? 7 : 12,
-    // PrinterConstantPool.PaperType: 0 gap (labels, A4 sheets), 1 continuous, 2 black mark, 3 tattoo.
-    paperType: sheets ? 0 : { label: 0, roll: 1, blackmark: 2, tattoo: 3 }[settings.paper],
+    // PrinterConstantPool.PaperType: 0 gap (labels, sheets), 1 continuous, 2 black mark, 3 tattoo.
+    paperType: sheets ? (setup.kind === 'mark' ? 2 : 0) : { label: 0, roll: 1, tattoo: 3 }[settings.paper],
     dither: settings.content === 'photo',
     threshold: [96, 112, 128, 150, 172][settings.contrast - 1],
     // Paper pushed out after printing, in printer dots: 5, 10 and 25 mm at 8 dots/mm (A80 and Y50).
     // The SDK sends the count as one byte, so it must stay ≤ 255 (320 used to feed only 64).
     feedDots: FEED_DOTS[settings.feed],
     sheets,
-    rollLength: normal ? setup.rollLength : 'a4',
-    rollMm: setup.rollMm,
+    sheetMm: place.sheetMm,
+    rollLength: normal ? place.rollLength : 'a4',
+    rollMm: place.rollMm,
     topMm: calibration.topMm,
     leftMm: calibration.leftMm,
     lengthPct: calibration.lengthPct,
@@ -180,7 +182,7 @@ export const FEED_DOTS: Record<PrintSettings['feed'], number> = { short: 40, nor
 /** Dots per mm of the A80 and Y50 (vendor demo YXSDK.dpi). */
 export const PRINTER_DOTS_PER_MM = 8;
 
-type Option<T> = { value: T; label: string; hint?: string; icon?: AppIconName };
+type Option<T> = { value: T; label: string; hint?: string; icon?: AppIconName; art?: AppIconName };
 
 export const QUALITY_OPTIONS: Option<PrintSettings['quality']>[] = [
   { value: 'draft', label: 'Draft', hint: 'Light, saves battery' },
@@ -189,15 +191,14 @@ export const QUALITY_OPTIONS: Option<PrintSettings['quality']>[] = [
 ];
 
 export const CONTENT_OPTIONS: Option<PrintSettings['content']>[] = [
-  { value: 'text', label: 'Text & lines', hint: 'Sharp black edges', icon: 'text' },
-  { value: 'photo', label: 'Photo', hint: 'Shading with dots', icon: 'image' },
+  { value: 'text', label: 'Text & lines', hint: 'Sharp black edges', art: 'text' },
+  { value: 'photo', label: 'Photo', hint: 'Shading with dots', art: 'photo' },
 ];
 
 export const PAPER_OPTIONS: Option<PrintSettings['paper']>[] = [
-  { value: 'roll', label: 'Normal paper', hint: 'Roll or A4 sheets' },
-  { value: 'tattoo', label: 'Tattoo paper', hint: 'Transfer sheets' },
-  { value: 'label', label: 'Labels', hint: 'Gap between labels' },
-  { value: 'blackmark', label: 'Black mark', hint: 'Marked paper' },
+  { value: 'roll', label: 'Normal', hint: 'Roll, sheets or black mark', art: 'sheetA4' },
+  { value: 'tattoo', label: 'Tattoo', hint: 'Transfer sheets', art: 'stencil' },
+  { value: 'label', label: 'Labels', hint: 'Gap between labels', art: 'tag' },
 ];
 
 export const FEED_OPTIONS: Option<PrintSettings['feed']>[] = [

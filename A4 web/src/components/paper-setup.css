@@ -1,12 +1,25 @@
 /* Paper roll or A4 sheets, and the Calibrate dialog (components/PaperSetup.tsx). Uses the dialog base classes from styles.css. */
-.paper-bar { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.paper-bar-label { font-size: 13px; font-weight: 600; color: var(--text-2); }
-.paper-bar .segmented button { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
-.paper-bar .input { width: auto; min-height: 36px; height: 36px; padding-block: 0; font-size: 13.5px; }
+.print-panel { flex: 1 1 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.print-panel-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 12px; border: 0; border-radius: inherit; background: none; text-align: left; cursor: pointer; }
+.print-panel-head:hover .print-panel-more { background: var(--surface-2); }
+.print-panel-art { width: 36px; height: 36px; }
+.print-panel-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.print-panel-text b { font-size: 14.5px; }
+.print-panel-text small, .choice-hint { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.print-panel-more { display: inline-flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; border: 1px solid var(--border); border-radius: 999px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.print-panel-more svg { transition: transform 0.2s; }
+.print-panel-more .is-up { transform: rotate(180deg); }
+.print-panel-body { display: grid; gap: 16px; padding: 14px; border-top: 1px solid var(--border); }
+.print-panel-row { display: flex; flex-wrap: wrap; gap: 16px 28px; }
+.count-stepper { display: inline-flex; align-items: center; justify-self: start; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
+.count-stepper button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+.count-stepper button:disabled { opacity: 0.4; cursor: default; }
+.count-stepper output { min-width: 44px; text-align: center; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cal-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .paper-mm { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-2); }
 .paper-mm .input { width: 76px; }
 .paper-fields { display: grid; gap: 14px; }
-@media (pointer: coarse) { .paper-bar .segmented button, .paper-bar .input { min-height: 40px; height: 40px; } }
+@media (pointer: coarse) { .count-stepper button { width: 44px; height: 44px; } }
 
 .cal-card { width: min(560px, 100%); gap: 18px; }
 .cal-head { display: flex; align-items: flex-start; gap: 12px; }

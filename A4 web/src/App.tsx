@@ -19,6 +19,9 @@ const About = page(() => import('~/pages/site/About'), 'About');
 const Privacy = page(() => import('~/pages/site/Legal'), 'Privacy');
 const Terms = page(() => import('~/pages/site/Legal'), 'Terms');
 const DeleteAccount = page(() => import('~/pages/site/Legal'), 'DeleteAccount');
+const UserPolicy = page(() => import('~/pages/site/Legal'), 'UserPolicy');
+const Refunds = page(() => import('~/pages/site/Legal'), 'Refunds');
+const ContactUs = page(() => import('~/pages/site/Legal'), 'ContactUs');
 
 // The consent page an AI app opens to connect Seznik (MCP sign-in). Standalone, without the site's nav.
 const Authorize = page(() => import('~/pages/connect/Authorize'), 'Authorize');
@@ -44,6 +47,9 @@ const devRoutes = import.meta.env.DEV
       lab('/dev/site-lab/:id', page(() => import('~/pages/site-lab/SiteLab'), 'SiteLabVariant')),
       lab('/dev/studio-lab', page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLab')),
       lab('/dev/studio-lab/:id', page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLabVariant')),
+      lab('/dev/icon-lab', page(() => import('~/pages/icon-lab/IconLab'), 'IconLab')),
+      lab('/dev/icon-lab-2', page(() => import('~/pages/icon-lab-2/IconLab2'), 'IconLab2')),
+      lab('/dev/icon-lab-3', page(() => import('~/pages/icon-lab-3/IconLab3'), 'IconLab3')),
       lab('/dev/app-lab', page(() => import('~/pages/app-lab/AppLab'), 'AppLab')),
       lab('/dev/app-lab/:id', page(() => import('~/pages/app-lab/AppLab'), 'AppLabVariant')),
       lab('/dev/app-lab-2', page(() => import('~/pages/app-lab-2/Lab2'), 'AppLab2')),
@@ -76,6 +82,9 @@ export const router = createBrowserRouter([
               { path: '/privacy', element: <Privacy /> },
               { path: '/terms', element: <Terms /> },
               { path: '/delete-account', element: <DeleteAccount /> },
+              { path: '/user-policy', element: <UserPolicy /> },
+              { path: '/refunds', element: <Refunds /> },
+              { path: '/contact', element: <ContactUs /> },
               ...studioRoutes,
             ],
           },

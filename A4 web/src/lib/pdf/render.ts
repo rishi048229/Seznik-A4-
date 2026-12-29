@@ -224,7 +224,7 @@ export async function htmlToPdfBytes(html: string, onPage?: (done: number, total
       if (runs.length) {
         const ops = [pushGraphicsState(), beginText()];
         const names = new Map<string, string>();
-        for (const run of runs) {
+        for (const [r, run] of runs.entries()) {
           const f = await font(run.family, run.bold, run.italic);
           let name = names.get(f.name);
           if (!name) {
@@ -234,11 +234,14 @@ export async function htmlToPdfBytes(html: string, onPage?: (done: number, total
           const size = run.size * PT_PER_MM;
           const natural = f.widthOfTextAtSize(run.text, size);
           const k = natural > 0 ? Math.min(3, Math.max(0.3, (run.width * PT_PER_MM) / natural)) : 1;
+          // A real space between the words of a line, so copied and searched text keeps its words apart.
+          const next = runs[r + 1];
+          const spaced = !!next && Math.abs(next.baseline - run.baseline) < run.size * 0.2 && next.x - (run.x + run.width) > run.size * 0.08;
           ops.push(
             setFillingRgbColor(run.color[0] / 255, run.color[1] / 255, run.color[2] / 255),
             setFontAndSize(name, size),
             setTextMatrix(k, 0, 0, 1, run.x * PT_PER_MM, heightPt - run.baseline * PT_PER_MM),
-            showText(f.encodeText(run.text))
+            showText(f.encodeText(spaced ? `${run.text} ` : run.text))
           );
         }
         ops.push(endText(), popGraphicsState());

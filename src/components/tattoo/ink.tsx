@@ -99,7 +99,7 @@ export function InkHero({ eyebrow, title, body, right, children }: { eyebrow: st
   );
 }
 
-/** A tool tile on the dark studio grid; its icon breathes gently so the studio feels alive. */
+/** A tool tile on the dark studio grid; the light behind its icon comes up once. */
 export function InkTool({
   icon,
   title,
@@ -119,7 +119,7 @@ export function InkTool({
   const glow = useSharedValue(0);
   useEffect(() => {
     if (reduce) return;
-    glow.value = withDelay(index * 260, withRepeat(withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.sin) }), -1, true));
+    glow.value = withDelay(index * 60, withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }));
   }, [glow, index, reduce]);
   const halo = useAnimatedStyle(() => ({ opacity: 0.35 + glow.value * 0.65, transform: [{ scale: 0.92 + glow.value * 0.12 }] }));
   const color = tone === 'red' ? Ink.red : tone === 'green' ? Ink.green : Ink.purple;
@@ -128,7 +128,7 @@ export function InkTool({
     <AnimatedPressable accessibilityLabel={`${title}. ${hint}`} onPress={onPress} style={styles.tool}>
       <View style={styles.toolIcon}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.toolHalo, { backgroundColor: soft }, halo]} />
-        <AppIcon name={icon} size={24} color={color} accent={color} live />
+        <AppIcon name={icon} size={24} color={color} accent={color} />
       </View>
       <ThemedText type="smallBold" style={styles.text}>
         {title}
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
   },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   eyebrow: { color: Ink.purple },
-  heroTitle: { color: Ink.text },
+  heroTitle: { color: Ink.text, fontSize: 28, lineHeight: 34, marginTop: 4, marginBottom: 6 },
   text: { color: Ink.text },
   sub: { color: Ink.sub },
   tool: {
@@ -241,6 +241,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipOn: { backgroundColor: Ink.purple, borderColor: Ink.purple },
+  chipOn: { backgroundColor: Ink.green, borderColor: Ink.green },
   chipTextOn: { color: '#0E0F12' },
 });

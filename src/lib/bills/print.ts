@@ -17,8 +17,8 @@ function folder() {
 }
 
 /** The bill as a PDF in the cache, named after its number (e.g. "INV-25-26-001.pdf"). */
-export async function billPdf(bill: Bill, profile: BusinessProfile) {
-  const { uri } = await Print.printToFileAsync({ html: billHtml(bill, profile), width: 595, height: 842 });
+export async function billPdf(bill: Bill, profile: BusinessProfile, withQr = true) {
+  const { uri } = await Print.printToFileAsync({ html: billHtml(bill, profile, { withQr }), width: 595, height: 842 });
   const name = `${billTitle(bill).replace(/\s+/g, '-')}-${bill.number.replace(/[^\w-]+/g, '-')}.pdf`;
   const target = new File(folder(), name);
   if (target.exists) target.delete();
@@ -49,8 +49,8 @@ export function billMessage(bill: Bill, profile: BusinessProfile) {
 }
 
 /** Sends the PDF straight to WhatsApp (to the customer's chat when we have a number). */
-export async function sendBillOnWhatsApp(bill: Bill, profile: BusinessProfile) {
-  const uri = await billPdf(bill, profile);
+export async function sendBillOnWhatsApp(bill: Bill, profile: BusinessProfile, withQr = true) {
+  const uri = await billPdf(bill, profile, withQr);
   return shareBridge.shareFile({
     uri,
     mimeType: 'application/pdf',
@@ -61,8 +61,8 @@ export async function sendBillOnWhatsApp(bill: Bill, profile: BusinessProfile) {
   });
 }
 
-export async function shareBillPdf(bill: Bill, profile: BusinessProfile) {
-  const uri = await billPdf(bill, profile);
+export async function shareBillPdf(bill: Bill, profile: BusinessProfile, withQr = true) {
+  const uri = await billPdf(bill, profile, withQr);
   return shareBridge.shareFile({ uri, mimeType: 'application/pdf', title: `${billTitle(bill)} ${bill.number}`, target: 'any' });
 }
 

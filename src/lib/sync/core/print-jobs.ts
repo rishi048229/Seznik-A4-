@@ -55,17 +55,17 @@ export function isOpenJob(job: Pick<PrintJob, 'status'>): boolean {
 export function printJobStatusText(job: Pick<PrintJob, 'status' | 'error'>): string {
   switch (job.status) {
     case 'queued':
-      return 'Waiting for your phone. Open the A4 app on a phone connected to a printer.';
+      return 'Waiting. Open Seznik A4 on the device with the printer.';
     case 'received':
-      return 'Your phone has the job';
+      return 'The other device has it';
     case 'printing':
-      return 'Printing on your phone…';
+      return 'Printing…';
     case 'done':
       return 'Printed';
     case 'failed':
       return job.error ? `Could not print: ${job.error}` : 'Could not print';
     case 'cancelled':
-      return 'Dismissed on the phone';
+      return 'Not printed: it was dismissed there';
   }
 }
 

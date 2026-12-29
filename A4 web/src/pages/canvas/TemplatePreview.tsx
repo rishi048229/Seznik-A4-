@@ -2,12 +2,13 @@
  * The large template preview (every page, zoom in and out) with "Use this template", and the
  * upgrade panel a Free or signed-out account sees when it uses a premium (Plus) template.
  */
-import { CheckCircle2, Lock, LogIn, Maximize, Minus, Plus, RefreshCw, Sparkles, Star, X } from 'lucide-react';
+import { Morph, CheckCircle2, Lock, LogIn, Maximize, Minus, Plus, RefreshCw, Sparkles, Star, X } from '~/components/icons/glyph';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 
 import { PREMIUM_PERKS } from '@/lib/canvas/plan';
+import { PLUS_ON_SALE } from '@/lib/plan';
 import { templatePreviewDoc, type CanvasTemplate } from '@/lib/canvas/templates';
 
 import { PageView } from './PageView';
@@ -109,7 +110,7 @@ export function TemplatePreview({ tpl, locked, onClose, onUse }: { tpl: CanvasTe
       <div className="tp-bottom">
         <p className="tp-blurb">{tpl.blurb}. Every word, line and box can be changed in the editor; it prints black on white, sharp on the thermal printer.</p>
         <button type="button" className={`tp-use${locked ? ' locked' : ''}`} onClick={() => onUse(tpl)}>
-          {locked ? <Lock size={16} /> : <Sparkles size={16} />} {locked ? 'Use this template · Plus' : 'Use this template'}
+          <Morph when={locked} on={Lock} off={Sparkles} size={16} /> {locked ? 'Use this template · Plus' : 'Use this template'}
         </button>
       </div>
     </div>,
@@ -166,7 +167,7 @@ export function UpgradePanel({
         </ul>
         {signedIn ? (
           <>
-            <p className="tu-fine">Your account is on the Free plan. Upgrade to Seznik Plus in the phone app (Me → Account), then check again here.</p>
+            <p className="tu-fine">Your account is on the Free plan. {PLUS_ON_SALE ? 'After upgrading, check again here.' : 'Plus is coming soon.'} <Link to="/account/plus">About Seznik Plus</Link></p>
             {note ? <p className="tu-fine" role="status">{note}</p> : null}
             <div className="tu-row">
               <button type="button" className="btn btn-primary" disabled={checking} onClick={onCheck}>

@@ -1,13 +1,15 @@
-import { Pin, X } from 'lucide-react';
+import { Pin, X } from '~/components/icons/glyph';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
 import { LiveAssistant, LiveSearch, liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
+import { FEATURES } from '~/lib/features';
 import { searchCatalog, studioCatalog, togglePin, usePins, type CatalogTool } from '~/studio/catalog';
 import { HOME_SECTIONS, QUICK_ACTIONS, type Tone } from '~/studio/data';
 import './create.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 type Filter = 'all' | 'top' | string;
 
@@ -89,15 +91,21 @@ export function Create() {
 
       {empty ? (
         <div className="cx-empty">
-          <span className="cx-empty-ico">
-            <LiveAssistant size={30} />
-          </span>
+          <StoryBox className="cx-empty-ico">
+            {FEATURES.assistant ? <LiveAssistant size={30} /> : <LiveSearch size={30} />}
+          </StoryBox>
           <h3>Nothing called “{q}” yet</h3>
-          <p>Describe it to the Assistant and it lays out the page for you, or start from a blank canvas.</p>
+          <p>{FEATURES.assistant ? 'Describe it to the Assistant and it lays out the page for you, or start from a blank canvas.' : 'Try another word, start from a template, or make it yourself on a blank canvas.'}</p>
           <div className="cx-empty-actions">
-            <Link to="/assistant" className="cx-btn is-green">
-              Ask the Assistant
-            </Link>
+            {FEATURES.assistant ? (
+              <Link to="/assistant" className="cx-btn is-green">
+                Ask the Assistant
+              </Link>
+            ) : (
+              <Link to="/templates" className="cx-btn is-green">
+                Browse templates
+              </Link>
+            )}
             <Link to="/canvas" className="cx-btn">
               Blank canvas
             </Link>
@@ -145,9 +153,9 @@ function Tile({ tool, tone }: { tool: CatalogTool; tone: Tone }) {
     <>
       <Link to={tool.to} className={`cx-tile tone-set-${tone}`}>
         {tool.tag ? <span className="cx-tag">{tool.tag}</span> : null}
-        <span className="cx-squircle">
+        <StoryBox start className="cx-squircle">
           <Icon size={24} />
-        </span>
+        </StoryBox>
         <span className="cx-tile-text">
           <b>{tool.label}</b>
           <small>{tool.hint ?? tool.section ?? ''}</small>

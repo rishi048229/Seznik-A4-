@@ -1,8 +1,9 @@
-import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { RefreshCw, TriangleAlert } from '~/components/icons/glyph';
 import { useEffect } from 'react';
 import { isRouteErrorResponse, useRouteError } from 'react-router';
 
 import { isChunkLoadError, reloadOnce } from '~/lib/reload';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * Shown instead of a page that crashed or whose code could not load (router `errorElement`).
@@ -30,9 +31,9 @@ export function RouteError({ full = false }: { full?: boolean }) {
   return (
     <div className={`route-error${full ? ' is-full' : ''}`} role="alert">
       <div className="card empty">
-        <span className="route-error-icon" aria-hidden>
+        <StoryBox className="route-error-icon" aria-hidden>
           <TriangleAlert size={28} />
-        </span>
+        </StoryBox>
         <h1 className="title">{title}</h1>
         <p className="small muted">{text}</p>
         <div className="route-error-actions">

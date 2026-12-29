@@ -231,6 +231,7 @@ describe('print jobs', () => {
     const job = (await create(s, { pdf })).json;
     await new Promise((r) => setTimeout(r, 20));
     for (const k of Object.keys(listeners)) if (k.endsWith('close')) listeners[k].forEach((f) => f());
-    expect(sent).toEqual([{ to: 'phone1', m: { t: 'print-job', id: job.id, status: 'queued', deviceId: 'web1' } }]);
+    // Devices coming and going are told too (far-print.test.ts).
+    expect(sent.filter((x) => x.m.t !== 'devices')).toEqual([{ to: 'phone1', m: { t: 'print-job', id: job.id, status: 'queued', deviceId: 'web1' } }]);
   });
 });

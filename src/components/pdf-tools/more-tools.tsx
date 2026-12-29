@@ -271,7 +271,7 @@ export function useMoreTool(id: ConvertToolId, files: Picked[]) {
         break;
       case 'header-footer':
         options = (
-          <FormSection id="hf" title="Header & footer" icon="reorder-four">
+          <FormSection id="hf" title="Header & footer" icon="headFoot">
             <FormField label="Header" value={header} onChangeText={setHeader} placeholder="{title}  ·  {date}" autoCapitalize="none" />
             <Segmented options={positions} value={headerAt} onChange={setHeaderAt} />
             <FormField label="Footer" value={footer} onChangeText={setFooter} placeholder="Page {page} of {pages}" autoCapitalize="none" />

@@ -1,5 +1,4 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
 import { CodeBoxes, FootText, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote } from '@/components/auth-scene/scene-fields';
@@ -16,8 +15,6 @@ export default function VerifyScreen() {
   const controller = syncController();
   const needsPassword = controller.verifyNeedsPassword();
   const email = controller.pendingEmail();
-
-  useFocusEffect(useCallback(() => () => void controller.cancelAuth(), [controller]));
 
   return (
     <AuthShell title="Check your email" subtitle={email ? `Type the 6-digit code we sent to ${email}.` : 'Type the 6-digit code we sent you.'} busy={busy} error={error} done={done}>

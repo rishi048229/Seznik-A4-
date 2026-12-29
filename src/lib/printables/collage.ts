@@ -60,7 +60,8 @@ export function collageCells(layout: CollageLayout, gapKey: CollageGap, caption:
       const w = 152.4;
       const h = 101.6;
       const x = (PAGE_W - w) / 2;
-      const space = Math.max(gap, 6);
+      // Cut apart after printing; "None" is one cut down the middle.
+      const space = gap;
       return [
         { x, y: 0, w, h, slot: 0 },
         { x, y: h + space, w, h, slot: 1 },
@@ -70,7 +71,7 @@ export function collageCells(layout: CollageLayout, gapKey: CollageGap, caption:
       // Two identical photo-booth strips, 4 photos (4:3) each.
       const w = 60;
       const h = 45;
-      const space = Math.max(gap, 2);
+      const space = gap;
       const stripGap = 14;
       const x0 = (PAGE_W - (2 * w + stripGap)) / 2;
       const cells: CollageCell[] = [];

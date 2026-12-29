@@ -2,8 +2,8 @@ import type { CloudConfig } from './core/controller';
 import type { GoogleHost } from './core/google';
 
 /**
- * Cloud settings baked in at build time (EXPO_PUBLIC_*). None of it is secret. Without the first one the app
- * has only the "This phone only" option.
+ * Cloud settings baked in at build time (EXPO_PUBLIC_*). None of it is secret. Without the first one nobody
+ * can sign in, and the app says so on its first screen (an account is required).
  *
  *   EXPO_PUBLIC_SYNC_API_URL        https://api.example.com   (the Node backend, backend/README.md)
  *   EXPO_PUBLIC_GOOGLE_CLIENT_ID    optional: Google "Web application" OAuth client id (also in the server's GOOGLE_CLIENT_IDS)
@@ -56,6 +56,8 @@ export function websiteUrl(): string | null {
 
 export const LEGAL_PAGES = [
   { path: '/privacy', label: 'Privacy policy' },
-  { path: '/terms', label: 'Terms of use' },
+  { path: '/terms', label: 'Terms and conditions' },
+  { path: '/user-policy', label: 'User policy' },
+  { path: '/refunds', label: 'Refunds and cancellation' },
   { path: '/delete-account', label: 'Delete my account and data' },
 ] as const;

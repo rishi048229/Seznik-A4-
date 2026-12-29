@@ -96,8 +96,9 @@ export function sheetSummary(doc: Pick<Doc, 'w' | 'h'>, options: ExportOptions, 
     return `${layout.cells.length} per sheet at ${Math.round(layout.scale * 100)}%${layout.turned ? ', turned' : ''} · ${count}`;
   }
   if (options.mode === 'actual') {
-    const cut = doc.w > 210 || doc.h > 297 ? ': the edges past A4 are cut' : '';
-    return `Exactly real size (100%)${cut} · ${count}`;
+    const [cell] = layout.cells;
+    const cut = cell.x < -0.01 || cell.y < -0.01 ? ': the edges past A4 are cut' : '';
+    return `Exactly real size (100%)${layout.turned ? ', turned on the sheet' : ''}${cut} · ${count}`;
   }
   return `${Math.round(layout.scale * 100)}% of real size${layout.turned ? ', turned on the sheet' : ''} · ${count}`;
 }
@@ -125,7 +126,7 @@ function textHtml(el: TextEl) {
     `text-align:${el.align}`,
     `line-height:${n(el.lineHeight)}`,
     el.letterSpacing ? `letter-spacing:${n(el.letterSpacing)}em` : '',
-    el.shadow ? `text-shadow:${n(el.size * 0.03)}mm ${n(el.size * 0.03)}mm 0 #8A8A8A` : '',
+    el.shadow ? `text-shadow:${n(el.size * 0.03 * 0.3528)}mm ${n(el.size * 0.03 * 0.3528)}mm 0 #8A8A8A` : '',
   ]
     .filter(Boolean)
     .join(';');
@@ -289,7 +290,8 @@ export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOption
     ${pageCss(margin)}
     body { margin: 0; padding: 0; }
     ${assets.fontCss}
-    .sheet { position: relative; width: ${mm(sheetBox.width)}; height: ${mm(sheetBox.height)}; overflow: hidden; }
+    /* contain: a landscape page is laid out before it is turned, and its width must not make the browser shrink the print. */
+    .sheet { contain: strict; position: relative; width: ${mm(sheetBox.width)}; height: ${mm(sheetBox.height)}; overflow: hidden; }
     .sheet + .sheet { break-before: page; }
     .cell { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
     .pg { position: relative; overflow: hidden; }

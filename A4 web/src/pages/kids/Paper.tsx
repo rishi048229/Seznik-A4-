@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Shuffle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Shuffle } from '~/components/icons/glyph';
 import { useSearchParams } from 'react-router';
 
 import {

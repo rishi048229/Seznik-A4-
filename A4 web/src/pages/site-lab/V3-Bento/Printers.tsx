@@ -2,7 +2,7 @@ import { ArrowRight, BatteryFull, Bluetooth, Cloud, Flame, Globe, Hand, Printer,
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useRef } from 'react';
 
-import { percentOff, rupees } from '@/constants/store';
+import { priceLabel } from '@/constants/store';
 import { CONNECT_WAYS, NO_INK, PRINTER_PRODUCTS, SPEC_ROWS } from './content';
 import { CtaCard } from './Home';
 import { Card, Doc, EASE, PrinterShot, SectionHead, useWide } from './kit';
@@ -261,23 +261,16 @@ export function Printers() {
           <div className="b-grid">
             {PRINTER_PRODUCTS.map((p, i) => {
               const option = p.options[0];
-              const off = percentOff(option);
               return (
                 <Card key={p.id} className="c-4 p-buy" delay={i * 0.07}>
                   {p.badge ? <span className="b-chip b-chip-warm p-badge">{p.badge}</span> : null}
                   <div className="p-buy-art" aria-hidden>
-                    {p.id === 'printer-a4' ? <PrinterShot model="a4-lite" /> : <Doc kind={p.id === 'printer-label' ? 'labels' : 'invoice'} />}
+                    {p.id === 'a4-lite' ? <PrinterShot model="a4-lite" /> : <Doc kind={p.id === 'printer-label' ? 'labels' : 'invoice'} />}
                   </div>
                   <h3 className="b-h3">{p.name}</h3>
                   <p className="b-muted">{p.tagline}</p>
                   <div className="p-price">
-                    <b>{rupees(option.price)}</b>
-                    {option.mrp && off > 0 ? (
-                      <>
-                        <s>{rupees(option.mrp)}</s>
-                        <span className="b-chip b-chip-green">{off}% off</span>
-                      </>
-                    ) : null}
+                    <b>{priceLabel(p)}</b>
                   </div>
                   <small className="b-fine">{option.label}</small>
                   <a href={`/store/${p.id}`} className="b-btn b-btn-dark b-btn-block">

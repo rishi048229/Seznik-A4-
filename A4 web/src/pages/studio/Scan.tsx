@@ -1,4 +1,4 @@
-import { Camera, Crop, ImagePlus, Info, RotateCcw, RotateCw, ScanLine, Trash2, X } from 'lucide-react';
+import { Camera, Crop, ImagePlus, Info, RotateCcw, RotateCw, ScanLine, Trash2, X } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 

@@ -3,18 +3,19 @@ import { Alert, showError } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
 import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
+import * as Print from 'expo-print';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { vision, type ScanResult } from 'thermal-printer';
 
-import { AppIcon } from '@/components/app-icon';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { SignaturePad, signatureSvg } from '@/components/signature-pad';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
@@ -111,12 +112,40 @@ export default function ScanScreen() {
     await AsyncStorage.setItem(SIGNATURE_KEY, JSON.stringify(next));
   }
 
-  async function print() {
-    if (!scan) return;
-    if (sign && strokes.length === 0) {
-      Alert.alert('No signature yet', '“Sign it” is on. Draw your signature first, or turn it off to print without one.');
-      return;
+  function signatureMissing() {
+    if (!sign || strokes.length > 0) return false;
+    Alert.alert('No signature yet', '“Sign it” is on. Draw your signature first, or turn it off to go on without one.');
+    return true;
+  }
+
+  /** The scanned pages as A4 pages, with the signature on them when `signing`. */
+  async function pagesHtml(from: ScanResult, signing: boolean) {
+    const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const stamp = signing ? `<div class="sig ${place}">${signatureSvg(strokes, 48)}${dated ? `<div class="date">${escapeHtml(date)}</div>` : ''}</div>` : '';
+    const blocks: string[] = [];
+    for (let index = 0; index < from.pages.length; index += 1) {
+      // Scaled to print resolution one page at a time: 30 full-size scans as base64 can run a phone out of memory.
+      const data = await toDataUri(from.pages[index], 'image/jpeg');
+      const signed = pages === 'all' || index === from.pages.length - 1;
+      blocks.push(`<div class="page"><img src="${data}" alt="" />${signed ? stamp : ''}</div>`);
     }
+    return wrapPrintHtml(
+      blocks.join(''),
+      `
+      @page { size: A4; margin: 6mm; }
+      body { padding: 0; }
+      .page { position: relative; height: 284mm; page-break-after: always; display: flex; align-items: flex-start; justify-content: center; }
+      .page:last-child { page-break-after: auto; }
+      .page img { max-width: 100%; max-height: 284mm; object-fit: contain; }
+      .sig { position: absolute; bottom: 12mm; text-align: center; }
+      .sig.right { right: 12mm; } .sig.left { left: 12mm; } .sig.center { left: 50%; transform: translateX(-50%); }
+      .date { font-size: 8pt; margin-top: 1mm; }
+      `
+    );
+  }
+
+  async function print() {
+    if (!scan || signatureMissing()) return;
     const signing = sign;
     if (!signing && (scan.pdf || scan.pages.length === 1)) {
       if (scan.pdf) {
@@ -128,32 +157,11 @@ export default function ScanScreen() {
     }
     setBusy(true);
     const done = await attempt(async () => {
-      const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-      const stamp = signing ? `<div class="sig ${place}">${signatureSvg(strokes, 48)}${dated ? `<div class="date">${escapeHtml(date)}</div>` : ''}</div>` : '';
-      const blocks: string[] = [];
-      for (let index = 0; index < scan.pages.length; index += 1) {
-        // Scaled to print resolution one page at a time: 30 full-size scans as base64 can run a phone out of memory.
-        const data = await toDataUri(scan.pages[index], 'image/jpeg');
-        const signed = pages === 'all' || index === scan.pages.length - 1;
-        blocks.push(`<div class="page"><img src="${data}" alt="" />${signed ? stamp : ''}</div>`);
-      }
       openPreview({
         title: signing ? 'Signed scan' : 'Scan',
         kind: 'document',
         pageCount: scan.pages.length,
-        html: wrapPrintHtml(
-          blocks.join(''),
-          `
-          @page { size: A4; margin: 6mm; }
-          body { padding: 0; }
-          .page { position: relative; height: 285mm; page-break-after: always; display: flex; align-items: flex-start; justify-content: center; }
-          .page:last-child { page-break-after: auto; }
-          .page img { max-width: 100%; max-height: 285mm; object-fit: contain; }
-          .sig { position: absolute; bottom: 12mm; text-align: center; }
-          .sig.right { right: 12mm; } .sig.left { left: 12mm; } .sig.center { left: 50%; transform: translateX(-50%); }
-          .date { font-size: 8pt; margin-top: 1mm; }
-          `
-        ),
+        html: await pagesHtml(scan, signing),
         preset: { content: 'text', contrast: 3 },
       });
     });
@@ -164,13 +172,15 @@ export default function ScanScreen() {
   }
 
   async function savePdf() {
-    const pdf = scan?.pdf;
-    if (!pdf) return;
+    if (!scan || signatureMissing()) return;
+    setBusy(true);
     const done = await attempt(async () => {
-      const bytes = await new File(pdf).bytes();
-      const ok = await saveToPhone(safeFileName(`Scan ${new Date().toISOString().slice(0, 10)}`, 'pdf'), 'application/pdf', bytes);
-      if (ok) Alert.alert('Saved', 'The PDF is in the folder you picked.');
+      const uri = sign || !scan.pdf ? (await Print.printToFileAsync({ html: await pagesHtml(scan, sign), width: 595, height: 842 })).uri : scan.pdf;
+      const bytes = await new File(uri).bytes();
+      const ok = await saveToPhone(safeFileName(`${sign ? 'Signed scan' : 'Scan'} ${new Date().toISOString().slice(0, 10)}`, 'pdf'), 'application/pdf', bytes);
+      if (ok) Alert.alert('Saved', sign ? 'The signed PDF is in the folder you picked.' : 'The PDF is in the folder you picked.');
     });
+    setBusy(false);
     if (!done.ok) {
       showError('Could not save', done.error, 'Try another folder.');
     }
@@ -194,7 +204,7 @@ export default function ScanScreen() {
       {!scan ? (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.intro}>
           <View style={styles.introArt}>
-            <AppIcon name="scan" size={56} color={Colors.light.primaryInk} />
+            <StoryIcon name="scan" size={84} />
           </View>
           <ThemedText type="heading" style={styles.center}>
             Clean scans, straight to paper
@@ -232,7 +242,7 @@ export default function ScanScreen() {
               style={styles.flex}
             />
           </View>
-          {scan.pdf ? <PrimaryButton label="Save PDF to phone" icon="download" variant="ghost" onPress={() => void savePdf()} /> : null}
+          <PrimaryButton label={sign ? 'Save signed PDF to phone' : 'Save PDF to phone'} icon="download" variant="ghost" disabled={busy} onPress={() => void savePdf()} />
 
           <View style={controlStyles.card}>
             <ToggleRow title="Sign it" hint="Your signature, printed on the page" icon="create" value={sign} onChange={setSign} />
@@ -240,7 +250,12 @@ export default function ScanScreen() {
               <>
                 {strokes.length === 0 || editing ? (
                   <View style={styles.padWrap}>
-                    <SignaturePad strokes={strokes} onChange={(next) => void saveSignature(next)} />
+                    <SignaturePad strokes={strokes} onChange={(next) => {
+                        // The pad stays open for the next stroke until Done.
+                        setEditing(true);
+                        void saveSignature(next);
+                      }}
+                    />
                     <View style={styles.actions}>
                       <PrimaryButton label="Clear" icon="trash" variant="ghost" compact onPress={() => void saveSignature([])} style={styles.flex} />
                       <PrimaryButton label="Done" icon="checkmark" variant="secondary" compact disabled={strokes.length === 0} onPress={() => setEditing(false)} style={styles.flex} />
@@ -303,11 +318,8 @@ const styles = themedStyles(() =>
   introArt: {
     width: 112,
     height: 112,
-    borderRadius: 36,
-    backgroundColor: Colors.light.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: Glass.shadow,
     marginBottom: Spacing.two,
   },
   center: {

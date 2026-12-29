@@ -29,7 +29,7 @@ import {
   User,
   Wallet,
   type LucideIcon,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 
 export type Tone = 'mint' | 'peach' | 'lilac' | 'sun' | 'sky';
 

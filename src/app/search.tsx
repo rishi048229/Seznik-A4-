@@ -1,6 +1,6 @@
 /**
  * Search from Home: tools, PDF & convert tools, templates and recent pages in one place.
- * With nothing typed it is "All tools": every tool, grouped.
+ * With nothing typed it is "All tools": suggestions, then every tool, one group at a time.
  */
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
@@ -12,12 +12,21 @@ import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { A4Sheet, artForCategory, artForKind } from '@/components/home/a4-sheet';
 import { TOOL_ICONS } from '@/components/pdf-tools/icons';
 import { ThemedText } from '@/components/themed-text';
+import { PickList, PickTabs, Suggested, useSuggested } from '@/components/tool-picker';
+import { StoryIcon } from '@/components/story-icon';
+import { PAGE_MARGIN } from '@/constants/layout';
 import { BrandFonts, Colors, themedStyles } from '@/constants/theme';
 import { filterTemplates } from '@/lib/canvas/templates';
 import { CONVERT_TOOLS, searchTools, type ConvertTool } from '@/lib/convert/tools';
 import { openRecent } from '@/lib/open-recent';
 import { loadRecents, type RecentItem } from '@/lib/storage/recents';
 import { CATALOG, searchCatalog, TOOL_GROUP_ORDER } from '@/lib/tool-catalog';
+import { noteOpened } from '@/lib/tools/suggest';
+
+/** With nothing typed: every tool, one group at a time. */
+const ITEMS = CATALOG.map((t) => ({ href: t.href, title: t.label, icon: t.icon, group: t.group as string }));
+const TABS = TOOL_GROUP_ORDER.map((g) => ({ id: g as string, title: g }));
+const PICKS = ['/canvas', '/pdf-tools/edit', '/scan', '/agreements'];
 
 const APP_TOOLS = CONVERT_TOOLS.filter((t) => t.app);
 const convertHref = (t: ConvertTool) => (t.id === 'edit' ? '/pdf-tools/edit' : t.id === 'scan' ? '/scan' : t.id === 'sign' ? '/pdf-tools/edit?tool=sign' : `/pdf-tools/${t.id}`);
@@ -26,7 +35,7 @@ function Row({ icon, title, subtitle, onPress }: { icon: AppIconName; title: str
   return (
     <AnimatedPressable accessibilityLabel={title} onPress={onPress} style={styles.row}>
       <View style={styles.rowIcon}>
-        <AppIcon name={icon} size={20} color={Colors.light.text} />
+        <StoryIcon name={icon} size={34} />
       </View>
       <View style={styles.rowText}>
         <ThemedText type="smallBold" numberOfLines={1}>
@@ -56,6 +65,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<string>(TABS[0].id);
+  const suggested = useSuggested(ITEMS, PICKS);
   const [recents, setRecents] = useState<RecentItem[]>([]);
 
   useFocusEffect(
@@ -72,7 +83,11 @@ export default function SearchScreen() {
   const nothing = q && !tools.length && !convert.length && !templates.length && !pages.length;
 
   // A tab is already open under this screen: go back to it instead of stacking a second set of tabs.
-  const go = (href: string) => (href === '/tattoos' ? router.dismissTo(href as Href) : router.push(href as Href));
+  const go = (href: string) => {
+    noteOpened(href);
+    if (href === '/tattoos') router.dismissTo(href as Href);
+    else router.push(href as Href);
+  };
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
@@ -83,10 +98,9 @@ export default function SearchScreen() {
         <View style={styles.field}>
           <AppIcon name="search" size={19} color={Colors.light.textSecondary} />
           <TextInput
-            autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder="Search tools, templates, files"
+            placeholder="Search tools and files"
             placeholderTextColor={Colors.light.muted}
             returnKeyType="search"
             style={styles.input}
@@ -103,17 +117,9 @@ export default function SearchScreen() {
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.body}>
         {!q ? (
           <>
-            <ThemedText style={styles.allTitle}>All tools</ThemedText>
-            {TOOL_GROUP_ORDER.map((group) => {
-              const items = CATALOG.filter((t) => t.group === group);
-              return (
-                <Group key={group} title={group}>
-                  {items.map((t) => (
-                    <Row key={t.key} icon={t.icon} title={t.label} onPress={() => go(t.href)} />
-                  ))}
-                </Group>
-              );
-            })}
+            <Suggested items={suggested} onOpen={go} />
+            <PickTabs tabs={TABS} value={tab} onChange={setTab} />
+            <PickList items={ITEMS.filter((t) => t.group === tab)} onOpen={go} />
           </>
         ) : null}
 
@@ -129,7 +135,7 @@ export default function SearchScreen() {
 
         {tools.length ? (
           <Group title="Tools">
-            {tools.slice(0, 10).map((t) => (
+            {tools.slice(0, 20).map((t) => (
               <Row key={t.key} icon={t.icon} title={t.label} subtitle={t.group} onPress={() => go(t.href)} />
             ))}
           </Group>
@@ -202,7 +208,7 @@ const styles = themedStyles(() =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      paddingHorizontal: 16,
+      paddingHorizontal: PAGE_MARGIN,
       paddingTop: 8,
       paddingBottom: 10,
     },
@@ -243,23 +249,15 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
     },
     body: {
-      paddingHorizontal: 16,
+      paddingHorizontal: PAGE_MARGIN,
       paddingBottom: 48,
       gap: 18,
-    },
-    allTitle: {
-      marginTop: 4,
-      fontFamily: BrandFonts.bold,
-      fontSize: 24,
-      lineHeight: 30,
-      letterSpacing: -0.5,
-      color: Colors.light.text,
     },
     group: {
       gap: 8,
     },
     groupTitle: {
-      paddingHorizontal: 4,
+      paddingHorizontal: 0,
     },
     card: {
       borderRadius: 18,
@@ -279,12 +277,10 @@ const styles = themedStyles(() =>
       borderBottomColor: Colors.light.border,
     },
     rowIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 11,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
     rowText: {
       flex: 1,
@@ -298,11 +294,12 @@ const styles = themedStyles(() =>
       textAlign: 'center',
     },
     tplBleed: {
-      marginHorizontal: -16,
+      flexGrow: 0,
+      marginHorizontal: -PAGE_MARGIN,
     },
     tplRow: {
       gap: 12,
-      paddingHorizontal: 16,
+      paddingHorizontal: PAGE_MARGIN,
     },
     tpl: {
       width: 96,

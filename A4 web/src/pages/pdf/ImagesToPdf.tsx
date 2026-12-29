@@ -1,4 +1,4 @@
-import { Camera, Crop, FileImage, GripVertical, ImagePlus, RotateCw } from 'lucide-react';
+import { JpgToPdf, Camera, Crop, FileImage, GripVertical, ImagePlus, RotateCw } from '~/components/icons/glyph';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { imageLayout, imagesToPdf, type ImagesToPdfOptions } from '@/lib/convert/pdf-tools';
@@ -11,6 +11,7 @@ import { useToolUsage } from '~/lib/tools-usage';
 
 import { CropDialog } from './CropDialog';
 import { DropArea, FileChip, Honest, PdfResult, Progress, ToolFrame, useCharge, useToastLine, type ResultFile } from './parts';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 const MAX_IMAGES = 100;
 
@@ -321,9 +322,9 @@ export function ImagesToPdf({ scan = false }: { scan?: boolean }) {
             </div>
           ) : (
             <div className="card pdf-panel">
-              <span className="big-ico">
-                <FileImage size={28} />
-              </span>
+              <StoryBox className="big-ico">
+                <JpgToPdf size={28} />
+              </StoryBox>
               <h2>Your pages show here</h2>
               <p>Add photos to see how they sit on A4, then make the PDF.</p>
             </div>

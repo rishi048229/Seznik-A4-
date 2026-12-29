@@ -4,7 +4,7 @@ import type { Ctx } from '../context';
 import type { Queryable } from '../db';
 import { E } from '../errors';
 import { REFRESH_GRACE_MS } from '../routes/auth';
-import { requireSync } from '../gate';
+import { requireFeature } from '../gate';
 import { b64url, randomToken, sha256 } from '../util';
 import { parse } from '../validate';
 import { classifyRedirect, impersonationProblem } from './known-apps';
@@ -289,7 +289,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     const user = await ctx.authenticate(req);
     await ctx.limiter.enforce(`consent:u:${user.id}`, 30, 3600);
     const b = parse(z.object({ scopes: z.array(z.string()).min(1).max(SCOPES.length), confirmUnverified: z.boolean().optional() }).strict(), req.body);
-    await requireSync(ctx, ctx.db, user, 'write'); // AI connections are a Plus feature, like sync
+    requireFeature(user, 'connect_ai');
     const id = reqId(req);
     return ctx.db.tx(
       async (q) => {

@@ -3,7 +3,7 @@
  * flip, colours (all or one at a time), the print look (black only, invert, outline, line width),
  * crop to the drawing and "tile copies on the page".
  */
-import { FlipHorizontal2, FlipVertical2, Grid3x3, LayoutGrid, Link2, Link2Off, RotateCcw, RotateCw, Undo2 } from 'lucide-react';
+import { Morph, FlipHorizontal2, FlipVertical2, Grid3x3, LayoutGrid, Link2, Link2Off, RotateCcw, RotateCw, Undo2 } from '~/components/icons/glyph';
 import { useState, type ReactNode } from 'react';
 
 import { PALETTE } from '@/lib/canvas/factory';
@@ -71,7 +71,7 @@ export function SvgSections({ el, patch, onTile }: { el: SvgEl; patch: Patch; on
         <div className="cv-nums cv-svg-size">
           <UnitBox label="W" mm={el.w} unit={unit} onChange={(mm) => patch(svgResize(el, 'w', mm), 'svgw')} />
           <IconBtn label={locked ? 'Proportions locked: click to stretch freely' : 'Proportions free: click to lock'} active={locked} onClick={() => patch(svgLockAspect(el, !locked))}>
-            {locked ? <Link2 size={16} /> : <Link2Off size={16} />}
+            <Morph when={locked} on={Link2} off={Link2Off} size={16} />
           </IconBtn>
           <UnitBox label="H" mm={el.h} unit={unit} onChange={(mm) => patch(svgResize(el, 'h', mm), 'svgh')} />
         </div>

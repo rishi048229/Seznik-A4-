@@ -4,7 +4,7 @@ import { confirmBlob } from '../blobstore';
 import type { Ctx } from '../context';
 import type { Queryable } from '../db';
 import { E } from '../errors';
-import { requireSync, writeLimit } from '../gate';
+import { requireFeature, requireSync, writeLimit } from '../gate';
 import { BLOB_KEY, DEVICE_ID } from '../util';
 import { parse } from '../validate';
 
@@ -172,7 +172,7 @@ export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }
 
   app.post('/v1/print-jobs', async (req, reply) => {
     const user = await ctx.authenticate(req);
-    await requireSync(ctx, ctx.db, user, 'write');
+    requireFeature(user, 'print_anywhere');
     await writeLimit(ctx, user);
     const b = parse(createBody, req.body);
     const sha = b.pdf.slice(2);
@@ -220,11 +220,11 @@ export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }
 
   app.get('/v1/print-jobs', async (req) => {
     const user = await ctx.authenticate(req);
+    requireFeature(user, 'print_anywhere');
     const qy = parse(listQuery, req.query);
     ctx.memLimit(`pj:list:${user.id}`, 240, 60_000);
     return ctx.db.tx(
       async (q) => {
-        await requireSync(ctx, q, user, 'read');
         const now = new Date(ctx.now());
         const params: unknown[] = [user.id, now];
         let where = 'user_id = $1 and expires_at > $2';
@@ -250,6 +250,7 @@ export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }
     if (!UUID.test(id)) throw E.notFound('No such print job');
     return ctx.db.tx(
       async (q) => {
+        // One job by its id: also after the plan ended, so the sender still sees how a job already sent went.
         await requireSync(ctx, q, user, 'read');
         const r = await q.query<Row>(`select ${COLS} from print_jobs where user_id = $1 and id = $2 and expires_at > $3`, [user.id, id, new Date(ctx.now())]);
         if (!r.rows[0]) throw E.notFound('No such print job');
@@ -267,7 +268,7 @@ export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }
     const b = parse(patchBody, req.body);
     // A plan that ends in the middle of a job must not stop the phone from saying how it went (the sender would see
     // "printing" for a day). Only taking or re-sending a job needs a live plan.
-    if (b.status === 'received' || b.status === 'queued') await requireSync(ctx, ctx.db, user, 'write');
+    if (b.status === 'received' || b.status === 'queued') requireFeature(user, 'print_anywhere');
     const row = await ctx.db.tx((q) => move(q, user.id, id, b, new Date(ctx.now())), { userId: user.id });
     nudge(user.id, b.deviceId, row.id, row.status);
     return jobJson(row);

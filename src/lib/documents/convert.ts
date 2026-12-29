@@ -105,6 +105,9 @@ async function convertPptx(uri: string) {
   return wrapPrintHtml(pages.join('') || '<p>Empty presentation</p>');
 }
 
+/** Its message is written for the person who picked the file. */
+class UnreadableFileError extends Error {}
+
 export async function fileToPreview(params: {
   uri: string;
   name: string;
@@ -141,27 +144,15 @@ export async function fileToPreview(params: {
       return { ...base, html: await convertPptx(params.uri) };
     }
     if (['doc', 'xls', 'ppt'].includes(ext)) {
-      return {
-        ...base,
-        html: wrapPrintHtml(
-          `<p><strong>${escapeHtml(params.name)}</strong></p><p>This older Office format will print when a printer is connected. Convert to .docx, .xlsx, or .pptx for a richer preview.</p>`
-        ),
-      };
+      throw new UnreadableFileError(`This is an old Office file (.${ext}). Open it in Word, Excel or PowerPoint, save it as .${ext}x or PDF, then try again.`);
     }
     if (ext === 'pdf') {
       return convertPdf(params.uri, params.name);
     }
     const text = await readText(params.uri);
     return { ...base, html: wrapPrintHtml(`<pre>${escapeHtml(text)}</pre>`) };
-  } catch {
-    if (ext === 'pdf' || mime.includes('pdf')) {
-      return convertPdf(params.uri, params.name);
-    }
-    return {
-      ...base,
-      html: wrapPrintHtml(
-        `<p><strong>${escapeHtml(params.name)}</strong></p><p>This file is loaded and ready to send to the printer.</p>`
-      ),
-    };
+  } catch (error) {
+    if (error instanceof UnreadableFileError) throw error;
+    throw new UnreadableFileError('This file could not be read. It may be damaged or locked with a password. Save it as PDF and try again.');
   }
 }

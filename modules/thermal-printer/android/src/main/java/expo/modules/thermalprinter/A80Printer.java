@@ -40,12 +40,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Bluetooth session for every Seznik printer the vendor PrintSDK (v70.1) supports,
  * driven the way the vendor demo (src/A4 SDK) drives each family:
  *
- *   A4 Lite / A80 (C80)  modelKey G0Z211   216mm, 8 dots/mm, waits for the printer after each copy
+ *   A4 Lite / A80        modelKey G0Z211   216mm, 8 dots/mm, waits for the printer after each copy
  *   TEJ / Y50            modelKey Z212     216mm, 8 dots/mm, waits for the printer after each copy
  *   TSPL label printers  modelKey TP3Z431  100mm labels, 8 dots/mm, timed sends
  *
  * The family is picked from the printer's Bluetooth name, as in the demo's YXSDK.newInstance.
  * Classic SPP socket throughout.
+ *
+ * Printers named "C80…" do not go through the vendor SDK at all: {@link DirectPrinter}, our own driver, prints on them.
  *
  * Every public method must be called on the main thread.
  */
@@ -152,6 +154,10 @@ public class A80Printer {
     public boolean sheets = false;
     /** Told when printing waits for the next sheet (true) and when it goes on (false). */
     public WaitSink waitSink = null;
+    /** A blank page that only moves the paper to its next edge or mark: see {@link #learnSheets}. */
+    boolean search = false;
+    /** Set when the printer itself said the page is out, and not only that it is ready again. */
+    volatile boolean confirmed = false;
   }
 
   public interface WaitSink {
@@ -214,6 +220,26 @@ public class A80Printer {
   private static final int SHEET_SETTLE_MS = 1500;
   /** Loose sheets: how long after the sheet's end passed the sensor to wait for "OK". */
   private static final int SHEET_OUT_MS = 8000;
+  /**
+   * "Are you ready?" is asked again when no answer comes: a printer that is still feeding, waking up or taking a sheet
+   * is quiet for a few seconds. After the last try the page is sent anyway (the vendor demo does not wait for this
+   * answer at all), and the printer's own reports decide.
+   */
+  private static final int STATUS_TRIES = 5;
+  private static final int STATUS_RETRY_MS = 700;
+  /**
+   * Not every printer says "page done". When it has not by the time a page should be out, the printer is asked whether
+   * it is ready, every so often, until pageWaitMs(); ready twice in a row means the page is out.
+   */
+  private static final int DONE_POLL_MS = 1500;
+  /** Longest search for the next gap or black mark: one whole sheet may have to pass. */
+  static final int EDGE_WAIT_MS = 40000;
+  /** Height of the blank page sent to find an edge: 8 mm. */
+  private static final int SEARCH_ROWS = 64;
+  static final String PAGE_ERROR = "The printer reported an error while printing.";
+  /** Results of {@link #learnSheets}. */
+  static final String EDGE_FOUND = "found";
+  static final String EDGE_UNSURE = "unsure";
   public static final String STOPPED_MESSAGE = "Printing was stopped.";
 
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -224,6 +250,11 @@ public class A80Printer {
   private Printer blePrinter;
   private Printer printer;
   private PrintImgHelper helper;
+  /** Our own driver, for C80 printers. */
+  private final DirectPrinter direct = new DirectPrinter(() -> main.post(this::directClosed));
+  /** The connected printer is driven by {@link #direct}, not by the SDK. */
+  private volatile boolean directActive;
+  private boolean attemptDirect;
 
   private StateSink stateSink;
   private DeviceSink scanSink;
@@ -265,6 +296,26 @@ public class A80Printer {
   private volatile long sheetRanOutAt = 0;
   /** When the page being printed was handed to the SDK, which counts its timeout from about then. */
   private volatile long pageStartedAt = 0;
+  /** The page was sent and should be out, but the printer has not said so: it is being asked. */
+  private volatile boolean checkingDone = false;
+  private volatile int readyAnswers = 0;
+  private volatile int quietAnswers = 0;
+  /** It said that the picture is out, but not that the edge was found. */
+  private volatile boolean printedOnly = false;
+  private final Runnable donePoll = () -> {
+    if (printOp == null || !checkingDone || !isConnected()) {
+      return;
+    }
+    try {
+      printer.addTask(Command.get_status(), null, false, this.doneCall);
+    } catch (RuntimeException error) {
+      printFailed(error.getMessage() == null ? "Could not read the printer status." : error.getMessage());
+    }
+  };
+  /** Times in a row the printer did not answer the status question. */
+  private volatile int statusSilence = 0;
+  /** This printer printed without ever answering the status question: do not wait for it on every page. */
+  private volatile boolean statusUnanswered = false;
   private final Runnable sheetPoll = () -> {
     if (printOp == null || !isConnected()) {
       return;
@@ -313,6 +364,9 @@ public class A80Printer {
   }
 
   public boolean isConnected() {
+    if (directActive) {
+      return connectedAddress != null && direct.isOpen();
+    }
     return printer != null && connectedAddress != null && printer.isConnect();
   }
 
@@ -627,6 +681,11 @@ public class A80Printer {
       dropConnection(true);
     }
 
+    if (DirectPrinter.handles(info.btName)) {
+      connectDirect(device, info, op);
+      return;
+    }
+
     DeviceItem item = DeviceItem.build(device);
     if (item == null) {
       item = new DeviceItem();
@@ -645,6 +704,7 @@ public class A80Printer {
     final int token = ++attemptToken;
     final DeviceItem connectItem = item;
     connectOp = op;
+    attemptDirect = false;
     attemptPrinter = target;
     attemptName = info.name;
     attemptAddress = address;
@@ -673,6 +733,74 @@ public class A80Printer {
     main.postDelayed(pendingConnect, CONNECT_DELAY_MS);
   }
 
+  /** C80: our own driver, no SDK. */
+  private void connectDirect(BluetoothDevice device, Device info, Op op) {
+    final int token = ++attemptToken;
+    connectOp = op;
+    attemptDirect = true;
+    attemptPrinter = null;
+    attemptName = info.name;
+    attemptAddress = info.address.toUpperCase(Locale.ROOT);
+    attemptModel = Model.A80;
+    connectTimeout = () -> {
+      if (token == attemptToken) {
+        attemptFailed("The printer did not answer. Check it is on and not connected to another phone, then try again.");
+      }
+    };
+    main.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+    pendingConnect = () -> {
+      pendingConnect = null;
+      if (token != attemptToken) {
+        return;
+      }
+      RfcommSockets.begin();
+      direct.connect(device, new DirectPrinter.ConnectCallback() {
+        @Override
+        public void onConnected() {
+          main.post(() -> {
+            if (token == attemptToken && connectOp != null) {
+              directConnected();
+            }
+          });
+        }
+
+        @Override
+        public void onFailed(String message) {
+          main.post(() -> {
+            if (token == attemptToken) {
+              attemptFailed(message);
+            }
+          });
+        }
+      });
+    };
+    main.postDelayed(pendingConnect, CONNECT_DELAY_MS);
+  }
+
+  private void directConnected() {
+    Op op = connectOp;
+    clearAttemptTimers();
+    connectOp = null;
+    directActive = true;
+    connectedName = attemptName;
+    connectedAddress = attemptAddress;
+    connectedModel = attemptModel;
+    if (!direct.isOpen()) {
+      dropConnection(false);
+      op.failed("The printer closed the connection. Turn it off and on, then try again.");
+      return;
+    }
+    op.done(connectedName);
+    notifyState();
+  }
+
+  /** The printer was switched off or went out of range. */
+  private void directClosed() {
+    if (directActive && !direct.isOpen()) {
+      dropConnection(true);
+    }
+  }
+
   private void attemptConnected() {
     Op op = connectOp;
     if (op == null) {
@@ -686,6 +814,7 @@ public class A80Printer {
     connectedAddress = attemptAddress;
     connectedModel = attemptModel;
     tsplReadyAt = 0;
+    statusUnanswered = false;
     Printer other = printer == sppPrinter ? blePrinter : sppPrinter;
     if (other != null && other != printer && other.isConnect()) {
       quietDisconnect(other);
@@ -703,6 +832,9 @@ public class A80Printer {
     connectOp = null;
     attemptToken++;
     RfcommSockets.cancel();
+    if (attemptDirect) {
+      direct.close();
+    }
     quietDisconnect(attemptPrinter);
     op.failed(friendlyConnectError(message));
   }
@@ -715,6 +847,9 @@ public class A80Printer {
     attemptToken++;
     RfcommSockets.cancel();
     if (op != null) {
+      if (attemptDirect) {
+        direct.close();
+      }
       quietDisconnect(attemptPrinter);
       op.failed(message);
     }
@@ -768,6 +903,10 @@ public class A80Printer {
     connectedAddress = null;
     connectedName = null;
     failJob("The printer was disconnected.");
+    if (directActive) {
+      directActive = false;
+      direct.close();
+    }
     quietDisconnect(sppPrinter);
     if (blePrinter != sppPrinter) {
       quietDisconnect(blePrinter);
@@ -782,6 +921,8 @@ public class A80Printer {
     endSheetWait();
     main.removeCallbacks(tsplNext);
     main.removeCallbacks(printWatchdog);
+    main.removeCallbacks(donePoll);
+    checkingDone = false;
     Op job = printOp;
     printOp = null;
     if (job != null) {
@@ -863,6 +1004,9 @@ public class A80Printer {
   /** Stops after the copy that is printing now: the page being fed is always finished. */
   public void skipRemainingCopies() {
     if (sheetWaitSince != 0) {
+      if (directActive) {
+        endSheetWait();
+      }
       // Nothing is on its way: the printer is only waiting for a sheet.
       printFailed(STOPPED_MESSAGE);
       return;
@@ -905,7 +1049,13 @@ public class A80Printer {
     sheetWaitSince = 0;
     sheetReloaded = false;
     sheetRanOut = false;
+    checkingDone = false;
+    statusSilence = 0;
     printOp = op;
+    if (directActive) {
+      direct.print(page, jobOptions, model.paperWidthMm, new DirectJob(op));
+      return;
+    }
     try {
       int threshold = Math.max(1, Math.min(254, jobOptions.threshold));
       helper.setImgData(threshold, new ImgData(imageName, page));
@@ -917,6 +1067,64 @@ public class A80Printer {
       }
     } catch (RuntimeException error) {
       printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
+    }
+  }
+
+  /** Ties a page printed by our own driver to the same job state the SDK pages use. */
+  private final class DirectJob implements DirectPrinter.Job {
+    private final Op op;
+
+    DirectJob(Op op) {
+      this.op = op;
+    }
+
+    @Override
+    public boolean active() {
+      return printOp == op && !op.isSettled();
+    }
+
+    @Override
+    public int copies() {
+      return copies;
+    }
+
+    @Override
+    public void onCopy(int copy) {
+      main.post(() -> {
+        if (active()) {
+          index = copy;
+          main.removeCallbacks(printWatchdog);
+          main.postDelayed(printWatchdog, pageWaitMs() + SEND_ALLOWANCE_MS);
+        }
+      });
+    }
+
+    @Override
+    public void onWaiting(boolean waiting) {
+      main.post(() -> {
+        if (active()) {
+          sheetWaitSince = waiting ? System.currentTimeMillis() : 0;
+          tellWaiting(waiting);
+        }
+      });
+    }
+
+    @Override
+    public void onDone() {
+      main.post(() -> {
+        if (active()) {
+          printFinished();
+        }
+      });
+    }
+
+    @Override
+    public void onFailed(String message) {
+      main.post(() -> {
+        if (active()) {
+          printFailed(message);
+        }
+      });
     }
   }
 
@@ -969,6 +1177,10 @@ public class A80Printer {
       op.failed("The printer is still printing.");
       return;
     }
+    if (directActive) {
+      direct.send(DirectProtocol.SELF_TEST, 0, resultOf(op, "Test page sent"));
+      return;
+    }
     try {
       printer.addTask(Command.print_SELFTEST(), null, false, new TaskCallback() {
         @Override
@@ -1001,9 +1213,11 @@ public class A80Printer {
   private void printNext() {
     index++;
     sheetRanOut = false;
+    checkingDone = false;
+    printedOnly = false;
     pageStartedAt = System.currentTimeMillis();
     main.removeCallbacks(printWatchdog);
-    main.postDelayed(printWatchdog, printCall.timeOut() + SEND_ALLOWANCE_MS);
+    main.postDelayed(printWatchdog, pageWaitMs() + SEND_ALLOWANCE_MS);
     PrintOptions options = jobOptions;
     Model model = connectedModel;
     int paperType = options.paperType;
@@ -1025,10 +1239,10 @@ public class A80Printer {
       build.CreatePage(model.paperWidthMm, 0);
       // Gap and black-mark paper: pull back to the mark before the first copy; black mark every copy.
       // Tattoo paper is never pulled back.
-      if (!tattoo && (lineUp || paperType == PrinterConstantPool.PaperType.BLACK)) {
+      if (!tattoo && !options.search && (lineUp || paperType == PrinterConstantPool.PaperType.BLACK)) {
         build.backoffPaper();
       }
-    } else if (lineUp) {
+    } else if (lineUp && !options.search) {
       // Y50: pull back to the mark before the first copy only.
       build.backoffPaper();
     }
@@ -1057,6 +1271,10 @@ public class A80Printer {
     Map<String, String> out = new java.util.LinkedHashMap<>();
     if (!isConnected() || isPrinting()) {
       main.post(() -> sink.onInfo(out));
+      return;
+    }
+    if (directActive) {
+      direct.queryInfo(info -> main.post(() -> sink.onInfo(info)));
       return;
     }
     // Only readings each command set implements: none has a paper-status command here
@@ -1133,6 +1351,10 @@ public class A80Printer {
       op.failed("Connect the printer first.");
       return;
     }
+    if (directActive) {
+      direct.send(DirectProtocol.autoOff(Math.max(0, minutes)), 1000, resultOf(op, null));
+      return;
+    }
     try {
       printer.addTask(Command.set_ShutTime(Math.max(0, minutes)), null, false, new TaskCallback() {
         @Override
@@ -1160,47 +1382,54 @@ public class A80Printer {
   }
 
   /**
-   * Lets the printer measure where a sheet starts and ends (SDK LEARN_LABEL, 1F 30 60), with the paper type set to
-   * separate sheets first. Not every firmware answers, so sending it is enough.
+   * Moves the paper to its next gap or black mark and up to the tear bar, by printing a short blank page. The printer
+   * does that at the end of every printed page (vendor Printer_A80: fixedPoint, forwardPaper). The SDK's LEARN_LABEL,
+   * and the same two commands sent without a page, did nothing for testers, and the vendor demo never sends either.
+   * Done with EDGE_FOUND when the printer says the page is out, or EDGE_UNSURE when it does not say.
    */
-  public void learnSheets(Result result) {
-    Op op = new Op(result);
-    if (!isConnected()) {
-      op.failed("Connect the printer first.");
+  public void learnSheets(boolean blackMark, Result result) {
+    if (isConnected() && connectedModel == Model.TSPL) {
+      new Op(result).failed("This is only for the A4 printers.");
       return;
     }
-    if (isPrinting()) {
-      op.failed("The printer is still printing.");
-      return;
-    }
-    if (connectedModel == Model.TSPL) {
-      op.failed("This is only for the A4 printers.");
-      return;
-    }
-    try {
-      printer.addTask(Command.set_paperType(PrinterConstantPool.PaperType.GAP), true);
-      printer.addTask(Command.LEARN_LABEL(), null, false, new TaskCallback() {
-        @Override
-        public void sendStatus(TaskCallBean bean) {
-          if (bean.status != PrinterConstantPool.Status.OK) {
-            op.failed(bean.msg == null ? "The printer did not take the command." : bean.msg);
-          }
-        }
+    PrintOptions options = new PrintOptions();
+    options.search = true;
+    options.paperType = blackMark ? PrinterConstantPool.PaperType.BLACK : PrinterConstantPool.PaperType.GAP;
+    options.sheets = !blackMark;
+    options.feedDots = 0;
+    Bitmap blank = Bitmap.createBitmap(pageWidthDots(), SEARCH_ROWS, Bitmap.Config.RGB_565);
+    blank.eraseColor(android.graphics.Color.WHITE);
+    printBitmap(blank, 1, options, new Result() {
+      @Override
+      public void onDone(String message) {
+        result.onDone(options.confirmed ? EDGE_FOUND : EDGE_UNSURE);
+      }
 
-        @Override
-        public void readCall(TaskCallBean bean) {
-          op.done(null);
-        }
+      @Override
+      public void onFailed(String message) {
+        result.onFailed(PAGE_ERROR.equals(message) ? edgeMissing(blackMark) : message);
+      }
+    });
+  }
 
-        @Override
-        public int timeOut() {
-          return 6000;
-        }
-      });
-      main.postDelayed(() -> op.done(null), 8000);
-    } catch (RuntimeException error) {
-      op.failed(error.getMessage() == null ? "The printer did not take the command." : error.getMessage());
-    }
+  static String edgeMissing(boolean blackMark) {
+    return blackMark
+        ? "The printer did not find a black mark. Check that the paper has a black line at each tear line and that this side faces the way the printer expects, then try again."
+        : "The printer did not find the end of the sheet. Put in a sheet, then try again.";
+  }
+
+  private Result resultOf(Op op, String message) {
+    return new Result() {
+      @Override
+      public void onDone(String ignored) {
+        op.done(message);
+      }
+
+      @Override
+      public void onFailed(String error) {
+        op.failed(error);
+      }
+    };
   }
 
   private void endSheetWait() {
@@ -1222,9 +1451,15 @@ public class A80Printer {
   private void printFinished() {
     main.removeCallbacks(tsplNext);
     main.removeCallbacks(printWatchdog);
+    main.removeCallbacks(donePoll);
+    checkingDone = false;
     Op job = printOp;
     printOp = null;
-    stopHelper();
+    // Between the pages of one job the SDK's queue is left alone, as in the vendor demo: clearing it there can drop
+    // the first command of the next page.
+    if (jobOptions.lastPage) {
+      stopHelper();
+    }
     if (job != null) {
       job.done("Printed");
     }
@@ -1234,6 +1469,8 @@ public class A80Printer {
     endSheetWait();
     main.removeCallbacks(tsplNext);
     main.removeCallbacks(printWatchdog);
+    main.removeCallbacks(donePoll);
+    checkingDone = false;
     Op job = printOp;
     printOp = null;
     stopHelper();
@@ -1268,8 +1505,25 @@ public class A80Printer {
       if (printOp == null) {
         return;
       }
-      String status = safeStatus(bean);
-      if (jobOptions.sheets && "-3".equals(status)) {
+      String status = isLateDone(bean.data) ? null : safeStatus(bean);
+      if (status == null) {
+        statusSilence++;
+        // While waiting for a sheet, keep looking: a quiet printer is not a sheet.
+        boolean waiting = sheetWaitSince != 0 && System.currentTimeMillis() - sheetWaitSince < SHEET_WAIT_MS;
+        if (waiting || statusSilence < (statusUnanswered ? 1 : STATUS_TRIES)) {
+          main.postDelayed(sheetPoll, STATUS_RETRY_MS);
+          return;
+        }
+        if (sheetWaitSince != 0) {
+          printFailed("No sheet was put in. Put in a sheet, then print again.");
+          return;
+        }
+        sendPage();
+        return;
+      }
+      statusSilence = 0;
+      statusUnanswered = false;
+      if (jobOptions.sheets && !jobOptions.search && "-3".equals(status)) {
         // The next sheet is not in yet.
         if (sheetWaitSince == 0) {
           sheetWaitSince = System.currentTimeMillis();
@@ -1278,7 +1532,7 @@ public class A80Printer {
         if (System.currentTimeMillis() - sheetWaitSince < SHEET_WAIT_MS) {
           main.postDelayed(sheetPoll, SHEET_POLL_MS);
         } else {
-          printFailed("No sheet was put in. Put in an A4 sheet, then print again.");
+          printFailed("No sheet was put in. Put in a sheet, then print again.");
         }
         return;
       }
@@ -1289,15 +1543,125 @@ public class A80Printer {
         main.postDelayed(sheetPoll, SHEET_SETTLE_MS);
         return;
       }
-      if (status == null || (!status.equals("0") && !status.equals("-4") && !status.equals("-1"))) {
+      if (!status.equals("0") && !status.equals("-4") && !status.equals("-1")) {
         printFailed(statusMessage(status));
         return;
       }
+      sendPage();
+    }
+
+    private void sendPage() {
       try {
         printNext();
       } catch (RuntimeException error) {
         printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
       }
+    }
+
+    @Override
+    public int timeOut() {
+      return 1000;
+    }
+  };
+
+  /** "Page done" (AA or OK) from the page before, arriving late: not an answer to the status question. */
+  private static boolean isLateDone(byte[] data) {
+    return data != null && data.length > 0
+        && (data[0] == (byte) 0xAA || (data.length == 3 && data[2] == (byte) 0xAA)
+            || (data.length >= 2 && data[0] == 'O' && data[1] == 'K'));
+  }
+
+  /** Longest wait for one page. Grows with the image height (vendor demo). */
+  private int pageWaitMs() {
+    // Finding an edge can take a whole sheet, however short the page is.
+    return jobOptions.search ? EDGE_WAIT_MS : Math.max(imageHeight * 30, 10 * 1000);
+  }
+
+  /** This page is out and at its edge, going by the printer's own "done". */
+  private boolean edgeDone(byte[] data) {
+    return DirectProtocol.atEdge(data, jobOptions.paperType, imageHeight, System.currentTimeMillis() - pageStartedAt);
+  }
+
+  /** One copy is out: finish, or go on with the next one. */
+  private void pageOut() {
+    if (printOp == null) {
+      return;
+    }
+    main.removeCallbacks(donePoll);
+    checkingDone = false;
+    if (statusSilence > 0) {
+      statusUnanswered = true;
+    }
+    statusSilence = 0;
+    if (index >= copies) {
+      printFinished();
+      return;
+    }
+    try {
+      // Copy done; check status again, then send the next copy.
+      printer.addTask(Command.get_status(), null, false, statusCall);
+    } catch (RuntimeException error) {
+      printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
+    }
+  }
+
+  /** The answer to "are you ready?" after a page that was not reported as done. */
+  private final TaskCallback doneCall = new TaskCallback() {
+    @Override
+    public void sendStatus(TaskCallBean bean) {
+      if (checkingDone && bean.status != PrinterConstantPool.Status.OK) {
+        printFailed(bean.msg == null ? "Could not read the printer status." : bean.msg);
+      }
+    }
+
+    @Override
+    public void readCall(TaskCallBean bean) {
+      if (printOp == null || !checkingDone) {
+        return;
+      }
+      if ((isLateDone(bean.data) && edgeDone(bean.data)) || (jobOptions.sheets && sheetRanOut)) {
+        jobOptions.confirmed = true;
+        pageOut();
+        return;
+      }
+      if (bean.data != null && DirectProtocol.isError(bean.data)) {
+        printFailed(PAGE_ERROR);
+        return;
+      }
+      String status = safeStatus(bean);
+      if ("0".equals(status) || "-4".equals(status)) {
+        quietAnswers = 0;
+        // "Ready" while the paper still moves to the edge does not count.
+        if (System.currentTimeMillis() - pageStartedAt >= (long) imageHeight * DirectProtocol.READY_MS_PER_ROW && ++readyAnswers >= 2) {
+          pageOut();
+          return;
+        }
+      } else if (jobOptions.sheets && "-3".equals(status)) {
+        // The sheet has left the printer.
+        jobOptions.confirmed = true;
+        pageOut();
+        return;
+      } else if ("-2".equals(status) || "-3".equals(status) || "-5".equals(status)) {
+        printFailed(statusMessage(status));
+        return;
+      } else {
+        readyAnswers = 0;
+        if (status == null) {
+          quietAnswers++;
+          if (printedOnly && quietAnswers >= 4) {
+            // The picture is out and it answers nothing more: go on.
+            pageOut();
+            return;
+          }
+        }
+      }
+      if (System.currentTimeMillis() - pageStartedAt >= pageWaitMs()) {
+        printFailed(quietAnswers > 0
+            ? "The printer is not answering. Turn it off and on, connect again, then print."
+            : "The printer timed out while printing.");
+        return;
+      }
+      main.postDelayed(donePoll, DONE_POLL_MS);
     }
 
     @Override
@@ -1322,26 +1686,33 @@ public class A80Printer {
       // Loose sheets: the sheet has left the printer, so there was no next edge to find and answer "OK" for.
       boolean sheetDone = jobOptions.sheets && sheetRanOut;
       if (bean.status == PrinterConstantPool.Status.TIMEOUT && !sheetDone) {
-        printFailed("The printer timed out while printing.");
+        // No "page done" yet. Not every printer sends it: ask whether it is ready instead.
+        checkingDone = true;
+        readyAnswers = 0;
+        quietAnswers = 0;
+        main.post(donePoll);
         return;
       }
       if (bean.status != PrinterConstantPool.Status.OK && !sheetDone) {
         // "ER": the page did not print. It must not count as the last copy being done.
-        printFailed("The printer reported an error while printing.");
+        printFailed(PAGE_ERROR);
+        return;
+      }
+      if (!sheetDone && !edgeDone(bean.data)) {
+        // Printed, but not at the edge yet: wait for "OK", or ask.
+        checkingDone = true;
+        printedOnly = true;
+        readyAnswers = 0;
+        quietAnswers = 0;
+        long now = System.currentTimeMillis();
+        main.postDelayed(donePoll, Math.max(DONE_POLL_MS,
+            DirectProtocol.askAfterPrinted(pageStartedAt, now, imageHeight, jobOptions.search) - now));
         return;
       }
       // The SDK answers a page once, when it sees 0xAA or "OK" (other bytes go to taskCallback), and then
       // forgets the task: waiting for a second answer here would wait for ever.
-      if (index >= copies) {
-        printFinished();
-        return;
-      }
-      try {
-        // Copy done; check status again, then send the next copy.
-        printer.addTask(Command.get_status(), null, false, statusCall);
-      } catch (RuntimeException error) {
-        printFailed(error.getMessage() == null ? "Could not send the page." : error.getMessage());
-      }
+      jobOptions.confirmed = true;
+      pageOut();
     }
 
     @Override
@@ -1350,8 +1721,8 @@ public class A80Printer {
         // Counted from the start of the page, not from now.
         return (int) (sheetRanOutAt - pageStartedAt) + SHEET_OUT_MS;
       }
-      // Wait time grows with the image height (vendor demo).
-      return Math.max(imageHeight * 30, 10 * 1000);
+      // About as long as printing the page takes; after that doneCall asks.
+      return DirectProtocol.quietMs(jobOptions.paperType, imageHeight, jobOptions.search);
     }
   };
 
@@ -1363,6 +1734,11 @@ public class A80Printer {
     @Override
     public void readCall(TaskCallBean bean) {
       byte[] data = bean.data;
+      if (printOp != null && checkingDone && isLateDone(data) && edgeDone(data)) {
+        jobOptions.confirmed = true;
+        pageOut();
+        return;
+      }
       if (printOp == null || data == null || data.length != 2 || data[0] != (byte) 0xFF) {
         return;
       }
@@ -1400,7 +1776,6 @@ public class A80Printer {
     if ("-2".equals(status)) return "The paper cover is open.";
     if ("-3".equals(status)) return "The printer is out of paper.";
     if ("-5".equals(status)) return "The print head is too hot. Let it cool, then try again.";
-    if (status == null) return "The printer did not answer.";
     return "The printer is not ready (" + status + ").";
   }
 
@@ -1408,6 +1783,7 @@ public class A80Printer {
     abortAttempt("Closed.");
     stopScan();
     dropConnection(false);
+    direct.release();
     if (sppPrinter != null) {
       sppPrinter.release();
     }

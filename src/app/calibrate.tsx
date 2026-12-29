@@ -6,11 +6,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { NumberField } from '@/components/form/number-field';
 import { Segmented, SettingGroup, Stepper, controlStyles } from '@/components/print-controls';
+import { PAPER_KINDS } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, themedStyles } from '@/constants/theme';
-import { Alert, showError, toast } from '@/lib/dialog';
+import { Alert, showError } from '@/lib/dialog';
 import {
   LIMITS,
   NO_CALIBRATION,
@@ -37,7 +38,7 @@ const NOTHING: Measured = { top: 0, left: 0, length: 0 };
 /** Prints the calibration page as an upright A4 page with exactly this setup. */
 async function printPage(setup: PaperSetup, checked: boolean) {
   const { uri } = await Print.printToFileAsync({
-    html: calibrationHtml(setup.kind, checked),
+    html: calibrationHtml(setup.kind, checked, setup.size),
     width: A4_POINTS.width,
     height: A4_POINTS.height,
   });
@@ -61,12 +62,12 @@ export default function CalibrateScreen() {
   const params = useLocalSearchParams<{ kind?: string }>();
   const setup = usePaperSetup();
   const status = usePrinterStatus();
-  const [kind, setKind] = useState<PaperKind>(() => (params.kind === 'sheet' || params.kind === 'roll' ? params.kind : getPaperSetup().kind));
+  const [kind, setKind] = useState<PaperKind>(() => (params.kind === 'sheet' || params.kind === 'mark' || params.kind === 'roll' ? params.kind : getPaperSetup().kind));
   const [measured, setMeasured] = useState<Measured>(NOTHING);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [waiting, setWaiting] = useState(false);
   const working = useRef(false);
-  const sheet = kind === 'sheet';
+  const sheet = kind !== 'roll';
   const calibration = setup.calibration[kind];
   const steps = sheet ? { print: 2, measure: 3, tune: 4 } : { print: 1, measure: 2, tune: 3 };
 
@@ -75,14 +76,14 @@ export default function CalibrateScreen() {
     return () => subscription.remove();
   }, []);
 
-  async function run(what: Busy, action: () => Promise<void>) {
+  async function run(what: Busy, action: () => Promise<void>, failure = 'Could not print') {
     if (working.current) return;
     working.current = true;
     setBusy(what);
     try {
       await action();
     } catch (error) {
-      if (!isPrintStopped(error)) showError('Could not print', error, 'Try again.');
+      if (!isPrintStopped(error)) showError(failure, error, 'Try again.');
     }
     working.current = false;
     setBusy(null);
@@ -95,9 +96,18 @@ export default function CalibrateScreen() {
 
   function findEdge() {
     void run('learn', async () => {
-      await thermalPrinter.learnSheets();
-      toast({ message: 'Sent to the printer. It may move a sheet or two.', tone: 'success' });
-    });
+      const mark = kind === 'mark';
+      const result = await thermalPrinter.learnSheets(mark);
+      const name = mark ? 'black mark' : 'sheet edge';
+      Alert.alert(
+        result === 'found' ? 'Check the paper' : 'Did it get there?',
+        `${result === 'found' ? `The printer says it found the ${name}.` : `The printer did not say if it found the ${name}.`} ${mark ? 'Is the tear line at the tear bar?' : 'Has the sheet moved to its end?'} If it stopped half way, tap Keep looking.`,
+        [
+          { text: 'Keep looking', onPress: () => findEdge() },
+          { text: 'Yes, it is there', style: 'cancel' },
+        ]
+      );
+    }, 'Could not find it');
   }
 
   function printUncalibrated() {
@@ -132,15 +142,15 @@ export default function CalibrateScreen() {
       ) : null}
       {waiting ? (
         <View style={[controlStyles.card, styles.waiting]} accessibilityLiveRegion="polite">
-          <ThemedText type="smallBold">Put in the next A4 sheet</ThemedText>
+          <ThemedText type="smallBold">Put in the next sheet</ThemedText>
           <PrimaryButton label="Stop" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} />
         </View>
       ) : null}
 
       <View style={controlStyles.card}>
-        <SettingGroup title="Paper in the printer" note={PAPER_KIND_OPTIONS.find((option) => option.value === kind)?.hint}>
+        <SettingGroup title="Paper in the printer">
           <Segmented
-            options={PAPER_KIND_OPTIONS}
+            options={PAPER_KINDS}
             value={kind}
             onChange={(next) => {
               if (busy) return;
@@ -153,8 +163,8 @@ export default function CalibrateScreen() {
 
       {sheet ? (
         <View style={controlStyles.card}>
-          <SettingGroup title="1. Find the sheet edge" note="The printer looks for where one sheet ends and the next begins. Do this when you change to a new pack of paper.">
-            <PrimaryButton label={busy === 'learn' ? 'Finding…' : 'Find the sheet edge'} variant="secondary" icon="document-text" disabled={disabled} onPress={findEdge} />
+          <SettingGroup title={kind === 'mark' ? '1. Find the black mark' : '1. Find the sheet edge'} note={kind === 'mark' ? 'The paper moves to its next black mark and stops at the tear line. Do this when you put in new paper.' : 'Put in a sheet. The printer moves it until it finds the end of the sheet.'}>
+            <PrimaryButton label={busy === 'learn' ? 'Finding…' : kind === 'mark' ? 'Find the black mark' : 'Find the sheet edge'} variant="secondary" icon="document-text" disabled={disabled} onPress={findEdge} />
           </SettingGroup>
         </View>
       ) : null}

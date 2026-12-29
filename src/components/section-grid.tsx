@@ -1,10 +1,11 @@
 import { StyleSheet, View } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { type AppIconName } from '@/components/app-icon';
 import { FadeIn } from '@/components/fade-in';
 import { GlassCard } from '@/components/glass-card';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Brand, themedStyles, byScheme } from '@/constants/theme';
 
 /** Soft wash + ink pairs; each section gets one so the home screen reads in groups. */
@@ -61,8 +62,8 @@ export function SectionGrid({ title, caption, tone, items, delay = 0 }: Props) {
               accessibilityLabel={item.label}
               onPress={item.onPress}
               style={styles.cell}>
-              <View style={[styles.bubble, { backgroundColor: colors.wash, borderColor: colors.ring }]}>
-                <AppIcon name={item.icon} size={24} color={colors.ink} accent={colors.ink} />
+              <View style={styles.bubble}>
+                <StoryIcon name={item.icon} size={42} />
                 {item.tag ? (
                   <View style={[styles.tag, { backgroundColor: colors.ink }]}>
                     <ThemedText style={styles.tagText}>{item.tag}</ThemedText>
@@ -119,10 +120,8 @@ const styles = themedStyles(() =>
     paddingHorizontal: 2,
   },
   bubble: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 1,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -7,8 +7,7 @@ export default function StudyScreen() {
       group="study"
       title="Study"
       eyebrow="School and exams"
-      subtitle="Worksheets, exam papers, notes, planners and reference sheets, true to size on A4."
-      tone="sky"
+      picks={['maths', 'question-paper', 'timetable', 'flashcards']}
       sections={STUDY_SECTIONS}
       templates={['Study']}
       tools={STUDY_TOOLS}

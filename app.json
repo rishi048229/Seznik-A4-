@@ -2,7 +2,7 @@
   "expo": {
     "name": "A4 Print",
     "slug": "A4-app",
-    "version": "1.16.0",
+    "version": "1.23.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "a4app",
@@ -28,7 +28,7 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
-      "versionCode": 24,
+      "versionCode": 39,
       "intentFilters": [
         {
           "action": "SEND",
@@ -145,6 +145,20 @@
           "photosPermission": "A4 Print uses your photos so you can print pictures and custom tattoos.",
           "cameraPermission": "A4 Print uses the camera so you can print a photo you just took.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "A4 Print uses Face ID to open the app when App lock is on."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#00B451",
+          "enableRemoteNotifications": false
         }
       ],
       "./modules/thermal-printer/app.plugin.js",

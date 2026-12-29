@@ -9,7 +9,9 @@ export function createStore<T>(key: string, initial: T) {
   const read = () => {
     try {
       const saved = localStorage.getItem(key);
-      state = saved ? { ...initial, ...JSON.parse(saved) } : initial;
+      const value: unknown = saved ? JSON.parse(saved) : null;
+      if (Array.isArray(initial)) state = Array.isArray(value) ? (value as T) : initial;
+      else state = value ? { ...initial, ...(value as T) } : initial;
     } catch {
       // Corrupt or blocked storage: start fresh.
     }

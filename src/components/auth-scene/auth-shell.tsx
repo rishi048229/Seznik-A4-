@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dimensions, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import Animated, {
@@ -19,6 +19,7 @@ import { AppIcon } from '@/components/app-icon';
 import { SeznikMark } from '@/components/brand-logo';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { BrandFonts, byScheme } from '@/constants/theme';
+import { syncController } from '@/lib/sync/manager';
 import { useUiPrefs } from '@/lib/ui-prefs';
 import { DOC_RATIO, SceneDoc, type SceneDocKind } from './doc-art';
 import { Plane, Seal, Stamp } from './marks';
@@ -319,7 +320,7 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
                   accessibilityRole="button"
                   accessibilityLabel="Go back"
                   hitSlop={8}
-                  onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+                  onPress={() => (router.canGoBack() ? router.back() : router.replace((syncController().getSnapshot().signedIn ? '/' : '/welcome') as Href))}
                   style={styles.back}>
                   <AppIcon name="arrow-back" size={20} color={c.sub} />
                 </Pressable>
@@ -333,7 +334,7 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
             {done ? (
               <View style={styles.done} accessibilityLiveRegion="polite">
                 <Text style={[styles.doneTitle, { color: c.ink }]}>{doneTitle ?? (doneKind === 'signed' ? 'You’re signed in' : 'Code sent')}</Text>
-                <Text style={[styles.doneSub, { color: c.sub }]}>{doneSub ?? (doneKind === 'signed' ? 'Opening your account…' : 'Check your messages.')}</Text>
+                <Text style={[styles.doneSub, { color: c.sub }]}>{doneSub ?? (doneKind === 'signed' ? 'Opening the app…' : 'Check your messages.')}</Text>
               </View>
             ) : null}
           </Animated.View>

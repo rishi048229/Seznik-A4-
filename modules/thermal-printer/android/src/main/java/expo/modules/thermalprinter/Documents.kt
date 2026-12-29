@@ -224,6 +224,8 @@ fun renderPage(
 /** How a page is placed on the paper. Mirrors PlaceOptions in src/lib/printer/paper.ts. */
 class PaperPlace(
   val sheets: Boolean,
+  /** Length of one sheet: A4 297, Letter 279, Legal 355. */
+  val sheetMm: Float,
   /** "a4", "fit" or "custom" (roll only). */
   val rollLength: String,
   val rollMm: Float,
@@ -234,8 +236,9 @@ class PaperPlace(
   val keepScale: Boolean
 )
 
-private const val A4_SHEET_MM = 297f
 private const val SHEET_END_MM = 4f
+/** Blank paper left for the printer to find the edge in. The page is sent this long however short it is: when a short label ended half way down and the edge was missed once, the next copy landed on the same sheet. */
+private const val SHEET_TAIL_MM = 10f
 private const val FIT_TAIL_MM = 5f
 
 /** First and last rows with anything on them, or null for a blank page. */
@@ -267,11 +270,11 @@ fun placeOnPaper(page: Bitmap, place: PaperPlace, dotsPerMm: Float, showSheet: B
   var shrink = 1f
   var height = full
   if (place.sheets) {
-    val max = Math.round((A4_SHEET_MM - SHEET_END_MM) * dotsPerMm)
+    val max = Math.round((place.sheetMm - SHEET_END_MM) * dotsPerMm)
     y = maxOf(-first, place.topMm * dotsPerMm)
     val end = last + y
     if (end > max && !place.keepScale) shrink = max / end
-    height = Math.ceil((end * shrink).toDouble()).toInt().coerceIn(dotsPerMm.toInt().coerceAtLeast(1), max)
+    height = Math.ceil((end * shrink).toDouble()).toInt().coerceAtLeast(Math.round((place.sheetMm - SHEET_TAIL_MM) * dotsPerMm)).coerceAtMost(max)
   } else if (!plainRoll && place.rollLength == "fit") {
     height = Math.ceil((last + FIT_TAIL_MM * dotsPerMm).toDouble()).toInt().coerceAtLeast(Math.round(10 * dotsPerMm)).coerceAtMost(full)
   } else if (!plainRoll) {
@@ -279,7 +282,7 @@ fun placeOnPaper(page: Bitmap, place: PaperPlace, dotsPerMm: Float, showSheet: B
     if (last > height) shrink = height / last
   }
   val x = place.leftMm * dotsPerMm + page.width * (1 - shrink) / 2f
-  val outHeight = if (place.sheets && showSheet) Math.round(A4_SHEET_MM * dotsPerMm) else height
+  val outHeight = if (place.sheets && showSheet) Math.round(place.sheetMm * dotsPerMm) else height
   val out = Bitmap.createBitmap(page.width, outHeight, Bitmap.Config.ARGB_8888)
   out.eraseColor(Color.WHITE)
   val canvas = Canvas(out)
@@ -369,7 +372,8 @@ object Dots {
 
   /**
    * Floyd–Steinberg dithering for photos. `darker` shifts the result: positive values
-   * print darker. Works a row at a time so it needs almost no extra memory.
+   * print darker, but less and less towards white, and white paper gets no dots at all. The website
+   * does the same (A4 web/src/lib/printer/encode.ts). Works a row at a time so it needs almost no extra memory.
    */
   fun dither(bitmap: Bitmap, darker: Int) {
     val w = bitmap.width
@@ -380,7 +384,12 @@ object Dots {
       bitmap.getPixels(row, 0, w, 0, y, w, 1)
       next.fill(0f)
       for (x in 0 until w) {
-        val value = luminance(row[x]) - darker + current[x + 1]
+        val lum = luminance(row[x])
+        if (lum >= 250f) {
+          row[x] = WHITE
+          continue
+        }
+        val value = lum - darker * minOf(1f, (255f - lum) / 64f) + current[x + 1]
         val black = value < 128f
         val error = value - (if (black) 0f else 255f)
         row[x] = if (black) BLACK else WHITE

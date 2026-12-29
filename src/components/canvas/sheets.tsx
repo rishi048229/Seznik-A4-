@@ -1,8 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppIcon } from '@/components/app-icon';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
@@ -33,32 +33,6 @@ function Sheet({ visible, onClose, title, children, keyboard }: { visible: boole
         </View>
       </KeyboardAvoidingView>
     </Modal>
-  );
-}
-
-/** Edit what a text box says. Type Hindi or English; the box grows to fit. */
-export function TextSheet({ visible, value, onDone, onClose }: { visible: boolean; value: string; onDone: (text: string) => void; onClose: () => void }) {
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(visible);
-  if (seen !== visible) {
-    setSeen(visible);
-    if (visible) setText(value);
-  }
-  return (
-    <Sheet visible={visible} onClose={onClose} title="Edit text" keyboard>
-      <TextInput
-        autoFocus
-        multiline
-        value={text}
-        onChangeText={setText}
-        placeholder="Type here…"
-        placeholderTextColor={Colors.light.muted}
-        style={styles.textInput}
-        textAlignVertical="top"
-        accessibilityLabel="Text"
-      />
-      <PrimaryButton label="Done" icon="checkmark" onPress={() => onDone(text)} />
-    </Sheet>
   );
 }
 
@@ -159,7 +133,7 @@ export function SizeSheet({ visible, doc, onDone, onClose }: { visible: boolean;
       </ScrollView>
       <View style={styles.customRow}>
         <TextInput value={w} onChangeText={setW} keyboardType="number-pad" style={[styles.input, styles.dim]} accessibilityLabel="Width in mm" />
-        <Ionicons name="close" size={16} color={Colors.light.muted} />
+        <AppIcon name="close" size={16} color={Colors.light.muted} />
         <TextInput value={h} onChangeText={setH} keyboardType="number-pad" style={[styles.input, styles.dim]} accessibilityLabel="Height in mm" />
         <ThemedText type="small" themeColor="textSecondary">
           mm
@@ -410,7 +384,7 @@ export function MyDetailsSheet({ visible, initial, onFill, onSave, onClose }: { 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: value }} onPress={() => onChange(!value)} style={styles.toggle}>
-      <Ionicons name={value ? 'checkbox' : 'square-outline'} size={22} color={value ? Colors.light.primaryInk : Colors.light.muted} />
+      <AppIcon name={value ? 'checkbox' : 'square-outline'} size={22} color={value ? Colors.light.primaryInk : Colors.light.muted} />
       <Text style={styles.toggleText}>{label}</Text>
     </Pressable>
   );
@@ -423,7 +397,6 @@ const styles = themedStyles(() =>
     sheet: { backgroundColor: Colors.light.surface, borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl, padding: Spacing.three, gap: Spacing.three, maxHeight: '88%' },
     grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.light.borderStrong },
     title: { marginBottom: 2 },
-    textInput: { minHeight: 120, maxHeight: 220, borderRadius: Radius.md, padding: Spacing.three, backgroundColor: Colors.light.surfaceRaised, color: Colors.light.text, fontFamily: BrandFonts.regular, fontSize: 17, borderWidth: 1, borderColor: Colors.light.border },
     inputBad: { borderColor: Colors.light.danger },
     input: { minHeight: 48, borderRadius: Radius.md, paddingHorizontal: Spacing.three, backgroundColor: Colors.light.surfaceRaised, color: Colors.light.text, fontFamily: BrandFonts.regular, fontSize: 16, borderWidth: 1, borderColor: Colors.light.border },
     dim: { flex: 1, textAlign: 'center' },
@@ -441,7 +414,7 @@ const styles = themedStyles(() =>
     form: { gap: Spacing.two, paddingBottom: Spacing.two },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     chip: { paddingHorizontal: 12, minHeight: 36, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: Colors.light.surfaceRaised },
-    chipOn: { backgroundColor: Colors.light.primaryInk },
+    chipOn: { backgroundColor: Colors.light.primarySolid },
     chipText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
     chipTextOn: { color: Colors.light.onPrimary },
     fieldBox: { gap: 4 },

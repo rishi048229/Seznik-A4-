@@ -1,38 +1,42 @@
-import { ArrowRight, ArrowUpRight, CornerDownLeft } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CornerDownLeft } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useId, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { STORE_CATEGORIES, STORE_PRODUCTS } from '@/constants/store';
+import { suggestProducts } from '@/constants/store';
+import { isDue, reminderLine } from '@/lib/paper-reminder-core';
 import { LiveAssistant, LivePrinter, LiveSearch, liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
 import { printerIconState } from '~/components/studio/PrinterChip';
 import { Rise, SectionCard, SectionTitle } from '~/components/studio/SectionCard';
-import { StorageChoice } from '~/components/studio/StorageChoice';
+import { FreePlanNote } from '~/components/studio/FreePlanNote';
+import { FEATURES } from '~/lib/features';
 import { timeAgo, useJobs } from '~/lib/jobs';
 import { printHtml } from '~/lib/print';
 import { printTestPage, usePrinter } from '~/lib/printer';
 import { featuredTattoos, tattooSrc } from '~/lib/tattoos';
-import { CartLink, ProductCard } from '~/pages/store/StoreUi';
+import { ProductCard } from '~/pages/store/StoreUi';
+import { usePaperReminder } from '~/lib/paper-reminder';
+import '~/pages/store/store.css';
 import { searchCatalog, studioCatalog, type CatalogTool } from '~/studio/catalog';
 import { HOME_SECTIONS, USE_CASES } from '~/studio/data';
 import './studio/studio-home.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * Studio home ("Dock & Canvas"): a calm greeting with one box to find any tool, the four things people start
- * from most (PDFs, the canvas, converters when present, scans), today's printer / recent prints / assistant,
+ * from most (PDFs, the canvas, converters when present, scans), today's printer and recent prints,
  * then every section of the phone app's Home tab, the tattoo studio, the shop and the use cases.
  */
 export function Studio() {
   return (
     <div className="studio-home sh">
       <Hero />
-      <StorageChoice />
       <QuickStart />
-      <div className="sh-today">
+      <div className={`sh-today${FEATURES.assistant ? '' : ' is-two'}`}>
         <PrinterPanel />
         <RecentPanel />
-        <AssistantPanel />
+        {FEATURES.assistant ? <AssistantPanel /> : null}
       </div>
 
       <SectionTitle title="Everything you can print" action="Open Create" to="/create" />
@@ -62,7 +66,7 @@ const SUGGEST = [
   { to: '/canvas', label: 'Design a notice' },
   { to: '/scan', label: 'Scan & sign' },
   { to: '/id-photos', label: 'Aadhaar copy' },
-  { to: '/assistant', label: 'Ask the Assistant' },
+  FEATURES.assistant ? { to: '/assistant', label: 'Ask the Assistant' } : { to: '/templates', label: 'Browse templates' },
 ];
 
 function Hero() {
@@ -97,7 +101,7 @@ function Hero() {
   );
 }
 
-/** One box for every tool: type, arrow to a match, Enter opens it. No match: ask the Assistant. */
+/** One box for every tool: type, arrow to a match, Enter opens it. No match: a blank page (or the Assistant). */
 function ToolFinder() {
   const navigate = useNavigate();
   const catalog = useMemo(() => studioCatalog(), []);
@@ -106,12 +110,15 @@ function ToolFinder() {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
   const hits = query.trim() ? searchCatalog(catalog, query).slice(0, 6) : [];
-  const options: ({ kind: 'tool'; tool: CatalogTool } | { kind: 'ask' })[] = [...hits.map((tool) => ({ kind: 'tool' as const, tool })), { kind: 'ask' as const }];
+  const options: ({ kind: 'tool'; tool: CatalogTool } | { kind: 'ask' })[] = [
+    ...hits.map((tool) => ({ kind: 'tool' as const, tool })),
+    ...(FEATURES.assistant || !hits.length ? [{ kind: 'ask' as const }] : []),
+  ];
   const showList = open && query.trim().length > 0;
   const pick = (index: number) => {
     const option = options[index];
     if (!option) return;
-    navigate(option.kind === 'tool' ? option.tool.to : '/assistant');
+    navigate(option.kind === 'tool' ? option.tool.to : FEATURES.assistant ? '/assistant' : '/canvas');
   };
   return (
     <div className="sh-find-wrap">
@@ -161,7 +168,7 @@ function ToolFinder() {
       {showList ? (
         <ul className="sh-find-list" id={listId} role="listbox" aria-label="Matching tools">
           {options.map((option, index) => {
-            const Icon = option.kind === 'tool' ? liveIconFor(option.tool) : LiveAssistant;
+            const Icon = option.kind === 'tool' ? liveIconFor(option.tool) : FEATURES.assistant ? LiveAssistant : liveIconFor({ to: '/canvas' });
             return (
               <li
                 key={option.kind === 'tool' ? option.tool.to : 'ask'}
@@ -176,8 +183,8 @@ function ToolFinder() {
                   <Icon size={20} active={index === sel} />
                 </span>
                 <span className="grow">
-                  <b>{option.kind === 'tool' ? option.tool.label : hits.length ? `Ask the Assistant about “${query.trim()}”` : `Nothing called “${query.trim()}”. Ask the Assistant`}</b>
-                  <small>{option.kind === 'tool' ? option.tool.hint ?? option.tool.section ?? '' : 'It lays out the page for you on your own AI key'}</small>
+                  <b>{option.kind === 'tool' ? option.tool.label : askTitle(query.trim(), hits.length > 0)}</b>
+                  <small>{option.kind === 'tool' ? option.tool.hint ?? option.tool.section ?? '' : FEATURES.assistant ? 'It lays out the page for you on your own AI key' : 'Make it yourself on the canvas'}</small>
                 </span>
                 {index === sel ? <CornerDownLeft size={16} className="sh-find-enter" /> : null}
               </li>
@@ -187,6 +194,11 @@ function ToolFinder() {
       ) : null}
     </div>
   );
+}
+
+function askTitle(query: string, hasHits: boolean) {
+  if (!FEATURES.assistant) return `Nothing called “${query}”. Start from a blank page`;
+  return hasHits ? `Ask the Assistant about “${query}”` : `Nothing called “${query}”. Ask the Assistant`;
 }
 
 /** The things most people start from. A converter or PDF editor added to the tool list takes the third card. */
@@ -209,9 +221,9 @@ function QuickStart() {
         return (
           <Rise key={card.tool.to} delay={0.04 + index * 0.04}>
             <Link to={card.tool.to} className={`sh-start-card${index === 0 ? ' is-main' : ''}`}>
-              <span className="sh-start-ico">
+              <StoryBox className="sh-start-ico" onGreen={index === 0}>
                 <Icon size={30} />
-              </span>
+              </StoryBox>
               <span className="sh-start-text">
                 <b>{card.title}</b>
                 <small>{card.body}</small>
@@ -228,6 +240,7 @@ function QuickStart() {
 const COPY: Record<string, { title: string; body: string }> = {
   '/print': { title: 'Print a PDF or document', body: 'PDF, Word, photos and text files' },
   '/canvas': { title: 'Design on the canvas', body: 'Notices, posters, your own layout' },
+  '/pdf/edit': { title: 'Edit a PDF', body: 'Add text, sign, fill forms' },
   '/scan': { title: 'Scan & sign', body: 'Camera or photos, crop by hand' },
   '/id-photos': { title: 'ID & passport copies', body: 'Aadhaar, PAN, passport photos' },
 };
@@ -312,6 +325,7 @@ function RecentPanel() {
       {jobs.length === 0 ? (
         <div className="sh-empty">
           <p className="sh-muted">Nothing printed yet. What you print stays in this browser, ready to print again.</p>
+          <FreePlanNote />
           <Link to="/print" className="sh-link">
             Print a file <ArrowRight size={14} />
           </Link>
@@ -322,9 +336,9 @@ function RecentPanel() {
             const Icon = liveIconFor({ label: `${job.kind} ${job.title}` });
             return (
               <button key={job.id} type="button" className="sh-job" onClick={() => printHtml(job.html, job.title)} title="Print again">
-                <span className="sh-job-ico">
+                <StoryBox className="sh-job-ico">
                   <Icon size={19} />
-                </span>
+                </StoryBox>
                 <span className="grow">
                   <b>{job.title}</b>
                   <small>
@@ -343,9 +357,9 @@ function RecentPanel() {
 function AssistantPanel() {
   return (
     <Rise className="sh-panel sh-assistant" delay={0.14}>
-      <span className="sh-assistant-ico">
+      <StoryBox onGreen className="sh-assistant-ico">
         <LiveAssistant size={30} />
-      </span>
+      </StoryBox>
       <h3>Seznik Assistant</h3>
       <p>Say what you need in plain words: a bill, a notice, a letter. It lays out the A4 page and you print.</p>
       <Link to="/assistant" className="sh-btn is-light">
@@ -355,48 +369,26 @@ function AssistantPanel() {
   );
 }
 
-/** "Shop from us": category shortcuts and a row of bestsellers (the app's StoreShelf). */
+/** The shop on the Studio's first page: paper first, and the reminder when its day has come. */
 function StoreShelf() {
-  const featured = [...STORE_PRODUCTS].sort((a, b) => Number(b.badge === 'Bestseller') - Number(a.badge === 'Bestseller')).slice(0, 8);
+  const reminder = usePaperReminder();
+  const [now] = useState(() => Date.now());
   return (
     <Rise>
-      <section className="section-card shelf tone-set-mint" aria-label="Shop from us">
-        <header className="shelf-head">
-          <div className="grow">
-            <div className="section-card-head">
-              <i className="section-dot" aria-hidden />
-              <h2>Shop from us</h2>
-            </div>
-            <p className="caption">Paper, rolls & printers, delivered</p>
+      <section className="shop-shelf" aria-label="Seznik Shop">
+        <header>
+          <div>
+            <h2>Seznik Shop</h2>
+            <p>{isDue(reminder, now) ? reminderLine(reminder, now) : 'Paper and printers, delivered by Amazon'}</p>
           </div>
-          <CartLink />
-        </header>
-        <div className="shelf-cats">
-          {STORE_CATEGORIES.filter((item) => item.key !== 'all').map((item) => {
-            const Icon = liveIconFor({ key: item.key, label: item.label });
-            return (
-              <Link key={item.key} to={`/store?cat=${item.key}`} className="round-tile" aria-label={`Shop ${item.label}`}>
-                <span className="round-badge">
-                  <Icon size={23} />
-                </span>
-                <span className="round-label">{item.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-        <div className="h-scroll shelf-row">
-          {featured.map((product) => (
-            <div key={product.id} className="shelf-item">
-              <ProductCard product={product} />
-            </div>
-          ))}
-          <Link to="/store" className="shelf-more">
-            <span className="shelf-more-disc">
-              <ArrowRight size={22} />
-            </span>
-            <b className="small">See all</b>
-            <span className="caption">{STORE_PRODUCTS.length} items</span>
+          <Link to="/store" className="shop-hero-btn">
+            Open shop <ArrowRight size={16} />
           </Link>
+        </header>
+        <div className="shop-grid">
+          {suggestProducts({ paper: null, connected: true }).map(({ product, why }) => (
+            <ProductCard key={product.id} product={product} why={why} />
+          ))}
         </div>
       </section>
     </Rise>
@@ -442,9 +434,9 @@ function UseCaseStrip() {
           const Icon = liveIconFor({ key: item.id, to: item.actions[0]?.to, label: item.title });
           return (
             <Link key={item.id} to={`/studio/use-cases?focus=${item.id}`} className="usecase-mini" aria-label={`${item.title}. ${item.pitch}`}>
-              <span className={`usecase-icon tint-${item.tint}`}>
+              <StoryBox start className={`usecase-icon tint-${item.tint}`}>
                 <Icon size={23} />
-              </span>
+              </StoryBox>
               <span className="caption usecase-who">{item.who}</span>
               <b className="small">{item.title}</b>
               <span className="caption">{item.pitch}</span>

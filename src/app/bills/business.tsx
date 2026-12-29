@@ -148,10 +148,15 @@ export default function BusinessScreen() {
         <FormSection id="sign" title="Signature" hint="Drawn once, printed on bills, slips and receipts when you choose." icon="create-outline">
           {signing || profile.signature.length === 0 ? (
             <>
-              <SignaturePad strokes={profile.signature} onChange={(strokes) => set('signature', strokes)} />
+              <SignaturePad strokes={profile.signature} onChange={(strokes) => {
+                  // The pad stays open for the next stroke until Done.
+                  setSigning(true);
+                  set('signature', strokes);
+                }}
+              />
               <View style={styles.row}>
-                <PrimaryButton label="Clear" icon="trash" variant="ghost" onPress={() => set('signature', [])} style={styles.flex} />
-                <PrimaryButton label="Done" icon="checkmark" variant="secondary" onPress={() => setSigning(false)} style={styles.flex} />
+                <PrimaryButton label="Clear" compact icon="trash" variant="ghost" disabled={profile.signature.length === 0} onPress={() => set('signature', [])} style={styles.flex} />
+                <PrimaryButton label="Done" compact icon="checkmark" variant="secondary" disabled={profile.signature.length === 0} onPress={() => setSigning(false)} style={styles.flex} />
               </View>
             </>
           ) : (

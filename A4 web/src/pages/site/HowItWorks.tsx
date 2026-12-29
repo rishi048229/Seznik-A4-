@@ -1,4 +1,4 @@
-import { ArrowRight, Bluetooth, Cloud, CloudOff, RefreshCw, Send, Cpu, FileText, Flame, Gauge, Printer, RotateCcw, Sun, Thermometer } from 'lucide-react';
+import { ArrowRight, Bluetooth, Cloud, CloudOff, RefreshCw, Send, Cpu, FileText, Flame, Gauge, Printer, RotateCcw, Sun, Thermometer } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -11,6 +11,7 @@ import { ThermalDots } from '~/components/scenes/ThermalDots';
 import '~/components/scenes/scenes.css';
 import './landing.css';
 import './how.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 const STEPS = [
   {
@@ -105,7 +106,7 @@ function PinnedSteps() {
               <motion.span style={{ height: fill }} />
             </div>
             {STEPS.map((s, i) => (
-              <motion.div key={s.title} className={`hw-step ${i === step ? 'active' : ''}`} animate={{ opacity: i === step ? 1 : 0.35, x: i === step ? 0 : -6 }} transition={{ duration: 0.35 }}>
+              <motion.div key={s.title} className={`hw-step ${i === step ? 'active' : ''}`} animate={{ opacity: i === step ? 1 : 0.35 }} transition={{ duration: 0.35 }}>
                 <span className="hw-step-n">{String(i + 1).padStart(2, '0')}</span>
                 <div>
                   <h2 className="hw-step-title">{s.title}</h2>
@@ -157,9 +158,9 @@ function ThermalScience() {
         <Stagger className="grid-3 hw-parts" gap={0.12}>
           {parts.map((p) => (
             <StaggerItem key={p.title} className="panel hw-part">
-              <span className="icon-badge hw-part-icon">
+              <StoryBox className="icon-badge hw-part-icon">
                 <p.icon size={22} />
-              </span>
+              </StoryBox>
               <h3 className="h-card">{p.title}</h3>
               <p className="muted">{p.body}</p>
             </StaggerItem>
@@ -230,9 +231,9 @@ function Tips() {
           {tips.map((t) => (
             <StaggerItem key={t.title}>
               <TiltCard className="panel hw-tip">
-                <span className="icon-badge tone-mint">
+                <StoryBox start className="icon-badge tone-mint">
                   <t.icon size={22} />
-                </span>
+                </StoryBox>
                 <h3 className="h-card">{t.title}</h3>
                 <p className="muted">{t.body}</p>
               </TiltCard>
@@ -250,10 +251,10 @@ function Tips() {
 }
 
 const CLOUD_STEPS = [
-  { icon: Cloud, title: 'Sign in, if you want to', body: 'Cloud sync and printing from anywhere use your Seznik account (part of Seznik Plus). Without it, the app works fully on your phone.' },
+  { icon: Cloud, title: 'One account, both places', body: 'The free account you make on the phone also opens the website, and the other way round. Sync and printing from anywhere are part of Seznik Plus.' },
   { icon: RefreshCw, title: 'Changes sync live', body: 'Bills, documents, Canvas designs, photos, settings and recent prints sync between your phone and the website while they are open, usually within moments.' },
   { icon: Send, title: 'Send a page to your phone', body: 'On the website, tap Send to phone. The Seznik A4 app on your phone receives the print job and prints it on the printer it is connected to.' },
-  { icon: CloudOff, title: 'Offline stays offline', body: 'In "This phone only" mode the app sends nothing anywhere. Everything you make stays on the phone.' },
+  { icon: CloudOff, title: 'Free stays on the device', body: 'On the free plan nothing you make is uploaded: the phone and each browser show only their own work. It keeps working without internet.' },
 ];
 
 /** Cloud sync and print-from-anywhere, with the same scene as the landing hero. */
@@ -272,9 +273,9 @@ function CloudAndAnywhere() {
           <Stagger className="lp-noink-list" gap={0.1}>
             {CLOUD_STEPS.map((step) => (
               <StaggerItem key={step.title} className="lp-noink-item">
-                <span className="icon-badge tone-mint">
+                <StoryBox start className="icon-badge tone-mint">
                   <step.icon size={22} />
-                </span>
+                </StoryBox>
                 <div>
                   <h3>{step.title}</h3>
                   <p>{step.body}</p>

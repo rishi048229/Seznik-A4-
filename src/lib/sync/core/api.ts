@@ -1,9 +1,9 @@
 import { errorParts, retryAfter } from './auth-client';
 import { ApiError, type ApiErrorCode, NetworkError, OfflineModeError } from './errors';
 import type { Clock, FetchLike, ResponseLike, Sleep } from './ports';
-import type { AuthSessionTokens, DeviceInfo, Item, MeResponse, OwnerProof, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
+import type { AccountActivity, AuthSessionTokens, DeviceInfo, DevicePrinter, Item, MeResponse, OwnerProof, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
 import { parsePrintJob, parsePrintJobs, type PrintJob, type PrintJobStatus } from './print-jobs';
-import { parseAuthSession, parseDevices, parseDownload, parseExport, parseMe, parsePull, parsePush, parseTicket, parseUpload } from './validate';
+import { parseActivity, parseAuthSession, parseDevices, parseDownload, parseExport, parseMe, parsePull, parsePush, parseTicket, parseUpload } from './validate';
 
 export type ApiConfig = {
   baseUrl: string;
@@ -145,6 +145,18 @@ export class ApiClient {
   /** Tells the server this install exists and how far it has read. Failures never matter to the caller. */
   async registerDevice(body: { deviceId: string; platform: string; name?: string; appVersion?: string; lastPulledSeq?: number }): Promise<void> {
     await this.call('PUT', '/v1/devices/me', body);
+  }
+
+  async reportPrinter(body: { deviceId: string; printer: DevicePrinter | null; auto: boolean }): Promise<void> {
+    await this.call('PUT', '/v1/devices/me/printer', body);
+  }
+
+  activity(): Promise<AccountActivity[]> {
+    return this.call('GET', '/v1/auth/activity').then(parseActivity);
+  }
+
+  signOutOthers(body: { deviceId: string; platform: string; deviceName?: string }): Promise<AuthSessionTokens> {
+    return this.call('POST', '/v1/auth/devices/sign-out-others', body).then(parseAuthSession);
   }
 
   devices(): Promise<DeviceInfo[]> {

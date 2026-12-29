@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from '../context';
 import { E } from '../errors';
+import { PLANS, type Plan } from '../shared/plan';
 import { SHA256_HEX } from '../util';
 import { parse } from '../validate';
 
@@ -18,7 +19,7 @@ export async function devRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   });
 
   app.post('/dev/plan', async (req, reply) => {
-    const b = parse(z.object({ email: z.string(), plan: z.enum(['free', 'plus', 'business']) }).strict(), req.body);
+    const b = parse(z.object({ email: z.string(), plan: z.enum(PLANS as [Plan, ...Plan[]]) }).strict(), req.body);
     const r = await ctx.db.tx(async (q) => {
       const u = (await q.query('select id from users where email = $1 and deleted_at is null', [b.email.toLowerCase()])).rows[0];
       if (!u) return false;

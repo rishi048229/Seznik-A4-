@@ -1,13 +1,14 @@
-import { ArrowRight, Droplet, Languages, Lock, MessageCircle, Smile, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Languages, Lock, MessageCircle, Smile, Sparkles, type LucideIcon, NoInk } from '~/components/icons/glyph';
 import { Link } from 'react-router';
 
 import { Marquee, Reveal, SectionHead, Stagger, StaggerItem, TiltCard } from '~/components/motion';
 import type { StoreArtKind } from '@/constants/store';
 import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
 import { StoreArt } from '~/pages/store/StoreArt';
-import { TOOL_SECTIONS } from '~/tools';
+import { SITE_TOOL_SECTIONS } from './tools';
 
 import './site-pages.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** A heat line sweeps down the sheet and the writing appears behind it. That is thermal printing. */
 function HeatArt() {
@@ -37,7 +38,7 @@ const MAKES: { art: StoreArtKind; title: string; body: string; to: string; cta: 
   {
     art: 'sheets-box',
     title: 'Paper and refills',
-    body: 'Thermal A4 sheets, long-life paper, rolls and stencil paper. The only thing you ever refill.',
+    body: 'A4 sheets and rolls, mini rolls and labels. The only thing you ever refill.',
     to: '/store',
     cta: 'Visit the shop',
   },
@@ -52,14 +53,14 @@ const MAKES: { art: StoreArtKind; title: string; body: string; to: string; cta: 
 
 const VALUES: { icon: LucideIcon; title: string; body: string; tone: string }[] = [
   { icon: Smile, title: 'Simple first', body: 'Short forms, plain words, big buttons. If it needs a manual, we have not finished it.', tone: 'mint' },
-  { icon: Droplet, title: 'No ink, ever', body: 'No cartridges to buy, dry out or throw away. Heat and paper, that is all.', tone: 'peach' },
+  { icon: NoInk, title: 'No ink, ever', body: 'No cartridges to buy, dry out or throw away. Heat and paper, that is all.', tone: 'peach' },
   { icon: Languages, title: 'Made for India', body: 'GST bills, UPI QR codes, rupees, and formats in Hindi as well as English.', tone: 'sun' },
   { icon: Lock, title: 'Your papers stay yours', body: 'The Studio makes documents in your browser. Your details are saved on your device.', tone: 'sky' },
-  { icon: MessageCircle, title: 'Help on WhatsApp', body: 'Orders and questions go over WhatsApp, the app you already use every day.', tone: 'lilac' },
+  { icon: MessageCircle, title: 'Easy to order', body: 'Printers and paper come through Amazon, with its delivery and returns.', tone: 'lilac' },
   { icon: Sparkles, title: 'Useful, not fancy', body: 'We add tools for real jobs: a bill at the counter, a form for the bank, a sheet for school.', tone: 'mint' },
 ];
 
-const TOOL_LABELS = TOOL_SECTIONS.flatMap((section) => section.tools.filter((tool) => tool.key !== 'all-agreements').map((tool) => tool.label));
+const TOOL_LABELS = SITE_TOOL_SECTIONS.flatMap((section) => section.tools.filter((tool) => tool.key !== 'all-agreements').map((tool) => tool.label));
 
 export function About() {
   return (
@@ -135,9 +136,9 @@ export function About() {
               return (
                 <StaggerItem key={value.title} className="ab-value-wrap">
                   <div className="panel panel-hover ab-value">
-                    <span className={`icon-badge tone-${value.tone}`}>
+                    <StoryBox start className={`icon-badge tone-${value.tone}`}>
                       <Icon size={24} />
-                    </span>
+                    </StoryBox>
                     <h3 className="h-card">{value.title}</h3>
                     <p className="muted">{value.body}</p>
                   </div>

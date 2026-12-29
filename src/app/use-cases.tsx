@@ -9,6 +9,7 @@ import { GlassCard } from '@/components/glass-card';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Spacing, themedStyles, byScheme } from '@/constants/theme';
 import {
   findUseCase,
@@ -37,7 +38,7 @@ export default function UseCasesScreen() {
       <FadeIn delay={30}>
         <GlassCard tint="green" radius={28} style={styles.hero}>
           <View style={styles.heroBadge}>
-            <AppIcon name="print" size={40} color={Colors.light.white} accent="#D9FBE6" />
+            <StoryIcon name="print" size={64} onGreen />
           </View>
           <View style={styles.heroCopy}>
             <ThemedText type="heading" style={styles.onGreen}>
@@ -82,7 +83,7 @@ export default function UseCasesScreen() {
           {NO_INK_BENEFITS.map((benefit) => (
             <View key={benefit.title} style={styles.benefit}>
               <View style={styles.benefitIcon}>
-                <AppIcon name={benefit.icon} size={20} color={Colors.light.text} accent={byScheme('#9A3F24', '#FFA88F')} />
+                <StoryIcon name={benefit.icon} size={34} />
               </View>
               <View style={styles.flex}>
                 <ThemedText type="smallBold">{benefit.title}</ThemedText>
@@ -103,8 +104,8 @@ function UseCaseCard({ item, highlighted }: { item: UseCase; highlighted: boolea
   return (
     <GlassCard tint={highlighted ? 'mint' : 'clear'} strong radius={24} style={[styles.card, highlighted && styles.cardFocused]}>
       <View style={styles.cardHead}>
-        <View style={[styles.cardIcon, { backgroundColor: tint.wash, borderColor: tint.border }]}>
-          <AppIcon name={item.icon} size={30} color={tint.ink} accent={tint.ink} />
+        <View style={styles.cardIcon}>
+          <StoryIcon name={item.icon} size={42} />
         </View>
         <View style={styles.flex}>
           <ThemedText type="label" themeColor="primaryDark">
@@ -162,10 +163,6 @@ const styles = themedStyles(() =>
   heroBadge: {
     width: 64,
     height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -201,10 +198,8 @@ const styles = themedStyles(() =>
     gap: 14,
   },
   cardIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    borderWidth: 1,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -252,10 +247,8 @@ const styles = themedStyles(() =>
     gap: 12,
   },
   benefitIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: byScheme('rgba(255,255,255,0.85)', 'rgba(255,255,255,0.08)'),
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },

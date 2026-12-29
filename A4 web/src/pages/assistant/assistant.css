@@ -229,7 +229,7 @@
 .asst-input textarea::placeholder { color: var(--muted); }
 .asst-send { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 12px; background: var(--green-deep); color: #fff; }
 .asst-send:disabled { background: var(--border-strong); }
-.asst-stop { background: var(--text); color: var(--surface); }
+.asst-stop { background: var(--green-solid); color: #fff; }
 .asst-hint { display: flex; justify-content: space-between; gap: 10px; max-width: 740px; margin: 6px auto 0; font-size: 11.5px; color: var(--muted); }
 .asst-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 

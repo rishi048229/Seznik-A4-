@@ -3,7 +3,6 @@
  * real page thumbnails with a Plus badge, a full-screen preview with pinch-to-zoom, and the
  * upgrade sheet a Free account sees when it taps "Use" on a premium template.
  */
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Canvas, Group, Rect, type SkTypefaceFontProvider } from '@shopify/react-native-skia';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
@@ -12,9 +11,11 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppIcon } from '@/components/app-icon';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { PLUS_ON_SALE } from '@/constants/plus';
+import { bleed } from '@/constants/layout';
 import { BrandFonts, Colors, currentScheme, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PREMIUM_PERKS } from '@/lib/canvas/plan';
 import { AUDIENCES, TEMPLATE_CATEGORIES, filterTemplates, templatePreviewDoc, type Audience, type CanvasTemplate } from '@/lib/canvas/templates';
@@ -51,7 +52,7 @@ export function TemplateBrowser({ provider, premiumOk, onPreview, onUse }: Brows
   return (
     <View style={styles.wrap} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.search}>
-        <Ionicons name="search" size={18} color={Colors.light.textSecondary} />
+        <AppIcon name="search" size={18} color={Colors.light.textSecondary} />
         <TextInput
           value={query}
           onChangeText={(v) => reset(() => setQuery(v))}
@@ -63,18 +64,18 @@ export function TemplateBrowser({ provider, premiumOk, onPreview, onUse }: Brows
         />
         {query ? (
           <Pressable accessibilityLabel="Clear search" onPress={() => reset(() => setQuery(''))} hitSlop={8}>
-            <Ionicons name="close-circle" size={18} color={Colors.light.muted} />
+            <AppIcon name="close-circle" size={18} color={Colors.light.muted} />
           </Pressable>
         ) : null}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={bleed.row} contentContainerStyle={styles.chips}>
         <Chip label="Everyone" on={audience === ''} onPress={() => reset(() => setAudience(''))} />
         {AUDIENCES.map((a) => (
           <Chip key={a.key} label={a.label} on={audience === a.key} onPress={() => reset(() => setAudience(audience === a.key ? '' : a.key))} />
         ))}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={bleed.row} contentContainerStyle={styles.chips}>
         <Chip label="Premium" icon="star" on={premium} onPress={() => reset(() => setPremium(!premium))} premium />
         {['All', ...TEMPLATE_CATEGORIES].map((c) => (
           <Chip key={c} label={c} on={category === c} onPress={() => reset(() => setCategory(c))} />
@@ -98,7 +99,7 @@ export function TemplateBrowser({ provider, premiumOk, onPreview, onUse }: Brows
 function Chip({ label, on, onPress, icon, premium }: { label: string; on: boolean; onPress: () => void; icon?: 'star'; premium?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, premium && styles.chipPremium, on && (premium ? styles.chipPremiumOn : styles.chipOn)]}>
-      {icon ? <Ionicons name={icon} size={13} color={on ? '#FFFFFF' : goldChip().ink} /> : null}
+      {icon ? <AppIcon name={icon} size={13} color={on ? '#FFFFFF' : goldChip().ink} /> : null}
       <Text style={[styles.chipText, premium && styles.chipPremiumText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
   );
@@ -116,7 +117,7 @@ export function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }:
         </View>
         {tpl.premium ? (
           <View style={styles.plusBadge}>
-            <Ionicons name="star" size={10} color="#3B2500" />
+            <AppIcon name="star" size={10} color="#3B2500" />
             <Text style={styles.plusText}>PLUS</Text>
           </View>
         ) : null}
@@ -134,11 +135,11 @@ export function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }:
       </Text>
       <View style={styles.cardActions}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Preview ${tpl.label}`} onPress={() => onPreview(tpl)} style={styles.ghostBtn}>
-          <Ionicons name="eye" size={15} color={Colors.light.text} />
+          <AppIcon name="eye" size={15} color={Colors.light.text} />
           <Text style={styles.ghostText}>Preview</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Use ${tpl.label}`} onPress={() => onUse(tpl)} style={styles.useBtn}>
-          {locked ? <Ionicons name="lock-closed" size={13} color={Colors.light.onPrimary} /> : null}
+          {locked ? <AppIcon name="lock-closed" size={13} color={Colors.light.onPrimary} /> : null}
           <Text style={styles.useText}>Use</Text>
         </Pressable>
       </View>
@@ -175,7 +176,7 @@ function PreviewBody({ tpl, provider, locked, onClose, onUse }: { tpl: CanvasTem
     <SafeAreaView style={styles.previewRoot} edges={['top', 'bottom']}>
       <View style={styles.previewTop}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={onClose} hitSlop={8} style={styles.closeBtn}>
-          <Ionicons name="close" size={24} color="#FFFFFF" />
+          <AppIcon name="close" size={24} color="#FFFFFF" />
         </Pressable>
         <View style={styles.flex}>
           <Text style={styles.previewTitle} numberOfLines={1}>
@@ -187,7 +188,7 @@ function PreviewBody({ tpl, provider, locked, onClose, onUse }: { tpl: CanvasTem
         </View>
         {tpl.premium ? (
           <View style={styles.plusBadgeInline}>
-            <Ionicons name="star" size={11} color="#3B2500" />
+            <AppIcon name="star" size={11} color="#3B2500" />
             <Text style={styles.plusText}>PLUS</Text>
           </View>
         ) : null}
@@ -307,7 +308,7 @@ export function UpgradeSheet({
           {/* Scrolls at large font sizes; the bottom inset keeps "Not now" above the navigation bar. */}
           <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false} bounces={false}>
             <View style={styles.sheetBadge}>
-              <Ionicons name="star" size={14} color="#3B2500" />
+              <AppIcon name="star" size={14} color="#3B2500" />
               <Text style={styles.sheetBadgeText}>SEZNIK PLUS</Text>
             </View>
             <ThemedText type="subheading">{tpl ? `“${tpl.label}” is a premium ${noun}` : `Premium ${noun}`}</ThemedText>
@@ -317,7 +318,7 @@ export function UpgradeSheet({
             <View style={styles.perks}>
               {PREMIUM_PERKS.map((perk) => (
                 <View key={perk} style={styles.perk}>
-                  <Ionicons name="checkmark-circle" size={18} color={Colors.light.primary} />
+                  <AppIcon name="checkmark-circle" size={18} color={Colors.light.primary} />
                   <ThemedText type="small" style={styles.flex}>
                     {perk}
                   </ThemedText>
@@ -328,7 +329,7 @@ export function UpgradeSheet({
             {signedIn ? (
               <>
                 <ThemedText type="caption" themeColor="textSecondary">
-                  {PLUS_ON_SALE ? 'Your account is on the Free plan. After upgrading, come back here and check again.' : 'Your account is on the Free plan. Plus is coming soon: see what it includes and get a note when it opens.'}
+                  {PLUS_ON_SALE ? 'Your account is on the Free plan. After upgrading, come back here and check again.' : 'Your account is on the Free plan. Plus is coming soon: see what it includes.'}
                 </ThemedText>
                 <PrimaryButton label={checking ? 'Checking…' : 'I have upgraded, check again'} icon="refresh" variant="secondary" disabled={checking} onPress={onCheck} />
               </>
@@ -358,9 +359,9 @@ const styles = themedStyles(() =>
     wrap: { gap: Spacing.two },
     search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.light.surface, borderRadius: Radius.pill, borderWidth: 1, borderColor: Colors.light.border, paddingHorizontal: 14, minHeight: 46 },
     searchInput: { flex: 1, fontFamily: BrandFonts.regular, fontSize: 15, color: Colors.light.text, paddingVertical: 8 },
-    chips: { gap: 6, paddingRight: Spacing.three },
+    chips: { gap: 6, ...bleed.content },
     chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, minHeight: 34, borderRadius: Radius.pill, backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Colors.light.border },
-    chipOn: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    chipOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     chipPremium: { backgroundColor: goldChip().fill, borderColor: goldChip().line },
     chipPremiumOn: { backgroundColor: '#8A5A00', borderColor: '#8A5A00' },
     chipText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
@@ -380,7 +381,7 @@ const styles = themedStyles(() =>
     cardActions: { flexDirection: 'row', gap: 6, marginTop: 2 },
     ghostBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 36, borderRadius: Radius.pill, borderWidth: 1, borderColor: Colors.light.borderStrong },
     ghostText: { fontFamily: BrandFonts.medium, fontSize: 12, color: Colors.light.text },
-    useBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 36, borderRadius: Radius.pill, backgroundColor: Colors.light.primaryInk },
+    useBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 36, borderRadius: Radius.pill, backgroundColor: Colors.light.primarySolid },
     useText: { fontFamily: BrandFonts.semibold, fontSize: 12, color: Colors.light.onPrimary },
     previewRoot: { flex: 1, backgroundColor: '#1C1F1E' },
     previewTop: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },

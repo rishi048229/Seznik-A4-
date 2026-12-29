@@ -136,7 +136,8 @@ export function qrValue(kind: QrKind, v: QrValues): string {
   switch (kind) {
     case 'upi': {
       // Built by hand: React Native's URLSearchParams is incomplete.
-      const params = [`pa=${encodeURIComponent(get('pa'))}`];
+      // The @ stays as it is: some UPI apps do not read %40 (same as upiLink on bills).
+      const params = [`pa=${encodeURIComponent(get('pa')).replace('%40', '@')}`];
       if (get('pn')) params.push(`pn=${encodeURIComponent(get('pn'))}`);
       if (get('am')) params.push(`am=${Number(get('am')).toFixed(2)}`);
       if (get('tn')) params.push(`tn=${encodeURIComponent(get('tn'))}`);
@@ -234,7 +235,16 @@ export function parseQr(value: string): { kind: QrKind; values: QrValues } {
       return { kind: 'wifi', values: { ssid: field('S'), password: field('P'), security: field('T') || 'WPA' } };
     }
     if (/^tel:/i.test(v)) return { kind: 'phone', values: { phone: v.slice(4) } };
-    if (/^mailto:/i.test(v)) return { kind: 'email', values: { to: v.slice(7).split('?')[0] } };
+    if (/^mailto:/i.test(v)) {
+      const params = queryOf(v);
+      return { kind: 'email', values: { to: v.slice(7).split('?')[0], subject: params.subject ?? '', body: params.body ?? '' } };
+    }
+    if (/^SMSTO:/i.test(v)) {
+      const [phone, ...text] = v.slice(6).split(':');
+      return { kind: 'sms', values: { phone, text: text.join(':') } };
+    }
+    if (/^geo:/i.test(v)) return { kind: 'location', values: { place: v.slice(4) } };
+    if (/^https:\/\/maps\.google\.com\/\?q=/i.test(v)) return { kind: 'location', values: { place: queryOf(v).q ?? '' } };
     if (/^BEGIN:VCARD/i.test(v)) {
       const line = (key: string) => new RegExp(`^${key}[^:\\n]*:(.*)$`, 'mi').exec(v)?.[1]?.replace(/\\(.)/g, '$1') ?? '';
       return { kind: 'vcard', values: { name: line('FN'), title: line('TITLE'), org: line('ORG'), phone: line('TEL'), email: line('EMAIL'), address: line('ADR').replace(/^;;/, '').replace(/;+$/, ''), url: line('URL') } };

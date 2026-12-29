@@ -3,7 +3,7 @@
  *
  * Before an official paper prints (government forms, legal papers, certificates, police papers, ID photos,
  * office letters, rent receipts…) we say once, kindly, that thermal paper is not a permanent record and
- * point to Seznik long-life paper. People can switch it off per kind of document, and back on in settings.
+ * point to a photocopy. People can switch it off per kind of document, and back on in settings.
  * Any print also gets the notice once, the very first time.
  *
  * Tools pass a hint: `official: 'legal'` (or `true` for a general "official" document). Canvas designs and
@@ -28,17 +28,17 @@ export const THERMAL_NOTICE = {
   title: 'Thermal paper fades',
   firstTitle: 'Before your first print',
   message:
-    'This prints on thermal paper. Thermal prints can fade with time, heat, light and plastic sleeves, so they are not permanent records. For documents you must keep (government, legal, certificates), print on Seznik long-life paper or make a photocopy.',
+    'This prints on thermal paper. Thermal prints can fade with time, heat, light and plastic sleeves, so they are not permanent records. For documents you must keep (government, legal, certificates), make a photocopy.',
   firstMessage:
-    'Seznik prints on thermal paper: no ink, ever. Thermal prints can fade with time, heat, light and plastic sleeves, so for documents you must keep (government, legal, certificates), print on Seznik long-life paper or make a photocopy.',
+    'Seznik prints on thermal paper: no ink, ever. Thermal prints can fade with time, heat, light and plastic sleeves, so for documents you must keep (government, legal, certificates), make a photocopy.',
   tips: ['Keep prints away from heat, sunlight and plastic sleeves.', 'Photocopy anything you must submit or keep for years.'],
-  buyLabel: 'Buy Seznik long-life paper',
+  buyLabel: 'See Seznik A4 paper',
   printLabel: 'Print anyway',
   firstPrintLabel: 'Got it, print',
   cancelLabel: 'Not now',
   dontShowLabel: "Don't show again for this kind of document",
   /** Store product (src/constants/store.ts, web /store/:id). */
-  productId: 'a4-long-life',
+  productId: 'a4-sheets',
 } as const;
 
 export const OFFICIAL_LABELS: Record<OfficialKind | 'official', string> = {

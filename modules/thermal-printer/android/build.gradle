@@ -22,6 +22,8 @@ repositories {
 dependencies {
   implementation "androidx.activity:activity:1.11.0"
   implementation files("libs/print-sdk.jar")
+  // zlib with a 1 KB window for our own C80 driver (java.util.zip can only use 32 KB). BSD licence.
+  implementation "com.jcraft:jzlib:1.1.3"
 
   // On-device vision (text, document scanner, cut-outs). Bundled text models work offline.
   implementation "com.google.mlkit:text-recognition:16.0.1"

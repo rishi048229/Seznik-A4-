@@ -1,4 +1,4 @@
-import { BookOpen, Contrast, Crop, Grid2x2, Maximize, RotateCw, Scan, Trash2 } from 'lucide-react';
+import { BookOpen, Contrast, Crop, Grid2x2, Maximize, RotateCw, Scan, Trash2 } from '~/components/icons/glyph';
 import { useEffect, useMemo, useState } from 'react';
 
 import { bookletOrder, bookletPdf, cropPdf, deletePages, fitToA4, isA4Size, marginRect, nUpPdf, pageSizeName, rotatePdf, type Margins, type ViewRect } from '@/lib/convert/pdf-pages';

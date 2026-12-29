@@ -1,169 +1,79 @@
-import { useContext, useEffect, useRef } from 'react';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet } from 'react-native';
-import Animated, {
-  FadeIn,
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { IconPressContext } from '@/components/animated-pressable';
-import { LiveIcon, type LiveIconName } from '@/components/live-icon';
+import { LiveIcon, glyphSource, glyphStates, type GlyphName } from '@/components/live-icon';
+import { drawingOf } from '@/components/icons/drawn';
 import { Motion } from '@/constants/motion';
-import { Colors, themedStyles } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
 
-export type AppIconName = ComponentProps<typeof Ionicons>['name'];
+/** A Seznik glyph ("merge", "stencil") or one of the older Ionicons names, which is drawn with its glyph. */
+export type AppIconName = GlyphName | ComponentProps<typeof Ionicons>['name'];
 
-/** Ionicons names that have a hand-drawn animated Seznik glyph. */
-const LIVE: Partial<Record<string, LiveIconName>> = {
-  home: 'home',
-  sparkles: 'tattoo',
-  brush: 'tattoo',
-  time: 'jobs',
-  'file-tray': 'jobs',
-  person: 'me',
-  add: 'plus',
-  'add-circle': 'plus',
-  'document-text': 'document',
-  document: 'document',
-  text: 'text',
-  'color-wand': 'text',
-  image: 'photo',
-  images: 'photo',
-  camera: 'scan',
-  scan: 'scan',
-  map: 'map',
-  pricetag: 'label',
-  pricetags: 'label',
-  receipt: 'invoice',
-  globe: 'web',
-  print: 'printer',
-  bluetooth: 'bluetooth',
-  options: 'sliders',
-  settings: 'sliders',
-  'checkmark-circle': 'check',
-  search: 'search',
-  heart: 'heart',
-  'cloud-upload': 'upload',
-  'battery-half': 'battery',
-  'battery-full': 'battery',
-  grid: 'grid',
-  apps: 'grid',
-  close: 'close',
-  'close-circle': 'close',
-  layers: 'layers',
-  copy: 'layers',
-};
+/** What `live` means for the glyphs that can be busy. Other icons do not move on their own. */
+const BUSY = ['printing', 'searching', 'syncing', 'busy'];
 
-/** Selecting an icon: a small, smooth grow and settle (no bounce). */
-const grow = () => withSequence(withTiming(1.08, Motion.pressIn), withTiming(1, Motion.pressOut));
-
-function withOutline(name: AppIconName): AppIconName {
-  if (name.endsWith('-outline') || name.endsWith('-sharp')) return name;
-  const outline = `${name}-outline` as AppIconName;
-  return outline in Ionicons.glyphMap ? outline : name;
+/** The drawing behind a name, for StoryIcon. */
+export function glyphSourceOf(name: string): { d: string; state?: string } | undefined {
+  const drawing = drawingOf(name);
+  return drawing && { d: glyphSource(drawing.glyph), state: drawing.state };
 }
 
-export function iconPair(name: AppIconName) {
-  const outline = name.endsWith('-outline') ? name : withOutline(name);
-  const filled = name.endsWith('-outline') ? (name.replace(/-outline$/, '') as AppIconName) : name;
-  return { outline, filled };
+/** True when `name` can be drawn; used where a caller may also pass an emoji. */
+export function isAppIconName(name: string): name is AppIconName {
+  return drawingOf(name) !== undefined || name in Ionicons.glyphMap;
 }
 
 type Props = {
   name: AppIconName;
+  /** Selected / current: soft fill, and on/off icons (heart, star, bookmark) switch to "on". */
   selected?: boolean;
+  /** Named state of the glyph, e.g. printer: idle, printing, done, error. Changing it morphs the icon. */
+  state?: string;
   size?: number;
   /** Line colour. On a coloured background pass the foreground colour here. */
   color?: string;
-  /** Accent colour for live icons; defaults to brand green, or to `color` when one is given. */
+  /** Accent colour; defaults to brand green beside neutral lines, else to `color`. */
   accent?: string;
-  entrance?: boolean;
-  /** Keep the live icon's idle animation running. */
+  /** Work is going on: printer prints, Bluetooth searches, sync turns. Ignored by icons without such a state. */
   live?: boolean;
 };
 
-export function AppIcon({ name, selected = false, size = 22, color, accent, entrance = false, live = false }: Props) {
-  const glyph = LIVE[name.replace(/-outline$/, '')];
-  if (glyph) {
-    const line = color ?? (selected ? Colors.light.text : Colors.light.textSecondary);
+export function AppIcon({ name, selected, state, size = 22, color, accent, live = false }: Props) {
+  const drawing = drawingOf(name);
+  const shape = drawing?.glyph ?? name;
+  // A different drawing in the same place fades in; the first one is simply there.
+  const [seen, setSeen] = useState({ shape, changed: false });
+  if (seen.shape !== shape) setSeen({ shape, changed: true });
+
+  const palette = Colors.light;
+  const line = color ?? (selected ? palette.text : palette.textSecondary);
+  if (!drawing) {
     return (
+      <Shown key={shape} fade={seen.changed}>
+        <Ionicons name={name as ComponentProps<typeof Ionicons>['name']} size={size} color={line} />
+      </Shown>
+    );
+  }
+  const neutral = line === palette.text || line === palette.textSecondary || line === palette.muted || line === palette.neutral;
+  const busy = live ? glyphStates(drawing.glyph).find((item) => BUSY.includes(item)) : undefined;
+  return (
+    <Shown key={shape} fade={seen.changed}>
       <LiveIcon
-        name={glyph}
+        name={drawing.glyph}
+        state={state ?? busy ?? drawing.state}
+        selected={selected}
         size={size}
         color={line}
-        accent={accent ?? color ?? Colors.light.primary}
-        selected={selected}
-        live={live}
-        strokeWidth={size >= 26 ? 1.7 : 1.9}
+        accent={accent ?? (neutral ? palette.primary : line)}
+        strokeWidth={size <= 14 ? 2.3 : size <= 16 ? 2.1 : size <= 20 ? 1.9 : 1.8}
       />
-    );
-  }
-  return <IonIcon name={name} selected={selected} size={size} color={color} entrance={entrance} />;
-}
-
-function IonIcon({ name, selected = false, size = 22, color, entrance = false }: Props) {
-  const pair = iconPair(name);
-  const iconPress = useContext(IconPressContext);
-  const idlePress = useSharedValue(0);
-  const press = iconPress ?? idlePress;
-  const active = useSharedValue(selected ? 1 : 0);
-  const pulse = useSharedValue(1);
-  const mounted = useRef(false);
-  const idleColor = color ?? Colors.light.textSecondary;
-  const activeColor = color ?? Colors.light.primaryDark;
-  const sameGlyph = pair.outline === pair.filled;
-
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      if (selected && entrance) {
-        pulse.set(grow());
-      }
-      return;
-    }
-    active.set(withTiming(selected ? 1 : 0, Motion.change));
-    pulse.set(selected ? grow() : withTiming(1, Motion.pressOut));
-  }, [active, entrance, pulse, selected]);
-
-  const motion = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value * (1 + press.value * 0.05) }],
-  }));
-  const outlineStyle = useAnimatedStyle(() => ({ opacity: 1 - Math.max(active.value, press.value) }));
-  const filledStyle = useAnimatedStyle(() => ({ opacity: Math.max(active.value, press.value) }));
-
-  if (sameGlyph) {
-    return (
-      <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={motion}>
-        <Ionicons name={pair.filled} size={size} color={selected ? activeColor : idleColor} />
-      </Animated.View>
-    );
-  }
-
-  return (
-    <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={[styles.box, { width: size, height: size }, motion]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.layer, outlineStyle]} pointerEvents="none">
-        <Ionicons name={pair.outline} size={size} color={idleColor} />
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.layer, filledStyle]} pointerEvents="none">
-        <Ionicons name={pair.filled} size={size} color={activeColor} />
-      </Animated.View>
-    </Animated.View>
+    </Shown>
   );
 }
 
-const styles = themedStyles(() =>
-  StyleSheet.create({
-  box: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  layer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-})
-);
+/** An animated view only where a drawing really takes the place of another one. */
+function Shown({ fade, children }: { fade: boolean; children: ReactNode }) {
+  return fade ? <Animated.View entering={FadeIn.duration(Motion.enterMs)}>{children}</Animated.View> : <View>{children}</View>;
+}

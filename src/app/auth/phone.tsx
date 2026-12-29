@@ -1,8 +1,8 @@
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
-import { CodeBoxes, SceneButton, SceneField, SceneNote } from '@/components/auth-scene/scene-fields';
+import { AgreeNote, CodeBoxes, SceneButton, SceneField, SceneNote } from '@/components/auth-scene/scene-fields';
 import { ErrorText, goNext, nextKind, useAction, useFinish } from '@/components/auth-ui';
 import { syncController } from '@/lib/sync/manager';
 
@@ -15,8 +15,6 @@ export default function PhoneScreen() {
   const [code, setCode] = useState('');
   const [asked, setAsked] = useState(step === 'code');
   const controller = syncController();
-
-  useFocusEffect(useCallback(() => () => void controller.cancelAuth(), [controller]));
 
   return (
     <AuthShell
@@ -61,6 +59,7 @@ export default function PhoneScreen() {
             }
           />
           <SceneNote>Message and data rates may apply.</SceneNote>
+          <AgreeNote />
         </>
       )}
     </AuthShell>

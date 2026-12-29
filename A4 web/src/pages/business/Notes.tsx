@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, X } from '~/components/icons/glyph';
 
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
 import { barcodeSvg, qrSvg } from '@/lib/printables/codes';

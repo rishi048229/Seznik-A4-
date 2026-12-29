@@ -1,4 +1,5 @@
 import {
+  Morph,
   ArrowUpRight,
   Bot,
   MessageSquareText,
@@ -16,31 +17,36 @@ import {
   ShoppingBag,
   Sun,
   type LucideIcon,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { isPaid, PLAN_NAMES } from '@/lib/plan';
+import { PlusTag } from '~/components/PlusTag';
 import { Rise } from '~/components/studio/SectionCard';
+import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { PageHead, Toggle } from '~/components/ui';
 import { useJobs } from '~/lib/jobs';
+import { FEATURES } from '~/lib/features';
 import { setPrinterSettings, usePrinter, usePrinterSettings } from '~/lib/printer';
 import { cloudConfigured } from '~/lib/sync/config';
-import { useStoredMode } from '~/lib/sync/status';
+import { useAccountUser } from '~/lib/sync/status';
 import { setThemeMode, useScheme, type ThemeMode } from '~/lib/theme';
 import { readBusiness } from '~/pages/business/shared';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 function Row({ icon: Icon, title, subtitle, value, to, href }: { icon: LucideIcon; title: string; subtitle?: string; value?: ReactNode; to?: string; href?: string }) {
   const body = (
     <>
-      <span className="me-row-icon">
+      <StoryBox className="me-row-icon">
         <Icon size={21} />
-      </span>
+      </StoryBox>
       <span className="grow">
         <b className="small">{title}</b>
         {subtitle ? <span className="caption">{subtitle}</span> : null}
       </span>
       {value ? <span className="value">{value}</span> : null}
-      {href ? <ArrowUpRight size={18} className="muted" /> : <ChevronRight size={18} className="muted" />}
+      <Morph when={href} on={ArrowUpRight} off={ChevronRight} size={18} className="muted" />
     </>
   );
   if (href) {
@@ -72,7 +78,8 @@ export function Profile() {
   const settings = usePrinterSettings();
   const jobs = useJobs();
   const business = readBusiness();
-  const stored = useStoredMode();
+  const user = useAccountUser();
+  const plus = isPaid(user?.plan);
   useScheme(); // re-render when the theme changes, so the switch shows the right choice
   const mode = readThemeMode();
   const connected = printer.status === 'connected' || printer.status === 'printing';
@@ -88,13 +95,12 @@ export function Profile() {
             <b>
               Seznik <span style={{ color: 'var(--primary-text)' }}>A4</span> Studio
             </b>
-            <span className="caption">Works in this browser. Your documents stay here unless you sign in to sync.</span>
-            <span className="small" style={{ color: 'var(--primary-text)', fontWeight: 700 }}>
-              Here for you.
-            </span>
+            {user ? <span className="small me-who">{user.name ?? user.email ?? user.phone}</span> : null}
+            <span className="caption">{user && plus ? `${PLAN_NAMES[user.plan]} · in step with your other devices` : user ? 'Free plan · your work is kept in this browser' : 'Your work is kept in this browser'}</span>
           </div>
         </div>
       </Rise>
+      <FreePlanNote />
 
       <p className="me-section-label">Printer</p>
       <Row
@@ -123,15 +129,10 @@ export function Profile() {
         to="/bills/business"
       />
 
-      <p className="me-section-label">Storage</p>
-      <Row
-        icon={Cloud}
-        title="Storage & sync"
-        subtitle={!cloudConfigured ? 'This browser only · cloud sync not set up yet' : stored.mode === 'cloud' ? 'Synced with your account' : 'This browser only · sign in to sync'}
-        to="/account"
-      />
-      {cloudConfigured ? <Row icon={MessageSquareText} title="Seznik Assistant" subtitle="Make and print GST bills by chatting, with your own Claude, Gemini or ChatGPT key" to="/assistant" /> : null}
-      {cloudConfigured ? <Row icon={Bot} title="Use with your AI" subtitle="Claude, ChatGPT, Cursor and Gemini on your Seznik account" to="/account/ai" /> : null}
+      <p className="me-section-label">Account</p>
+      <Row icon={Cloud} title={plus ? 'Account & sync' : 'Account & plan'} subtitle={plus ? 'Sync, devices, password, sign out' : 'Seznik Plus, devices, password, sign out'} to="/account" />
+      {FEATURES.assistant && cloudConfigured ? <Row icon={MessageSquareText} title="Seznik Assistant" subtitle="Make and print GST bills by chatting, with your own Claude, Gemini or ChatGPT key" to="/assistant" /> : null}
+      {user ? <Row icon={Bot} title="Connect an AI app" subtitle="Part of Plus: it can make and print documents in your account" value={plus ? undefined : <PlusTag />} to="/account/ai" /> : null}
 
       <p className="me-section-label">Look</p>
       <div className="glass-card" style={{ padding: 16, display: 'grid', gap: 10 }}>
@@ -161,16 +162,16 @@ export function Profile() {
 
       <p className="me-section-label">More</p>
       <Row icon={Clock} title="Jobs" subtitle="Everything you printed here" value={jobs.length ? String(jobs.length) : undefined} to="/jobs" />
-      <Row icon={ShoppingBag} title="Buy paper & rolls" subtitle="Shop from us · delivered, order on WhatsApp" to="/store" />
+      <Row icon={ShoppingBag} title="Buy paper & rolls" subtitle="Seznik Shop · delivered by Amazon" to="/store" />
       <Row icon={LifeBuoy} title="Help & support" subtitle="Questions, printer help, contact" to="/support" />
       <Row icon={Download} title="Get the phone app" subtitle="Scanning, WhatsApp sharing and more" to="/download" />
       <Row icon={Globe} title="Seznik website" to="/" />
 
       <details className="glass-card me-details">
         <summary className="me-row" style={{ boxShadow: 'none', border: 0, background: 'none' }}>
-          <span className="me-row-icon">
+          <StoryBox className="me-row-icon">
             <Info size={21} />
-          </span>
+          </StoryBox>
           <span className="grow">
             <b className="small">Quick help</b>
           </span>

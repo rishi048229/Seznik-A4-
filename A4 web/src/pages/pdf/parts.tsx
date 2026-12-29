@@ -1,6 +1,8 @@
 import {
+  Morph,
   Bluetooth,
   Check,
+  Cloud,
   Download,
   ExternalLink,
   FileText,
@@ -11,13 +13,14 @@ import {
   Sparkles,
   Upload,
   X,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { friendlyError } from '@/lib/convert/sniff';
 import type { ToolKind } from '@/lib/convert/usage';
-import { SendToPhone } from '~/components/SendToPhone';
+import { TOOL_LIMITS } from '@/lib/plan';
+import { SendToPhone, SendToPhoneLocked } from '~/components/SendToPhone';
 import { PageHead, useDirectPrint } from '~/components/ui';
 import { addJob } from '~/lib/jobs';
 import { signInHref } from '~/lib/mcp/account';
@@ -26,12 +29,16 @@ import { PaperBar } from '~/components/PaperSetup';
 import { cancelPrint, ensureConnected, PrinterError, printerSupport } from '~/lib/printer';
 import { printHtml } from '~/lib/print';
 import { syncController } from '~/lib/sync/manager';
-import { useStoredMode } from '~/lib/sync/status';
+import { useFreePlan, useStoredMode } from '~/lib/sync/status';
 import { dismissSessionExpired, useChargeStatus, useToolUsage, type ToolAccess } from '~/lib/tools-usage';
 
 import './pdf.css';
 
 import { LimitPanel, UsageChip } from './usage-ui';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
+import { FileIcon } from '~/components/FileIcon';
+import { saveToCloud } from '~/lib/cloud-files';
+import { useHandedFile } from '~/lib/hand-file';
 
 export { LimitPanel, UsageChip, UsageMeter } from './usage-ui';
 
@@ -81,17 +88,17 @@ export function SignInPanel() {
   const next = signInHref();
   return (
     <div className="card pdf-panel">
-      <span className="big-ico">
+      <StoryBox className="big-ico">
         <LogIn size={28} />
-      </span>
+      </StoryBox>
       <h2>Sign in to use the PDF tools</h2>
       <p>A free Seznik account is all you need. Your files never leave this device: converting and editing happen right here in the browser.</p>
       <ul>
         <li>
-          <Check size={17} /> 10 conversions and 5 edited PDFs a day, free
+          <Check size={17} /> {TOOL_LIMITS.free.convert} conversions and {TOOL_LIMITS.free.pdf_save} edited PDFs a day, free
         </li>
         <li>
-          <Check size={17} /> 500 a day with Seznik Plus
+          <Check size={17} /> {TOOL_LIMITS.plus.convert} a day with Seznik Plus
         </li>
         <li>
           <ShieldCheck size={17} /> Nothing is uploaded. A free account does not sync your files.
@@ -147,6 +154,7 @@ export function DropArea({
 }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  useHandedFile(onFiles);
   return (
     <div
       role="button"
@@ -170,7 +178,7 @@ export function DropArea({
         const files = Array.from(e.dataTransfer.files ?? []);
         if (files.length) onFiles(multiple ? files : files.slice(0, 1));
       }}>
-      <span className="ico">{icon ?? <Upload size={28} />}</span>
+      <StoryBox className="ico">{icon ?? <Upload size={28} />}</StoryBox>
       <div>
         <b>{title}</b>
         {hint && !compact ? <div className="small">{hint}</div> : null}
@@ -203,7 +211,7 @@ export function FileChip({ name, meta, thumb, icon, onRemove, actions, grip, ...
   return (
     <div className="pdf-file" {...drag}>
       <span className="grip">{grip}</span>
-      <span className="thumb">{thumb ? <img src={thumb} alt="" /> : (icon ?? <FileText size={20} />)}</span>
+      {thumb || icon ? <span className="thumb">{thumb ? <img src={thumb} alt="" /> : icon}</span> : <FileIcon name={name} />}
       <div style={{ minWidth: 0 }}>
         <b title={name}>{name}</b>
         {meta ? <span className="meta">{meta}</span> : null}
@@ -409,6 +417,7 @@ export async function connectFirst(say: Say): Promise<boolean> {
 export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', extra, note }: { file: ResultFile; charge: () => Promise<boolean>; onReset?: () => void; title?: string; extra?: ReactNode; note?: ReactNode }) {
   const [toast, say] = useToastLine();
   const { printer, busy, printDirect } = useDirectPrint();
+  const [copies, setCopies] = useState(1);
   const charging = useChargeStatus().charging > 0;
   // The print pages belong to one result: a new result (new bytes) starts without them.
   const [printDoc, setPrintDoc] = useState<{ bytes: Uint8Array; html: string } | null>(null);
@@ -417,6 +426,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
   const [acting, setActing] = useState(false);
   const [sendFor, setSendReady] = useState<Uint8Array | null>(null);
   const mode = useStoredMode();
+  const freePlan = useFreePlan();
 
   useEffect(() => () => void (printDoc && revokePrintHtml(printDoc.html)), [printDoc]);
 
@@ -452,7 +462,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
       if (!(await connectFirst(say))) return;
       const html = await asHtml();
       if (!html || !(await charge())) return;
-      await printDirect(html, file.name, 'document', say);
+      await printDirect(html, file.name, 'document', say, undefined, { copies });
     });
 
   const printDialog = () =>
@@ -461,6 +471,14 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
       if (!html || !(await charge())) return;
       addJob({ title: file.name, kind: 'document', html });
       printHtml(html, file.name);
+    });
+
+  const keep = () =>
+    once(async () => {
+      if (!(await charge())) return;
+      const name = file.name.endsWith('.pdf') ? file.name : `${file.name}.pdf`;
+      await saveToCloud(new File([file.bytes as BlobPart], name, { type: 'application/pdf' }));
+      say('Saved to Cloud files', 'ok');
     });
 
   /** Send to phone needs Plus (cloud): checked before anything is counted. */
@@ -512,10 +530,10 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
       </div>
       <div className="pdf-actions">
         <button type="button" className="btn btn-primary" disabled={blocked} aria-busy={acting || charging} onClick={() => void download()}>
-          {acting || charging ? <LoaderCircle size={18} className="pdf-spin" /> : <Download size={18} />} {acting || charging ? 'Preparing…' : 'Download PDF'}
+          <Morph when={acting || charging} on={LoaderCircle} off={Download} size={18} /> {acting || charging ? 'Preparing…' : 'Download PDF'}
         </button>
         <button type="button" className="btn btn-ghost" disabled={busy || blocked} onClick={() => void printSeznik()} title="Straight to your Seznik printer (Chrome or Edge)">
-          {printer.status === 'connected' || busy ? <Printer size={18} /> : <Bluetooth size={18} />} {label}
+          <Morph when={printer.status === 'connected' || busy} on={Printer} off={Bluetooth} size={18} /> {label}
         </button>
         {printer.status === 'printing' ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => cancelPrint()}>
@@ -525,7 +543,9 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
         <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void printDialog()} title="Any printer, through the browser's print dialog">
           <Printer size={18} /> Print…
         </button>
-        {mode.mode === 'cloud' ? (
+        {freePlan ? (
+          <SendToPhoneLocked newTab />
+        ) : mode.mode === 'cloud' ? (
           sendReady && printHtmlDoc ? (
             <SendToPhone html={printHtmlDoc} name={file.name} />
           ) : (
@@ -534,12 +554,17 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
             </button>
           )
         ) : null}
+        {mode.mode === 'cloud' && !freePlan ? (
+          <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void keep()} title="Keep it in your account, on every device">
+            <Cloud size={18} /> Save to Cloud
+          </button>
+        ) : null}
         <span className="spacer" />
         <button type="button" className="btn btn-ghost btn-sm" onClick={openTab}>
           <ExternalLink size={16} /> Open
         </button>
         {extra}
-        <PaperBar />
+        <PaperBar copies={copies} onCopies={setCopies} />
       </div>
       {preparing ? <Progress label="Preparing pages for printing…" done={preparing.done} total={preparing.total} /> : null}
       {note ? <div style={{ padding: '0 16px 12px' }}>{note}</div> : null}

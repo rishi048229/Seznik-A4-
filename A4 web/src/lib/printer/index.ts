@@ -69,6 +69,7 @@ export {
   getPaperSetup,
   getPrinter,
   getPrinterSettings,
+  onPrinterChange,
   printHtmlToPrinter,
   printImageToPrinter,
   printSelfTest,
@@ -110,7 +111,7 @@ export async function printTestPage(options: PrintOptions = {}): Promise<void> {
  */
 export async function printCalibrationPage(checked: boolean): Promise<void> {
   const saved = getPaperSetup();
-  const paperSetup = { ...saved, rollLength: 'a4' as const, calibration: checked ? saved.calibration : { roll: NO_CALIBRATION, sheet: NO_CALIBRATION } };
+  const paperSetup = { ...saved, rollLength: 'a4' as const, calibration: checked ? saved.calibration : { roll: NO_CALIBRATION, sheet: NO_CALIBRATION, mark: NO_CALIBRATION } };
   // Never shrunk: the lines must be exactly as far apart as the calibration makes them.
-  return printHtmlToPrinter(calibrationHtml(saved.kind, checked), { paperSetup, keepScale: true, copies: 1, dither: false });
+  return printHtmlToPrinter(calibrationHtml(saved.kind, checked, saved.size), { paperSetup, keepScale: true, copies: 1, dither: false });
 }

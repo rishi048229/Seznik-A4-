@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
 import { QUICK_ACTIONS } from '~/studio/data';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** The + menu's tiles: everything the printer can start from, most used first (same list as the app). */
 export function CreateGrid({ onPick, animate = true }: { onPick?: () => void; animate?: boolean }) {
@@ -20,9 +21,9 @@ export function CreateGrid({ onPick, animate = true }: { onPick?: () => void; an
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ delay: 0.03 + index * 0.014, duration: 0.28, ease: EASE }}>
           <Link to={action.to} className="create-tile" onClick={onPick} title={action.hint}>
-            <span className="create-tile-ico">
+            <StoryBox className="create-tile-ico">
               <Icon size={24} />
-            </span>
+            </StoryBox>
             <b>{action.label}</b>
             <small>{action.hint}</small>
           </Link>

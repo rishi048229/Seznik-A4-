@@ -3,6 +3,7 @@
  * The tools run on the device; the server only counts. This file has the shared types, words and the
  * small "no connection" allowance; each app brings its own HTTP client and storage.
  */
+import { isPaid, TOOL_LIMITS, type Plan } from '@/lib/plan';
 
 export type ToolKind = 'convert' | 'pdf_save';
 
@@ -21,9 +22,9 @@ export type ToolUsage = {
   device?: boolean;
 };
 
-/** Same numbers as the Free plan (db/007_tools_usage.sql). Used for the offline allowance and before the first answer. */
-export const FREE_LIMITS: Record<ToolKind, number> = { convert: 10, pdf_save: 5 };
-export const PLUS_LIMITS: Record<ToolKind, number> = { convert: 500, pdf_save: 500 };
+/** From lib/plan.ts. Used for the offline allowance and before the first answer. */
+export const FREE_LIMITS: Record<ToolKind, number> = TOOL_LIMITS.free;
+export const PLUS_LIMITS: Record<ToolKind, number> = TOOL_LIMITS.plus;
 
 export type ConsumeResult =
   | { ok: true; usage: ToolUsage }
@@ -44,7 +45,7 @@ export function noun(kind: ToolKind, n: number) {
 export function usageLine(usage: ToolUsage, kind: ToolKind) {
   const c = usage[kind];
   const left = `${c.remaining} of ${c.limit} ${noun(kind, c.limit)} left today`;
-  const plus = usage.plan === 'free' && usage.plus[kind] > c.limit ? ` · Plus gives ${usage.plus[kind]}` : '';
+  const plus = !isPaid(usage.plan) && usage.plus[kind] > c.limit ? ` · Plus gives ${usage.plus[kind]}` : '';
   return `${left}${plus}${usage.offline ? ' (offline)' : usage.device ? ' on this device' : ''}`;
 }
 
@@ -68,12 +69,23 @@ export function resetsAtIndia(day: string) {
 /** What the device remembers while the server cannot be reached. */
 export type OfflineCount = { day: string; convert: number; pdf_save: number };
 
-/** Usage as counted on the device (Free numbers), for when the server cannot be reached. */
-export function offlineUsage(count: OfflineCount | null, now = Date.now()): ToolUsage {
+/** Usage as counted on the device (Free numbers unless the account's saved plan is given), for when the server cannot be reached. */
+export function offlineUsage(count: OfflineCount | null, now = Date.now(), plan: Plan = 'free'): ToolUsage {
+  const limits = TOOL_LIMITS[plan];
   const day = todayIndia(now);
   const c = count && count.day === day ? count : { day, convert: 0, pdf_save: 0 };
-  const one = (kind: ToolKind): Counter => ({ used: c[kind], limit: FREE_LIMITS[kind], remaining: Math.max(0, FREE_LIMITS[kind] - c[kind]) });
-  return { day, resetsAt: resetsAtIndia(day), plan: 'free', convert: one('convert'), pdf_save: one('pdf_save'), plus: PLUS_LIMITS, offline: true };
+  const one = (kind: ToolKind): Counter => ({ used: c[kind], limit: limits[kind], remaining: Math.max(0, limits[kind] - c[kind]) });
+  return { day, resetsAt: resetsAtIndia(day), plan, convert: one('convert'), pdf_save: one('pdf_save'), plus: PLUS_LIMITS, offline: true };
+}
+
+/**
+ * A signed-in person's numbers to start from without the server: the last ones it gave today, or the limits of the
+ * plan in the saved sign-in (Plus stays Plus without a connection). `last` from before an upgrade gets the new limits.
+ */
+export function accountUsage(last: ToolUsage | null, plan: Plan, now = Date.now()): ToolUsage {
+  const today = last && last.day === todayIndia(now) ? last : null;
+  if (today && (isPaid(today.plan) || !isPaid(plan))) return today;
+  return offlineUsage(today ? { day: today.day, convert: today.convert.used, pdf_save: today.pdf_save.used } : null, now, plan);
 }
 
 /** Counts `n` offline if it fits; returns the new count or null when the allowance is used up. */
@@ -152,9 +164,9 @@ export const ACCOUNT_COUNT_KEY = 'a4.tools.account.v1';
 /**
  * A signed-in person's numbers while the server cannot be reached: the last ones it gave plus the uses made
  * since, instead of a second, separate count. The uses are kept and sent when the server answers again. Notes of
- * another account or another day are ignored. (The website keeps the same in its lib/tools-usage.ts.)
+ * another account or another day are ignored. `plan` is the plan in the saved sign-in. (The website keeps the same in its lib/tools-usage.ts.)
  */
-export function accountCounter(storage: CounterStorage, account: () => string, key = ACCOUNT_COUNT_KEY) {
+export function accountCounter(storage: CounterStorage, account: () => string, plan: () => Plan, key = ACCOUNT_COUNT_KEY) {
   let turn: Promise<unknown> = Promise.resolve();
   let seq = 0;
   let sending = false;
@@ -185,7 +197,7 @@ export function accountCounter(storage: CounterStorage, account: () => string, k
     }
   }
   function numbers(notes: AccountNotes): ToolUsage {
-    const base = notes.usage ?? offlineUsage(null);
+    const base = accountUsage(notes.usage, plan());
     const one = (kind: ToolKind): Counter => {
       const used = base[kind].used + notes.pending.filter((p) => p.kind === kind).reduce((n, p) => n + p.count, 0);
       return { used, limit: base[kind].limit, remaining: Math.max(0, base[kind].limit - used) };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { X } from '~/components/icons/glyph';
 
 import { nameStickersHtml, type StickerCount, type StickerFrame } from '@/lib/printables/kids';
 import { ChoiceGrid, EditorPage, Group, PhotoInput, Segmented, TextField, useStoredState, useToast } from '~/components/ui';

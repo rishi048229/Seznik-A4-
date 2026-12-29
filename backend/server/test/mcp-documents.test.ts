@@ -192,12 +192,12 @@ describe('MCP document tools', () => {
     expect((await client.callTool({ name: 'create_from_template', arguments: { templateId: 'nope', fields: {} } })).isError).toBe(true);
     await client.close();
 
-    // A lapsed plan: the read tools still answer (read-only), writing is refused with the plan message.
+    // A lapsed plan: the AI connection stops, reading included, with the plan message.
     await h.setPlan('doc-tpl@example.com', 'free');
     const c2 = await mcpClient(k.key);
     const lapsed: any = await c2.callTool({ name: 'list_templates', arguments: { id: 'gov-office-notice' } });
-    expect(lapsed.isError).toBeFalsy();
-    expect(lapsed.structuredContent.templates[0]).toMatchObject({ premium: true, available: false });
+    expect(lapsed.isError).toBe(true);
+    expect(textOf(lapsed)).toMatch(/Plus/);
     const refused: any = await c2.callTool({ name: 'create_from_template', arguments: { templateId: 'gov-office-notice', fields: {} } });
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toMatch(/Plus/);
@@ -210,7 +210,7 @@ describe('MCP document tools', () => {
     const user = { ...(await h.ctx.db.tx((q) => h.ctx.loadUser(q, s.user.id), { userId: s.user.id }))!, plan: 'free' };
     await expect(
       runCreateFromTemplate(h.ctx, { user, deviceId: 'mcp_x', connection: { id: '00000000-0000-4000-8000-000000000000', kind: 'key', name: 'Claude', clientId: null } }, { templateId: 'gov-office-notice', fields: {} }),
-    ).rejects.toMatchObject({ code: 'premium_template', message: expect.stringContaining('Seznik Plus') });
+    ).rejects.toMatchObject({ status: 402, code: 'plan_required', message: expect.stringContaining('Seznik Plus') });
     // A free template works for the same user.
     const { TEMPLATES } = await import('../shared/canvas/templates');
     const free = TEMPLATES.find((t) => !t.premium)!;

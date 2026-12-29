@@ -10,3 +10,4 @@
 .legal-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 14px; }
 /* Touch screens: a full-size tap target. */
 @media (pointer: coarse) { .legal-links { row-gap: 0; } .legal-links a { padding-block: 10px; } }
+.legal-missing { background: #ffe58a; color: #3b2f00; padding: 1px 6px; border-radius: 4px; font-weight: 700; }

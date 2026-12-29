@@ -3,20 +3,18 @@ import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppIcon } from '@/components/app-icon';
-import { GlassCard } from '@/components/glass-card';
-import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { attempt } from '@/lib/attempt';
 import { confirm } from '@/lib/dialog';
 import { noun, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
 import { consumeTool, fetchToolUsage, toolsAccess } from '@/lib/convert/usage-client';
+import { isPaid } from '@/lib/plan';
 import { useSync } from '@/lib/sync/manager';
 
 /**
  * Today's PDF & Convert numbers on a phone screen, and `charge()`: counts one use the first time a result is
- * printed or shared (looking at it is free). No account → counted on this phone (Free numbers) with a soft
- * sign-in hint; limit reached → a dialog with the Plus numbers.
+ * printed or shared (looking at it is free). Without a connection the uses are counted on this phone; limit reached → a dialog with the Plus numbers.
  */
 export function useToolsUsage() {
   const sync = useSync();
@@ -48,24 +46,15 @@ export function useToolsUsage() {
     if (r.reason === 'limit') {
       setUsage(r.usage);
       const c = r.usage[kind];
-      const plus = r.usage.plan === 'free' ? ` Seznik Plus gives ${r.usage.plus[kind]} ${noun(kind, 2)} a day.` : '';
-      if (r.usage.device) {
-        const signIn = await confirm({
-          title: `That’s today’s ${noun(kind, 2)}`,
-          message: `${r.message} (${c.used} of ${c.limit} used). ${resetText(r.usage)}. Your file is still here.`,
-          confirmLabel: 'Sign in',
-          cancelLabel: 'Later',
-        });
-        if (signIn) router.push('/auth' as Href);
-        return false;
-      }
+      const free = !isPaid(r.usage.plan);
+      const plus = free ? ` Seznik Plus gives ${r.usage.plus[kind]} ${noun(kind, 2)} a day.` : '';
       const upgrade = await confirm({
         title: `That’s today’s ${noun(kind, 2)}`,
         message: `${r.message} (${c.used} of ${c.limit} used). ${resetText(r.usage)}.${plus} Your file is still here.`,
-        confirmLabel: r.usage.plan === 'free' ? 'See Plus' : 'OK',
+        confirmLabel: free ? 'See Plus' : 'OK',
         cancelLabel: 'Later',
       });
-      if (upgrade && r.usage.plan === 'free') router.push('/plus' as Href);
+      if (upgrade && free) router.push('/plus' as Href);
       return false;
     }
     await confirm({ title: 'Could not continue', message: r.message, confirmLabel: 'OK', cancelLabel: 'Close' });
@@ -124,29 +113,12 @@ export function UsageStrip({ usage, kind }: { usage: ToolUsage | null; kind: Too
       <View style={styles.bar}>
         <View style={[styles.fill, { width: `${Math.max(0, Math.min(1, fraction)) * 100}%` }, fraction < 0.2 && styles.fillLow]} />
       </View>
-      {usage.plan === 'free' ? (
+      {!isPaid(usage.plan) ? (
         <ThemedText type="caption" themeColor="textSecondary">
           Plus gives {usage.plus[kind]} a day · {resetText(usage)}
         </ThemedText>
       ) : null}
     </View>
-  );
-}
-
-/** A soft hint for people without an account: the tools work, the count is kept on this phone. */
-export function SignInCard({ configured }: { configured: boolean }) {
-  if (!configured) return null;
-  return (
-    <GlassCard style={styles.hint}>
-      <AppIcon name="person-circle" size={28} color={Colors.light.primary} />
-      <View style={styles.hintText}>
-        <ThemedText type="smallBold">Works without an account</ThemedText>
-        <ThemedText type="caption" themeColor="textSecondary">
-          Files are converted on this phone and never uploaded. Sign in (free) to keep your count on every device.
-        </ThemedText>
-      </View>
-      <PrimaryButton label="Sign in" variant="secondary" onPress={() => router.push('/auth' as Href)} style={styles.hintButton} />
-    </GlassCard>
   );
 }
 
@@ -158,8 +130,5 @@ const styles = themedStyles(() =>
     bar: { height: 8, borderRadius: 4, backgroundColor: Colors.light.backgroundSelected, overflow: 'hidden' },
     fill: { height: 8, borderRadius: 4, backgroundColor: Colors.light.primary },
     fillLow: { backgroundColor: Colors.light.danger },
-    hint: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, padding: Spacing.three },
-    hintText: { flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 2 },
-    hintButton: { minHeight: 40, paddingHorizontal: Spacing.three },
   }),
 );

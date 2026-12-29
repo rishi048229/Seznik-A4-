@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, ClipboardCopy, Download, FileText, FileUp, ImagePlus, Languages, RefreshCw, ScanText, Search, Table2, Trash2, Type } from 'lucide-react';
+import { AlertTriangle, Camera, ClipboardCopy, Download, FileText, FileUp, ImagePlus, Languages, RefreshCw, ScanText, Search, Table2, Trash2, Type } from '~/components/icons/glyph';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 
 import {

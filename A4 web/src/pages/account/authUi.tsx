@@ -1,4 +1,4 @@
-import { CloudOff, ShieldCheck } from 'lucide-react';
+import { CloudOff, ShieldCheck } from '~/components/icons/glyph';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { type NavigateFunction } from 'react-router';
 import { useReducedMotion } from 'motion/react';
@@ -8,14 +8,14 @@ import { ApiError, AuthError, authErrorFrom, NetworkError, OfflineModeError } fr
 import { AuthScene, SCENE_TIMING, type SceneDone } from '~/components/auth-scene/AuthScene';
 import { GhostButton, SceneError } from '~/components/auth-scene/fields';
 import { cloudConfigured } from '~/lib/sync/config';
-import { startSync, syncController } from '~/lib/sync/manager';
+import { startSync, syncController, takeSwitched } from '~/lib/sync/manager';
 import './account.css';
 
 /** Plain words for whatever went wrong while signing in. */
 export function authMessage(error: unknown): string {
   if (error instanceof AuthError) return error.message;
   if (error instanceof ApiError) return authErrorFrom(error.status, error.code, error.message, error.retryAfterSec).message;
-  if (error instanceof OfflineModeError) return 'Cloud sync is off. Sign in to turn it on.';
+  if (error instanceof OfflineModeError) return 'Sign in first.';
   if (error instanceof NetworkError) return 'No internet connection. Try again when you are online.';
   return 'Something went wrong. Please try again.';
 }
@@ -71,27 +71,30 @@ export function rememberNext(value: string | null | undefined) {
   try {
     sessionStorage.setItem(NEXT_KEY, next);
   } catch {
-    // Without storage the person lands on the account page, as before.
+    // Without storage the person lands on the Studio home.
   }
 }
 
-/** The remembered page (once), or the account page. */
+/** The remembered page (once), or the Studio home. */
 export function takeNext(): string {
   try {
     const next = safeNext(sessionStorage.getItem(NEXT_KEY));
     sessionStorage.removeItem(NEXT_KEY);
-    return next ?? '/account';
+    return next ?? '/studio';
   } catch {
-    return '/account';
+    return '/studio';
   }
 }
 
 /** After a step succeeds: more input needed, or signed in. */
 export function goNext(navigate: NavigateFunction, next: AuthNext) {
-  if (next.next === 'confirm') navigate('/auth/verify');
-  else if (next.next === 'code') navigate('/auth/phone?step=code');
-  else if (next.localCount > 0) navigate('/auth/upload', { replace: true });
-  else navigate(takeNext(), { replace: true });
+  if (next.next === 'confirm') return navigate('/auth/verify');
+  if (next.next === 'code') return navigate('/auth/phone?step=code');
+  const to = next.localCount > 0 ? '/auth/upload' : takeNext();
+  // A different account than last time: this browser now shows its own work (lib/sync/owner.ts). A fresh page load
+  // makes sure nothing of the previous person is left in memory.
+  if (takeSwitched()) window.location.replace(to);
+  else navigate(to, { replace: true });
 }
 
 /** How long to let the scene's finish play before moving on. */
@@ -143,7 +146,7 @@ export function AuthCard({ title, caption, back = '/auth', screenKey, busy, erro
   useEffect(() => {
     void startSync();
     return () => {
-      // Leaving the sign-in area without finishing puts the site back to "this browser only".
+      // Leaving the sign-in area without finishing: no more requests until the next try.
       setTimeout(() => {
         if (!window.location.pathname.startsWith('/auth')) void syncController().cancelAuth();
       }, 0);
@@ -151,12 +154,17 @@ export function AuthCard({ title, caption, back = '/auth', screenKey, busy, erro
   }, []);
   return (
     <div className="auth-scene-page fade-in">
-      <AuthScene screenKey={screenKey ?? title} title={cloudConfigured ? title : 'Cloud sync'} sub={cloudConfigured ? caption : undefined} back={back} busy={busy} error={error} done={done} doneTitle={doneTitle} doneSub={doneSub}>
+      <AuthScene screenKey={screenKey ?? title} title={cloudConfigured ? title : 'Sign in'} sub={cloudConfigured ? caption : undefined} back={back} busy={busy} error={error} done={done} doneTitle={doneTitle} doneSub={doneSub}>
         {cloudConfigured ? children : <NotSetUp />}
       </AuthScene>
       {cloudConfigured ? (
         <p className="as-trust">
-          <ShieldCheck size={14} /> Your files are sent over an encrypted connection and only you can open them.
+          <ShieldCheck size={14} />
+          <span>
+          You sign in over an encrypted connection. On the free plan your work stays on the device you made it on.
+          <br />
+          By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms and conditions</a>, <a href="/user-policy" target="_blank" rel="noreferrer">User policy</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy policy</a>.
+          </span>
         </p>
       ) : null}
     </div>
@@ -168,9 +176,9 @@ export function NotSetUp() {
   return (
     <div className="auth-empty">
       <CloudOff size={30} />
-      <b>Cloud sync is not set up yet</b>
-      <p className="small muted">Everything you make stays in this browser, as before. Nothing is sent anywhere.</p>
-      <GhostButton to="/studio">Back to Studio</GhostButton>
+      <b>Sign-in is not available on this site right now</b>
+      <p className="small muted">Please try again later. Work saved in this browser is safe.</p>
+      <GhostButton to={import.meta.env.DEV ? '/studio' : '/'}>{import.meta.env.DEV ? 'Open the Studio (development)' : 'Seznik website'}</GhostButton>
     </div>
   );
 }

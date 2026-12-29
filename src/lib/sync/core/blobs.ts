@@ -1,7 +1,7 @@
 import { bytesToHex, utf8Bytes } from './base64';
 import type { BlobPort, CryptoPort } from './ports';
 import type { ApiClient } from './api';
-import { BLOB_KEY_PATTERN, MAX_BLOB_BYTES } from './types';
+import { BLOB_KEY_PATTERN, CLOUD_FILE_PREFIX, MAX_BLOB_BYTES } from './types';
 
 /**
  * Photos inside designs and documents. A local image reference (file://, content://, data:image/)
@@ -54,6 +54,7 @@ export class BlobSync {
   async toRemote(data: unknown): Promise<{ data: unknown; blobs: string[] }> {
     const used = new Set<string>();
     const mapped = await mapStrings(data, async (text) => {
+      if (text.startsWith(CLOUD_FILE_PREFIX) && BLOB_KEY_PATTERN.test(text.slice(CLOUD_FILE_PREFIX.length))) used.add(text.slice(CLOUD_FILE_PREFIX.length));
       if (!isLocalImageRef(text)) return text;
       const name = await this.cacheName(text);
       let key = this.keys.get(name);

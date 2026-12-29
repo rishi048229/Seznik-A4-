@@ -18,7 +18,7 @@ import {
   Unplug,
   Users,
   X,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link } from 'react-router';

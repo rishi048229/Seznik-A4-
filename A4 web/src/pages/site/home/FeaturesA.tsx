@@ -2,7 +2,7 @@
  * Feature sections, part 1: Canvas designer, PDF editor, Converters and Extract text (OCR).
  * The converter list and count come from CONVERT_TOOLS at runtime, so new converters show up by themselves.
  */
-import { Check, Copy, Download, FileInput, Images, Layers, Monitor, PenLine, Printer, ScanText, Smartphone, Sparkles, type LucideIcon } from 'lucide-react';
+import { Morph, Check, Copy, Download, FileInput, Images, Layers, Monitor, PenLine, Printer, ScanText, Smartphone, Sparkles, type LucideIcon } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -52,7 +52,7 @@ export function CanvasFeature() {
               'Notices, certificates, letterheads, worksheets and posters',
               'Drag, resize, snap and undo, true to size on A4',
               `${PREMIUM_COUNT} premium templates with Plus`,
-              'Saved designs open on the phone and the website',
+              'With Plus, saved designs open on the phone and the website',
             ]}
           />
           <MoreLink to="/canvas">Open Canvas</MoreLink>
@@ -82,7 +82,7 @@ export function PdfFeature() {
                 Fix the PDF. <em>Sign it. Print it.</em>
               </>
             }
-            lead="Open any PDF, add a line of text, highlight, sign with your finger or mouse, and reorder or rotate pages. Changes sync to your phone, ready to print."
+            lead="Open any PDF, add a line of text, highlight, sign with your finger or mouse, and reorder or rotate pages. Print it from the browser, or with Plus send it to your phone."
           />
           <Checks items={['Add text, highlight, draw and white-out', 'Sign with a finger or a mouse', 'Reorder, rotate, delete and add pages', 'Fill PDF forms']} />
           <MoreLink to="/pdf/edit">Edit a PDF</MoreLink>
@@ -337,7 +337,7 @@ function OcrScene() {
                 <Download size={12} /> .txt
               </span>
               <span className={`oc-btn oc-print ${print ? 'is-down' : ''}`}>
-                {t > 0.82 ? <Check size={13} /> : <Printer size={13} />} {t > 0.82 ? 'Clean copy printed' : 'Print a clean copy'}
+                <Morph when={t > 0.82} on={Check} off={Printer} size={13} /> {t > 0.82 ? 'Clean copy printed' : 'Print a clean copy'}
               </span>
             </div>
           </div>

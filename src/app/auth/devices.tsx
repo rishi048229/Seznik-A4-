@@ -6,59 +6,53 @@ import { ErrorText, authMessage, useAction } from '@/components/auth-ui';
 import { GlassCard } from '@/components/glass-card';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
+import { StoryIcon } from '@/components/story-icon';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing, themedStyles } from '@/constants/theme';
-import { confirm } from '@/lib/dialog';
-import type { DeviceInfo } from '@/lib/sync/core/types';
+import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
+import { confirm, toast } from '@/lib/dialog';
+import { activityText, agentName, canPrintNow, deviceName, lastSeen } from '@/lib/far-print';
+import type { AccountActivity, DeviceInfo } from '@/lib/sync/core/types';
 import { syncController } from '@/lib/sync/manager';
 
-const PLATFORM: Record<string, string> = { android: 'Android phone', ios: 'iPhone', web: 'Web browser' };
+const when = (at: number) => new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-function seen(at?: number) {
-  if (!at) return 'Never';
-  const minutes = Math.max(0, Math.round((Date.now() - at) / 60_000));
-  if (minutes < 2) return 'Just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
-  return `${Math.round(minutes / 60 / 24)} d ago`;
-}
-
-/** Every device signed in to this account, with a way to sign one out. */
+/** Every phone and browser signed in to this account, live, with its printer; signing them out; and recent activity. */
 export default function DevicesScreen() {
   const controller = syncController();
   const { busy, error, run } = useAction();
-  const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
+  const [seen, setSeen] = useState<{ devices: DeviceInfo[]; at: number } | null>(null);
+  const [activity, setActivity] = useState<AccountActivity[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const mine = controller.deviceId();
 
-  function load() {
-    controller.devices().then(
-      (list) => {
-        setDevices(list);
+  const load = useCallback(() => {
+    syncController().devices().then(
+      (devices) => {
+        setSeen({ devices, at: Date.now() });
         setLoadError(null);
       },
       (cause) => setLoadError(authMessage(cause)),
     );
-  }
+    // Extra: a server without it only leaves the list out.
+    syncController().accountActivity().then(setActivity, () => undefined);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      syncController()
-        .devices()
-        .then(
-          (list) => {
-            setDevices(list);
-            setLoadError(null);
-          },
-          (cause) => setLoadError(authMessage(cause)),
-        );
-    }, []),
+      load();
+      const off = syncController().onDevices(load);
+      const timer = setInterval(load, 60_000);
+      return () => {
+        off();
+        clearInterval(timer);
+      };
+    }, [load]),
   );
 
   async function revoke(device: DeviceInfo) {
     const ok = await confirm({
       title: 'Sign out this device?',
-      message: `${device.name || PLATFORM[device.platform] || 'This device'} will be signed out. It can sign in again any time. This can take up to 15 minutes to reach a device that is online.`,
+      message: `${deviceName(device)} will be signed out. It can take up to 15 minutes to stop completely. To stop it at once, use “Sign out all others”.`,
       confirmLabel: 'Sign it out',
       cancelLabel: 'Keep it',
       tone: 'danger',
@@ -70,8 +64,19 @@ export default function DevicesScreen() {
     });
   }
 
+  async function revokeOthers() {
+    const ok = await confirm({ title: 'Sign out all other devices?', message: 'Every other phone and browser is signed out at once. You stay signed in here.', confirmLabel: 'Sign out all others', cancelLabel: 'Cancel', tone: 'danger' });
+    if (!ok) return;
+    await run(async () => {
+      await controller.signOutOthers();
+      toast({ message: 'All other devices are signed out', tone: 'success' });
+      load();
+    });
+  }
+
+  const devices = seen ? [...seen.devices].sort((a, b) => Number(b.deviceId === mine) - Number(a.deviceId === mine) || Number(b.online ?? 0) - Number(a.online ?? 0) || (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0)) : null;
   return (
-    <Screen title="My devices" subtitle="Where you are signed in." tabBar={false}>
+    <Screen title="My devices" subtitle={devices ? `Signed in on ${devices.length} ${devices.length === 1 ? 'device' : 'devices'}.` : 'Where you are signed in.'} tabBar={false}>
       <ErrorText message={error ?? loadError} />
       {loadError ? <PrimaryButton label="Try again" icon="refresh" variant="secondary" onPress={load} /> : null}
       {devices === null && !loadError ? (
@@ -79,26 +84,47 @@ export default function DevicesScreen() {
           Loading…
         </ThemedText>
       ) : null}
-      {devices?.map((device) => (
-        <GlassCard key={device.deviceId} radius={20} style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.text}>
-              <ThemedText type="smallBold">
-                {device.name || PLATFORM[device.platform] || 'Device'}
-                {device.deviceId === mine ? ' · this device' : ''}
-              </ThemedText>
+      {devices?.map((device) => {
+        const here = device.deviceId === mine;
+        const on = here || device.online === true;
+        return (
+          <GlassCard key={device.deviceId} radius={20} style={styles.card}>
+            <View style={styles.row}>
+              <StoryIcon name={canPrintNow(device) ? 'print' : device.platform === 'web' ? 'globe' : 'phone-portrait'} size={38} />
+              <View style={styles.text}>
+                <ThemedText type="smallBold">
+                  {deviceName(device)}
+                  {here ? ' · this device' : ''}
+                </ThemedText>
+                <View style={styles.status}>
+                  <View style={[styles.dot, on && styles.dotOn]} />
+                  <ThemedText type="caption" themeColor="textSecondary" style={styles.text}>
+                    {on ? 'Online now' : `Last active ${lastSeen(device.lastSeenAt, seen!.at)}`}
+                    {canPrintNow(device) ? ` · ${device.printer!.name} connected` : ''}
+                  </ThemedText>
+                </View>
+              </View>
+              {here ? null : <PrimaryButton label="Sign out" variant="ghost" compact disabled={busy} onPress={() => void revoke(device)} />}
+            </View>
+          </GlassCard>
+        );
+      })}
+      {devices && devices.length > 1 ? <PrimaryButton label="Sign out all others" icon="log-out" variant="secondary" disabled={busy} onPress={() => void revokeOthers()} /> : null}
+      {activity.length ? (
+        <GlassCard radius={20} style={styles.card}>
+          <ThemedText type="smallBold">Recent activity</ThemedText>
+          {activity.slice(0, 10).map((item, i) => (
+            <View key={i} style={styles.event}>
+              <ThemedText type="small">{activityText(item.action)}</ThemedText>
               <ThemedText type="caption" themeColor="textSecondary">
-                {PLATFORM[device.platform] ?? device.platform} · last active {seen(device.lastSeenAt)}
+                {[agentName(item.userAgent), when(item.at)].filter(Boolean).join(' · ')}
               </ThemedText>
             </View>
-            {device.deviceId === mine ? null : <PrimaryButton label="Sign out" variant="ghost" disabled={busy} onPress={() => void revoke(device)} />}
-          </View>
+          ))}
+          <ThemedText type="caption" themeColor="textSecondary">
+            Something you do not know? Sign out all others, then change your password.
+          </ThemedText>
         </GlassCard>
-      ))}
-      {devices?.length === 0 ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          No other devices.
-        </ThemedText>
       ) : null}
     </Screen>
   );
@@ -106,8 +132,12 @@ export default function DevicesScreen() {
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    card: { padding: Spacing.three },
-    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+    card: { padding: Spacing.three, gap: Spacing.two },
+    row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
     text: { flex: 1, gap: 2 },
+    status: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: Glass.border },
+    dotOn: { backgroundColor: Colors.light.primarySolid },
+    event: { gap: 1, paddingTop: Spacing.two, borderTopWidth: 1, borderTopColor: Glass.border },
   }),
 );

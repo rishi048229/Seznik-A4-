@@ -5,13 +5,13 @@
  * Reduced motion: one still frame with the page printed.
  */
 import { AnimatePresence, motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform, type MotionValue } from 'motion/react';
-import { Check, Cloud, Laptop, Printer, Smartphone } from 'lucide-react';
+import { Check, Cloud, Laptop, Printer, Smartphone } from '~/components/icons/glyph';
 import { useEffect, useRef, useState } from 'react';
 
 import { PrinterPhoto } from '~/components/PrinterPhoto';
 import { DOC_TITLES, DocPage, type DocKind } from './DocArt';
 
-const DOCS: DocKind[] = ['invoice', 'resume', 'worksheet', 'agreement', 'label'];
+const DOCS: DocKind[] = ['invoice', 'resume', 'worksheet', 'agreement'];
 /** compose → send to cloud → cloud to phone → printing → printed */
 const STAGE_MS = [1700, 1100, 1200, 2700, 1700];
 const DONE = 4;

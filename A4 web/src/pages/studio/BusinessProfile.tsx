@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check } from '~/components/icons/glyph';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -44,7 +44,7 @@ export function BusinessProfile() {
 
   return (
     <div className="form-page">
-      <PageHead eyebrow="Bill book" title="Your business" caption="Printed at the top of every bill. Kept in this browser only." back="/bills" />
+      <PageHead eyebrow="Bill book" title="Your business" caption="Printed at the top of every bill." back="/bills" />
       <div className="form-page-grid">
         <div className="form-col">
           <Group title="Business">

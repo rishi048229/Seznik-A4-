@@ -84,9 +84,9 @@ const VYANJAN = ['क', 'ख', 'ग', 'घ', 'ङ', 'च', 'छ', 'ज', 'झ', 
 const CAPS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
 const SMALL = Array.from({ length: 26 }, (_, i) => String.fromCharCode(97 + i));
 
-function traceRows(items: string[], title: string, v: Values, opts: { size: number; rowH: number }): string[] {
+function traceRows(items: string[], title: string, v: Values, opts: { size: number; rowH: number; wide?: boolean }): string[] {
   const dashed = num(v, 'dashed', 4, 1, 5);
-  const cellsPerRow = Math.round(CW / (opts.size * 1.55));
+  const cellsPerRow = Math.round(CW / (opts.size * (opts.wide ? 2.2 : 1.55)));
   const withName = bool(v, 'name', true);
   const first = pageTitle(title, 'Trace the dotted letters, then write your own.');
   const top = first.y + (withName ? 9 : 1);
@@ -117,8 +117,10 @@ function traceRows(items: string[], title: string, v: Values, opts: { size: numb
 
 export function alphabetTracing(v: Values): string[] {
   const set = str(v, 'set', 'caps');
-  const from = Math.max(1, Math.round(num(v, 'from', 1, 1, 52)));
-  const to = Math.round(num(v, 'to', 26, 1, 52));
+  const ends = [Math.round(num(v, 'from', 1, 1, 52)), Math.round(num(v, 'to', 26, 1, 52))];
+  // Start after end: the same letters, not one letter.
+  const from = Math.min(...ends);
+  const to = Math.max(...ends);
   const rowH = num(v, 'rowh', 21, 16, 30);
   let items: string[];
   let title: string;
@@ -144,7 +146,7 @@ export function alphabetTracing(v: Values): string[] {
       title = 'Trace the capital letters A to Z';
   }
   const slice = set === 'caps' || set === 'small' || set === 'both' ? items.slice(Math.min(from, items.length) - 1, Math.max(from, Math.min(to, items.length))) : set === 'vyanjan' ? items.slice(Math.min(from, items.length) - 1, Math.max(from, Math.min(to === 26 ? items.length : to, items.length))) : items;
-  return traceRows(slice.length ? slice : items, title, v, { size: rowH * 0.62, rowH });
+  return traceRows(slice.length ? slice : items, title, v, { size: rowH * 0.62, rowH, wide: set === 'both' });
 }
 
 export function numberTracing(v: Values): string[] {
@@ -215,7 +217,7 @@ function bigShape(id: string, cx: number, cy: number, s: number, dashed: boolean
     case 'hexagon':
       return reg(6, 0);
     case 'crescent':
-      return Pa(`M${n(cx + s * 0.1)} ${n(cy - s / 2)}A${n(s / 2)} ${n(s / 2)} 0 1 0 ${n(cx + s * 0.1)} ${n(cy + s / 2)}A${n(s * 0.38)} ${n(s * 0.38)} 0 1 1 ${n(cx + s * 0.1)} ${n(cy - s / 2)}Z`, o);
+      return Pa(`M${n(cx + s * 0.41)} ${n(cy - s * 0.383)}A${n(s / 2)} ${n(s / 2)} 0 1 0 ${n(cx + s * 0.41)} ${n(cy + s * 0.383)}A${n(s * 0.42)} ${n(s * 0.42)} 0 1 1 ${n(cx + s * 0.41)} ${n(cy - s * 0.383)}Z`, o);
     default:
       return poly([[cx - s * 0.16, cy - s / 2], [cx + s * 0.16, cy - s / 2], [cx + s * 0.16, cy - s * 0.16], [cx + s / 2, cy - s * 0.16], [cx + s / 2, cy + s * 0.16], [cx + s * 0.16, cy + s * 0.16], [cx + s * 0.16, cy + s / 2], [cx - s * 0.16, cy + s / 2], [cx - s * 0.16, cy + s * 0.16], [cx - s / 2, cy + s * 0.16], [cx - s / 2, cy - s * 0.16], [cx - s * 0.16, cy - s * 0.16]], o);
   }

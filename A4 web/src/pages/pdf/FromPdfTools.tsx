@@ -1,4 +1,4 @@
-import { Bluetooth, Check, Copy, Download, FileText, Images, LoaderCircle, Presentation, Printer, ScanText, Upload } from 'lucide-react';
+import { PdfToTxt, PdfToWord, Morph, Bluetooth, Check, Copy, Download, FileText, Images, LoaderCircle, Presentation, Printer, ScanText, Upload } from '~/components/icons/glyph';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { addTextLayer } from '@/lib/convert/pdf-pages';
@@ -161,7 +161,7 @@ function FileResult({ file, title, charge, onReset, preview, copyText, printHtml
         </div>
         <div className="pdf-actions">
           <button type="button" className="btn btn-primary" disabled={blocked} aria-busy={blocked} onClick={() => void download()}>
-            {blocked ? <LoaderCircle size={18} className="pdf-spin" /> : <Download size={18} />} {blocked ? 'Preparing…' : `Download ${file.name.split('.').pop()?.toUpperCase()}`}
+            <Morph when={blocked} on={LoaderCircle} off={Download} size={18} /> {blocked ? 'Preparing…' : `Download ${file.name.split('.').pop()?.toUpperCase()}`}
           </button>
           {copyText ? (
             <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void copy()}>
@@ -170,7 +170,7 @@ function FileResult({ file, title, charge, onReset, preview, copyText, printHtml
           ) : null}
           {printHtml ? (
             <button type="button" className="btn btn-ghost" disabled={busy || blocked} onClick={() => void print()}>
-              {printer.status === 'connected' || busy ? <Printer size={18} /> : <Bluetooth size={18} />} {printer.status === 'printing' ? 'Printing…' : printer.status === 'connecting' ? 'Connecting…' : 'Print on Seznik'}
+              <Morph when={printer.status === 'connected' || busy} on={Printer} off={Bluetooth} size={18} /> {printer.status === 'printing' ? 'Printing…' : printer.status === 'connecting' ? 'Connecting…' : 'Print on Seznik'}
             </button>
           ) : null}
           {printHtml ? <PaperBar /> : null}
@@ -217,11 +217,11 @@ export function PdfToDocTool({ mode }: { mode: 'word' | 'text' }) {
           <OnePdf loaded={pdf} onLoad={(p) => (s.setPdf(p), setResult(null))} onClear={() => (s.setPdf(null), setResult(null))} />
           {pdf ? (
             <div className="card pdf-card">
-              <h3>{word ? <FileText size={17} /> : <ScanText size={17} />} Reading</h3>
+              <h3><Morph when={word} on={FileText} off={ScanText} size={17} /> Reading</h3>
               <Toggle label="Read scanned pages (OCR)" checked={ocr} onChange={(v) => (setOcr(v), setResult(null))} />
               {ocr ? <Segmented label="Language on scans" value={lang} options={LANGS} onChange={(v) => (setLang(v), setResult(null))} /> : null}
               <button type="button" className="btn btn-primary pdf-convert-btn" disabled={!!working} onClick={() => void make()}>
-                {word ? <FileText size={19} /> : <ScanText size={19} />} {working ? 'Converting…' : word ? 'Convert to Word' : 'Get the text'}
+                <Morph when={word} on={FileText} off={ScanText} size={19} /> {working ? 'Converting…' : word ? 'Convert to Word' : 'Get the text'}
               </button>
             </div>
           ) : null}
@@ -256,7 +256,7 @@ export function PdfToDocTool({ mode }: { mode: 'word' | 'text' }) {
               }
             />
           ) : (
-            <Empty icon={<FileText size={28} />} title={word ? 'Edit a PDF in Word' : 'Every word, copyable'} text={word ? 'Change a letter, an affidavit or a CV that you only have as a PDF. Works on scans too.' : 'Pull the text out of notices, notes and scanned papers to paste into WhatsApp, e-mail or a form.'} />
+            <Empty icon={word ? <PdfToWord size={28} /> : <PdfToTxt size={28} />} title={word ? 'Edit a PDF in Word' : 'Every word, copyable'} text={word ? 'Change a letter, an affidavit or a CV that you only have as a PDF. Works on scans too.' : 'Pull the text out of notices, notes and scanned papers to paste into WhatsApp, e-mail or a form.'} />
           )}
         </div>
       </div>

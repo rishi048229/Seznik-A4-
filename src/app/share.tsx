@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { shareBridge, type SharedFile } from 'thermal-printer';
 
-import { showError } from '@/lib/dialog';
+import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { FileMark } from '@/components/file-mark';
@@ -13,6 +13,7 @@ import { Segmented, SettingGroup, controlStyles } from '@/components/print-contr
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
@@ -211,7 +212,7 @@ export default function ShareScreen() {
           {others.map((file) => (
             <View key={file.uri} style={controlStyles.card}>
               <View style={styles.fileRow}>
-                <FileMark kind="document" mimeType={file.mimeType} title={file.name} size={22} />
+                <FileMark mimeType={file.mimeType} title={file.name} />
                 <View style={styles.flex}>
                   <ThemedText type="smallBold" numberOfLines={2}>
                     {file.name}
@@ -262,7 +263,7 @@ function HowTo() {
     <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
       <View style={styles.hero}>
         <View style={styles.heroIcon}>
-          <AppIcon name="logo-whatsapp" size={48} color={Colors.light.primaryInk} />
+          <StoryIcon name="logo-whatsapp" size={96} />
         </View>
         <ThemedText type="heading" style={styles.center}>
           Print anything from WhatsApp
@@ -290,7 +291,9 @@ function HowTo() {
         ))}
       </View>
       {whatsapp ? (
-        <PrimaryButton label="Open WhatsApp" icon="logo-whatsapp" onPress={() => shareBridge.openWhatsApp()} />
+        <PrimaryButton label="Open WhatsApp" icon="logo-whatsapp" onPress={() => {
+                if (!shareBridge.openWhatsApp()) Alert.alert('Could not open WhatsApp', 'Check that WhatsApp is installed on this phone.');
+              }} />
       ) : null}
       <PrimaryButton
         label="Pick a file instead"
@@ -335,11 +338,8 @@ const styles = themedStyles(() =>
   heroIcon: {
     width: 104,
     height: 104,
-    borderRadius: 34,
-    backgroundColor: Colors.light.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: Glass.shadow,
     marginBottom: Spacing.two,
   },
   center: {
@@ -354,7 +354,7 @@ const styles = themedStyles(() =>
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
     alignItems: 'center',
     justifyContent: 'center',
   },

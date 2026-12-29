@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ExternalLink, FileText, Image as ImageIcon, Printer, Upload } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Morph, ExternalLink, FilePdf, FileTxt, Image as ImageIcon, Pencil, Printer, Upload } from '~/components/icons/glyph';
 import { useSearchParams } from 'react-router';
 
 import { wrapPrintHtml } from '@/lib/documents/html';
-import { EditorPage, Group, PageHead, Segmented, Toggle, useStoredState, useToast } from '~/components/ui';
+import { EditorPage, Group, PageHead, PrintBar, Segmented, Toggle, useStoredState, useToast } from '~/components/ui';
 
 import { imagesHtml, textFileHtml, type ImageFit, type PerPage, type TextSize } from './printFileHtml';
 import { ClearButton, DropZone, ThumbList, isImageFile, readImage, type LoadedImage } from './shared';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
+const PhotoEditor = lazy(() => import('~/components/photo-editor/PhotoEditor').then((m) => ({ default: m.PhotoEditor })));
 const MAX_IMAGES = 60;
 const ANY_FILE = 'application/pdf,image/*,text/*,.txt,.csv,.md,.json,.log,.html,.htm,.xml';
 const EMPTY_HTML = wrapPrintHtml('');
@@ -38,6 +40,8 @@ export function PrintFile() {
   const fromWhatsApp = params.get('from') === 'whatsapp';
 
   const [images, setImages] = useState<LoadedImage[]>([]);
+  /** The photo open in the editor. */
+  const [editing, setEditing] = useState<number | null>(null);
   const [pdf, setPdf] = useState<Pdf | null>(null);
   const [text, setText] = useState<TextDoc | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -127,7 +131,7 @@ export function PrintFile() {
         else next.set('photo', '1');
         setParams(next, { replace: true });
       }}>
-      {photoFirst ? <FileText size={16} /> : <ImageIcon size={16} />}
+      <Morph when={photoFirst} on={FileTxt} off={ImageIcon} size={16} />
       {photoFirst ? 'Print a PDF or text file instead' : 'Print photos instead'}
     </button>
   );
@@ -136,7 +140,7 @@ export function PrintFile() {
     return (
       <EditorPage title={title} caption="Text files print as they are, line by line." html={textFileHtml(text.content, { size: textSize, mono, title: text.name })} fileName={text.name}>
         <Group>
-          <FileRow icon={<FileText size={22} />} name={text.name} detail={`${text.content.split('\n').length} lines`} />
+          <FileRow icon={<FileTxt size={22} />} name={text.name} detail={`${text.content.split('\n').length} lines`} />
           <DropZone accept={ANY_FILE} multiple onFiles={(files) => void handleFiles(files)} icon={<Upload size={22} />} title="Pick another file" />
         </Group>
         {notice ? <div className="notice">{notice}</div> : null}
@@ -189,10 +193,36 @@ export function PrintFile() {
             canAdd={images.length < MAX_IMAGES}
             onAdd={(files) => void handleFiles(files)}
             onRemove={(index) => setImages((current) => current.filter((_, i) => i !== index))}
+            onEdit={setEditing}
           />
+          {images.length === 1 ? (
+            <button type="button" className="btn btn-ghost" onClick={() => setEditing(0)}>
+              <Pencil size={17} /> Edit photo: crop, light, text and more
+            </button>
+          ) : null}
         </Group>
       )}
       {notice ? <div className="notice">{notice}</div> : null}
+      {editing !== null && images[editing] ? (
+        <Suspense fallback={null}>
+          <PhotoEditor
+            uri={images[editing].edited?.from ?? images[editing].uri}
+            name={images[editing].name}
+            edit={images[editing].edited?.edit}
+            onClose={() => setEditing(null)}
+            onDone={(photo) => {
+              setImages((current) =>
+                current.map((item, i) => {
+                  if (i !== editing) return item;
+                  const from = item.edited?.from ?? item.uri;
+                  return photo ? { ...item, uri: photo.uri, width: photo.width, height: photo.height, edited: { from, edit: photo.edit } } : { ...item, uri: from, edited: undefined };
+                }),
+              );
+              setEditing(null);
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       {images.length > 0 ? (
         <>
@@ -230,7 +260,7 @@ export function PrintFile() {
 function FileRow({ icon, name, detail }: { icon: ReactNode; name: string; detail: string }) {
   return (
     <div className="ps-file-row">
-      <span className="ps-file-icon">{icon}</span>
+      <StoryBox className="ps-file-icon">{icon}</StoryBox>
       <div className="grow">
         <b title={name}>{name}</b>
         <span className="caption">{detail}</span>
@@ -252,6 +282,29 @@ function PdfView({ pdf, notice, onFiles, onClear }: { pdf: Pdf; notice: string |
     return () => clearTimeout(timer);
   }, [pdf.url]);
 
+  // The pages as pictures, for the Seznik printer here or on another device. The browser's own Print does not need them.
+  const [pages, setPages] = useState<{ url: string; html: string | null } | null>(null);
+  useEffect(() => {
+    let html: string | null = null;
+    let gone = false;
+    const free = () => html && void import('~/lib/pdf/render').then((m) => m.revokePrintHtml(html!));
+    void (async () => {
+      try {
+        const [m, bytes] = await Promise.all([import('~/lib/pdf/render'), fetch(pdf.url).then((r) => r.arrayBuffer())]);
+        html = await m.pdfToPrintHtml(new Uint8Array(bytes), pdf.name);
+      } catch {
+        // A locked or damaged PDF: the browser's own viewer may still open and print it.
+      }
+      if (gone) free();
+      else setPages({ url: pdf.url, html });
+    })();
+    return () => {
+      gone = true;
+      free();
+    };
+  }, [pdf.url, pdf.name]);
+  const ready = pages?.url === pdf.url ? pages : null;
+
   function openTab() {
     window.open(pdf.url, '_blank', 'noopener');
   }
@@ -271,23 +324,24 @@ function PdfView({ pdf, notice, onFiles, onClear }: { pdf: Pdf; notice: string |
 
   return (
     <>
-      <PageHead title="Print a PDF" caption="Your browser shows the PDF. Print sends it to any printer, or pick “Save as PDF”." />
+      <PageHead title="Print a PDF" caption="Print it on your Seznik printer, on another device, or on any printer." />
       <div className="editor">
         <div className="editor-form fade-in">
           <Group>
-            <FileRow icon={<FileText size={22} />} name={pdf.name} detail={`PDF · ${sizeLabel(pdf.size)}`} />
+            <FileRow icon={<FilePdf size={22} />} name={pdf.name} detail={`PDF · ${sizeLabel(pdf.size)}`} />
             <DropZone accept={ANY_FILE} multiple onFiles={onFiles} icon={<Upload size={22} />} title="Pick another file" />
           </Group>
           {notice ? <div className="notice">{notice}</div> : null}
           <Group title="Before you print">
-            <p className="small muted">In the print dialog, pick the Seznik printer, paper size A4 and scale 100% (or “Actual size”). Choose which pages to print there too.</p>
+            <p className="small muted">“Print on Seznik” prints every page straight away. To print only some pages, use “Other printer” and choose them there, with paper size A4 and scale 100%.</p>
           </Group>
           <ClearButton label="Remove file" question="Remove this PDF?" onClear={onClear} />
         </div>
         <div className="editor-preview fade-in">
+          {ready?.html ? <PrintBar html={ready.html} name={pdf.name} kind="document" /> : ready ? null : <p className="small muted" role="status">Getting the pages ready to print…</p>}
           <div className="preview-bar">
-            <button className="btn btn-primary" disabled={!loaded} onClick={print}>
-              <Printer size={18} /> Print
+            <button className={`btn ${ready && !ready.html ? 'btn-primary' : 'btn-ghost'}`} disabled={!loaded} onClick={print}>
+              <Printer size={18} /> Other printer
             </button>
             <span className="spacer" />
             <button className="btn btn-ghost btn-sm" onClick={openTab} title="Open in a new tab">

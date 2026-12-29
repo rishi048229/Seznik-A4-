@@ -16,6 +16,7 @@ import { TattooArt } from '@/components/tattoo-art';
 import { ThemedText } from '@/components/themed-text';
 import { customToDesign, getTattooById } from '@/constants/tattoos/catalog';
 import type { TattooDesign } from '@/constants/tattoos/types';
+import { cardBleed } from '@/constants/layout';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import { loadCustomTattoos } from '@/lib/storage/custom-tattoos';
@@ -161,14 +162,16 @@ export default function TattooDetailScreen() {
             label="Edit lines"
             icon="color-wand"
             variant="secondary"
+            compact
             onPress={() => router.push(`/tattoo/stencil?design=${design.id}` as Href)}
             style={styles.flex}
           />
         ) : null}
         <PrimaryButton
-          label="Book session"
+          label="Book"
           icon="calendar"
           variant="secondary"
+          compact
           onPress={() => router.push(`/tattoo/clients?design=${encodeURIComponent(design.id)}&name=${encodeURIComponent(design.name)}&cm=${widthCm}` as Href)}
           style={styles.flex}
         />
@@ -190,7 +193,7 @@ export default function TattooDetailScreen() {
           title="Size on skin"
           note={`${widthCm} × ${widthCm} cm at most. The design keeps its shape. ${sizeHint(placementFor(widthCm), widthCm) ?? ''}`}>
           <Stepper label={`${widthCm} cm wide`} value={widthCm} min={2} max={19} onChange={setWidthCm} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.placements}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={cardBleed.row} contentContainerStyle={styles.placements}>
             {PLACEMENTS.map((place) => (
               <AnimatedPressable
                 key={place.id}
@@ -284,7 +287,7 @@ const styles = themedStyles(() =>
   placements: {
     flexDirection: 'row',
     gap: 8,
-    paddingRight: Spacing.three,
+    ...cardBleed.content,
   },
   actions: {
     flexDirection: 'row',
@@ -303,8 +306,8 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   placeOn: {
-    backgroundColor: Colors.light.primaryInk,
-    borderColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
+    borderColor: Colors.light.primarySolid,
   },
   placeTextOn: {
     color: Colors.light.white,
@@ -357,7 +360,7 @@ const styles = themedStyles(() =>
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
     alignItems: 'center',
     justifyContent: 'center',
   },

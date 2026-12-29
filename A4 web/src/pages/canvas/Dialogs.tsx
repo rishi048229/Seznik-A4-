@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { X } from '~/components/icons/glyph';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 

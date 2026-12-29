@@ -11,8 +11,8 @@ import { ThemedText } from '@/components/themed-text';
  */
 export default function AuthCallbackScreen() {
   useEffect(() => {
-    // Back to the sign-in screen that is finishing; a cold start (nothing under this) goes to the account.
-    const id = setTimeout(() => (router.canGoBack() ? router.back() : router.replace('/account' as Href)), 1500);
+    // Back to the sign-in screen that is finishing; a cold start (nothing under this) starts over.
+    const id = setTimeout(() => (router.canGoBack() ? router.back() : router.replace('/welcome' as Href)), 1500);
     return () => clearTimeout(id);
   }, []);
   return (

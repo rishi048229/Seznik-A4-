@@ -1,4 +1,4 @@
-import { Camera, CircleCheck, FileCode2, ImageIcon, Info, Repeat, WandSparkles } from 'lucide-react';
+import { Camera, CircleCheck, FileCode2, ImageIcon, Info, Repeat, WandSparkles } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';

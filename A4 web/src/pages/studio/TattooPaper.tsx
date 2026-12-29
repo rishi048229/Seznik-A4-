@@ -1,4 +1,4 @@
-import { Flame, Info, ShoppingBag } from 'lucide-react';
+import { Flame, Info, ShoppingBag } from '~/components/icons/glyph';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 
@@ -58,9 +58,6 @@ export function TattooPaper() {
             <li key={step}>{step}</li>
           ))}
         </ol>
-        <Link to="/store/tattoo-stencil-paper" className="btn btn-ghost btn-sm" style={{ justifySelf: 'start' }}>
-          <ShoppingBag size={16} /> Buy tattoo stencil paper
-        </Link>
       </Group>
       <Group title="Test strip" hint="Prints only the top strip: cut it off and keep the rest of the sheet.">
         <p className="small">

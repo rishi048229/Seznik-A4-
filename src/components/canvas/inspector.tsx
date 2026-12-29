@@ -12,7 +12,7 @@ import type { El, FontKey, ImageMode } from '@/lib/canvas/types';
 import { SYMBOLOGIES, sampleValue, type Symbology } from '@/lib/printables/barcodes';
 
 import { SvgColourPanel, SvgCropPanel, SvgLookPanel, SvgSizePanel, SvgTilePanel } from './svg-panel';
-import { Segmented, StepSlider, Swatches, Text, ToolButton, type IconName } from './ui';
+import { Segmented, StepSlider, Swatches, Text, ToolButton, type IconName, LetterButton } from './ui';
 
 export type InspectorActions = {
   patch: (patch: Partial<El>, key?: string) => void;
@@ -54,7 +54,7 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
   let body: ReactNode = null;
 
   if (el.type === 'text') {
-    own.push(<ToolButton key="edit" icon="create" label="Edit" onPress={actions.onEditText} />, chip('font', 'text', 'Font'), chip('size', 'resize', 'Size'), chip('color', 'color-palette', 'Colour'), chip('align', 'reorder-three', 'Align'));
+    own.push(<ToolButton key="edit" icon="create" label="Edit" onPress={actions.onEditText} />, chip('font', 'text', 'Font'), chip('size', 'resize', 'Size'), chip('color', 'color-palette', 'Colour'), chip('align', 'textLeft', 'Align'));
     if (panel === 'font') {
       body = (
         <View style={styles.stack}>
@@ -67,8 +67,8 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
             ))}
           </RNScrollView>
           <View style={styles.inline}>
-            <ToolButton icon="text" label="Bold" active={el.bold} onPress={() => patch({ bold: !el.bold })} />
-            <ToolButton icon="text-outline" label="Italic" active={el.italic} onPress={() => patch({ italic: !el.italic })} />
+            <LetterButton letter="B" label="Bold" on={el.bold} onPress={() => patch({ bold: !el.bold })} />
+            <LetterButton letter="I" label="Italic" on={el.italic} onPress={() => patch({ italic: !el.italic })} />
             <ToolButton icon="contrast" label="Shadow" active={el.shadow} onPress={() => patch({ shadow: !el.shadow })} />
           </View>
         </View>
@@ -88,9 +88,9 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
         <Segmented
           value={el.align}
           options={[
-            { key: 'left', label: 'Left', icon: 'reorder-three' },
-            { key: 'center', label: 'Centre', icon: 'menu' },
-            { key: 'right', label: 'Right', icon: 'reorder-two' },
+            { key: 'left', label: 'Left', icon: 'textLeft' },
+            { key: 'center', label: 'Centre', icon: 'textCenter' },
+            { key: 'right', label: 'Right', icon: 'textRight' },
           ]}
           onChange={(align) => patch({ align })}
         />
@@ -234,10 +234,10 @@ export function Inspector({ el, actions, ask }: { el: El; actions: InspectorActi
         </View>
         <View style={styles.inline}>
           <ToolButton icon="arrow-back" label="Left" onPress={() => actions.onAlign('left')} />
-          <ToolButton icon="remove" label="Centre" onPress={() => actions.onAlign('center')} />
+          <ToolButton icon="alignMid" label="Centre" onPress={() => actions.onAlign('center')} />
           <ToolButton icon="arrow-forward" label="Right" onPress={() => actions.onAlign('right')} />
           <ToolButton icon="arrow-up" label="Top" onPress={() => actions.onAlign('top')} />
-          <ToolButton icon="ellipsis-horizontal" label="Middle" onPress={() => actions.onAlign('middle')} />
+          <ToolButton icon="alignMid" label="Middle" onPress={() => actions.onAlign('middle')} />
           <ToolButton icon="arrow-down" label="Bottom" onPress={() => actions.onAlign('bottom')} />
         </View>
       </View>

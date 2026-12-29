@@ -256,7 +256,7 @@ export function marriageBiodataHtml(
   // Shrink the type a little as the page fills up so everything stays on one sheet.
   // The bordered design and two-language labels take more room, as does the photo beside the name.
   const both = language === 'both';
-  const extra: Record<BiodataTemplate, number> = { classic: 4, modern: -6, simple: 0, royal: 10, 'two-column': -2, boxed: 3, mandap: 12, lotus: 10 };
+  const extra: Record<BiodataTemplate, number> = { classic: 4, modern: -6, simple: 4, royal: 10, 'two-column': -2, boxed: 3, mandap: 12, lotus: 10 };
   const density = rowCount + extra[template] + (both ? 3 : 0) + (photo ? 2 : 0);
   const base = density > 38 ? 8.8 : density > 32 ? 9.4 : density > 26 ? 10.2 : density > 20 ? 11 : 12;
   const title = label({ en: 'Biodata', hi: 'बायोडाटा' }, language);

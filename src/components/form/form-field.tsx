@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, createContext, use, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
@@ -30,6 +30,9 @@ export type FormFieldProps = InputProps & {
   inputStyle?: ComponentProps<typeof TextInput>['style'];
 };
 
+/** Set by FieldRow. Only fields side by side share the width; stacked ones must keep their own height. */
+const InRow = createContext(false);
+
 /**
  * The one text field every form uses: label above, required mark, example placeholder, the right
  * keyboard for the kind, and a plain message when the value is wrong. Checks run when the person
@@ -53,13 +56,14 @@ export function FormField({
   onBlur,
   ...rest
 }: FormFieldProps) {
+  const inRow = use(InRow);
   const spec = KINDS[kind];
   const [touched, setTouched] = useState(false);
   const shownError = error ?? (touched ? fieldError(kind, value ?? '', { required, label, validate }) : undefined);
   const isMultiline = multiline ?? kind === 'multiline';
 
   return (
-    <View style={[styles.field, style]}>
+    <View style={[styles.field, inRow && styles.inRow, style]}>
       <View style={styles.labelRow}>
         <ThemedText type="smallBold" style={styles.label}>
           {label}
@@ -121,16 +125,22 @@ export function FormField({
 
 /** Two (or three) fields side by side on one row. */
 export function FieldRow({ children }: { children: ReactNode }) {
-  return <View style={styles.row}>{children}</View>;
+  return (
+    <InRow value>
+      <View style={styles.row}>{children}</View>
+    </InRow>
+  );
 }
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    field: { gap: 6, flex: 1 },
+    field: { gap: 6 },
+    inRow: { flex: 1, minWidth: 0 },
     labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
     label: { flexShrink: 1 },
     required: { color: Colors.light.danger },
-    action: { minHeight: 32, paddingHorizontal: 10, justifyContent: 'center', borderRadius: 10, backgroundColor: Colors.light.backgroundElement },
+    // Taller than the label but takes only its height, so boxes side by side stay level.
+    action: { minHeight: 32, marginVertical: -6, paddingHorizontal: 10, justifyContent: 'center', borderRadius: 10, backgroundColor: Colors.light.backgroundElement },
     box: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 0 },
     multilineBox: { alignItems: 'flex-start' },
     boxError: { borderColor: Colors.light.danger, borderWidth: 1.5 },

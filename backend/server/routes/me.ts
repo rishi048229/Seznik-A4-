@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { confirmTarget, requireOwner } from '../confirm';
 import type { Ctx } from '../context';
-import { trimDevices } from '../gate';
+import { requireFeature, trimDevices } from '../gate';
 import { pullPage, seqOf } from '../items';
 import { CURSOR, DEVICE_ID } from '../util';
 import { parse } from '../validate';
@@ -81,6 +81,28 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       },
       { userId: user.id },
     );
+    return { ok: true };
+  });
+
+  /** Far print: the printer this device has connected now (null: none), and whether jobs print there without asking. */
+  app.put('/v1/devices/me/printer', async (req) => {
+    const user = await ctx.authenticate(req);
+    requireFeature(user, 'print_anywhere');
+    ctx.memLimit(`printer:${user.id}`, 120, 60_000);
+    const b = parse(
+      z.object({
+        deviceId: z.string().regex(DEVICE_ID),
+        printer: z.object({ name: z.string().trim().min(1).max(60), state: z.enum(['ready', 'printing']) }).strict().nullable(),
+        auto: z.boolean(),
+      }).strict(),
+      req.body,
+    );
+    // Only a device already in the list: one that was just signed out must not come back this way.
+    await ctx.db.tx(
+      (q) => q.query('update devices set printer_name = $3, printer_state = $4, auto_print = $5, last_seen_at = now() where user_id = $1 and device_id = $2', [user.id, b.deviceId, b.printer?.name ?? null, b.printer?.state ?? null, b.auto]),
+      { userId: user.id },
+    );
+    ctx.streams.tell(user.id, b.deviceId);
     return { ok: true };
   });
 

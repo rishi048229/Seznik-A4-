@@ -47,6 +47,15 @@ function studioHead(studio: StudioProfile, title: string) {
 
 /* ---------- Consent & release ---------- */
 
+/** Tighter than the other documents, so the signatures stay on the same sheet as the consent. */
+const CONSENT_CSS = `
+  body { line-height: 1.25; }
+  h2 { font-size: 10pt; margin: 2.6mm 0 1.2mm; padding-bottom: 0.5mm; }
+  td, th { padding: 0.75mm 2mm; font-size: 8.5pt; }
+  .row { margin: 1.4mm 0; }
+  .sig { margin-top: 2mm; }
+`;
+
 export const HEALTH_QUESTIONS = [
   'Diabetes',
   'Heart condition or high blood pressure',
@@ -115,8 +124,8 @@ export function consentFormHtml(options: ConsentOptions) {
       <div><div class="sigline">${options.clientSignature ?? ''}</div><span class="fine">Client signature &amp; date</span></div>
       <div><div class="sigline">${options.artistSignature ?? ''}</div><span class="fine">Artist signature</span></div>
     </div>
-    <p class="fine">Keep this form with the studio's records. Thermal prints fade: keep a photocopy or print on Seznik long-life paper.</p>`,
-    BASE
+    <p class="fine">Keep this form with the studio's records. Thermal prints fade: keep a photocopy.</p>`,
+    BASE + CONSENT_CSS
   );
 }
 

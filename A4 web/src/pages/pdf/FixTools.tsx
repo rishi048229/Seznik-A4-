@@ -1,4 +1,4 @@
-import { Layers, Check, Download, FileDiff, FileText, Info, KeyRound, Lock, LockOpen, PanelTop, Upload, Wrench } from 'lucide-react';
+import { Layers, Check, Download, FileDiff, FileText, Info, KeyRound, Lock, LockOpen, PanelTop, Upload, Wrench } from '~/components/icons/glyph';
 import { useState } from 'react';
 
 import { addHeaderFooter, fillTokens, flattenPdf, formatDateIndia, readDetails, repairPdf, trimToPdfHeader, writeDetails, type HeaderFooterSlots, type PdfDetails } from '@/lib/convert/pdf-pages';
@@ -14,6 +14,7 @@ import { useToolUsage } from '~/lib/tools-usage';
 import { OnePdfPage, useOnePdfTool } from './one-pdf';
 import { message, OnePdf, useResult, type LoadedPdf } from './PageTools';
 import { DropArea, FileChip, Honest, PdfResult, Progress, ToolFrame, outName, useCharge, useToastLine, type ResultFile } from './parts';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /* ------------------------------------------------------------------ header & footer */
 
@@ -211,7 +212,7 @@ export function FlattenTool() {
 type RawPdf = { name: string; bytes: Uint8Array };
 
 function RawPdfPick({ file, onPick, onClear, title }: { file: RawPdf | null; onPick: (f: RawPdf) => void; onClear: () => void; title: string }) {
-  if (file) return <FileChip name={file.name} meta={sizeLabel(file.bytes.length)} icon={<FileText size={20} />} onRemove={onClear} />;
+  if (file) return <FileChip name={file.name} meta={sizeLabel(file.bytes.length)} onRemove={onClear} />;
   return <DropArea accept=".pdf,application/pdf" title={title} hint="or click to choose one" types={['PDF']} onFiles={(files) => void fileBytes(files[0]).then((bytes) => onPick({ name: files[0].name, bytes }))} />;
 }
 
@@ -310,9 +311,9 @@ export function RepairTool() {
             <PdfResult file={t.result.value} charge={t.charge} onReset={() => t.setResult(null)} title={t.result.value.title} note={t.result.value.note ? <Honest>{t.result.value.note}</Honest> : undefined} />
           ) : (
             <div className="card pdf-panel">
-              <span className="big-ico">
+              <StoryBox className="big-ico">
                 <Wrench size={28} />
-              </span>
+              </StoryBox>
               <h2>Broken downloads, fixed</h2>
               <p>Half-downloaded e-mail attachments, files that crash the printer, PDFs with a damaged index: most open again after a repair.</p>
             </div>
@@ -427,9 +428,9 @@ export function UnlockTool() {
             <PdfResult file={t.result.value} charge={t.charge} onReset={() => t.setResult(null)} title={t.result.value.title} note={t.result.value.note ? <Honest>{t.result.value.note}</Honest> : undefined} />
           ) : (
             <div className="card pdf-panel">
-              <span className="big-ico">
+              <StoryBox className="big-ico">
                 <LockOpen size={28} />
-              </span>
+              </StoryBox>
               <h2>Type it once, not every time</h2>
               <p>Save a copy without the password so it opens straight away and prints on your Seznik printer.</p>
             </div>
@@ -520,9 +521,9 @@ function LockedResult({ file, charge, onReset }: { file: ResultFile; charge: () 
         </button>
       </div>
       <div className="card pdf-panel" style={{ boxShadow: 'none' }}>
-        <span className="big-ico">
+        <StoryBox className="big-ico">
           <Lock size={28} />
-        </span>
+        </StoryBox>
         <p>To print, use the original file; printing asks for the password every time otherwise.</p>
       </div>
       {toast}
@@ -598,9 +599,9 @@ export function CompareTool() {
             </>
           ) : (
             <div className="card pdf-panel">
-              <span className="big-ico">
+              <StoryBox className="big-ico">
                 <Upload size={28} />
-              </span>
+              </StoryBox>
               <h2>Spot every change</h2>
               <p>Rent agreements, quotations and contracts: see exactly which words changed between the draft and the final copy.</p>
             </div>

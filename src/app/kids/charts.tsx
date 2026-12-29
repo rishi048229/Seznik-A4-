@@ -11,9 +11,9 @@ import { openPreview } from '@/lib/open-preview';
 import { alphabetChartHtml, chartPageCount, type ChartKind, type ChartStyle } from '@/lib/printables/kids';
 
 const KIND_OPTIONS: { value: ChartKind; label: string; hint: string }[] = [
-  { value: 'english', label: 'ABC', hint: 'A for Apple' },
-  { value: 'hindi', label: 'अ आ इ', hint: 'स्वर, व्यंजन' },
-  { value: 'numbers', label: '1–100', hint: 'Number grid' },
+  { value: 'english', label: 'ABC', hint: 'English' },
+  { value: 'hindi', label: 'अ आ इ', hint: 'Hindi' },
+  { value: 'numbers', label: '1–100', hint: 'Count' },
   { value: 'tables', label: 'Tables', hint: '2 to 20' },
 ];
 

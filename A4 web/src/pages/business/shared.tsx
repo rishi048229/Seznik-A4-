@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { STATES } from '@/lib/bills/gst';
 import type { BusinessProfile } from '@/lib/bills/types';
@@ -92,10 +92,11 @@ export function StateSelect({ label, value, onChange, empty = 'Choose a state' }
   );
 }
 
-/** A collapsible card, for details people fill once (business details). */
+/** A collapsible card, for details people fill once (business details). `open` is only how it starts: typing in it must not fold it. */
 export function Fold({ title, summary, open, children }: { title: string; summary?: string; open?: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(Boolean(open));
   return (
-    <details className="card group biz-fold" open={open}>
+    <details className="card group biz-fold" open={shown} onToggle={(event) => setShown(event.currentTarget.open)}>
       <summary>
         <span className="group-title">{title}</span>
         {summary ? <span className="caption">{summary}</span> : null}

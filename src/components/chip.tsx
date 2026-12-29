@@ -48,8 +48,8 @@ const styles = themedStyles(() =>
     boxShadow: '0 4px 12px rgba(0, 92, 42, 0.06)',
   },
   selected: {
-    backgroundColor: Colors.light.primaryInk,
-    borderColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
+    borderColor: Colors.light.primarySolid,
     boxShadow: '0 6px 16px rgba(0, 132, 59, 0.28)',
   },
   label: {

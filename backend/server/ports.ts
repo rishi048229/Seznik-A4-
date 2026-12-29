@@ -30,7 +30,7 @@ export interface GoogleVerifier { verify(idToken: string): Promise<GoogleProfile
  * A realtime nudge. Plain sync changes carry the new seq; print-job notes carry the job id and status
  * (seq is then 0) so phones can react to an incoming job without a sync pull.
  */
-export interface ChangeNote { seq: number; deviceId: string; kind?: 'print-job'; jobId?: string; status?: string }
+export interface ChangeNote { seq: number; deviceId: string; kind?: 'print-job' | 'devices'; jobId?: string; status?: string }
 export interface Hub {
   publish(userId: string, note: ChangeNote): Promise<void>;
   subscribe(userId: string, fn: (n: ChangeNote) => void): () => void;

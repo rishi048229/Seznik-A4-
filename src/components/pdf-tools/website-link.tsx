@@ -1,6 +1,5 @@
-import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
-
 import { PrimaryButton } from '@/components/primary-button';
+import { openLink } from '@/lib/open-link';
 import { websiteUrl } from '@/lib/sync/config';
 
 /** The website's PDF tools (EXPO_PUBLIC_WEBSITE_URL + path), for the tools that are web-only for now. */
@@ -11,7 +10,7 @@ export function pdfWebsiteUrl(path = '/pdf') {
 
 export function openPdfWebsite(path = '/pdf') {
   const url = pdfWebsiteUrl(path);
-  if (url) void openBrowserAsync(url, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC }).catch(() => undefined);
+  if (url) void openLink(url);
 }
 
 /** "Open on the website" button; hidden in a build without a website address. */

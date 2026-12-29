@@ -30,13 +30,19 @@ export class StreamRegistry {
       if (ws.readyState !== ws.OPEN) return;
       if (ws.bufferedAmount > 64 * 1024) return; // slow reader: drop the nudge, its next pull catches up
       if (note.kind === 'print-job') ws.send(JSON.stringify({ t: 'print-job', id: note.jobId, status: note.status, deviceId: note.deviceId }));
+      else if (note.kind === 'devices') ws.send(JSON.stringify({ t: 'devices', deviceId: note.deviceId }));
       else ws.send(JSON.stringify({ t: 'changed', seq: note.seq, deviceId: note.deviceId }));
     });
     set.add(conn);
+    this.tell(userId, deviceId);
+    let gone = false;
     const drop = () => {
+      if (gone) return;
+      gone = true;
       conn.unsubscribe();
       set!.delete(conn);
       if (!set!.size) this.conns.delete(userId);
+      this.tell(userId, deviceId);
     };
     ws.on('close', drop);
     ws.on('error', drop);
@@ -50,6 +56,11 @@ export class StreamRegistry {
     }, 25_000);
     ws.on('close', () => clearInterval(timer));
     return true;
+  }
+
+  /** The account's other devices hear that this one came, went, or changed its printer, and read the list again. */
+  tell(userId: string, deviceId: string) {
+    void this.ctx.d.hub.publish(userId, { seq: 0, deviceId, kind: 'devices' }).catch((e) => this.ctx.logError(e, 'hub publish failed'));
   }
 
   closeUser(userId: string) {

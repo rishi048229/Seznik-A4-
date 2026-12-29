@@ -1,33 +1,16 @@
-import { ChevronRight, CreditCard, FileText, Heart, House, Megaphone, QrCode, Receipt, Ribbon, Store, Tags, User, Wallet, type LucideIcon } from 'lucide-react';
-import { Link } from 'react-router';
+import { FileText, Heart, Megaphone, QrCode, Receipt, Ribbon, Store, Tags, User, type LucideIcon, RentReceipt, DocRupee, VisitingCard } from '~/components/icons/glyph';
 
-import { PageHead } from '~/components/ui';
 import { SectionTemplates } from '~/components/SectionTemplates';
-import { Rise } from '~/components/studio/SectionCard';
+import { ToolPicker } from '~/components/ToolPicker';
 
 type HubTool = { icon: LucideIcon; title: string; hint: string; to: string };
-
-function HubTile({ tool }: { tool: HubTool }) {
-  return (
-    <Link to={tool.to} className="hub-tile" aria-label={`${tool.title}. ${tool.hint}`}>
-      <span className="hub-tile-icon">
-        <tool.icon size={26} strokeWidth={1.9} />
-      </span>
-      <span className="grow">
-        <b>{tool.title}</b>
-        <span className="small muted">{tool.hint}</span>
-      </span>
-      <ChevronRight size={20} />
-    </Link>
-  );
-}
 
 const OFFICE_GROUPS: { title: string; tools: HubTool[] }[] = [
   {
     title: 'Money & staff',
     tools: [
-      { icon: House, title: 'Rent receipts', hint: 'One per month, 2 or 3 to a page, for HRA', to: '/office/rent-receipt' },
-      { icon: Wallet, title: 'Salary slip', hint: 'Earnings, deductions and net pay in words', to: '/office/salary-slip' },
+      { icon: RentReceipt, title: 'Rent receipts', hint: 'One per month, 2 or 3 to a page, for HRA', to: '/office/rent-receipt' },
+      { icon: DocRupee, title: 'Salary slip', hint: 'Earnings, deductions and net pay in words', to: '/office/salary-slip' },
       { icon: FileText, title: 'Quotation / estimate', hint: 'Uses your bill book and business details', to: '/bills?type=estimate' },
     ],
   },
@@ -35,7 +18,7 @@ const OFFICE_GROUPS: { title: string; tools: HubTool[] }[] = [
     title: 'Print and hand out',
     tools: [
       { icon: Ribbon, title: 'Certificate', hint: 'Appreciation, participation, completion', to: '/office/certificate' },
-      { icon: CreditCard, title: 'Visiting cards', hint: '10 cards on one A4, with crop marks and UPI QR', to: '/office/visiting-card' },
+      { icon: VisitingCard, title: 'Visiting cards', hint: '10 cards on one A4, with crop marks and UPI QR', to: '/office/visiting-card' },
     ],
   },
   {
@@ -47,23 +30,22 @@ const OFFICE_GROUPS: { title: string; tools: HubTool[] }[] = [
   },
 ];
 
+const OFFICE = OFFICE_GROUPS.flatMap((g) => g.tools.map(({ to, ...t }) => ({ ...t, href: to, group: 'forms' })));
+
 /** The app's Office forms screen (src/app/office/index.tsx). */
 export function OfficeHub() {
   return (
-    <>
-      <PageHead eyebrow="Work" title="Office forms" caption="Everyday office paperwork, filled in here and printed in black and white." />
-      <div className="hub">
-        {OFFICE_GROUPS.map((group, index) => (
-          <Rise key={group.title} delay={index * 0.06} className="hub-group">
-            <p className="me-section-label">{group.title}</p>
-            {group.tools.map((tool) => (
-              <HubTile key={tool.title} tool={tool} />
-            ))}
-          </Rise>
-        ))}
-      </div>
-      <SectionTemplates categories={['Certificates', 'Letterheads & office', 'Forms & registers', 'Notices & orders']} title="Office templates" />
-    </>
+    <ToolPicker
+      eyebrow="Work"
+      title="Office forms"
+      tabs={[
+        { id: 'forms', title: 'Fill a form' },
+        { id: 'templates', title: 'Templates', render: () => <SectionTemplates categories={['Certificates', 'Letterheads & office', 'Forms & registers', 'Notices & orders']} title="Office templates" /> },
+      ]}
+      items={OFFICE}
+      picks={['/office/certificate', '/office/salary-slip', '/office/rent-receipt', '/resume']}
+      searchHint="Search office forms"
+    />
   );
 }
 
@@ -72,24 +54,23 @@ const SHOP_TOOLS: HubTool[] = [
   { icon: Megaphone, title: 'Offer poster', hint: 'SALE, 50% OFF, Buy 1 Get 1', to: '/shop/signs?mode=offer' },
   { icon: Store, title: 'Shop signs', hint: 'Open, closed, no credit, in English and Hindi', to: '/shop/signs' },
   { icon: QrCode, title: 'UPI pay standee', hint: 'Your QR for the counter, any UPI app', to: '/shop/upi' },
+  { icon: Receipt, title: 'GST bills', hint: 'Tax invoices with your UPI QR', to: '/bills' },
 ];
+const SHOP = SHOP_TOOLS.map(({ to, ...t }) => ({ ...t, href: to, group: 'tools' }));
 
 /** The app's Shop kit screen (src/app/shop/index.tsx). Also answers the old /shop-kit link. */
 export function ShopHub() {
   return (
-    <>
-      <PageHead eyebrow="For your counter" title="Shop kit" caption="Price tags, signs, offers and a UPI QR, printed in a minute." />
-      <div className="hub">
-        <Rise className="hub-group">
-          {SHOP_TOOLS.map((tool) => (
-            <HubTile key={tool.title} tool={tool} />
-          ))}
-        </Rise>
-        <Rise delay={0.08}>
-          <HubTile tool={{ icon: Receipt, title: 'Need a bill?', hint: 'The GST bill maker makes tax invoices with your UPI QR.', to: '/bills' }} />
-        </Rise>
-      </div>
-      <SectionTemplates categories={['Shop & offers']} title="Offer & menu templates" />
-    </>
+    <ToolPicker
+      eyebrow="For your counter"
+      title="Shop kit"
+      tabs={[
+        { id: 'tools', title: 'Make and print' },
+        { id: 'templates', title: 'Offers & menus', render: () => <SectionTemplates categories={['Shop & offers']} title="Offer & menu templates" /> },
+      ]}
+      items={SHOP}
+      picks={['/shop/price-tags', '/bills', '/shop/upi', '/shop/signs?mode=offer']}
+      searchHint="Search shop tools"
+    />
   );
 }

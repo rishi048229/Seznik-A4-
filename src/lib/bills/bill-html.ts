@@ -226,6 +226,8 @@ const CSS = `
   .stamp { position: absolute; right: 8mm; top: 4mm; border: 2.2pt solid #000; padding: 1mm 4mm; font-weight: 900; font-size: 15pt; letter-spacing: 2pt; transform: rotate(-8deg); }
   .items th { border-top: none; border-bottom: 1pt solid #000; font-size: 8pt; text-transform: uppercase; background: #e6e6e6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .items td { border-bottom: 0.5pt solid #777; font-size: 9pt; }
+  /* The total comes once, after the last item, not at the foot of every page. */
+  .items tfoot { display: table-row-group; }
   .items tfoot td { border-top: 1pt solid #000; border-bottom: 1pt solid #000; }
   .items th, .items td { border-right: 0.5pt solid #777; }
   .items th:last-child, .items td:last-child { border-right: none; }

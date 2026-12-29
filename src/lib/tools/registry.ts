@@ -83,7 +83,7 @@ export type Option = { value: string; label: string; hint?: string };
 type Base = { key: string; label: string; when?: (v: Values) => boolean; note?: string };
 export type Field =
   | (Base & { type: 'text'; default: string; placeholder?: string; multiline?: boolean })
-  | (Base & { type: 'number'; default: number; min: number; max: number; step?: number })
+  | (Base & { type: 'number'; default: number; min: number; max: number; step?: number; /** The largest value that still means something with the other options as they are. */ maxFor?: (v: Values) => number })
   | (Base & { type: 'choice'; default: string; options: Option[]; columns?: number })
   | (Base & { type: 'toggle'; default: boolean; hint?: string });
 
@@ -101,7 +101,7 @@ export type ToolDef = {
   href?: string;
   fields: Field[];
   /** True when the sheet has random problems: the screen offers "New problems". */
-  random?: boolean;
+  random?: boolean | ((v: Values) => boolean);
   generate?: (v: Values) => string[];
   /** Title of the print job. */
   docTitle?: (v: Values) => string;
@@ -129,6 +129,13 @@ const NAME = flag('name', 'Name line', true, 'A line for the child’s name at t
 const KEY = flag('key', 'Answer page', true, 'A last page with the answers');
 const KEY_OFF = flag('key', 'Answer page', false, 'A last page with the answers');
 
+/** An example exam date: `add` days after the Monday four weeks from now, so samples are never in the past. */
+function examDay(add: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 28 + ((8 - d.getDay()) % 7) + add);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function timetableFields(title: string): Field[] {
   return [
     text('title', 'Title', title),
@@ -136,8 +143,8 @@ function timetableFields(title: string): Field[] {
     count('periods', 'Periods a day', 8, 4, 10),
     text('start', 'First period starts at', '8:00', { placeholder: '8:00' }),
     count('minutes', 'Minutes per period', 40, 25, 90, { step: 5 }),
-    count('breakafter', 'Short break after period', 4, 0, 9, { note: '0 for no break' }),
-    count('lunchafter', 'Lunch after period', 0, 0, 9, { note: '0 for no lunch' }),
+    count('breakafter', 'Short break after period', 4, 0, 9, { note: '0 for no break', maxFor: (v) => Number(v.periods) - 1 }),
+    count('lunchafter', 'Lunch after period', 0, 0, 9, { note: '0 for no lunch', maxFor: (v) => Number(v.periods) - 1 }),
   ];
 }
 
@@ -172,8 +179,8 @@ export const KIDS_TOOLS: ToolDef[] = [
     id: 'abc-tracing', group: 'kids', section: 'learn', title: 'Alphabet tracing', hint: 'A–Z, a–z, अ आ इ, क ख ग', icon: 'pencil', keywords: 'letters abc hindi swar vyanjan trace write',
     fields: [
       pick('set', 'Letters', 'caps', [['caps', 'A–Z'], ['small', 'a–z'], ['both', 'Aa'], ['swar', 'स्वर'], ['vyanjan', 'व्यंजन']], { columns: 3 }),
-      count('from', 'Start at', 1, 1, 36, { when: (v) => v.set !== 'swar' }),
-      count('to', 'End at', 26, 1, 36, { when: (v) => v.set !== 'swar' }),
+      count('from', 'Start at', 1, 1, 36, { when: (v) => v.set !== 'swar' && v.set !== 'vyanjan', maxFor: () => 26, note: '1 is A, 26 is Z' }),
+      count('to', 'End at', 26, 1, 36, { when: (v) => v.set !== 'swar' && v.set !== 'vyanjan', maxFor: () => 26 }),
       count('dashed', 'Dotted copies in each row', 4, 1, 5),
       pick('rowh', 'Row size', '21', [['17', 'Small'], ['21', 'Normal'], ['26', 'Big']]),
       NAME,
@@ -186,7 +193,7 @@ export const KIDS_TOOLS: ToolDef[] = [
     generate: numberTracing, docTitle: (v) => `Number tracing ${v.from}-${v.to}`,
   },
   {
-    id: 'name-tracing', group: 'kids', section: 'learn', title: 'Trace my name', hint: 'Their own name, big and dotted', icon: 'person', keywords: 'name write practice',
+    id: 'name-tracing', group: 'kids', section: 'learn', title: 'Trace my name', hint: 'Their own name, big and dotted', icon: 'penLine', keywords: 'name write practice',
     fields: [text('text', 'Name', 'Aarav', { placeholder: 'Type the name' }), count('rows', 'Rows', 8, 2, 12)],
     generate: nameTracing, docTitle: (v) => `Trace ${v.text}`,
   },
@@ -206,7 +213,7 @@ export const KIDS_TOOLS: ToolDef[] = [
     generate: matchingSheet, docTitle: () => 'Matching',
   },
   {
-    id: 'odd-one-out', group: 'kids', section: 'learn', title: 'Odd one out', hint: 'Circle the one that is different', icon: 'eye', keywords: 'different circle logic',
+    id: 'odd-one-out', group: 'kids', section: 'learn', title: 'Odd one out', hint: 'Circle the one that is different', icon: 'locate', keywords: 'different circle logic',
     random: true, fields: [pick('mode', 'What is different', 'shape', [['shape', 'The shape'], ['size', 'The size'], ['fill', 'The fill']]), NAME, KEY_OFF], generate: oddOneOutSheet, docTitle: () => 'Odd one out',
   },
   {
@@ -215,7 +222,7 @@ export const KIDS_TOOLS: ToolDef[] = [
   },
   // Play
   {
-    id: 'maze', group: 'kids', section: 'play', title: 'Mazes', hint: 'New maze every time, with the way', icon: 'navigate', keywords: 'maze labyrinth puzzle path',
+    id: 'maze', group: 'kids', section: 'play', title: 'Mazes', hint: 'New maze every time, with the way', icon: 'maze', keywords: 'maze labyrinth puzzle path',
     random: true,
     fields: [pick('size', 'Size', 'medium', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']], { columns: 2 }), count('sheets', 'Mazes', 1, 1, 4), text('title', 'Title', 'Find the way out!'), flag('key', 'Page with the way', true)],
     generate: mazeSheets, docTitle: () => 'Maze',
@@ -233,7 +240,7 @@ export const KIDS_TOOLS: ToolDef[] = [
     generate: wordSearchSheets, docTitle: (v) => String(v.title || 'Word search'),
   },
   {
-    id: 'dot-to-dot', group: 'kids', section: 'play', title: 'Dot to dot', hint: 'Join 1, 2, 3 … to see the picture', icon: 'ellipsis-horizontal', keywords: 'dots connect draw numbers',
+    id: 'dot-to-dot', group: 'kids', section: 'play', title: 'Dot to dot', hint: 'Join 1, 2, 3 … to see the picture', icon: 'joinPaths', keywords: 'dots connect draw numbers',
     fields: [pick('shape', 'Picture', 'star', SHAPE_OPTIONS, { columns: 4 }), count('dots', 'Dots', 30, 10, 80, { step: 5 })],
     generate: dotToDotSheets, docTitle: () => 'Dot to dot',
   },
@@ -252,7 +259,7 @@ export const KIDS_TOOLS: ToolDef[] = [
   },
   {
     id: 'boards', group: 'kids', section: 'play', title: 'Game boards', hint: 'Tic-tac-toe, snakes & ladders, sea battle', icon: 'dice', keywords: 'games board tic tac toe snakes ladders battleship dots boxes',
-    random: true,
+    random: (v) => v.game === 'snakes',
     fields: [pick('game', 'Game', 'snakes', [['snakes', 'Snakes & ladders'], ['tictactoe', 'Tic-tac-toe'], ['dots', 'Dots & boxes'], ['battleship', 'Sea battle']], { columns: 2 })],
     generate: boardGameSheets, docTitle: () => 'Game board',
   },
@@ -275,10 +282,10 @@ export const KIDS_TOOLS: ToolDef[] = [
   // Create
   { id: 'colouring', group: 'kids', section: 'create', title: 'Photo to colouring page', hint: 'Any photo becomes outlines to colour', icon: 'color-palette', href: '/kids/colouring', fields: [], keywords: 'colouring photo outline' },
   { id: 'stickers', group: 'kids', section: 'create', title: 'Name stickers', hint: 'Book labels with name, class, subject', icon: 'pricetags', href: '/kids/stickers', fields: [], keywords: 'stickers book labels' },
-  { id: 'charts', group: 'kids', section: 'create', title: 'Wall charts', hint: 'ABC, अ आ इ, 1 to 100, tables', icon: 'grid', href: '/kids/charts', fields: [], keywords: 'charts alphabet numbers tables' },
+  { id: 'charts', group: 'kids', section: 'create', title: 'Wall charts', hint: 'ABC, अ आ इ, 1 to 100, tables', icon: 'poster', href: '/kids/charts', fields: [], keywords: 'charts alphabet numbers tables' },
   { id: 'bday-cards', group: 'kids', section: 'create', title: 'Birthday cards', hint: 'Greeting cards with a photo', icon: 'mail-open', href: '/cards?occasion=birthday', fields: [], keywords: 'birthday card greeting' },
   {
-    id: 'name-tags', group: 'kids', section: 'create', title: 'Name tags', hint: 'Hello tags and school badges', icon: 'id-card', keywords: 'name tag badge hello school',
+    id: 'name-tags', group: 'kids', section: 'create', title: 'Name tags', hint: 'Hello tags and school badges', icon: 'visitingCard', keywords: 'name tag badge hello school',
     fields: [area('names', 'Names (one per line)', '', { placeholder: 'Leave empty for blank tags' }), pick('style', 'Style', 'hello', [['hello', 'Hello, my name is'], ['school', 'School badge']]), text('extra', 'Class or school', ''), pick('per', 'Tags per page', '8', [['6', '6'], ['8', '8'], ['10', '10']])],
     generate: nameTags, docTitle: () => 'Name tags',
   },
@@ -323,7 +330,7 @@ export const KIDS_TOOLS: ToolDef[] = [
     fields: [text('title', 'Title', ''), count('stars', 'Number of stars', 20, 5, 50, { step: 5 }), text('goal', 'Prize at the end', '')], generate: starChart, docTitle: () => 'Star chart',
   },
   {
-    id: 'kids-timetable', group: 'kids', section: 'routine', title: 'School timetable', hint: 'Periods, breaks and days', icon: 'time', keywords: 'timetable school periods class schedule',
+    id: 'kids-timetable', group: 'kids', section: 'routine', title: 'School timetable', hint: 'Periods, breaks and days', icon: 'calendarClock', keywords: 'timetable school periods class schedule',
     fields: timetableFields('My timetable'), generate: timetable, docTitle: () => 'Timetable',
   },
 ];
@@ -342,11 +349,14 @@ const PAPER_LINKS: [string, string, string][] = [
   ['music-staff', 'Music staff', 'Five-line staves'],
 ];
 
+/** The papers that do not look like ruled lines. */
+const PAPER_ICONS: Record<string, AppIconName> = { 'graph-mm': 'grid', 'grid-5mm': 'apps', 'dot-grid': 'keypad', isometric: 'shapes', 'handwriting-4line': 'pencil', 'hindi-practice': 'language', 'music-staff': 'musical-notes' };
+
 const paperTools: ToolDef[] = [
   ...PAPER_LINKS.map(
-    ([id, title, hint]): ToolDef => ({ id: `paper-${id}`, group: 'study', section: 'paper', title, hint, icon: 'reader', href: `/paper?type=${id}`, fields: [], keywords: 'paper ruled lined notebook graph grid' })
+    ([id, title, hint]): ToolDef => ({ id: `paper-${id}`, group: 'study', section: 'paper', title, hint, icon: PAPER_ICONS[id] ?? 'reader', href: `/paper?type=${id}`, fields: [], keywords: 'paper ruled lined notebook graph grid' })
   ),
-  { id: 'paper-all', group: 'study', section: 'paper', title: 'All 22 papers', hint: 'Planners, calendars, worksheets and more', icon: 'albums', href: '/paper', fields: [], keywords: 'paper all planner calendar' },
+  { id: 'paper-all', group: 'study', section: 'paper', title: 'All 22 papers', hint: 'Planners, calendars, worksheets and more', icon: 'docs', href: '/paper', fields: [], keywords: 'paper all planner calendar' },
 ];
 
 export const STUDY_TOOLS: ToolDef[] = [
@@ -365,8 +375,8 @@ export const STUDY_TOOLS: ToolDef[] = [
     generate: mathsSheet, docTitle: () => 'Maths sheet',
   },
   {
-    id: 'tables', group: 'study', section: 'worksheets', title: 'Times tables', hint: 'To read, practise or test', icon: 'close', keywords: 'tables multiplication practice test',
-    random: true,
+    id: 'tables', group: 'study', section: 'worksheets', title: 'Times tables', hint: 'To read, practise or test', icon: 'hash', keywords: 'tables multiplication practice test',
+    random: (v) => v.style === 'test',
     fields: [pick('style', 'Sheet', 'list', [['list', 'To read'], ['practice', 'To fill'], ['test', 'Shuffled test']]), count('from', 'From table', 2, 1, 30), count('to', 'To table', 12, 1, 30), count('upto', 'Up to ×', 10, 5, 20)],
     generate: timesTables, docTitle: (v) => `Tables ${v.from} to ${v.to}`,
   },
@@ -375,8 +385,8 @@ export const STUDY_TOOLS: ToolDef[] = [
     fields: [count('size', 'Grid up to', 12, 5, 20), flag('filled', 'Filled in', true, 'Off gives an empty grid to complete')], generate: timesGrid, docTitle: () => 'Multiplication grid',
   },
   {
-    id: 'number-line', group: 'study', section: 'worksheets', title: 'Number lines', hint: 'Fill the gaps or mark a number', icon: 'remove', keywords: 'number line missing mark',
-    random: true,
+    id: 'number-line', group: 'study', section: 'worksheets', title: 'Number lines', hint: 'Fill the gaps or mark a number', icon: 'ruler', keywords: 'number line missing mark',
+    random: (v) => v.mode !== 'plain',
     fields: [pick('mode', 'Sheet', 'missing', [['missing', 'Missing numbers'], ['mark', 'Mark a number'], ['plain', 'Plain lines']]), count('from', 'Start near', 0, -1000, 1000, { step: 5 }), count('step', 'Count in', 1, 1, 100), count('ticks', 'Marks on a line', 11, 6, 21), count('lines', 'Lines', 8, 3, 12)],
     generate: numberLines, docTitle: () => 'Number lines',
   },
@@ -395,29 +405,29 @@ export const STUDY_TOOLS: ToolDef[] = [
   {
     id: 'place-value', group: 'study', section: 'worksheets', title: 'Place value', hint: 'Expanded form and place charts', icon: 'layers', keywords: 'place value expanded form lakh thousand',
     random: true,
-    fields: [pick('mode', 'Sheet', 'expand', [['expand', 'Expanded form'], ['chart', 'Place chart']]), count('digits', 'Digits', 4, 2, 7), pick('system', 'Number system', 'indian', [['indian', 'Indian (lakh)'], ['intl', 'International']]), count('count', 'Numbers', 10, 4, 14), NAME],
+    fields: [pick('mode', 'Sheet', 'expand', [['expand', 'Expanded form'], ['chart', 'Place chart']]), count('digits', 'Digits', 4, 2, 7), pick('system', 'Number system', 'indian', [['indian', 'Indian (lakh)'], ['intl', 'International']], { when: (v) => Number(v.digits) >= 6 }), count('count', 'Numbers', 10, 4, 14), NAME, KEY],
     generate: placeValueSheet, docTitle: () => 'Place value',
   },
   {
     id: 'number-sense', group: 'study', section: 'worksheets', title: 'Number sense', hint: 'Compare, order and skip-count', icon: 'swap-vertical', keywords: 'compare order greater less skip counting ascending descending',
     random: true,
-    fields: [pick('mode', 'Sheet', 'compare', [['compare', '> < ='], ['order-up', 'Ascending'], ['order-down', 'Descending'], ['skip', 'Skip counting']], { columns: 2 }), count('digits', 'Digits', 2, 1, 4), count('step', 'Count in', 5, 1, 100, { when: (v) => v.mode === 'skip' }), NAME, KEY],
+    fields: [pick('mode', 'Sheet', 'compare', [['compare', '> < ='], ['order-up', 'Ascending'], ['order-down', 'Descending'], ['skip', 'Skip counting']], { columns: 2 }), count('digits', 'Digits', 2, 1, 4, { when: (v) => v.mode !== 'skip' }), count('step', 'Count in', 5, 1, 100, { when: (v) => v.mode === 'skip' }), NAME, KEY],
     generate: numberSense, docTitle: () => 'Number sense',
   },
   // Languages
   {
-    id: 'handwriting', group: 'study', section: 'languages', title: 'Handwriting practice', hint: 'Your sentence, dotted to trace and copy', icon: 'create', keywords: 'handwriting writing practice english hindi trace sentence',
-    fields: [area('text', 'Words to practise', 'The quick brown fox jumps over the lazy dog.'), pick('script', 'Language', 'english', [['english', 'English'], ['hindi', 'हिन्दी']]), count('size', 'Letter size', 9, 6, 14), count('copies', 'Lines to copy', 1, 1, 3), NAME],
+    id: 'handwriting', group: 'study', section: 'languages', title: 'Handwriting practice', hint: 'Your sentence, dotted to trace and copy', icon: 'penLine', keywords: 'handwriting writing practice english hindi trace sentence',
+    fields: [pick('script', 'Language', 'english', [['english', 'English'], ['hindi', 'हिन्दी']]), area('text', 'Words to practise', 'The quick brown fox jumps over the lazy dog.', { when: (v) => v.script !== 'hindi' }), area('texthi', 'Words to practise', 'सूरज पूरब से निकलता है। पेड़ हमें छाया और फल देते हैं।', { when: (v) => v.script === 'hindi' }), count('size', 'Letter size', 9, 6, 14), count('copies', 'Lines to copy', 1, 1, 3), NAME],
     generate: handwriting, docTitle: () => 'Handwriting practice',
   },
   {
     id: 'spelling', group: 'study', section: 'languages', title: 'Spelling practice', hint: 'Trace, write and check your words', icon: 'text', keywords: 'spelling words write copy missing letters',
-    random: true,
-    fields: [pick('mode', 'Sheet', 'write', [['write', 'Look, cover, write'], ['copy', 'Trace and write'], ['missing', 'Missing letters']], { columns: 1 }), area('words', 'Words (one per line)', 'because\nfriend\nschool\nbeautiful\nfamily\nanimal\nwater\nhouse'), NAME, KEY],
+    random: (v) => v.mode === 'missing',
+    fields: [pick('mode', 'Sheet', 'write', [['write', 'Look, cover, write'], ['copy', 'Trace and write'], ['missing', 'Missing letters']], { columns: 1 }), area('words', 'Words (one per line)', 'because\nfriend\nschool\nbeautiful\nfamily\nanimal\nwater\nhouse'), NAME, flag('key', 'Answer page', true, 'A last page with the answers', { when: (v) => v.mode === 'missing' })],
     generate: wordGameSheets, docTitle: () => 'Spelling practice',
   },
   {
-    id: 'flashcards', group: 'study', section: 'languages', title: 'Flashcards', hint: 'Cut-out cards, front and back', icon: 'copy', keywords: 'flashcards vocabulary cards revise cut',
+    id: 'flashcards', group: 'study', section: 'languages', title: 'Flashcards', hint: 'Cut-out cards, front and back', icon: 'flashcards', keywords: 'flashcards vocabulary cards revise cut',
     fields: [area('cards', 'Cards (word = meaning)', 'brave = showing courage\nancient = very old\nenormous = very big\nfragile = easily broken'), pick('sides', 'Print', 'both', [['both', 'Front and back'], ['front', 'Front only']])],
     generate: flashcards, docTitle: () => 'Flashcards',
   },
@@ -427,22 +437,22 @@ export const STUDY_TOOLS: ToolDef[] = [
   },
   // Exams
   {
-    id: 'datesheet', group: 'study', section: 'exams', title: 'Exam date sheet', hint: 'Dates, days, subjects and times', icon: 'calendar-number', keywords: 'exam date sheet schedule timetable',
-    fields: [text('title', 'Title', 'Exam date sheet'), text('class', 'Class', ''), text('term', 'Exam', 'Half yearly'), area('rows', 'Date | Subject | Time (one per line)', '2026-03-02 | English | 10:00 – 12:00\n2026-03-04 | Maths | 10:00 – 12:00\n2026-03-06 | Science | 10:00 – 12:00')],
+    id: 'datesheet', group: 'study', section: 'exams', title: 'Exam date sheet', hint: 'Dates, days, subjects and times', icon: 'calendarDay', keywords: 'exam date sheet schedule timetable',
+    fields: [text('title', 'Title', 'Exam date sheet'), text('class', 'Class', ''), text('term', 'Exam', 'Half yearly'), area('rows', 'Date | Subject | Time (one per line)', `${examDay(0)} | English | 10:00 – 12:00\n${examDay(2)} | Maths | 10:00 – 12:00\n${examDay(4)} | Science | 10:00 – 12:00`)],
     generate: examDateSheet, docTitle: () => 'Exam date sheet',
   },
   {
-    id: 'omr', group: 'study', section: 'exams', title: 'OMR answer sheet', hint: 'Bubbles for 10 to 100 questions', icon: 'radio-button-on', keywords: 'omr bubble answer sheet mcq roll number',
+    id: 'omr', group: 'study', section: 'exams', title: 'OMR answer sheet', hint: 'Bubbles for 10 to 100 questions', icon: 'bubbles', keywords: 'omr bubble answer sheet mcq roll number',
     fields: [text('title', 'Title', 'Answer sheet'), count('count', 'Questions', 50, 10, 100, { step: 5 }), count('options', 'Options', 4, 4, 5, { note: '4 is A–D, 5 is A–E' }), count('digits', 'Roll number digits', 6, 4, 8)],
     generate: omrSheet, docTitle: () => 'OMR sheet',
   },
   {
-    id: 'answer-sheet', group: 'study', section: 'exams', title: 'Answer sheets', hint: 'Header, margin and ruled lines', icon: 'document-text', keywords: 'answer sheet exam lines paper',
+    id: 'answer-sheet', group: 'study', section: 'exams', title: 'Answer sheets', hint: 'Header, margin and ruled lines', icon: 'docType', keywords: 'answer sheet exam lines paper',
     fields: [text('school', 'School', ''), text('exam', 'Exam', 'Answer sheet'), count('pages', 'Pages', 4, 1, 10), count('gap', 'Line spacing (mm)', 8, 6, 10)],
     generate: answerSheet, docTitle: () => 'Answer sheets',
   },
   {
-    id: 'question-paper', group: 'study', section: 'exams', title: 'Question paper', hint: 'Sections, marks and space to answer', icon: 'help-circle', keywords: 'question paper exam marks sections test',
+    id: 'question-paper', group: 'study', section: 'exams', title: 'Question paper', hint: 'Sections, marks and space to answer', icon: 'docHelp', keywords: 'question paper exam marks sections test',
     fields: [
       text('school', 'School', ''), text('exam', 'Exam', 'Unit Test'), text('subject', 'Subject', ''), text('class', 'Class', ''), text('time', 'Time', '1 hour'), text('marks', 'Maximum marks (empty to add up)', ''),
       area('instructions', 'Instructions', 'All questions are compulsory. Write neatly.'),
@@ -452,7 +462,7 @@ export const STUDY_TOOLS: ToolDef[] = [
     generate: questionPaper, docTitle: (v) => `${v.exam || 'Question paper'} ${v.subject || ''}`.trim(),
   },
   {
-    id: 'quiz', group: 'study', section: 'exams', title: 'Quiz maker', hint: 'Questions with four options and a key', icon: 'checkmark-circle', keywords: 'quiz mcq test questions options answer key',
+    id: 'quiz', group: 'study', section: 'exams', title: 'Quiz maker', hint: 'Questions with four options and a key', icon: 'docCheck', keywords: 'quiz mcq test questions options answer key',
     fields: [text('title', 'Title', 'Quick quiz'), area('quiz', 'Question | A | B | C | D | answer', 'Which planet is closest to the Sun? | Venus | Mercury | Earth | Mars | B\nHow many days are in a week? | 5 | 6 | 7 | 8 | C\nName the capital of India. | Delhi'), NAME, KEY],
     generate: quizSheet, docTitle: (v) => String(v.title || 'Quiz'),
   },
@@ -461,38 +471,38 @@ export const STUDY_TOOLS: ToolDef[] = [
     id: 'mindmap', group: 'study', section: 'notes', title: 'Mind map', hint: 'A topic with branches to fill', icon: 'git-network', keywords: 'mind map brainstorm topic branches',
     fields: [text('topic', 'Central topic', ''), count('branches', 'Branches', 6, 3, 8), area('labels', 'Branch names (one per line, optional)', ''), flag('sub', 'Sub-branch lines', true, 'Short lines to write details (up to 6 branches)')], generate: mindMap, docTitle: () => 'Mind map',
   },
-  { id: 'flowchart', group: 'study', section: 'notes', title: 'Flow chart', hint: 'Start, steps, a question and end', icon: 'git-merge', keywords: 'flow chart flowchart process decision', fields: [pick('style', 'Chart', 'decision', [['decision', 'With a yes / no question'], ['steps', 'Simple steps']])], generate: flowChart, docTitle: () => 'Flow chart' },
-  { id: 'cornell', group: 'study', section: 'notes', title: 'Cornell notes', hint: 'Cues, notes and a summary box', icon: 'newspaper', keywords: 'cornell notes lecture cues summary', fields: [count('pages', 'Pages', 2, 1, 8), count('gap', 'Line spacing (mm)', 8, 6, 10)], generate: cornellNotes, docTitle: () => 'Cornell notes' },
+  { id: 'flowchart', group: 'study', section: 'notes', title: 'Flow chart', hint: 'Start, steps, a question and end', icon: 'mindmap', keywords: 'flow chart flowchart process decision', fields: [pick('style', 'Chart', 'decision', [['decision', 'With a yes / no question'], ['steps', 'Simple steps']])], generate: flowChart, docTitle: () => 'Flow chart' },
+  { id: 'cornell', group: 'study', section: 'notes', title: 'Cornell notes', hint: 'Cues, notes and a summary box', icon: 'notebook', keywords: 'cornell notes lecture cues summary', fields: [count('pages', 'Pages', 2, 1, 8), count('gap', 'Line spacing (mm)', 8, 6, 10)], generate: cornellNotes, docTitle: () => 'Cornell notes' },
   {
     id: 'revision', group: 'study', section: 'notes', title: 'Revision planner', hint: 'Tick each topic through 3 revisions', icon: 'refresh', keywords: 'revision planner topics revise exam',
     fields: [text('title', 'Title', ''), area('topics', 'Topics (one per line)', '')], generate: revisionPlanner, docTitle: () => 'Revision planner',
   },
   {
-    id: 'formula-sheet', group: 'study', section: 'notes', title: 'Formula sheet', hint: 'Your notes in small print', icon: 'flask', keywords: 'formula cheat sheet notes small revision',
+    id: 'formula-sheet', group: 'study', section: 'notes', title: 'Formula sheet', hint: 'Your notes in small print', icon: 'calculator', keywords: 'formula cheat sheet notes small revision',
     fields: [text('title', 'Title', 'Formula sheet'), area('text', 'Formulas and notes (start a line with # for a heading)', '# Area\nSquare = a × a\nRectangle = l × b\nCircle = π r²\n# Speed\nSpeed = distance ÷ time'), count('columns', 'Columns', 2, 1, 3), count('size', 'Letter size', 3.6, 2.8, 5, { step: 0.2 })],
     generate: formulaSheet, docTitle: (v) => String(v.title || 'Formula sheet'),
   },
   { id: 'summary', group: 'study', section: 'notes', title: 'Chapter summary', hint: 'Key words, points, diagram and recap', icon: 'bookmark', keywords: 'chapter summary notes recap key points', fields: [text('title', 'Title', '')], generate: chapterSummary, docTitle: () => 'Chapter summary' },
-  { id: 'assignments', group: 'study', section: 'notes', title: 'Assignment tracker', hint: 'What is due, and when', icon: 'checkbox', keywords: 'assignment homework tracker due', fields: [text('title', 'Title', ''), area('subjects', 'Subjects (one per line, optional)', 'Maths\nEnglish\nScience\nHindi\nSocial science')], generate: assignmentTracker, docTitle: () => 'Assignment tracker' },
+  { id: 'assignments', group: 'study', section: 'notes', title: 'Assignment tracker', hint: 'What is due, and when', icon: 'clipboard', keywords: 'assignment homework tracker due', fields: [text('title', 'Title', ''), area('subjects', 'Subjects (one per line, optional)', 'Maths\nEnglish\nScience\nHindi\nSocial science')], generate: assignmentTracker, docTitle: () => 'Assignment tracker' },
   { id: 'reading-log', group: 'study', section: 'notes', title: 'Reading log', hint: 'Books read, with star ratings', icon: 'library', keywords: 'reading log books', fields: [text('title', 'Title', '')], generate: readingLog, docTitle: () => 'Reading log' },
   {
-    id: 'lab-report', group: 'study', section: 'notes', title: 'Lab report', hint: 'Practical file cover and report pages', icon: 'beaker', keywords: 'lab practical file report science experiment aim procedure',
-    fields: [text('school', 'School', ''), text('subject', 'Subject', 'Physics'), text('session', 'Session', ''), flag('cover', 'Cover page', true), count('copies', 'Report pages', 2, 1, 6)], generate: labReport, docTitle: (v) => `${v.subject || ''} practical`.trim(),
+    id: 'lab-report', group: 'study', section: 'notes', title: 'Lab report', hint: 'Practical file cover and report pages', icon: 'flask', keywords: 'lab practical file report science experiment aim procedure',
+    fields: [text('school', 'School', '', { when: (v) => v.cover === true }), text('subject', 'Subject', 'Physics'), text('session', 'Session', '', { when: (v) => v.cover === true }), flag('cover', 'Cover page', true), count('copies', 'Report pages', 2, 1, 6)], generate: labReport, docTitle: (v) => `${v.subject || ''} practical`.trim(),
   },
   {
-    id: 'project-cover', group: 'study', section: 'notes', title: 'Project cover', hint: 'Framed front page for a file or project', icon: 'document', keywords: 'project cover front page file title school',
+    id: 'project-cover', group: 'study', section: 'notes', title: 'Project cover', hint: 'Framed front page for a file or project', icon: 'certificate', keywords: 'project cover front page file title school',
     fields: [text('title', 'Project title', 'My Project'), text('subject', 'Subject', ''), text('school', 'School', ''), text('name', 'Name', ''), text('class', 'Class and section', ''), text('roll', 'Roll number', ''), text('teacher', 'Submitted to', ''), text('session', 'Session', ''), pick('style', 'Frame', 'double', [['double', 'Double'], ['rounded', 'Rounded'], ['stars', 'Stars']])],
     generate: projectCover, docTitle: (v) => String(v.title || 'Project cover'),
   },
   // Planner
-  { id: 'timetable', group: 'study', section: 'planner', title: 'Class timetable', hint: 'Periods, breaks and days', icon: 'time', keywords: 'timetable class periods schedule weekly', fields: timetableFields('Class timetable'), generate: timetable, docTitle: () => 'Timetable' },
+  { id: 'timetable', group: 'study', section: 'planner', title: 'Class timetable', hint: 'Periods, breaks and days', icon: 'calendarClock', keywords: 'timetable class periods schedule weekly', fields: timetableFields('Class timetable'), generate: timetable, docTitle: () => 'Timetable' },
   {
     id: 'monthly', group: 'study', section: 'planner', title: 'Monthly study planner', hint: 'Calendar with goals and deadlines', icon: 'calendar', keywords: 'monthly planner calendar goals month study',
     fields: [count('month', 'Month', new Date().getMonth() + 1, 1, 12), count('year', 'Year', new Date().getFullYear(), 2000, 2100), flag('monday', 'Week starts on Monday', true)], generate: monthlyPlanner, docTitle: () => 'Study planner',
   },
   {
     id: 'countdown', group: 'study', section: 'planner', title: 'Exam countdown', hint: 'Days left and a prep checklist', icon: 'hourglass', keywords: 'exam countdown days left preparation',
-    fields: [text('title', 'Title', ''), area('exams', 'Subject | date (one per line)', 'Maths | 2026-03-02\nScience | 2026-03-05\nEnglish | 2026-03-08')], generate: examCountdown, docTitle: () => 'Exam countdown',
+    fields: [text('title', 'Title', ''), area('exams', 'Subject | date (one per line)', `Maths | ${examDay(0)}\nScience | ${examDay(2)}\nEnglish | ${examDay(4)}`)], generate: examCountdown, docTitle: () => 'Exam countdown',
   },
   {
     id: 'attendance', group: 'study', section: 'planner', title: 'Attendance sheet', hint: 'A month of days for the whole class', icon: 'people', keywords: 'attendance register class students month present absent',
@@ -510,10 +520,10 @@ export const STUDY_TOOLS: ToolDef[] = [
   // Reference
   { id: 'periodic', group: 'study', section: 'reference', title: 'Periodic table', hint: 'All 118 elements, to learn or fill', icon: 'nuclear', keywords: 'periodic table elements chemistry', fields: [pick('mode', 'Table', 'full', [['full', 'With names'], ['symbols', 'Symbols only'], ['blank', 'Blank (write the symbols)']], { columns: 1 })], generate: periodicTable, docTitle: () => 'Periodic table' },
   { id: 'number-ref', group: 'study', section: 'reference', title: 'Squares, primes, tables', hint: 'Squares and cubes, primes to 100, tables to 20', icon: 'stats-chart', keywords: 'squares cubes roots primes tables reference', fields: [pick('mode', 'Sheet', 'squares', [['squares', 'Squares & cubes'], ['primes', 'Primes to 100'], ['tables', 'Tables 1–20']], { columns: 1 })], generate: numberReference, docTitle: () => 'Number reference' },
-  { id: 'roman', group: 'study', section: 'reference', title: 'Roman numerals', hint: 'I to L, bigger numbers and the rules', icon: 'infinite', keywords: 'roman numerals', fields: [], generate: () => romanNumerals(), docTitle: () => 'Roman numerals' },
+  { id: 'roman', group: 'study', section: 'reference', title: 'Roman numerals', hint: 'I to L, bigger numbers and the rules', icon: 'landmark', keywords: 'roman numerals', fields: [], generate: () => romanNumerals(), docTitle: () => 'Roman numerals' },
   { id: 'units', group: 'study', section: 'reference', title: 'Units & conversions', hint: 'Length, weight, time, money, area', icon: 'speedometer', keywords: 'units conversion metric length weight', fields: [], generate: () => unitsChart(), docTitle: () => 'Units and conversions' },
   { id: 'formulas', group: 'study', section: 'reference', title: 'Maths formulas', hint: 'Area, volume, algebra, trigonometry', icon: 'extension-puzzle', keywords: 'maths formulas geometry algebra trigonometry', fields: [pick('level', 'Level', 'middle', [['primary', 'Primary'], ['middle', 'Classes 6–10']])], generate: mathsFormulas, docTitle: () => 'Maths formulas' },
-  { id: 'grammar', group: 'study', section: 'reference', title: 'English grammar', hint: 'Parts of speech, tenses, punctuation', icon: 'chatbubbles', keywords: 'english grammar tenses punctuation', fields: [], generate: () => englishGrammar(), docTitle: () => 'English grammar' },
+  { id: 'grammar', group: 'study', section: 'reference', title: 'English grammar', hint: 'Parts of speech, tenses, punctuation', icon: 'heading', keywords: 'english grammar tenses punctuation', fields: [], generate: () => englishGrammar(), docTitle: () => 'English grammar' },
   { id: 'charts-link', group: 'study', section: 'reference', title: 'Alphabet & number charts', hint: 'ABC, अ आ इ, 1 to 100, tables', icon: 'grid', href: '/kids/charts', fields: [], keywords: 'alphabet charts numbers wall' },
 ];
 
@@ -523,6 +533,16 @@ export function findTool(group: ToolGroup, id: string | undefined): ToolDef | un
 
 export function toolsOf(group: ToolGroup) {
   return group === 'kids' ? KIDS_TOOLS : STUDY_TOOLS;
+}
+
+/** True when "New problems" changes the sheet with these options. */
+export function canShuffle(tool: ToolDef, values: Values) {
+  return typeof tool.random === 'function' ? tool.random(values) : tool.random === true;
+}
+
+/** The field with its limit for the other options as they are now. */
+export function fieldNow(field: Field, values: Values): Field {
+  return field.type === 'number' && field.maxFor ? { ...field, max: Math.max(field.min, Math.min(field.max, field.maxFor(values))) } : field;
 }
 
 /** Default values of a tool's fields. */

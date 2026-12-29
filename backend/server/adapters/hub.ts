@@ -38,12 +38,13 @@ export class MemoryHub implements Hub {
 
 export const NOTIFY_CHANNEL = 'user_changed';
 export const encodeNote = (userId: string, n: ChangeNote) =>
-  JSON.stringify(n.kind === 'print-job' ? { u: userId, s: n.seq, d: n.deviceId, k: 'pj', j: n.jobId, st: n.status } : { u: userId, s: n.seq, d: n.deviceId });
+  JSON.stringify(n.kind === 'print-job' ? { u: userId, s: n.seq, d: n.deviceId, k: 'pj', j: n.jobId, st: n.status } : { u: userId, s: n.seq, d: n.deviceId, ...(n.kind === 'devices' ? { k: 'dv' } : {}) });
 export function decodeNote(payload: string): { userId: string; note: ChangeNote } | null {
   try {
     const p = JSON.parse(payload);
     if (typeof p.u === 'string' && Number.isFinite(p.s) && typeof p.d === 'string') {
       if (p.k === 'pj' && typeof p.j === 'string') return { userId: p.u, note: { seq: p.s, deviceId: p.d, kind: 'print-job', jobId: p.j, status: typeof p.st === 'string' ? p.st : undefined } };
+      if (p.k === 'dv') return { userId: p.u, note: { seq: p.s, deviceId: p.d, kind: 'devices' } };
       return { userId: p.u, note: { seq: p.s, deviceId: p.d } };
     }
   } catch {

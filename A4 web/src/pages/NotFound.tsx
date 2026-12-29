@@ -1,4 +1,4 @@
-import { FileQuestion } from 'lucide-react';
+import { FileQuestion } from '~/components/icons/glyph';
 import { Link } from 'react-router';
 
 export function NotFound() {

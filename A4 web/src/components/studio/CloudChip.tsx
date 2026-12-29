@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { isPaid } from '@/lib/plan';
+import { UserRound } from '~/components/icons/glyph';
 import { LiveSync } from '~/components/icons/live';
-import { describeSync, syncNowEverywhere, useSync } from '~/lib/sync/manager';
+import { describeSync, signInAgain, syncNowEverywhere, useSync } from '~/lib/sync/manager';
 import '~/pages/account/account.css';
 
-/** Cloud mode: status line; a sync problem turns the chip into a retry button. */
+/** Signed in: the account and its sync status (free plan: this browser only). A sync problem turns the chip into a retry button. */
 export default function CloudChip({ compact }: { compact?: boolean }) {
   const sync = useSync();
   const line = describeSync(sync);
@@ -14,10 +16,11 @@ export default function CloudChip({ compact }: { compact?: boolean }) {
   const settled = useSettled(status === 'syncing');
   // The sync icon spins while syncing, draws a tick for a moment when it is done, then rests.
   const iconState = status === 'syncing' ? 'syncing' : problem ? 'error' : status === 'waiting' ? 'off' : settled ? 'done' : 'idle';
-  const name = sync.user?.email ?? sync.user?.phone ?? 'Cloud';
+  const name = sync.user?.name ?? sync.user?.email ?? sync.user?.phone ?? 'Account';
   const body = (
     <>
-      <LiveSync size={compact ? 19 : 21} state={iconState} />
+      {/* Nothing syncs on the free plan, so no sync icon there. */}
+      {sync.user && !isPaid(sync.user.plan) ? <UserRound size={compact ? 19 : 21} /> : <LiveSync size={compact ? 19 : 21} state={iconState} />}
       <span className="sync-chip-text">
         <b>{name}</b>
         <span>
@@ -27,15 +30,15 @@ export default function CloudChip({ compact }: { compact?: boolean }) {
       </span>
     </>
   );
-  if (status === 'error') {
+  if (problem) {
     return (
-      <button type="button" className={`sync-chip${compact ? ' is-compact' : ''}`} onClick={() => syncNowEverywhere()} title={sync.sync.error ?? line}>
+      <button type="button" className={`sync-chip${compact ? ' is-compact' : ''}`} onClick={() => (status === 'signed-out' ? signInAgain() : syncNowEverywhere())} title={sync.sync.error ?? line}>
         {body}
       </button>
     );
   }
   return (
-    <Link to={status === 'signed-out' ? '/auth' : '/account'} className={`sync-chip${compact ? ' is-compact' : ''}`} aria-label={`${name}, ${line}`} title={line}>
+    <Link to="/account" className={`sync-chip${compact ? ' is-compact' : ''}`} aria-label={`${name}, ${line}`} title={line}>
       {body}
     </Link>
   );

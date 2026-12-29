@@ -232,7 +232,7 @@ export default function ExtractScreen() {
           : kind === 'md'
             ? await saveToPhone(safeFileName(input.name, 'md'), 'text/markdown', docToMarkdown(doc))
             : kind === 'csv'
-              ? await saveToPhone(safeFileName(input.name, 'csv'), 'text/csv', rowsToCsv(rows))
+              ? await saveToPhone(safeFileName(input.name, 'csv'), 'text/csv', `\uFEFF${rowsToCsv(rows)}`)
               : await saveToPhone(
                   safeFileName(input.name, 'xlsx'),
                   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -261,7 +261,22 @@ export default function ExtractScreen() {
   const tables = doc ? docTables(doc) : [];
   const entities = doc ? docEntities(doc) : [];
   const hindi = doc ? docHasHindi(doc) : false;
-  const hasText = Boolean(doc && doc.blocks.length);
+  const hasText = Boolean(doc && (textDraft !== null ? textDraft.trim() : doc.blocks.length));
+
+  function editTables(next: OcrDoc | null) {
+    if (!next) return;
+    setDoc(next);
+    setEdited(true);
+  }
+
+  /** What was typed in the Text tab goes into the page when it is left, so the other tabs and the files have it too. */
+  function openTab(next: Tab) {
+    if (doc && textDraft !== null && next !== 'text') {
+      setDoc(docFromText(textDraft, doc));
+      setTextDraft(null);
+    }
+    setTab(next);
+  }
 
   /** The edited document as a clean A4 page, through the usual preview and print flow. */
   function printDoc() {
@@ -289,13 +304,13 @@ export default function ExtractScreen() {
     input && !progress && doc && tab !== 'images' ? (
       tab === 'tables' ? (
         <View style={styles.footerRow}>
-          <PrimaryButton label="Excel" icon="download" variant="secondary" disabled={!tables.length} onPress={() => void save('xlsx', tables.flatMap((table, index) => (index ? [[''], ...table.rows] : table.rows)))} style={styles.flex} />
-          <PrimaryButton label="Print" icon="print" disabled={!tables.length} onPress={printTables} style={styles.flex} />
+          <PrimaryButton label="Excel" compact icon="download" variant="secondary" disabled={!tables.length} onPress={() => void save('xlsx', tables.flatMap((table, index) => (index ? [[''], ...table.rows] : table.rows)))} style={styles.flex} />
+          <PrimaryButton label="Print" compact icon="print" disabled={!tables.length} onPress={printTables} style={styles.flex} />
         </View>
       ) : (
         <View style={styles.footerRow}>
-          <PrimaryButton label="Share" icon="share-social" variant="secondary" disabled={!plain} onPress={() => void Share.share({ message: plain }).catch((error: unknown) => showError('Could not share', error, 'The text may be too long. Save it as a file instead.'))} style={styles.flex} />
-          <PrimaryButton label="Print" icon="print" disabled={!hasText} onPress={printDoc} style={styles.flex} />
+          <PrimaryButton label="Share" compact icon="share-social" variant="secondary" disabled={!plain} onPress={() => void Share.share({ message: plain }).catch((error: unknown) => showError('Could not share', error, 'The text may be too long. Save it as a file instead.'))} style={styles.flex} />
+          <PrimaryButton label="Print" compact icon="print" disabled={!hasText} onPress={printDoc} style={styles.flex} />
         </View>
       )
     ) : null;
@@ -311,6 +326,7 @@ export default function ExtractScreen() {
         </View>
       ) : null}
 
+      {input?.kind === 'sheet' ? null : (
       <View style={controlStyles.card}>
         <SettingGroup title="Language on the page">
           <Segmented
@@ -323,9 +339,10 @@ export default function ExtractScreen() {
           />
         </SettingGroup>
       </View>
+      )}
 
       <View style={styles.sources}>
-        <SourceButton icon="scan" label="Scan paper" hint="Auto crop" onPress={() => void startScan()} disabled={!available} />
+        <SourceButton icon="scan" label="Scan" hint="Auto crop" onPress={() => void startScan()} disabled={!available} />
         <SourceButton icon="image" label="Photo" hint="Gallery" onPress={() => void pickImage(false)} disabled={!available} />
         <SourceButton icon="document-text" label="PDF" hint="All pages" onPress={() => void pickFile(['application/pdf'])} disabled={!available} />
         <SourceButton
@@ -385,7 +402,7 @@ export default function ExtractScreen() {
               { value: 'images', label: 'Pictures' },
             ]}
             value={tab}
-            onChange={setTab}
+            onChange={openTab}
           />
 
           {tab === 'doc' ? (
@@ -495,8 +512,8 @@ export default function ExtractScreen() {
                     <OcrTableGrid
                       rows={table.rows}
                       header={table.header}
-                      onChange={(rows) => doc && setDoc(updateBlock(doc, table.id, { rows }))}
-                      onHeader={(header) => doc && setDoc(updateBlock(doc, table.id, { header }))}
+                      onChange={(rows) => editTables(doc && updateBlock(doc, table.id, { rows }))}
+                      onHeader={(header) => editTables(doc && updateBlock(doc, table.id, { header }))}
                     />
                     <View style={styles.inlineRow}>
                       <InlineButton icon="download" label="Save .csv" onPress={() => void save('csv', table.rows)} />
@@ -505,7 +522,7 @@ export default function ExtractScreen() {
                   </View>
                 ))
               )}
-              {doc ? <InlineButton icon="add" label="Add a table" onPress={() => setDoc(insertBlock(doc, newBlock('table')))} /> : null}
+              {doc ? <InlineButton icon="add" label="Add a table" onPress={() => editTables(insertBlock(doc, newBlock('table')))} /> : null}
             </View>
           ) : null}
 

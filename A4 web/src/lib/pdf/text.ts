@@ -30,7 +30,23 @@ async function pageLines(pdf: PDFDocumentProxy, index: number): Promise<{ lines:
     const t = pdfjs.Util.transform(viewport.transform, raw.transform) as number[];
     const h = Math.hypot(t[2], t[3]) || raw.height || 10;
     const w = Math.max(raw.width * (Math.hypot(t[0], t[1]) / Math.max(1e-6, Math.hypot(raw.transform[0], raw.transform[1]))), raw.str.length * h * 0.3);
+    // pdf.js fills a wide gap (table cells, columns) with one stretched space, which would join the cells into one line.
+    if (!raw.str.trim() && w > h * 1.2) continue;
     pieces.push({ text: raw.str, x: t[4], y: t[5] - h * 0.85, w, h });
+  }
+  // What people typed into form fields is not part of the page's own text.
+  for (const field of await page.getAnnotations().catch(() => [])) {
+    if (field.subtype !== 'Widget' || !/^(Tx|Ch)$/.test(field.fieldType ?? '') || field.hidden || field.password) continue;
+    const typed = (Array.isArray(field.fieldValue) ? field.fieldValue : [field.fieldValue]).filter((v: unknown) => typeof v === 'string').join(', ');
+    const rows = typed.split(/\r\n?|\n/);
+    if (!typed.trim()) continue;
+    const [x1, y1] = viewport.convertToViewportPoint(field.rect[0], field.rect[1]) as number[];
+    const [x2, y2] = viewport.convertToViewportPoint(field.rect[2], field.rect[3]) as number[];
+    const h = Math.min(12, Math.abs(y2 - y1) / rows.length);
+    const top = Math.min(y1, y2) + (rows.length > 1 ? 0 : (Math.abs(y2 - y1) - h) / 2);
+    for (const [i, text] of rows.entries()) {
+      if (text.trim()) pieces.push({ text, x: Math.min(x1, x2), y: top + i * h * 1.2, w: Math.min(Math.abs(x2 - x1), text.length * h * 0.5), h });
+    }
   }
   page.cleanup();
   pieces.sort((a, b) => a.y - b.y || a.x - b.x);

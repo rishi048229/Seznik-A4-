@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from '../context';
 import { E } from '../errors';
-import { requireSync } from '../gate';
+import { requireFeature } from '../gate';
 import { sha256 } from '../util';
 import { parse } from '../validate';
 import { SCOPES, isScope, keyPreview, mcpUrl, newKey, parseScopes } from './auth';
@@ -48,7 +48,7 @@ export async function mcpConnectionRoutes(app: FastifyInstance, { ctx }: { ctx: 
       req.body,
     );
     if (!b.scopes.every(isScope)) throw E.badRequest(`Unknown scope; use ${SCOPES.join(', ')}`);
-    await requireSync(ctx, ctx.db, user, 'write');
+    requireFeature(user, 'connect_ai');
     await ctx.limiter.enforce(`mcpkey:u:${user.id}`, 20, 3600);
     const key = newKey();
     const id = ctx.d.ids.uuid();
@@ -76,7 +76,7 @@ export async function mcpConnectionRoutes(app: FastifyInstance, { ctx }: { ctx: 
     const id = String((req.params as { id?: string }).id ?? '');
     if (!UUID.test(id)) throw E.notFound('No such key');
     const b = parse(z.object({ expiresInDays: z.number().int().min(1).max(730).optional() }).strict(), req.body ?? {});
-    await requireSync(ctx, ctx.db, user, 'write');
+    requireFeature(user, 'connect_ai');
     await ctx.limiter.enforce(`mcpkey:u:${user.id}`, 20, 3600);
     const key = newKey();
     const expiresAt = new Date(ctx.now() + (b.expiresInDays ?? KEY_TTL_DEFAULT_DAYS) * DAY_MS);

@@ -12,6 +12,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { SHEET_MARGIN_MM, SheetCanvas } from '@/components/sheet-canvas';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
@@ -232,7 +233,7 @@ function PickTile({ icon, title, hint, onPress }: { icon: AppIconName; title: st
   return (
     <AnimatedPressable onPress={onPress} style={styles.pick}>
       <View style={styles.pickIcon}>
-        <AppIcon name={icon} size={30} color={Colors.light.text} />
+        <StoryIcon name={icon} size={42} />
       </View>
       <View style={styles.flex}>
         <ThemedText type="subheading">{title}</ThemedText>
@@ -266,10 +267,8 @@ const styles = themedStyles(() =>
     boxShadow: Glass.shadow,
   },
   pickIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },

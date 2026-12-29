@@ -1,16 +1,15 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { BrandFonts, Colors, Glass, Radius, themedStyles } from '@/constants/theme';
 import { dialogs } from '@/lib/dialog';
 import type { DialogTone, ToastItem } from '@/lib/dialog-types';
 
 import { toneColor, useRetained } from './parts';
 
-const ICONS: Record<DialogTone, ComponentProps<typeof Ionicons>['name']> = {
+const ICONS: Record<DialogTone, AppIconName> = {
   info: 'information-circle',
   success: 'checkmark-circle',
   warning: 'alert-circle',
@@ -38,7 +37,7 @@ export function ToastLayer({ toast }: { toast: ToastItem | null }) {
           accessibilityLabel={shown.message}
           onPress={() => dialogs.dismissToast(shown.id)}
           style={styles.toast}>
-          <Ionicons name={ICONS[tone]} size={22} color={toneColor(tone)} />
+          <AppIcon name={ICONS[tone]} size={22} color={toneColor(tone)} />
           <Text maxFontSizeMultiplier={1.3} numberOfLines={3} style={styles.text}>
             {shown.message}
           </Text>

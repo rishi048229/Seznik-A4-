@@ -1,5 +1,5 @@
 /** Home page building blocks: section heads, the thermal-paper note, plans, FAQ and small chips. */
-import { Check, ChevronDown, Crown, Info } from 'lucide-react';
+import { Check, ChevronDown, Crown, Info } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -8,6 +8,7 @@ import { FREE_LIMITS, PLUS_LIMITS } from '@/lib/convert/usage';
 import { EASE, Reveal, Stagger, StaggerItem } from '~/components/motion';
 
 import { FAQ, FREE, PLUS } from './content';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** Eyebrow + title + lead. Wrap accent words of the title in <em> (brand green). */
 export function Head({ eyebrow, title, lead, align = 'left', className }: { eyebrow: string; title: ReactNode; lead?: ReactNode; align?: 'left' | 'center'; className?: string }) {
@@ -40,29 +41,29 @@ export function MoreLink({ to, children }: { to: string; children: ReactNode }) 
   );
 }
 
-/** Honest note: thermal prints fade; long-life paper for records. Same message as the print-time notice. */
+/** Honest note: thermal prints fade; a photocopy for records. Same message as the print-time notice. */
 export function FadeNote() {
   return (
     <Reveal className="hm-note" y={16}>
-      <span className="hm-note-icon">
+      <StoryBox className="hm-note-icon">
         <Info size={18} />
-      </span>
+      </StoryBox>
       <div>
         <b>Good to know about thermal paper</b>
         <p>
           Thermal prints can fade over time, faster with heat, sunlight and plastic sleeves, so they are not permanent records. For affidavits, agreements,
-          certificates and anything you must keep, print on <strong>Seznik long-life paper</strong> or make a photocopy.
+          certificates and anything you must keep, make a <strong>photocopy</strong>.
         </p>
-        <Link to="/store/a4-long-life" className="hm-note-link">
-          See Seznik long-life paper →
+        <Link to="/store?cat=a4" className="hm-note-link">
+          See Seznik A4 paper →
         </Link>
       </div>
       <div className="hm-note-fade" aria-hidden>
-        <span>Everyday paper</span>
+        <span>Thermal print</span>
         <i className="a" />
         <i className="b" />
         <i className="c" />
-        <span>Long-life paper</span>
+        <span>Photocopy</span>
         <i className="a" />
         <i className="a" />
         <i className="a" />
@@ -78,7 +79,7 @@ export function Plans() {
         <div className="hm-plan-top">
           <b>Free</b>
           <span className="hm-price">₹0</span>
-          <small>No account needed on the phone</small>
+          <small>One free account for the phone and the website</small>
         </div>
         <ul>
           {FREE.map((x) => (
@@ -101,7 +102,7 @@ export function Plans() {
         <div className="hm-plan-top">
           <b>Seznik Plus</b>
           <span className="hm-price">Price soon</span>
-          <small>High limits, premium templates, cloud and MCP</small>
+          <small>High limits, premium templates and sync</small>
         </div>
         <ul>
           {PLUS.map((x) => (

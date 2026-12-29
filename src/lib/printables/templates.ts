@@ -389,8 +389,8 @@ export function templateHtml(id: TemplateId) {
       return page(
         `${top('Cornell notes', [blank('Topic', 60), blank('Date', 28)])}
         <div class="row grow" style="gap:0;border-bottom:0.7mm solid #000">
-          <div class="col" style="width:52mm;border-right:0.7mm solid #000;padding-right:3mm;gap:1mm"><h2>Cues & questions</h2>${ruled(23, 8.4)}</div>
-          <div class="col grow" style="padding-left:3mm;gap:1mm"><h2>Notes</h2>${ruled(23, 8.4)}</div>
+          <div class="col" style="width:52mm;border-right:0.7mm solid #000;padding-right:3mm;gap:1mm"><h2>Cues & questions</h2>${ruled(21, 8.2)}</div>
+          <div class="col grow" style="padding-left:3mm;gap:1mm"><h2>Notes</h2>${ruled(21, 8.2)}</div>
         </div>
         <div class="col" style="gap:1mm"><h2>Summary</h2>${ruled(5, 8.4)}</div>`
       );

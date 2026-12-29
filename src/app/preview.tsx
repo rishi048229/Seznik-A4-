@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import * as Print from 'expo-print';
-import { type Href, router, useNavigation } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Href, router, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
@@ -10,17 +10,19 @@ import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
+import { FarPrintButton } from '@/components/far-print-button';
 import { LevelPicker, Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PaperPicker } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
+import { StoryIcon } from '@/components/story-icon';
 import { ThemedText } from '@/components/themed-text';
 import { useThermalNotice } from '@/components/thermal-notice';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { getPreview } from '@/lib/preview-session';
 import { printer } from '@/lib/printer';
 import { usePaperSetup } from '@/lib/printer/paper-store';
-import type { PaperSetup } from '@/lib/printer/paper';
+import { SHEET_SIZES, placeOptions, type PaperSetup } from '@/lib/printer/paper';
 import {
   CONTENT_OPTIONS,
   FEED_OPTIONS,
@@ -50,10 +52,10 @@ import {
 
 type Preset = 'document' | 'photo' | 'tattoo';
 
-const PRESETS: { value: Preset; label: string; hint: string; icon: 'document-text' | 'image' | 'sparkles' }[] = [
-  { value: 'document', label: 'Document', hint: 'Sharp text', icon: 'document-text' },
-  { value: 'photo', label: 'Photo', hint: 'Soft shading', icon: 'image' },
-  { value: 'tattoo', label: 'Tattoo', hint: 'Mirrored', icon: 'sparkles' },
+const PRESETS: { value: Preset; label: string; hint: string; art: 'doc' | 'photo' | 'tattoo' }[] = [
+  { value: 'document', label: 'Document', hint: 'Sharp black text and lines', art: 'doc' },
+  { value: 'photo', label: 'Photo', hint: 'Soft shading, darkest print', art: 'photo' },
+  { value: 'tattoo', label: 'Tattoo', hint: 'Mirrored so it reads right on skin. Uses tattoo paper mode.', art: 'tattoo' },
 ];
 
 const PRESET_SETTINGS: Record<Preset, Partial<PrintSettings>> = {
@@ -63,11 +65,19 @@ const PRESET_SETTINGS: Record<Preset, Partial<PrintSettings>> = {
 };
 
 export default function PreviewScreen() {
-  const payload = getPreview();
+  const [payload] = useState(getPreview);
   const group: SettingsGroup = payload ? settingsGroup(payload.kind, payload.mimeType) : 'document';
   const [settings, setSettings] = useState<PrintSettings | null>(null);
   const [preset, setPreset] = useState<Preset>(group);
   const [fileUri, setFileUri] = useState<string | null>(payload?.uri ?? null);
+  // Back from the photo editor: show and print the edited picture. The print choices stay as they are.
+  const untouched = payload?.edited?.from ?? payload?.uri;
+  useFocusEffect(
+    useCallback(() => {
+      const now = getPreview();
+      if (now?.uri && untouched && (now.edited?.from ?? now.uri) === untouched) setFileUri(now.uri);
+    }, [untouched])
+  );
   const [info, setInfo] = useState<DocumentInfo | null>(null);
   const [page, setPage] = useState(0);
   const [preview, setPreview] = useState<PreviewImage | null>(null);
@@ -268,17 +278,18 @@ export default function PreviewScreen() {
     else Alert.alert('Cannot stop now', 'Nothing more is waiting to print, or the app needs an update to stop a print.');
   }
 
+  const photo = isPhoto(payload.uri, payload.mimeType);
   const battery = batteryLabel(status.info);
   const lowBattery = battery?.endsWith('%') && Number.parseInt(battery, 10) <= 15;
   const paperMm = settings ? estimatePaperMm(info, settings, paper, selectedPages) : 0;
-  const onSheets = settings?.paper === 'roll' && paper.kind === 'sheet';
+  const onSheets = settings?.paper === 'roll' && paper.kind !== 'roll';
   const sheetCount = settings ? selectedPages * settings.copies : 0;
   const summary = settings
     ? [
         `${settings.copies} ${settings.copies === 1 ? 'copy' : 'copies'}`,
         `${selectedPages} ${selectedPages === 1 ? 'page' : 'pages'}`,
         QUALITY_OPTIONS.find((option) => option.value === settings.quality)?.label,
-        onSheets && sheetCount ? `${sheetCount} A4 ${sheetCount === 1 ? 'sheet' : 'sheets'}` : null,
+        onSheets && sheetCount ? `${sheetCount} ${SHEET_SIZES[paper.size].label} ${sheetCount === 1 ? 'sheet' : 'sheets'}` : null,
         paperMm ? `about ${(paperMm / 10).toFixed(0)} cm of paper` : null,
       ]
         .filter(Boolean)
@@ -296,7 +307,7 @@ export default function PreviewScreen() {
         label={
           printing
             ? printing.waiting
-              ? `Put in A4 sheet ${printing.page} of ${printing.total}`
+              ? `Put in sheet ${printing.page} of ${printing.total}`
               : printing.page > 0
               ? `Printing page ${printing.page} of ${printing.total}…`
               : 'Getting ready…'
@@ -309,6 +320,16 @@ export default function PreviewScreen() {
         disabled={!settings || Boolean(printing)}
         onPress={() => (status.connected ? void printNow() : router.push('/connect' as Href))}
       />
+      {settings && !printing && !settings.mirrored && settings.paper !== 'tattoo' ? (
+        <FarPrintButton
+          uri={fileUri}
+          title={payload.title}
+          copies={settings.copies}
+          pages={pageCount > 1 && selectedPages !== pageCount ? pagesInRange(pageCount, settings.pageRange) : null}
+          disabled={!selectedPages}
+          before={() => notice.ask(payload.official, payload.officialMeta).catch(() => false)}
+        />
+      ) : null}
       {printing && settings && (printing.total > 1 || settings.copies > 1 || printing.waiting) ? (
         <PrimaryButton
           label={printing.waiting ? 'Stop printing' : stopping ? 'Stopping after this page…' : 'Stop after this page'}
@@ -340,7 +361,17 @@ export default function PreviewScreen() {
           <ThemedText type="label" themeColor="textSecondary">
             {native ? 'As it will print' : 'Preview'}
           </ThemedText>
-          {rendering ? <ActivityIndicator size="small" color={Colors.light.primaryInk} /> : null}
+          <View style={styles.headRight}>
+            {rendering ? <ActivityIndicator size="small" color={Colors.light.primaryInk} /> : null}
+            {photo ? (
+              <AnimatedPressable accessibilityRole="button" accessibilityLabel="Edit this photo" disabled={isPrinting} onPress={() => router.push('/photo-edit' as Href)} style={[styles.edit, isPrinting && styles.dim]}>
+                <AppIcon name="create" size={18} color={Colors.light.white} />
+                <ThemedText type="smallBold" style={styles.onInk}>
+                  Edit photo
+                </ThemedText>
+              </AnimatedPressable>
+            ) : null}
+          </View>
         </View>
         <View style={[styles.paper, settings?.orientation === 'landscape' && styles.paperWide]}>
           {native && preview ? (
@@ -348,7 +379,7 @@ export default function PreviewScreen() {
               <Image source={{ uri: preview.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
             </Animated.View>
           ) : !native ? (
-            <FallbackPreview uri={payload.uri} html={payload.html} mimeType={payload.mimeType} />
+            <FallbackPreview uri={fileUri ?? undefined} html={payload.html} mimeType={payload.mimeType} />
           ) : previewError ? null : (
             <View style={styles.paperLoading}>
               <ActivityIndicator color={Colors.light.primaryInk} />
@@ -379,9 +410,7 @@ export default function PreviewScreen() {
       {settings ? (
         <>
           <View style={controlStyles.card}>
-            <SettingGroup
-              title="Printing as"
-              note={preset === 'tattoo' ? 'Mirrored so it reads right on skin. Uses tattoo paper mode.' : undefined}>
+            <SettingGroup title="Printing as">
               <Segmented options={PRESETS} value={preset} onChange={choosePreset} />
             </SettingGroup>
             {settings.paper === 'roll' ? <PaperPicker /> : null}
@@ -398,10 +427,13 @@ export default function PreviewScreen() {
               accessibilityState={{ expanded: more }}
               onPress={() => setMore((value) => !value)}
               style={styles.moreToggle}>
-              <AppIcon name="options" size={22} color={Colors.light.text} selected={more} />
-              <ThemedText type="smallBold" style={styles.flex}>
-                More options
-              </ThemedText>
+              <StoryIcon name="options" size={30} />
+              <View style={styles.flex}>
+                <ThemedText type="smallBold">More options</ThemedText>
+                <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+                  {optionsLine(settings)}
+                </ThemedText>
+              </View>
               <AppIcon name={more ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.light.textSecondary} />
             </AnimatedPressable>
           </View>
@@ -449,9 +481,11 @@ export default function PreviewScreen() {
                 value={settings.mirrored}
                 onChange={(mirrored) => update({ mirrored })}
               />
-              <SettingGroup title="Push paper through after printing">
-                <Segmented options={FEED_OPTIONS} value={settings.feed} onChange={(feed) => update({ feed })} />
-              </SettingGroup>
+              {settings.paper === 'roll' && paper.kind === 'roll' ? (
+                <SettingGroup title="Push paper through after printing">
+                  <Segmented options={FEED_OPTIONS} value={settings.feed} onChange={(feed) => update({ feed })} />
+                </SettingGroup>
+              ) : null}
             </Animated.View>
           ) : null}
         </>
@@ -460,6 +494,12 @@ export default function PreviewScreen() {
       )}
     </Screen>
   );
+}
+
+/** Pictures only: a PDF has its own editor. */
+function isPhoto(uri?: string, mimeType?: string) {
+  if (!uri || mimeType === 'image/svg+xml') return false;
+  return (mimeType?.startsWith('image/') ?? false) || /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(uri);
 }
 
 function Banner({ icon, text, action, onAction }: { icon: 'bluetooth' | 'battery-half'; text: string; action?: string; onAction?: () => void }) {
@@ -503,13 +543,30 @@ function FallbackPreview({ uri, html, mimeType }: { uri?: string; html?: string;
   );
 }
 
+/** What is behind "More options" now, so it only needs opening to change something. */
+function optionsLine(settings: PrintSettings) {
+  const label = <T,>(options: { value: T; label: string }[], value: T) => options.find((option) => option.value === value)?.label;
+  return [
+    label(QUALITY_OPTIONS, settings.quality),
+    label(CONTENT_OPTIONS, settings.content),
+    settings.orientation === 'landscape' ? 'Landscape' : 'Portrait',
+    settings.mirrored ? 'Mirrored' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** Roll length: every page (judged by the first one), then one feed. */
 function estimatePaperMm(info: DocumentInfo | null, settings: PrintSettings, paper: PaperSetup, pages: number) {
   if (!info || !pages) return 0;
   // Sheets are counted, and "Fit the page" depends on what is on each page.
-  if (settings.paper === 'roll' && (paper.kind === 'sheet' || paper.rollLength === 'fit')) return 0;
-  const feedMm = nativePrintOptions(settings).feedDots / PRINTER_DOTS_PER_MM;
-  const pageMm = settings.paper === 'roll' && paper.rollLength === 'custom' ? paper.rollMm : printedPageMm(info, settings.orientation === 'landscape');
+  if (settings.paper === 'roll' && (paper.kind !== 'roll' || paper.rollLength === 'fit')) return 0;
+  // Marked paper stops at its own edge; only a roll is pushed out further.
+  const feedMm = settings.paper === 'roll' ? nativePrintOptions(settings).feedDots / PRINTER_DOTS_PER_MM : 0;
+  // A set length, or 0 for A4, where each page keeps its own.
+  const place = placeOptions(paper);
+  const rollSet = place.rollLength === 'custom' ? place.rollMm : 0;
+  const pageMm = settings.paper === 'roll' && rollSet ? rollSet : printedPageMm(info, settings.orientation === 'landscape');
   return pageMm * pages * settings.copies + feedMm;
 }
 
@@ -528,6 +585,20 @@ const styles = themedStyles(() =>
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  headRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  edit: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    backgroundColor: Colors.light.primarySolid,
   },
   paper: {
     alignSelf: 'center',
@@ -601,7 +672,7 @@ const styles = themedStyles(() =>
     minHeight: 44,
     paddingHorizontal: 16,
     borderRadius: 22,
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
     alignItems: 'center',
     justifyContent: 'center',
   },

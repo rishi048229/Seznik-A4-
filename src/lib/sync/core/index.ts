@@ -1,4 +1,5 @@
 export * from './api';
+export * from './app-gate';
 export * from './auth-client';
 export * from './base64';
 export * from './blobs';

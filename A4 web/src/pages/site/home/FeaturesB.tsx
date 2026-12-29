@@ -2,7 +2,7 @@
  * Feature sections, part 2: Templates (real previews), Study & Kids (real generated sheets), Legal and
  * government documents (sticky, scroll-driven) and Tattoo stencils.
  */
-import { Check, Contrast, FlipHorizontal2, PenLine, Printer, Ruler, Star } from 'lucide-react';
+import { Morph, Check, Contrast, FlipHorizontal2, PenLine, Printer, Ruler, Star } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -204,7 +204,7 @@ function StudyScene() {
           </span>
         </label>
         <span className={`sk-print ${press ? 'is-down' : ''}`}>
-          {printed ? <Check size={15} /> : <Printer size={15} />} {printed ? 'Printed' : 'Print'}
+          <Morph when={printed} on={Check} off={Printer} size={15} /> {printed ? 'Printed' : 'Print'}
         </span>
       </div>
       <div className="sk-sheet-wrap">
@@ -260,7 +260,7 @@ const STEPS = [
   { title: 'Pick a format', body: `${AGREEMENT_DOCS.length} ready formats for affidavits, NOCs, agreements, receipts and letters, plus ${LEGAL_TEMPLATES} notice and legal templates.` },
   { title: 'Fill in the names', body: 'Type the deponent, the address and the dates once. The page is laid out for you, numbered and justified.' },
   { title: 'Sign and print the draft', body: 'Add your saved signature, leave space for stamp paper, and print the draft in the corridor or at the counter.' },
-  { title: 'Keep the final on long-life paper', body: 'Thermal prints can fade, so they are not permanent. For a record you must keep, use Seznik long-life paper or a photocopy.' },
+  { title: 'Photocopy the final', body: 'Thermal prints can fade, so they are not permanent. For a record you must keep, make a photocopy.' },
 ];
 
 function LegalDoc({ step }: { step: number }) {
@@ -312,8 +312,8 @@ function LegalDoc({ step }: { step: number }) {
         ) : null}
         {step === 3 ? (
           <span className="lg-papers">
-            <i>Everyday paper, after months in the sun</i>
-            <i className="ok">Seznik long-life paper</i>
+            <i>Thermal print, after months in the sun</i>
+            <i className="ok">Photocopy for your file</i>
           </span>
         ) : null}
       </div>

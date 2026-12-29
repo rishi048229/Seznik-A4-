@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, Ruler, ScanLine, X } from 'lucide-react';
+import { BlackMark, Calibrate, ChevronDown, Minus, PaperRoll, Plus, Printer, ScanLine, SheetA4, X } from '~/components/icons/glyph';
 
 import {
   CAL_MARKS,
@@ -8,15 +8,18 @@ import {
   NO_CALIBRATION,
   PAPER_KIND_OPTIONS,
   ROLL_LENGTH_OPTIONS,
+  SHEET_SIZES,
+  SHEET_SIZE_OPTIONS,
   calibrationFrom,
   isCalibrated,
   measuredProblem,
+  paperName,
   readCalibration,
   type Calibration,
   type Measured,
   type PaperKind,
-  type RollLength,
 } from '@/lib/printer/paper';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 import { NumberField, NumberInput } from '~/components/form';
 import {
   PrinterError,
@@ -36,7 +39,7 @@ import {
 import './paper-setup.css';
 
 /**
- * The paper in an A4 printer: a roll or A4 sheets, the roll's page length, and the Calibrate dialog. One setup per
+ * The paper in an A4 printer: a roll, sheets or black mark paper, its length, and the Calibrate dialog. One setup per
  * browser. The rules are in src/lib/printer/paper.ts, shared with the phone app.
  */
 
@@ -55,75 +58,121 @@ function RollLengthInput() {
   );
 }
 
-/** One line for the print bars: paper, length and Calibrate. Hidden where the choice does not apply. */
-export function PaperBar({ options }: { options?: PrintOptions }) {
+const KIND_ART: Record<PaperKind, ReactNode> = { roll: <PaperRoll />, sheet: <SheetA4 />, mark: <BlackMark /> };
+const KINDS = PAPER_KIND_OPTIONS.map((option) => ({ ...option, icon: KIND_ART[option.value] }));
+/** SDK density behind each word. */
+export const DARKNESS_OPTIONS = [
+  { value: 2, label: 'Draft' },
+  { value: 7, label: 'Standard' },
+  { value: 12, label: 'Best' },
+];
+
+/** Print options under the print buttons: closed it says how it will print, open it changes it. */
+export function PaperBar({ options, copies, onCopies }: { options?: PrintOptions; copies?: number; onCopies?: (copies: number) => void }) {
   const setup = usePaperSetup();
   const settings = usePrinterSettings();
   const printer = usePrinter();
+  const [open, setOpen] = useState(false);
   if (!printerSupport().any || printer.device?.model === 'TSPL' || options?.paper) return null;
   const special = settings.paper !== 'continuous';
+  const length = ROLL_LENGTH_OPTIONS.find((option) => option.value === setup.rollLength);
+  const line = [
+    special ? 'Special paper' : paperName(setup),
+    !special && setup.kind === 'roll' && !options?.keepScale ? (setup.rollLength === 'custom' ? `${setup.rollMm} mm` : setup.rollLength === 'fit' ? length?.label : `${length?.label} length`) : null,
+    DARKNESS_OPTIONS.find((option) => option.value === settings.density)?.label,
+    copies === undefined ? null : `${copies} ${copies === 1 ? 'copy' : 'copies'}`,
+  ].filter(Boolean);
   return (
-    <div className="paper-bar" role="group" aria-label="Paper in the Seznik printer">
-      <span className="paper-bar-label">Paper</span>
-      <div className="segmented">
-        {PAPER_KIND_OPTIONS.map((option) => (
-          <button key={option.value} type="button" aria-pressed={!special && setup.kind === option.value} title={option.hint} onClick={() => chooseKind(option.value)}>
-            {option.label}
-          </button>
-        ))}
-      </div>
-      {!special && setup.kind === 'roll' && !options?.keepScale ? (
-        <>
-          <select className="input" aria-label="Page length on the roll" value={setup.rollLength} onChange={(event) => setPaperSetup({ rollLength: event.target.value as RollLength })}>
-            {ROLL_LENGTH_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {setup.rollLength === 'custom' ? <RollLengthInput /> : null}
-        </>
+    <div className="print-panel">
+      <button type="button" className="print-panel-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <StoryBox className="print-panel-art">{special ? <Printer /> : KIND_ART[setup.kind]}</StoryBox>
+        <span className="print-panel-text">
+          <b>Print options</b>
+          <small>{line.join(' · ')}</small>
+        </span>
+        <span className="print-panel-more">
+          {open ? 'Close' : 'Change'} <ChevronDown size={16} className={open ? 'is-up' : ''} />
+        </span>
+      </button>
+      {open ? (
+        <div className="print-panel-body fade-in">
+          <PaperFields keepScale={options?.keepScale} />
+          <div className="print-panel-row">
+            <Choices label="Darkness" value={settings.density} options={DARKNESS_OPTIONS} onChange={(density) => setPrinterSettings({ density })} />
+            {copies === undefined || !onCopies ? null : (
+              <div className="field">
+                <span>Copies</span>
+                <div className="count-stepper" role="group" aria-label="Copies">
+                  <button type="button" aria-label="Fewer copies" disabled={copies <= 1} onClick={() => onCopies(copies - 1)}>
+                    <Minus size={18} />
+                  </button>
+                  <output aria-live="polite">{copies}</output>
+                  <button type="button" aria-label="More copies" disabled={copies >= 99} onClick={() => onCopies(copies + 1)}>
+                    <Plus size={18} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       ) : null}
-      {special ? <span className="small muted">Special paper is set on the Printer page</span> : <CalibrateButton />}
     </div>
   );
 }
 
-/** The same choices with their hints, for the Printer page. */
-export function PaperFields() {
+/** Words side by side in one track, with the hint of the chosen one below. */
+function Choices<T extends string | number>({ label, value, options, onChange }: { label: string; value: T | undefined; options: readonly { value: T; label: string; hint?: string }[]; onChange: (value: T) => void }) {
+  const hint = options.find((option) => option.value === value)?.hint;
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="segmented" role="group" aria-label={label}>
+        {options.map((option) => (
+          <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {hint ? <small className="choice-hint">{hint}</small> : null}
+    </div>
+  );
+}
+
+/** Which paper, its length or size, and Calibrate. */
+export function PaperFields({ keepScale }: { keepScale?: boolean }) {
   const setup = usePaperSetup();
   const special = usePrinterSettings().paper !== 'continuous';
   return (
     <div className="paper-fields">
       <div className="field">
-        <span>Paper</span>
-        <div className="choice-grid" role="group" aria-label="Paper">
-          {PAPER_KIND_OPTIONS.map((option) => (
-            <button key={option.value} type="button" className="choice" aria-pressed={!special && setup.kind === option.value} onClick={() => chooseKind(option.value)}>
+        <span>Paper in the printer</span>
+        <div className="choice-grid is-three" role="group" aria-label="Paper in the printer">
+          {KINDS.map((option) => (
+            <button key={option.value} type="button" className="choice" aria-pressed={!special && setup.kind === option.value} title={option.hint} onClick={() => chooseKind(option.value)}>
+              <StoryBox className="choice-art">{option.icon}</StoryBox>
               <b>{option.label}</b>
-              <small>{option.hint}</small>
             </button>
           ))}
         </div>
+        <small className="choice-hint">{special ? 'Special paper is chosen on the Printer page. Pick one of these to print on normal paper.' : KINDS.find((option) => option.value === setup.kind)?.hint}</small>
       </div>
-      {!special && setup.kind === 'roll' ? (
-        <div className="field">
-          <span>Page length</span>
-          <div className="choice-grid" role="group" aria-label="Page length">
-            {ROLL_LENGTH_OPTIONS.map((option) => (
-              <button key={option.value} type="button" className="choice" aria-pressed={setup.rollLength === option.value} onClick={() => setPaperSetup({ rollLength: option.value })}>
-                <b>{option.label}</b>
-                <small>{option.hint}</small>
-              </button>
-            ))}
-          </div>
+      {!special && setup.kind === 'roll' && !keepScale ? (
+        <>
+          <Choices label="Page length" value={setup.rollLength} options={ROLL_LENGTH_OPTIONS} onChange={(rollLength) => setPaperSetup({ rollLength })} />
           {setup.rollLength === 'custom' ? <RollLengthInput /> : null}
-        </div>
+        </>
       ) : null}
+      {!special && setup.kind !== 'roll' ? <Choices label="Paper size" value={setup.size} options={SHEET_SIZE_OPTIONS} onChange={(size) => setPaperSetup({ size })} /> : null}
       {special ? null : (
-        <div className="cal-actions" style={{ alignItems: 'center' }}>
+        <div className="cal-row">
+          <StoryBox className="print-panel-art">
+            <Calibrate />
+          </StoryBox>
+          <span className="print-panel-text">
+            <b>Calibrate paper</b>
+            <small>{isCalibrated(setup.calibration[setup.kind]) ? 'Done for this paper' : 'If the print sits too high, low or to one side'}</small>
+          </span>
           <CalibrateButton />
-          <span className="small muted">{isCalibrated(setup.calibration[setup.kind]) ? 'Calibrated for this paper' : 'If the print sits too high, low or to one side'}</span>
         </div>
       )}
     </div>
@@ -135,7 +184,7 @@ export function CalibrateButton() {
   return (
     <>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>
-        <Ruler size={16} /> Calibrate
+        <Calibrate size={16} /> Calibrate
       </button>
       {open ? <CalibrateDialog onClose={() => setOpen(false)} /> : null}
     </>
@@ -154,7 +203,8 @@ function CalibrateDialog({ onClose }: { onClose: () => void }) {
   const setup = usePaperSetup();
   const printer = usePrinter();
   const kind = setup.kind;
-  const sheet = kind === 'sheet';
+  const sheet = kind !== 'roll';
+  const mark = kind === 'mark';
   const calibration = setup.calibration[kind];
   const [measured, setMeasured] = useState(NOT_MEASURED);
   const [problem, setProblem] = useState<string | null>(null);
@@ -180,7 +230,7 @@ function CalibrateDialog({ onClose }: { onClose: () => void }) {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        // "Put in the next A4 sheet" is on top: Escape cancels that first.
+        // "Put in the next sheet" is on top: Escape cancels that first.
         if (waiting) cancelPrint();
         else onClose();
         return;
@@ -199,12 +249,12 @@ function CalibrateDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, waiting]);
 
-  const run = async (task: () => Promise<void>, done: string, before = '') => {
+  const run = async (task: () => Promise<void | boolean>, done: string, before = '') => {
     setNote(null);
     try {
       await connectA4Printer();
-      await task();
-      setNote({ text: before + done });
+      const sure = await task();
+      setNote({ text: before + (sure === false ? 'The printer did not say if it found it. Print the page in step 2 to check.' : done) });
     } catch (error) {
       if (error instanceof PrinterError && error.code === 'cancelled') setNote(before ? { text: `${before}The check page was not printed.` } : null);
       else setNote({ text: before + (error instanceof Error ? error.message : 'The printer did not print.'), bad: true });
@@ -232,12 +282,12 @@ function CalibrateDialog({ onClose }: { onClose: () => void }) {
     ...(sheet
       ? [
           {
-            title: 'Find the sheet edge',
+            title: mark ? 'Find the black mark' : 'Find the sheet edge',
             body: (
               <>
-                <p>Put an A4 sheet in the printer. It learns where a sheet starts and ends, and may push out a sheet or two.</p>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(findSheetEdge, 'Sent to the printer. When the paper stops moving, go to step 2.')}>
-                  <ScanLine size={16} /> Find the sheet edge
+                <p>Put {mark ? 'the paper' : `a ${SHEET_SIZES[setup.size].label} sheet`} in the printer. {mark ? 'It moves to the next black mark and stops at the tear line.' : 'The printer moves it until it finds the end of the sheet.'}</p>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(findSheetEdge, mark ? 'Check that the tear line is at the tear bar. If it stopped half way, press it again.' : 'Check that the sheet moved to its end. If it stopped half way, press it again.')}>
+                  <ScanLine size={16} /> {mark ? 'Find the black mark' : 'Find the sheet edge'}
                 </button>
               </>
             ),
@@ -306,7 +356,7 @@ function CalibrateDialog({ onClose }: { onClose: () => void }) {
         <div className="cal-head">
           <div>
             <h2 id="cal-title" className="dlg-title">
-              Calibrate {sheet ? 'A4 sheets' : 'the paper roll'}
+              Calibrate {mark ? 'black mark paper' : sheet ? 'sheet paper' : 'the paper roll'}
             </h2>
             <p id="cal-intro">Do this once for your paper, so every print sits in the right place and has the right size.</p>
           </div>
@@ -329,7 +379,7 @@ function CalibrateDialog({ onClose }: { onClose: () => void }) {
         </ol>
         <div role="status">
           {busy ? (
-            <p className="cal-note">{printer.status === 'connecting' ? 'Pick your printer in the browser’s list…' : waiting ? 'Waiting for an A4 sheet…' : 'The printer is working…'}</p>
+            <p className="cal-note">{printer.status === 'connecting' ? 'Pick your printer in the browser’s list…' : waiting ? 'Waiting for a sheet…' : 'The printer is working…'}</p>
           ) : note ? (
             <p className={`cal-note${note.bad ? ' is-problem' : ''}`}>{note.text}</p>
           ) : null}

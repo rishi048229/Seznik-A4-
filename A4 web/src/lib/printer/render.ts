@@ -208,6 +208,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
     const pageHeight = pageHeightPaper / fit;
 
     const body = doc.body;
+    liftBottomMargins(view, body);
     const bodyBox = body.getBoundingClientRect();
     const scrollY = view.scrollY;
     const total = Math.max(doc.documentElement.scrollHeight, body.scrollHeight, bodyBox.bottom + scrollY);
@@ -525,6 +526,33 @@ function transformText(text: string, transform: string) {
  * page band, in a font size, weight and colour a standard PDF font can stand in for. The rest (pictures
  * of words: other scripts, rotated, faded, clipped, fixed or split across lines) stays in the snapshot.
  */
+/**
+ * A last child's bottom margin that sticks out below its parent (margin collapsing) is moved onto the parent,
+ * which looks the same. The snapshot gives every box its measured height, and a box with a set height loses that
+ * margin: everything under it would sit higher in the picture than the measured text and page cuts.
+ */
+function liftBottomMargins(view: Window, body: HTMLElement) {
+  const px = (value: string) => Number.parseFloat(value) || 0;
+  // Children come after their parent in document order, so backwards means innermost first.
+  for (const child of Array.from(body.querySelectorAll<HTMLElement>('*')).reverse()) {
+    const parent = child.parentElement;
+    if (!parent || parent === body || !child.style || !parent.style) continue;
+    const style = view.getComputedStyle(child);
+    const margin = px(style.marginBottom);
+    if (!margin || style.float !== 'none' || style.position === 'absolute' || style.position === 'fixed') continue;
+    if (!/^(block|list-item|table|flex|grid|flow-root)$/.test(style.display)) continue;
+    const outer = view.getComputedStyle(parent);
+    if (!/^(block|list-item)$/.test(outer.display) || outer.overflowY !== 'visible') continue;
+    if (outer.float !== 'none' || outer.position === 'absolute' || outer.position === 'fixed') continue;
+    if (px(outer.paddingBottom) || px(outer.borderBottomWidth)) continue;
+    if (Math.abs(child.getBoundingClientRect().bottom - parent.getBoundingClientRect().bottom) > 0.5) continue;
+    const own = px(outer.marginBottom);
+    const joined = Math.max(margin, own, 0) + Math.min(margin, own, 0);
+    child.style.setProperty('margin-bottom', '0', 'important');
+    parent.style.setProperty('margin-bottom', `${joined}px`, 'important');
+  }
+}
+
 async function collectWords(
   doc: Document,
   view: Window,

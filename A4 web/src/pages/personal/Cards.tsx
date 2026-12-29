@@ -15,7 +15,10 @@ import {
   type CardStyle,
   type InviteDetails,
 } from '@/lib/printables/cards';
+import { rememberedDesign } from '@/lib/canvas/plan';
+import { greetingOptions } from '@/lib/printables/template-options';
 import { DesignPicker } from '~/components/DesignPicker';
+import { useAccountUser } from '~/lib/sync/status';
 import { ChoiceGrid, EditorPage, Group, Segmented, TextField, Toggle, useStoredState } from '~/components/ui';
 import { fileToDataUri } from '~/lib/print';
 
@@ -49,7 +52,8 @@ export function Cards() {
   const [occasionId, setOccasionId] = useState<CardOccasionId>(() => (isCardOccasionId(start) ? start : 'diwali'));
   const occasion = cardOccasion(occasionId);
   const [storedStyle, setStyle] = useStoredState<CardStyle>('cards.style', 'classic');
-  const style: CardStyle = isCardStyle(storedStyle) ? storedStyle : 'classic';
+  const plan = useAccountUser()?.plan;
+  const style: CardStyle = isCardStyle(storedStyle) ? rememberedDesign(greetingOptions('folded'), storedStyle, 'classic', plan) : 'classic';
   const [language, setLanguage] = useStoredState<CardLanguage>('cards.language', 'both');
   const [format, setFormat] = useStoredState<CardFormat>('cards.format', 'folded');
   const [from, setFrom] = useStoredState<string>('cards.from', '');

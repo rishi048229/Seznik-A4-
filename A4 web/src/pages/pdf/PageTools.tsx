@@ -1,6 +1,5 @@
 import {
   ArrowDownUp,
-  Combine,
   Download,
   FileArchive,
   FilePlus2,
@@ -10,12 +9,13 @@ import {
   Minimize2,
   RotateCcw,
   RotateCw,
-  Scissors,
   Stamp,
   Trash2,
   Undo2,
   Upload,
-} from 'lucide-react';
+  SplitPdf as SplitIcon,
+  MergePdf,
+} from '~/components/icons/glyph';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
@@ -44,6 +44,7 @@ import { canvasBytes, canvasTextRaster, downloadBytes, fileBytes, openPdfjs, ren
 import { useToolUsage } from '~/lib/tools-usage';
 
 import { DropArea, FileChip, Honest, PdfResult, Progress, ToolFrame, outName, useCharge, useToastLine, type ResultFile } from './parts';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /* ------------------------------------------------------------------ shared */
 
@@ -148,7 +149,7 @@ export function OnePdf({ loaded, onLoad, onClear, title = 'Drop a PDF here' }: {
 export function Empty({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return (
     <div className="card pdf-panel">
-      <span className="big-ico">{icon}</span>
+      <StoryBox className="big-ico">{icon}</StoryBox>
       <h2>{title}</h2>
       <p>{text}</p>
     </div>
@@ -328,7 +329,7 @@ export function MergePdfs() {
     <ToolFrame title="Merge PDFs" caption="Join several PDFs into one file, in the order you choose." kind="convert" tool={tool}>
       <div className="pdf-work">
         <div className="pdf-side">
-          <DropArea accept=".pdf,application/pdf" multiple title={files.length ? 'Add more PDFs' : 'Drop your PDFs here'} hint="Two or more files; drag the list to set the order" types={['PDF']} icon={<Combine size={28} />} compact={files.length > 0} onFiles={(f) => void add(f)} />
+          <DropArea accept=".pdf,application/pdf" multiple title={files.length ? 'Add more PDFs' : 'Drop your PDFs here'} hint="Two or more files; drag the list to set the order" types={['PDF']} icon={<MergePdf size={28} />} compact={files.length > 0} onFiles={(f) => void add(f)} />
           {loading ? <Progress label="Opening files…" /> : null}
           {errors.map((e) => (
             <div key={e} className="notice">
@@ -367,7 +368,7 @@ export function MergePdfs() {
           ) : null}
           {files.length ? (
             <button type="button" className="btn btn-primary pdf-convert-btn" disabled={files.length < 2 || making} onClick={() => void make()}>
-              <Combine size={19} /> {making ? 'Joining…' : files.length < 2 ? 'Add one more PDF' : `Merge ${files.length} files · ${pages} pages`}
+              <MergePdf size={19} /> {making ? 'Joining…' : files.length < 2 ? 'Add one more PDF' : `Merge ${files.length} files · ${pages} pages`}
             </button>
           ) : null}
         </div>
@@ -375,7 +376,7 @@ export function MergePdfs() {
           {result ? (
             <PdfResult file={result.value} charge={charge} onReset={() => setResult(null)} title="Merged" />
           ) : (
-            <Empty icon={<Combine size={28} />} title="One file from many" text="Add PDFs, put them in order, then merge. Pages keep their size and text stays selectable." />
+            <Empty icon={<MergePdf size={28} />} title="One file from many" text="Add PDFs, put them in order, then merge. Pages keep their size and text stays selectable." />
           )}
         </div>
       </div>
@@ -496,7 +497,7 @@ export function SplitPdf() {
           {pdf ? (
             <div className="card pdf-card">
               <h3>
-                <Scissors size={17} /> How to split
+                <SplitIcon size={17} /> How to split
               </h3>
               <Segmented
                 value={mode}
@@ -533,7 +534,7 @@ export function SplitPdf() {
               ) : null}
               {parsed.error ? <div className="notice">{parsed.error}</div> : null}
               <button type="button" className="btn btn-primary pdf-convert-btn" disabled={!ready || making} onClick={() => void make()}>
-                <Scissors size={19} /> {making ? 'Splitting…' : count > 1 ? `Make ${count} files` : mode === 'extract' && parsed.pages.length ? `Extract ${parsed.pages.length} ${parsed.pages.length === 1 ? 'page' : 'pages'}` : 'Choose pages first'}
+                <SplitIcon size={19} /> {making ? 'Splitting…' : count > 1 ? `Make ${count} files` : mode === 'extract' && parsed.pages.length ? `Extract ${parsed.pages.length} ${parsed.pages.length === 1 ? 'page' : 'pages'}` : 'Choose pages first'}
               </button>
             </div>
           ) : null}
@@ -557,7 +558,7 @@ export function SplitPdf() {
               ))}
             </div>
           ) : (
-            <Empty icon={<Scissors size={28} />} title="Only the pages you need" text="Open a PDF, click the pages to keep or type ranges like 1-3, 5. Everything happens in this browser." />
+            <Empty icon={<SplitIcon size={28} />} title="Only the pages you need" text="Open a PDF, click the pages to keep or type ranges like 1-3, 5. Everything happens in this browser." />
           )}
         </div>
       </div>

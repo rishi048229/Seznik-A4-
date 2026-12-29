@@ -1,8 +1,7 @@
-/* Sign-in, account page, sync chip and first-visit banner. Uses the studio's existing variables. */
+/* Sign-in, account page and sync chip. Uses the studio's existing variables. */
 
-.auth-page,
-.account-page { display: grid; gap: 14px; max-width: 520px; margin: 0 auto; width: 100%; }
-.account-page { max-width: 680px; }
+.auth-page { display: grid; gap: 14px; max-width: 520px; margin: 0 auto; width: 100%; }
+.account-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; }
 .auth-card { padding: 22px; }
 .auth-form { display: grid; gap: 12px; }
 .auth-form + .auth-form { margin-top: 0; }
@@ -35,6 +34,9 @@
 .account-icon.is-cloud { background: var(--sky); color: var(--sky-text); }
 .account-icon.is-danger { background: var(--peach-soft); color: var(--peach-text); }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.account-perks { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 14px; color: var(--text-2); }
+.account-perks li { position: relative; padding-left: 18px; }
+.account-perks li::before { content: ''; position: absolute; left: 3px; top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .account-confirm { display: grid; gap: 10px; margin-top: 4px; }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 .btn.danger-solid { background: var(--danger); color: #fff; }
@@ -64,20 +66,6 @@
 .sync-chip.is-compact { padding: 6px 10px; gap: 6px; width: auto; max-width: 150px; box-shadow: none; }
 .sync-chip.is-compact .sync-chip-text { display: none; }
 .sync-chip svg { flex: none; color: var(--primary-text); }
-
-/* first-visit choice banner */
-.storage-choice { display: grid; gap: 14px; padding: 18px 20px; }
-.storage-choice-head { display: flex; gap: 12px; align-items: flex-start; }
-.storage-choice-head p { margin: 2px 0 0; }
-.storage-choice-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.storage-option {
-  display: grid; gap: 4px; text-align: left; padding: 14px; border-radius: 16px; cursor: pointer; font: inherit;
-  background: var(--surface); border: 1.5px solid var(--border); color: var(--text); text-decoration: none;
-}
-.storage-option:hover { border-color: var(--green); }
-.storage-option b { display: flex; align-items: center; gap: 8px; }
-.storage-option span { font-size: 13px; color: var(--text-2); }
-@media (max-width: 560px) { .storage-choice-options { grid-template-columns: 1fr; } }
 
 /* conflict toast */
 .sync-toast {

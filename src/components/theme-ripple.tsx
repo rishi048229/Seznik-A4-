@@ -215,7 +215,7 @@ const switcher = themedStyles(() =>
       borderWidth: 1,
       borderColor: Colors.light.border,
     },
-    optionOn: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    optionOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     labelOn: { color: Colors.light.onPrimary },
     round: {
       width: 44,

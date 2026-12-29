@@ -1,10 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AppIcon } from '@/components/app-icon';
 import { PageCanvas } from '@/components/canvas/page-canvas';
 import { useCanvasFonts } from '@/components/canvas/text-layout';
 import { ThemedText } from '@/components/themed-text';
+import { bleed } from '@/constants/layout';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { sectionTemplates, templatePreviewDoc, type TemplateCategory } from '@/lib/canvas/templates';
 
@@ -32,10 +33,10 @@ export function SectionTemplates({ categories, title = 'Ready-made templates', c
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="See every template" onPress={() => router.push('/canvas' as Href)} hitSlop={8} style={styles.all}>
           <Text style={styles.allText}>See all</Text>
-          <Ionicons name="chevron-forward" size={14} color={Colors.light.primaryDark} />
+          <AppIcon name="chevron-forward" size={14} color={Colors.light.primaryDark} />
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={bleed.row} contentContainerStyle={styles.row}>
         {list.map((tpl) => {
           const doc = templatePreviewDoc(tpl);
           const pageW = Math.min(CARD_W - 14, (ART_H - 14) * (doc.w / doc.h));
@@ -52,7 +53,7 @@ export function SectionTemplates({ categories, title = 'Ready-made templates', c
                 </View>
                 {tpl.premium ? (
                   <View style={styles.plus}>
-                    <Ionicons name="star" size={9} color="#3B2500" />
+                    <AppIcon name="star" size={9} color="#3B2500" />
                     <Text style={styles.plusText}>PLUS</Text>
                   </View>
                 ) : null}
@@ -78,7 +79,7 @@ const styles = themedStyles(() =>
     head: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
     all: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
     allText: { fontFamily: BrandFonts.semibold, fontSize: 13, color: Colors.light.primaryDark },
-    row: { gap: Spacing.two, paddingRight: Spacing.three },
+    row: { gap: Spacing.two, ...bleed.content },
     card: { width: CARD_W, gap: 2 },
     art: { height: ART_H, borderRadius: Radius.md, backgroundColor: Colors.light.surfaceRaised, borderWidth: 1, borderColor: Colors.light.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     page: { borderWidth: StyleSheet.hairlineWidth, borderColor: '#9AA39E', backgroundColor: '#FFFFFF' },

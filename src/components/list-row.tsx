@@ -4,6 +4,7 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { GlassCard } from '@/components/glass-card';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Spacing, themedStyles, byScheme } from '@/constants/theme';
 
 type Props = {
@@ -21,7 +22,7 @@ export function ListRow({ title, value, icon, onPress, subtitle }: Props) {
     <AnimatedPressable onPress={onPress}>
       <GlassCard radius={18} style={styles.row}>
         <View style={styles.icon}>
-          <AppIcon name={icon} size={20} color={Colors.light.text} />
+          <StoryIcon name={icon} size={34} />
         </View>
         <View style={styles.copy}>
           <ThemedText type="smallBold">{title}</ThemedText>
@@ -51,10 +52,8 @@ const styles = themedStyles(() =>
     padding: 14,
   },
   icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: byScheme('rgba(217, 241, 227, 0.9)', 'rgba(21, 40, 30, 0.9)'),
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },

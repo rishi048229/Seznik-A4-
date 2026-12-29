@@ -4,8 +4,10 @@ import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, w
 import { Path, Svg } from 'react-native-svg';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
+import { openLink } from '@/lib/open-link';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Brand, BrandFonts, Colors, byScheme } from '@/constants/theme';
+import { websiteUrl } from '@/lib/sync/config';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 /*
@@ -232,7 +234,23 @@ export function FootText({ children }: { children: ReactNode }) {
   return <Text style={[styles.footText, { color: sheetColors().sub }]}>{children}</Text>;
 }
 
+/** What signing in agrees to. The pages are on the website; without its address in this build, plain words. */
+export function AgreeNote() {
+  const site = websiteUrl();
+  const link = (path: string, label: string) => (
+    <Text accessibilityRole="link" onPress={site ? () => void openLink(`${site}${path}`) : undefined} style={{ color: sheetColors().greenInk, fontFamily: BrandFonts.semibold }}>
+      {label}
+    </Text>
+  );
+  return (
+    <Text style={[styles.agree, { color: sheetColors().sub }]}>
+      By continuing you agree to the {link('/terms', 'Terms and conditions')}, {link('/user-policy', 'User policy')} and {link('/privacy', 'Privacy policy')}.
+    </Text>
+  );
+}
+
 const styles = StyleSheet.create({
+  agree: { marginTop: 14, textAlign: 'center', fontFamily: BrandFonts.regular, fontSize: 12, lineHeight: 18 },
   field: { marginTop: 14 },
   label: { fontFamily: BrandFonts.bold, fontSize: 11, letterSpacing: 1, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1.5 },

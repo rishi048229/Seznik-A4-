@@ -1,0 +1,53 @@
+/* The Seznik glyphs (components/icons/glyph). Colours: lines take the text colour, the accent part is brand
+   green next to neutral text and follows the text colour on green, white-on-colour, red and tinted tiles. */
+.gi {
+  flex-shrink: 0;
+  overflow: visible;
+  --gi-ac: var(--gi-accent, currentColor);
+}
+@supports (color: oklch(from currentColor l c h)) {
+  .gi {
+    /* k is 1 for a neutral colour that is not white, 0 for a tinted or white one. */
+    --gi-k: (clamp(0, (0.045 - c) * 200, 1) * clamp(0, (0.985 - l) * 100, 1));
+    --gi-ac: var(--gi-accent, oklch(from currentColor calc(l + (0.67 - l) * var(--gi-k)) calc(c + (0.19 - c) * var(--gi-k)) calc(h + (150 - h) * var(--gi-k))));
+  }
+}
+.gi path { transform-box: view-box; }
+.gi-accent { stroke: var(--gi-ac); }
+.gi-fill { fill: var(--gi-ac); stroke: none; }
+.gi-body { fill: var(--gi-ac); fill-opacity: 0; transition: fill-opacity 0.2s ease-out; }
+.gi.is-active .gi-body { fill-opacity: 0.18; }
+.gi-ink { fill: currentColor; stroke: none; }
+.gi-red { stroke: var(--danger, #c93d26); }
+.gi-redFill { fill: var(--danger, #c93d26); stroke: none; }
+.gi-faint { opacity: 0.32; }
+
+/* State changes */
+.gi-st { transition: opacity 0.18s ease-out, stroke-dashoffset 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), fill-opacity 0.2s ease-out; }
+.gi-draw { stroke-dasharray: 1.05 1.05; stroke-dashoffset: 0; }
+.gi-draw.is-out { stroke-dashoffset: 1.05; }
+.gi .is-out { opacity: 0; }
+
+/* Only while something is really in progress */
+.gi-spin { animation: gi-spin 1s linear infinite; }
+/* A page that already turns the whole icon (class …-spin) keeps its own speed. */
+.gi[class*='spin'] .gi-spin { animation: none; }
+.gi-pulse { animation: gi-pulse 1.1s ease-in-out infinite alternate; }
+.gi-feed { animation: gi-feed 1.3s cubic-bezier(0.4, 0, 0.3, 1) infinite; }
+@keyframes gi-spin { to { transform: rotate(360deg); } }
+@keyframes gi-pulse { from { opacity: 1; } to { opacity: 0.25; } }
+@keyframes gi-feed { 0% { transform: translateY(-4px); opacity: 0; } 35%, 75% { transform: none; opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
+
+/* One small answer to the pointer, then still */
+:is(a, button, label):hover > .gi .gi-hop:is(.gi-accent, .gi-fill),
+:is(a, button, label):hover > :not(:is(a, button)) > .gi .gi-hop:is(.gi-accent, .gi-fill) { transform-box: fill-box; transform-origin: center; animation: gi-hop 0.28s ease-out; }
+@keyframes gi-hop { 50% { transform: scale(1.14); } }
+
+/* A different drawing in the same place (Morph) */
+.gi-in { animation: gi-in 0.2s ease-out; }
+@keyframes gi-in { from { opacity: 0; transform: scale(0.8); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gi, .gi path { animation: none !important; transition: none !important; }
+  .gi .gi-spin { animation: gi-pulse 1.2s ease-in-out infinite alternate !important; }
+}

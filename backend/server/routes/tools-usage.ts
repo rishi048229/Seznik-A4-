@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AuthUser, Ctx } from '../context';
 import type { Queryable } from '../db';
+import { asPlan, TOOL_LIMITS } from '../shared/plan';
 import { todayIndia } from '../mcp/documents';
 import { parse } from '../validate';
 
@@ -15,11 +16,7 @@ const LIMIT_KEY: Record<ToolKind, string> = { convert: 'convert_per_day', pdf_sa
 const COLUMN: Record<ToolKind, 'converts' | 'pdf_saves'> = { convert: 'converts', pdf_save: 'pdf_saves' };
 
 /** Used when a plan row has no value yet (before migration 007 ran). Same numbers as the migration. */
-export const DEFAULT_TOOL_LIMITS: Record<string, Record<ToolKind, number>> = {
-  free: { convert: 10, pdf_save: 5 },
-  plus: { convert: 500, pdf_save: 500 },
-  business: { convert: 2000, pdf_save: 2000 },
-};
+export const DEFAULT_TOOL_LIMITS: Record<string, Record<ToolKind, number>> = TOOL_LIMITS;
 
 /** Most a single consume call may count (e.g. a batch of files converted together). */
 export const MAX_CONSUME = 100;
@@ -30,7 +27,7 @@ export function toolLimit(user: Pick<AuthUser, 'plan' | 'limits'>, kind: ToolKin
   const raw = (user.limits as unknown as Record<string, unknown>)[LIMIT_KEY[kind]];
   const n = Number(raw);
   if (raw !== undefined && raw !== null && Number.isFinite(n)) return Math.max(0, Math.floor(n));
-  return (DEFAULT_TOOL_LIMITS[user.plan] ?? DEFAULT_TOOL_LIMITS.free)[kind];
+  return TOOL_LIMITS[asPlan(user.plan)][kind];
 }
 
 /** The next midnight in India (UTC+05:30, no daylight saving), as epoch ms. */

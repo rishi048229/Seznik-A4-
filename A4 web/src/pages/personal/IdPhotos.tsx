@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Camera, IdCard, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Camera, IdCard, RotateCw, Trash2, ZoomIn, ZoomOut } from '~/components/icons/glyph';
 
 import {
   clampCrop,
@@ -134,14 +134,14 @@ export function IdPhotos() {
                 imageAspect={photo.width / photo.height}
                 frameAspect={w / h}
                 crop={crop}
-                onChange={setCrop}
-              />
-              <div className="ps-actions">
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCrop(DEFAULT_CROP)}>
-                  <RotateCw size={16} /> Reset
-                </button>
-                <PhotoInput label="Change photo" onPick={(files) => void pickPassport(files)} />
-              </div>
+                onChange={setCrop}>
+                <div className="ps-actions">
+                  <button type="button" className="btn btn-ghost" onClick={() => setCrop(DEFAULT_CROP)}>
+                    <RotateCw size={17} /> Reset
+                  </button>
+                  <PhotoInput label="Change photo" onPick={(files) => void pickPassport(files)} />
+                </div>
+              </CropFrame>
             </Group>
           )}
 
@@ -205,20 +205,23 @@ function CropFrame({
   frameAspect,
   crop,
   onChange,
+  children,
 }: {
   uri: string;
   imageAspect: number;
   frameAspect: number;
   crop: Crop;
   onChange: (crop: Crop) => void;
+  /** Buttons under the slider, on the same edges as the frame. */
+  children?: ReactNode;
 }) {
-  const frameW = Math.min(240, 300 * frameAspect);
-  const frameH = frameW / frameAspect;
+  // As large as the card allows (never taller than 400px); everything inside is in fractions of the frame.
+  const frameW = Math.round(Math.max(200, Math.min(320, 400 * frameAspect)));
   const { cw, ch } = coverFactors(imageAspect, frameAspect);
   const shown = clampCrop(crop, cw, ch);
   const box = cropBox(shown, cw, ch);
   const frameRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; from: Crop } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; w: number; h: number; from: Crop } | null>(null);
 
   // Latest values for the wheel listener, which is attached once.
   const latest = useRef({ shown, cw, ch, onChange });
@@ -240,21 +243,22 @@ function CropFrame({
   const setScale = (scale: number) => onChange(clampCrop({ ...shown, scale }, cw, ch));
 
   return (
-    <div className="ps-crop-wrap">
+    <div className="ps-crop-wrap" style={{ ['--crop-w' as string]: `${frameW}px` }}>
       <div
         ref={frameRef}
         className="ps-crop"
-        style={{ width: frameW, height: frameH }}
+        style={{ aspectRatio: frameAspect }}
         aria-label="Photo crop. Drag to move."
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: shown };
+          const size = event.currentTarget.getBoundingClientRect();
+          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, w: size.width, h: size.height, from: shown };
         }}
         onPointerMove={(event) => {
           const start = drag.current;
           if (!start || start.id !== event.pointerId) return;
-          const x = start.from.x + (event.clientX - start.x) / frameW;
-          const y = start.from.y + (event.clientY - start.y) / frameH;
+          const x = start.from.x + (event.clientX - start.x) / start.w;
+          const y = start.from.y + (event.clientY - start.y) / start.h;
           onChange(clampCrop({ scale: start.from.scale, x, y }, cw, ch));
         }}
         onPointerUp={() => (drag.current = null)}
@@ -263,12 +267,14 @@ function CropFrame({
           src={uri}
           alt=""
           draggable={false}
-          style={{ left: box.left * frameW, top: box.top * frameH, width: box.width * frameW, height: box.height * frameH }}
+          style={{ left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }}
         />
-        <div className="ps-face" />
+        <FaceGuide aspect={frameAspect} />
       </div>
       <div className="ps-zoom">
-        <ZoomOut size={18} />
+        <button type="button" aria-label="Zoom out" disabled={shown.scale <= 1} onClick={() => setScale(shown.scale - 0.1)}>
+          <ZoomOut size={18} />
+        </button>
         <input
           className="ps-range"
           type="range"
@@ -279,9 +285,35 @@ function CropFrame({
           aria-label="Zoom"
           onChange={(event) => setScale(Number(event.target.value))}
         />
-        <ZoomIn size={18} />
+        <button type="button" aria-label="Zoom in" disabled={shown.scale >= MAX_ZOOM} onClick={() => setScale(shown.scale + 0.1)}>
+          <ZoomIn size={18} />
+        </button>
       </div>
+      {children}
     </div>
+  );
+}
+
+/** Where the face goes: centred, about two thirds of the photo's height. The mask keeps the oval bright over any photo. */
+function FaceGuide({ aspect }: { aspect: number }) {
+  const id = useId();
+  const h = 100;
+  const w = h * aspect;
+  const ry = 33;
+  const rx = Math.min(ry * 0.76, w * 0.42);
+  const oval = { cx: w / 2, cy: 46, rx, ry };
+  return (
+    <svg className="ps-face" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
+      <defs>
+        <mask id={id}>
+          <rect width={w} height={h} fill="#fff" />
+          <ellipse {...oval} fill="#000" />
+        </mask>
+      </defs>
+      <rect width={w} height={h} fill="#000" opacity={0.34} mask={`url(#${id})`} />
+      <ellipse {...oval} fill="none" stroke="#04140b" strokeWidth={1.5} opacity={0.75} />
+      <ellipse {...oval} fill="none" stroke="#fff" strokeWidth={0.75} />
+    </svg>
   );
 }
 

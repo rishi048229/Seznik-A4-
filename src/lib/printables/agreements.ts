@@ -591,7 +591,7 @@ const nocEmployer: AgreementDoc = {
         lines: [`For <b>${pf(v, 'company', 45)}</b>`],
         sig: ctx.signature,
       },
-      { t: 'p', html: `${f(v, 'signatory', 40)}<br/>${pf(v, 'signatoryRole', 30)}` },
+      { t: 'p', html: `${f(v, 'signatory', 40)}<br/>${pf(v, 'signatoryRole', 30)}${val(v, 'place') ? `<br/>Place: ${pf(v, 'place')}` : ''}` },
     ],
   }),
 };
@@ -1857,9 +1857,9 @@ export const AGREEMENT_DOCS: AgreementDoc[] = [
 ];
 
 export const AGREEMENT_GROUPS: { id: AgreementGroupId; title: string; icon: AppIconName }[] = [
-  { id: 'rent', title: 'Rent', icon: 'home' },
   { id: 'affidavit', title: 'Affidavits & NOC', icon: 'shield-checkmark' },
   { id: 'sale', title: 'Sale, loan & receipts', icon: 'cash' },
+  { id: 'rent', title: 'Rent', icon: 'home' },
   { id: 'police', title: 'Police & RTI', icon: 'shield' },
   { id: 'letters', title: 'Letters & applications', icon: 'mail' },
 ];

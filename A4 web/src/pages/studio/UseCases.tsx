@@ -1,4 +1,4 @@
-import { CircleCheck, Printer } from 'lucide-react';
+import { CircleCheck, Printer } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -7,6 +7,7 @@ import { EASE } from '~/components/motion';
 import { Rise } from '~/components/studio/SectionCard';
 import { PageHead } from '~/components/ui';
 import { NO_INK_BENEFITS, USE_CASE_GROUPS, USE_CASES, type UseCase, type UseCaseGroup } from '~/studio/data';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 type Filter = 'all' | UseCaseGroup;
 
@@ -31,9 +32,9 @@ export function StudioUseCases() {
       <PageHead eyebrow="Ideas" title="Use cases" />
       <Rise>
         <section className="uc-hero">
-          <span className="uc-hero-badge">
+          <StoryBox onGreen className="uc-hero-badge">
             <Printer size={32} />
-          </span>
+          </StoryBox>
           <h2 className="title" style={{ color: '#fff' }}>
             One printer, a hundred jobs
           </h2>
@@ -70,9 +71,9 @@ export function StudioUseCases() {
           </div>
           {NO_INK_BENEFITS.map((benefit) => (
             <div key={benefit.title} className="no-ink-row">
-              <span className="no-ink-icon">
+              <StoryBox className="no-ink-icon">
                 <benefit.icon size={19} />
-              </span>
+              </StoryBox>
               <span>
                 <b className="small">{benefit.title}</b>
                 <br />
@@ -90,9 +91,9 @@ function UseCaseCard({ item, highlighted }: { item: UseCase; highlighted: boolea
   return (
     <article className={`uc-card${highlighted ? ' is-focused' : ''}`} id={item.id}>
       <div className="uc-card-head">
-        <span className={`usecase-icon tint-${item.tint}`}>
+        <StoryBox className={`usecase-icon tint-${item.tint}`}>
           <item.icon size={28} strokeWidth={1.9} />
-        </span>
+        </StoryBox>
         <div>
           <p className="label">{item.who}</p>
           <h2 className="subheading">{item.title}</h2>

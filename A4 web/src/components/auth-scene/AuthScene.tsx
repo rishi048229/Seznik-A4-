@@ -1,6 +1,6 @@
 /**
  * The sign-in scene ("Stamped Stack"): a drifting stack of real A4 documents (bill, resume, certificate,
- * labels, ID card, biodata…) with pointer parallax, and the front sheet is the form.
+ * ID card, biodata…) with pointer parallax, and the front sheet is the form.
  *
  *   - a SEZNIK seal thumps onto the sheet's corner on load and on every screen change,
  *   - focus lifts the sheet and draws a pen underline under the field (auth-scene.css),
@@ -43,16 +43,15 @@ const DOCS: DocDef[] = [
   { kind: 'invoice', depth: 1, rot: -9, wide: [-0.3, -0.1], narrow: [-0.3, 54], drift: [6, -10, 1.6], dur: 7.5 },
   { kind: 'resume', depth: 1, rot: 8, wide: [0.3, 0.12], narrow: [0.3, 60], drift: [-7, 9, -1.4], dur: 8.2 },
   { kind: 'certificate', depth: 0.78, rot: 13, wide: [-0.41, 0.27], narrow: [-0.05, 38], drift: [5, 8, -1.2], dur: 9.1 },
-  { kind: 'label', depth: 0.72, rot: -12, wide: [0.4, -0.27], narrow: [0.12, 44], drift: [-5, -9, 1.5], dur: 8.8 },
   { kind: 'idcard', depth: 0.9, rot: -6, wide: [0.2, 0.36], narrow: [-0.44, 90], drift: [7, 7, 1.2], dur: 7.9 },
   { kind: 'biodata', depth: 0.62, rot: 6, wide: [-0.16, -0.35], narrow: [0.43, 96], drift: [-4, 10, -1.1], dur: 10 },
-  { kind: 'agreement', depth: 0.56, rot: 10, wide: [0.15, -0.39], narrow: [-0.18, 28], drift: [5, -7, 1], dur: 9.6 },
+  { kind: 'agreement', depth: 0.7, rot: -10, wide: [0.4, -0.27], narrow: [0.12, 40], drift: [5, -7, 1], dur: 9.6 },
   { kind: 'worksheet', depth: 0.48, rot: -8, wide: [-0.46, -0.3], narrow: [0.27, 24], drift: [-4, 8, -1], dur: 10.6 },
   { kind: 'stencil', depth: 0.46, rot: 12, wide: [0.46, 0.3], narrow: [-0.38, 30], drift: [4, -8, 1.2], dur: 11.2 },
 ];
 
 /** Which document sits where in the success arc, so neighbours differ in size and kind. */
-const FAN_ORDER = [5, 2, 7, 0, 4, 1, 8, 3, 6];
+const FAN_ORDER = [4, 2, 6, 0, 3, 1, 7, 5];
 
 type Sheet = { w: number; h: number; cx: number; cy: number };
 

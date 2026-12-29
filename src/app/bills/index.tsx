@@ -90,7 +90,7 @@ export default function BillBookScreen() {
     tab === 'bills' ? (
       <View style={styles.footer}>
         <PrimaryButton label="Estimate" icon="document-text" variant="secondary" compact onPress={() => router.push('/bills/edit?type=estimate' as Href)} style={styles.footerSmall} />
-        <PrimaryButton label="New bill" icon="add" onPress={() => router.push('/bills/edit' as Href)} style={styles.flex} />
+        <PrimaryButton label="New bill" compact icon="add" onPress={() => router.push('/bills/edit' as Href)} style={styles.flex} />
       </View>
     ) : null;
 
@@ -150,7 +150,7 @@ export default function BillBookScreen() {
             options={['all', 'due', 'paid', 'estimates']}
             value={filter}
             onChange={setFilter}
-            format={(f) => ({ all: 'All', due: 'To collect', paid: 'Paid', estimates: 'Estimates' })[f]}
+            format={(f) => ({ all: 'All', due: 'Due', paid: 'Paid', estimates: 'Estimates' })[f]}
           />
           {shown.length === 0 && loaded ? (
             <View style={styles.empty}>
@@ -233,7 +233,7 @@ function Customers({ list, onChange }: { list: Customer[]; onChange: () => void 
         />
         <Field label="Address" value={editing.address} onChangeText={(address) => setEditing({ ...editing, address })} multiline />
         <View style={styles.footer}>
-          <PrimaryButton label="Cancel" variant="ghost" onPress={() => setEditing(null)} style={styles.flex} />
+          <PrimaryButton label="Cancel" compact variant="ghost" onPress={() => setEditing(null)} style={styles.flex} />
           <PrimaryButton
             label="Save"
             icon="checkmark"
@@ -327,7 +327,7 @@ function Items({ list, onChange }: { list: Product[]; onChange: () => void }) {
         <ThemedText type="smallBold">GST</ThemedText>
         <ChipRow options={GST_RATES} value={editing.gstRate as (typeof GST_RATES)[number]} onChange={(gstRate) => setEditing({ ...editing, gstRate })} format={(r) => `${r}%`} />
         <View style={styles.footer}>
-          <PrimaryButton label="Cancel" variant="ghost" onPress={() => setEditing(null)} style={styles.flex} />
+          <PrimaryButton label="Cancel" compact variant="ghost" onPress={() => setEditing(null)} style={styles.flex} />
           <PrimaryButton
             label="Save"
             icon="checkmark"
@@ -405,8 +405,8 @@ const styles = themedStyles(() =>
     minWidth: 120,
   },
   headerButton: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

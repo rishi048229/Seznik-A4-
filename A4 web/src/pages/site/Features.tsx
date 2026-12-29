@@ -13,26 +13,28 @@ import {
   Smartphone,
   Sun,
   type LucideIcon,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router';
 
 import { AGREEMENT_DOCS } from '@/lib/printables/agreements';
 import { Counter, EASE, Reveal, SectionHead, Stagger, StaggerItem } from '~/components/motion';
 import { CtaBand, DrawnMark, PageHero } from '~/pages/site/parts/PageBits';
-import { TOOL_COUNT, TOOL_SECTIONS, type Tool } from '~/tools';
+import type { Tool } from '~/tools';
+import { SITE_TOOL_COUNT, SITE_TOOL_SECTIONS } from './tools';
 
 import './site-pages.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** Real counts only: distinct Studio tools (by route) and agreement formats. */
-const ALL_TOOLS: Tool[] = TOOL_SECTIONS.flatMap((section) => section.tools);
+const ALL_TOOLS: Tool[] = SITE_TOOL_SECTIONS.flatMap((section) => section.tools);
 
 /* ---------- Orbit: Studio tools circling a sheet of A4 ---------- */
 
 function ToolOrbit() {
   const outer = ALL_TOOLS.filter((_, i) => i % 2 === 0).slice(0, 10);
   const inner = ALL_TOOLS.filter((_, i) => i % 2 === 1).slice(0, 6);
-  const tone = (tool: Tool) => TOOL_SECTIONS.find((section) => section.tools.includes(tool))?.tone ?? 'mint';
+  const tone = (tool: Tool) => SITE_TOOL_SECTIONS.find((section) => section.tools.includes(tool))?.tone ?? 'mint';
   return (
     <div className="fx-orbit" aria-hidden>
       <div className="fx-ring fx-ring-outer">
@@ -40,9 +42,9 @@ function ToolOrbit() {
           const Icon = tool.icon;
           return (
             <span key={tool.key} className="fx-sat" style={{ ['--a' as string]: `${(360 / outer.length) * i}deg` }}>
-              <span className={`fx-sat-inner tone-${tone(tool)}`}>
+              <StoryBox className="fx-sat-inner">
                 <Icon size={20} />
-              </span>
+              </StoryBox>
             </span>
           );
         })}
@@ -52,9 +54,9 @@ function ToolOrbit() {
           const Icon = tool.icon;
           return (
             <span key={tool.key} className="fx-sat" style={{ ['--a' as string]: `${(360 / inner.length) * i + 30}deg` }}>
-              <span className={`fx-sat-inner tone-${tone(tool)}`}>
+              <StoryBox className="fx-sat-inner">
                 <Icon size={17} />
-              </span>
+              </StoryBox>
             </span>
           );
         })}
@@ -213,19 +215,19 @@ function BentoCard({ item }: { item: BentoItem }) {
         ) : null}
         {item.art === 'devices' ? (
           <div className="fx-devices" aria-hidden>
-            <span className="icon-badge tone-peach">
+            <StoryBox className="icon-badge tone-peach">
               <Smartphone size={22} />
-            </span>
+            </StoryBox>
             <span className="fx-devices-link" />
-            <span className="icon-badge tone-peach">
+            <StoryBox className="icon-badge tone-peach">
               <Laptop size={22} />
-            </span>
+            </StoryBox>
           </div>
         ) : null}
         {Icon && !item.art ? (
-          <span className={`icon-badge tone-${item.tone}`}>
+          <StoryBox start className={`icon-badge tone-${item.tone}`}>
             <Icon size={24} />
-          </span>
+          </StoryBox>
         ) : null}
         <div className="fx-bento-text">
           <h3 className="h-card">{item.title}</h3>
@@ -312,7 +314,7 @@ export function Features() {
         <Stagger className="fx-stats" gap={0.1}>
           <StaggerItem className="stat">
             <span className="stat-value gradient-text">
-              <Counter to={TOOL_COUNT} />
+              <Counter to={SITE_TOOL_COUNT} />
             </span>
             <span className="stat-label">tools in the Studio</span>
           </StaggerItem>
@@ -363,7 +365,7 @@ export function Features() {
           </div>
 
           <div className="fx-groups">
-            {TOOL_SECTIONS.map((section) => (
+            {SITE_TOOL_SECTIONS.map((section) => (
               <div key={section.title} className="fx-group">
                 <Reveal y={16} className="fx-group-head">
                   <span className={`fx-group-dot tone-${section.tone}`} aria-hidden />
@@ -376,9 +378,9 @@ export function Features() {
                     return (
                       <StaggerItem key={tool.key}>
                         <Link to={tool.path} className="fx-tool panel-hover">
-                          <span className={`fx-tool-icon tone-${section.tone}`}>
+                          <StoryBox className={`fx-tool-icon tone-${section.tone}`}>
                             <Icon size={20} />
-                          </span>
+                          </StoryBox>
                           <span className="fx-tool-label">{tool.label}</span>
                           {tool.tag ? <span className="tile-tag fx-tool-tag">{tool.tag}</span> : null}
                           <ArrowUpRight size={16} className="fx-tool-arrow" aria-hidden />
@@ -417,27 +419,27 @@ export function Features() {
         <div className="container">
           <SectionHead
             eyebrow="Your data, your choice"
-            title="Keep it here, or sync it everywhere"
-            accent={['choice']}
-            lead="Pick where your saved work lives. You can switch whenever you like."
+            title="On this device, or on all of them"
+            accent={['all']}
+            lead="One free account opens the phone app and the Studio. The plan decides where your saved work shows."
           />
           <div className="fx-data">
             <Reveal>
               <div className="panel fx-data-card">
-                <span className="fx-data-icon">
+                <StoryBox start className="fx-data-icon">
                   <HardDrive size={24} aria-hidden />
-                </span>
-                <h3>Offline: this device only</h3>
-                <p>The default. Bills, designs and settings are saved on the phone or in the browser you are using. No account, and the app sends nothing to a server.</p>
+                </StoryBox>
+                <h3>Free: each device keeps its own work</h3>
+                <p>Bills, designs and settings are saved on the phone or in the browser you made them on. They are not sent to a server, and work from your phone does not show on the website.</p>
               </div>
             </Reveal>
             <Reveal delay={0.08}>
               <div className="panel fx-data-card">
-                <span className="fx-data-icon is-cloud">
+                <StoryBox start className="fx-data-icon is-cloud">
                   <Cloud size={24} aria-hidden />
-                </span>
-                <h3>Cloud: signed in and synced</h3>
-                <p>Sign in with email, Google or a mobile number. Saved bills, Canvas designs, shop details and settings follow you between the phone app and this website. You can download or delete it all.</p>
+                </StoryBox>
+                <h3>Plus: your devices in sync</h3>
+                <p>Saved bills, Canvas designs, shop details and settings follow you between the phone app and this website. You can download or delete it all.</p>
               </div>
             </Reveal>
           </div>
@@ -446,7 +448,7 @@ export function Features() {
 
       <CtaBand
         title="Open the Studio and print"
-        lead="It runs in your browser. No account needed, nothing to install."
+        lead="It runs in your browser with a free account. Nothing to install."
         primary={{ to: '/studio', label: 'Open the Studio' }}
         secondary={{ to: '/download', label: 'Get the phone app' }}
       />

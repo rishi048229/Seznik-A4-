@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from '../context';
-import { requireSync } from '../gate';
+import { requireFeature } from '../gate';
 import { DEVICE_ID, randomToken, sha256 } from '../util';
 import { parse } from '../validate';
 
@@ -13,7 +13,7 @@ export async function streamRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) 
     const user = await ctx.authenticate(req);
     await ctx.limiter.enforce(`ticket:u:${user.id}`, 30, 60);
     const b = parse(z.object({ deviceId: z.string().regex(DEVICE_ID) }).strict(), req.body);
-    await ctx.db.tx((q) => requireSync(ctx, q, user, 'read'), { userId: user.id });
+    requireFeature(user, 'cloud_sync');
     const ticket = randomToken(32);
     await ctx.db.query('insert into stream_tickets (ticket_hash, user_id, device_id, expires_at) values ($1, $2, $3, $4)', [
       sha256(ticket),

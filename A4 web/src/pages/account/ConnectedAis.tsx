@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Check, Copy, KeyRound, LoaderCircle, Plug, RefreshCw, ScrollText, ShieldCheck, Sparkles, Unplug, X } from 'lucide-react';
+import { Morph, AlertTriangle, Bot, Check, Copy, KeyRound, LoaderCircle, Plug, RefreshCw, ScrollText, ShieldCheck, Sparkles, Unplug, X } from '~/components/icons/glyph';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 
@@ -7,10 +7,12 @@ import { Rise } from '~/components/studio/SectionCard';
 import { PageHead } from '~/components/ui';
 import { confirm, toast } from '~/lib/dialog';
 import { signInHref, useMcpAccount } from '~/lib/mcp/account';
+import { useFreePlan } from '~/lib/sync/status';
 import { createKey, listActivity, listConnections, mcpErrorText, revokeConnection } from '~/lib/mcp/api';
 import { MCP_SCOPES, SCOPE_TEXT, timeAgo, type McpActivityItem, type McpConnection, type McpNewKey, type McpScope } from '~/lib/mcp/types';
 import { NotSetUp } from './authUi';
 import './connected-ais.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 type AppId = 'claude' | 'cursor' | 'claude-code' | 'gemini';
 
@@ -84,7 +86,7 @@ function useCopy() {
 function CopyButton({ text, id, copy, copied, dark }: { text: string; id: string; copy: (t: string, id: string) => void; copied: string | null; dark?: boolean }) {
   return (
     <button type="button" className={`ai-mini${dark ? ' ai-mini-dark' : ''}`} onClick={() => void copy(text, id)}>
-      {copied === id ? <Check size={14} /> : <Copy size={14} />} {copied === id ? 'Copied' : 'Copy'}
+      <Morph when={copied === id} on={Check} off={Copy} size={14} /> {copied === id ? 'Copied' : 'Copy'}
     </button>
   );
 }
@@ -116,7 +118,9 @@ export function ConnectedAis() {
   const [connections, setConnections] = useState<McpConnection[] | null>(null);
   const [activity, setActivity] = useState<McpActivityItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [plan, setPlan] = useState(false);
+  const free = useFreePlan();
+  const [refused, setPlan] = useState(false);
+  const plan = free || refused;
   const [busy, setBusy] = useState(false);
   const [app, setApp] = useState<AppId>('claude');
   const [newKey, setNewKey] = useState<McpNewKey | null>(null);
@@ -169,11 +173,62 @@ export function ConnectedAis() {
     }
   };
 
+  /** After an upgrade: ask the server for the plan, then load the page again. */
+  const checkPlan = async () => {
+    const { syncController } = await import('~/lib/sync/manager');
+    await syncController().me().catch(() => undefined);
+    await load();
+  };
+
   const setup = setupFor(app, serverUrl || 'https://…/mcp', newKey?.key ?? null);
+
+  const connectedCard = connections ? (
+    <Rise delay={0.04}>
+        <section className="ai-card" aria-labelledby="ai-conns">
+          <h2 id="ai-conns">
+            <Bot size={17} /> Connected apps and keys <span className="ai-count">{connections.length}</span>
+          </h2>
+          {connections.length === 0 ? (
+            <div className="ai-empty">
+              <Unplug size={22} />
+              <b>No AI is connected yet</b>
+              <span>Copy the prompt into your AI agent, or add Seznik as a connector in Claude or ChatGPT.</span>
+            </div>
+          ) : (
+            <ul className="ai-conns">
+              {connections.map((c) => (
+                <li key={c.id}>
+                  <Mono name={c.name} />
+                  <div className="ai-conn-t">
+                    <b>
+                      {c.name}
+                      <em data-kind={c.kind}>{c.kind === 'key' ? <><KeyRound size={11} /> {c.keyPreview ? `${c.keyPreview}…` : 'Key'}</> : <><ShieldCheck size={11} /> Signed in</>}</em>
+                    </b>
+                    <span className="ai-scopes">
+                      {MCP_SCOPES.filter((s) => c.scopes.includes(s)).map((s) => (
+                        <i key={s} data-s={s}>
+                          {SCOPE_TEXT[s].short}
+                        </i>
+                      ))}
+                    </span>
+                    <span className="ai-when">
+                      {c.lastUsedAt ? `Last used ${timeAgo(c.lastUsedAt)}` : 'Not used yet'} · added {fmtDate(c.createdAt)}
+                    </span>
+                  </div>
+                  <button type="button" className="ai-btn ai-btn-danger" disabled={busy} onClick={() => void revoke(c)}>
+                    <Unplug size={14} /> {c.kind === 'key' ? 'Delete' : 'Revoke'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </Rise>
+  ) : null;
 
   return (
     <div className="ai-page">
-      <PageHead title="Connected AIs" caption="Let Claude, ChatGPT, Cursor or Gemini make notices, letters, worksheets and bills with your Seznik account, ready to print." back="/profile" eyebrow="Me" />
+      <PageHead title="Connect an AI app" caption="Part of Plus. An AI app you already use can make notices, letters, worksheets and bills in your account, ready to print." back="/profile" eyebrow="Me" />
 
       {account.state === 'not-configured' ? (
         <div className="glass-card auth-card">
@@ -188,24 +243,27 @@ export function ConnectedAis() {
           {plan ? (
             <Rise>
               <div className="ai-card ai-notice">
-                <span className="ai-ico ai-ico-sun">
+                <StoryBox className="ai-ico ai-ico-sun">
                   <Sparkles size={20} />
-                </span>
+                </StoryBox>
                 <div>
-                  <b>AI apps are a Plus feature</b>
-                  <p>Your account is on the free plan. Upgrade to Seznik Plus in the phone app (Me → Plan) to connect Claude, ChatGPT, Cursor or Gemini.</p>
-                  <button type="button" className="ai-btn" onClick={() => void load()}>
+                  <b>Connecting an AI app is a Plus feature</b>
+                  <p>Your account is on the free plan. With Seznik Plus you can connect Claude, ChatGPT, Cursor or Gemini.</p>
+                  <Link to="/account/plus" className="ai-btn ai-btn-primary">
+                    See Plus
+                  </Link>{' '}
+                  <button type="button" className="ai-btn" onClick={() => void checkPlan()}>
                     <RefreshCw size={14} /> Check again
                   </button>
                 </div>
               </div>
             </Rise>
           ) : null}
-          {error ? (
+          {error && !plan ? (
             <div className="ai-card ai-notice ai-notice-bad" role="alert">
-              <span className="ai-ico ai-ico-bad">
+              <StoryBox className="ai-ico ai-ico-bad">
                 <AlertTriangle size={20} />
-              </span>
+              </StoryBox>
               <div>
                 <b>Could not load your connections</b>
                 <p>{error}</p>
@@ -216,6 +274,10 @@ export function ConnectedAis() {
             </div>
           ) : null}
 
+          {/* A free account that connected something earlier (on Plus) can still remove it. */}
+          {plan && connections.length ? connectedCard : null}
+          {plan ? null : (
+          <>
           <div className="ai-grid">
             <div className="ai-col">
               <Rise>
@@ -231,47 +293,7 @@ export function ConnectedAis() {
                 </section>
               </Rise>
 
-              <Rise delay={0.04}>
-                <section className="ai-card" aria-labelledby="ai-conns">
-                  <h2 id="ai-conns">
-                    <Bot size={17} /> Connected apps and keys <span className="ai-count">{connections.length}</span>
-                  </h2>
-                  {connections.length === 0 ? (
-                    <div className="ai-empty">
-                      <Unplug size={22} />
-                      <b>No AI is connected yet</b>
-                      <span>Copy the prompt into your AI agent, or add Seznik as a connector in Claude or ChatGPT.</span>
-                    </div>
-                  ) : (
-                    <ul className="ai-conns">
-                      {connections.map((c) => (
-                        <li key={c.id}>
-                          <Mono name={c.name} />
-                          <div className="ai-conn-t">
-                            <b>
-                              {c.name}
-                              <em data-kind={c.kind}>{c.kind === 'key' ? <><KeyRound size={11} /> {c.keyPreview ? `${c.keyPreview}…` : 'Key'}</> : <><ShieldCheck size={11} /> Signed in</>}</em>
-                            </b>
-                            <span className="ai-scopes">
-                              {MCP_SCOPES.filter((s) => c.scopes.includes(s)).map((s) => (
-                                <i key={s} data-s={s}>
-                                  {SCOPE_TEXT[s].short}
-                                </i>
-                              ))}
-                            </span>
-                            <span className="ai-when">
-                              {c.lastUsedAt ? `Last used ${timeAgo(c.lastUsedAt)}` : 'Not used yet'} · added {fmtDate(c.createdAt)}
-                            </span>
-                          </div>
-                          <button type="button" className="ai-btn ai-btn-danger" disabled={busy} onClick={() => void revoke(c)}>
-                            <Unplug size={14} /> {c.kind === 'key' ? 'Delete' : 'Revoke'}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </Rise>
+              {connectedCard}
 
               <Rise delay={0.08}>
                 <ActivityCard activity={activity ?? []} onRefresh={() => void load()} />
@@ -360,8 +382,10 @@ export function ConnectedAis() {
             </div>
           </div>
           <p className="ai-foot">
-            <ShieldCheck size={14} /> Every print still waits for your approval. Keys and sign-ins can only reach this account. <Link to="/account">Storage & sync</Link>
+            <ShieldCheck size={14} /> Every print still waits for your approval. Keys and sign-ins can only reach this account. <Link to="/account">Account</Link>
           </p>
+          </>
+          )}
         </>
       )}
     </div>
@@ -454,7 +478,7 @@ function KeyCard({ newKey, onCreated, onDone, copy, copied, onPlan }: { newKey: 
           </p>
         ) : null}
         <button type="submit" className="ai-btn ai-btn-primary" disabled={busy || !name.trim() || scopes.length === 0}>
-          {busy ? <LoaderCircle size={14} className="ai-spin" /> : <KeyRound size={14} />} Create key
+          <Morph when={busy} on={LoaderCircle} off={KeyRound} size={14} /> Create key
         </button>
       </form>
     </section>

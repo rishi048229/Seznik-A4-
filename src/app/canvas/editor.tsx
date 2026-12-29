@@ -1,7 +1,7 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Keyboard, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppIcon } from '@/components/app-icon';
 import { Alert, showError, toast } from '@/lib/dialog';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,10 +9,10 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Inspector, type PanelKey } from '@/components/canvas/inspector';
 import { PageStrip } from '@/components/canvas/page-strip';
 import { Scene, type CommitInfo, type SceneApi } from '@/components/canvas/scene';
-import { CodeSheet, FurnitureSheet, MyDetailsSheet, NameSheet, PrintSheet, QrSheet, SizeSheet, TextSheet, type PrintChoice } from '@/components/canvas/sheets';
+import { CodeSheet, FurnitureSheet, MyDetailsSheet, NameSheet, PrintSheet, QrSheet, SizeSheet, type PrintChoice } from '@/components/canvas/sheets';
 import { measureTextHeightMm, useCanvasFonts } from '@/components/canvas/text-layout';
 import { Tray, type Brush, type DragState, type Maker, type TrayTab } from '@/components/canvas/tray';
-import { ToolButton, Text } from '@/components/canvas/ui';
+import { ToolButton, Text, TypeBar } from '@/components/canvas/ui';
 import { ThemedText } from '@/components/themed-text';
 import { getTattooById } from '@/constants/tattoos/catalog';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
@@ -129,7 +129,7 @@ export default function CanvasEditorScreen() {
   if (error) {
     return (
       <SafeAreaView style={styles.loading}>
-        <Ionicons name="alert-circle-outline" size={40} color={Colors.light.danger} />
+        <AppIcon name="alert-circle-outline" size={40} color={Colors.light.danger} />
         <ThemedText type="subheading" style={styles.errorTitle}>
           Could not open this design
         </ThemedText>
@@ -191,6 +191,21 @@ async function saveKeepingTheirs(doc: Doc, base: { current: number }, onClash: (
 
 function Editor({ initial }: { initial: Doc }) {
   const insets = useSafeAreaInsets();
+  /** The text being typed into. */
+  const [textFor, setTextFor] = useState('');
+  // The window does not resize for the keyboard (edge to edge), so the typing bar is lifted by its height.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setKeyboard(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboard(0);
+      setTextFor('');
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const provider = useCanvasFonts();
   const sceneRef = useRef<SceneApi>(null);
 
@@ -211,7 +226,6 @@ function Editor({ initial }: { initial: Doc }) {
   const [trayFolded, setTrayFolded] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const [textFor, setTextFor] = useState('');
   const [codeFor, setCodeFor] = useState('');
   const [panelAsk, setPanelAsk] = useState<{ n: number; id: string; key: PanelKey }>({ n: 0, id: '', key: '' });
   const [nameOpen, setNameOpen] = useState(false);
@@ -491,7 +505,10 @@ function Editor({ initial }: { initial: Doc }) {
     [apply, page, pi, tool]
   );
 
-  const select = useCallback((id: string) => setSelectedId(id), []);
+  const select = useCallback((id: string) => {
+    setSelectedId(id);
+    setTextFor((open) => (open === id ? open : ''));
+  }, []);
 
   function chooseTab(next: TrayTab) {
     setTab(next);
@@ -566,6 +583,7 @@ function Editor({ initial }: { initial: Doc }) {
   }
 
   const editing = page.elements.find((e) => e.id === textFor);
+  const writing = editing?.type === 'text' ? editing : null;
   const coding = page.elements.find((e) => e.id === codeFor);
   const preset = presetById(doc.presetId);
   const badges: string[] = [];
@@ -574,7 +592,7 @@ function Editor({ initial }: { initial: Doc }) {
   if (tool === 'draw') badges.push('Drawing: draw on the page');
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, keyboard > 0 && textFor !== '' ? { paddingBottom: keyboard } : null]}>
       <SafeAreaView edges={['top']} style={styles.top}>
         <View style={styles.topRow}>
           <ToolButton icon="chevron-back" accessibilityLabel="Back" onPress={leave} />
@@ -589,7 +607,7 @@ function Editor({ initial }: { initial: Doc }) {
           <ToolButton icon="arrow-undo" accessibilityLabel="Undo" disabled={!canUndo(state)} onPress={() => setState(undo)} />
           <ToolButton icon="arrow-redo" accessibilityLabel="Redo" disabled={!canRedo(state)} onPress={() => setState(redo)} />
           <Pressable accessibilityRole="button" accessibilityLabel="Print" disabled={busy} hitSlop={{ top: 4, bottom: 4 }} onPress={() => setPrintOpen(true)} style={styles.printBtn}>
-            {busy ? <ActivityIndicator color={Colors.light.onPrimary} /> : <Ionicons name="print" size={18} color={Colors.light.onPrimary} />}
+            {busy ? <ActivityIndicator color={Colors.light.onPrimary} /> : <AppIcon name="print" size={18} color={Colors.light.onPrimary} />}
             <Text style={styles.printText}>Print</Text>
           </Pressable>
         </View>
@@ -641,7 +659,7 @@ function Editor({ initial }: { initial: Doc }) {
       </View>
 
       {/* One page needs no strip: "Add page" is in the Page tab. It appears once there are two. */}
-      {doc.pages.length > 1 ? (
+      {doc.pages.length > 1 && !writing ? (
         <PageStrip
           doc={doc}
           index={pi}
@@ -681,7 +699,18 @@ function Editor({ initial }: { initial: Doc }) {
       ) : null}
 
       <View style={{ paddingBottom: Math.max(insets.bottom, 0), backgroundColor: Colors.light.surface }}>
-        {selected && tool === 'select' ? (
+        {writing ? (
+          <TypeBar
+            key={writing.id}
+            value={writing.text === ' ' ? '' : writing.text}
+            fresh
+            onText={(text) => patchById(writing.id, { text: text || ' ' } as Partial<El>, `type:${writing.id}`)}
+            onDone={() => {
+              setTextFor('');
+              Keyboard.dismiss();
+            }}
+          />
+        ) : selected && tool === 'select' ? (
           <Inspector
             el={selected}
             ask={panelAsk}
@@ -743,15 +772,6 @@ function Editor({ initial }: { initial: Doc }) {
         )}
       </View>
 
-      <TextSheet
-        visible={!!editing && editing.type === 'text'}
-        value={editing?.type === 'text' ? editing.text : ''}
-        onClose={() => setTextFor('')}
-        onDone={(text) => {
-          if (editing) patchById(editing.id, { text: text.length > 0 ? text : ' ' } as Partial<El>);
-          setTextFor('');
-        }}
-      />
       <CodeSheet
         visible={!!coding && coding.type === 'code' && !qrOpen}
         code={coding?.type === 'code' ? coding : null}
@@ -834,7 +854,7 @@ const styles = themedStyles(() =>
     errorText: { textAlign: 'center' },
     errorRow: { flexDirection: 'row', gap: Spacing.two },
     errorBtn: { minHeight: 44, paddingHorizontal: 18, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
-    errorBtnMain: { backgroundColor: Colors.light.primaryInk, borderColor: Colors.light.primaryInk },
+    errorBtnMain: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     errorBtnText: { fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.text },
     errorBtnMainText: { color: Colors.light.onPrimary },
     top: { backgroundColor: Colors.light.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.light.border },
@@ -842,7 +862,7 @@ const styles = themedStyles(() =>
     nameBox: { flex: 1, paddingHorizontal: 6, minHeight: 44, justifyContent: 'center' },
     name: { fontFamily: BrandFonts.semibold, fontSize: 15, color: Colors.light.text },
     sub: { fontFamily: BrandFonts.regular, fontSize: 11, color: Colors.light.textSecondary },
-    printBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, marginLeft: 4, marginRight: 6, borderRadius: Radius.pill, backgroundColor: Colors.light.primaryInk },
+    printBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, marginLeft: 4, marginRight: 6, borderRadius: Radius.pill, backgroundColor: Colors.light.primarySolid },
     printText: { fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.onPrimary },
     canvas: { flex: 1, backgroundColor: Colors.light.background, overflow: 'hidden' },
     fab: { position: 'absolute', right: 10, bottom: 10, borderRadius: Radius.lg, paddingVertical: 2, backgroundColor: Colors.light.surface, elevation: 3, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
@@ -850,7 +870,7 @@ const styles = themedStyles(() =>
     badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill, backgroundColor: 'rgba(20,27,24,0.8)' },
     pageBadge: { position: 'absolute', left: 10, bottom: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill, backgroundColor: 'rgba(20,27,24,0.8)' },
     badgeText: { color: '#FFFFFF' },
-    ghost: { position: 'absolute', left: 0, top: 0, minWidth: 80, maxWidth: 140, paddingHorizontal: 10, paddingVertical: 8, borderRadius: Radius.md, backgroundColor: Colors.light.primaryInk, alignItems: 'center' },
+    ghost: { position: 'absolute', left: 0, top: 0, minWidth: 80, maxWidth: 140, paddingHorizontal: 10, paddingVertical: 8, borderRadius: Radius.md, backgroundColor: Colors.light.primarySolid, alignItems: 'center' },
     ghostText: { fontFamily: BrandFonts.semibold, fontSize: 12, color: Colors.light.onPrimary },
   })
 );

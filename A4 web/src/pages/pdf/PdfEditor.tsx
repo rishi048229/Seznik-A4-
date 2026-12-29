@@ -1,11 +1,15 @@
 import {
   ArrowLeft,
   ArrowUpRight,
+  Calendar,
+  Check,
   Circle,
   Copy,
   Eraser,
   FilePen,
   FilePlus2,
+  FileText,
+  Hash,
   Highlighter,
   ImagePlus,
   Minus,
@@ -17,12 +21,12 @@ import {
   Save,
   Signature,
   Square,
-  SquareDashed,
   Stamp,
   Trash2,
   Type,
   Undo2,
-} from 'lucide-react';
+  Redact,
+} from '~/components/icons/glyph';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Link, useBlocker, useSearchParams } from 'react-router';
 
@@ -36,10 +40,11 @@ import {
   inkPath,
   LINE_HEIGHT,
   moveAnnotation,
-  previewFilledForm,
+  previewEdits,
   readFormFields,
   resizeAnnotation,
   rotateMarksClockwise,
+  textKey,
   type Annotation,
   type EditPage,
   type EditState,
@@ -47,6 +52,10 @@ import {
   type FormFieldInfo,
   type FormValue,
 } from '@/lib/convert/pdf-edit';
+import { addPageNumbers, copyToEveryPage, dragHandle, handlesOf, isPlain, keepsShape, landingSpot, layoutText, markLines, noteBox, paintOrder, restack, STAMPS, stampWidth, symbolPath, turnBox, type Handle } from '@/lib/convert/pdf-marks';
+import { addTextLayer } from '@/lib/convert/pdf-pages';
+import { readPdfText, type PdfTextLine, type TextEdit } from '@/lib/convert/pdf-text';
+import { loadPdf } from '@/lib/convert/pdf-tools';
 import { expectKind, friendlyError } from '@/lib/convert/sniff';
 import { SIGNATURE_BOX } from '@/lib/signature-svg';
 import { SignaturePad } from '~/components/SignaturePad';
@@ -58,48 +67,61 @@ import { AccessGate, DropArea, Honest, LimitPanel, PdfResult, Progress, ToolFram
 
 /* ------------------------------------------------------------------ model */
 
-type Tool = 'select' | 'text' | 'highlight' | 'draw' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'whiteout' | 'redact' | 'image' | 'signature' | 'stamp';
+/** What the pointer does. Everything else in the toolbar lands on the page at once, already selected. */
+type Tool = 'select' | 'edit' | 'highlight' | 'underline' | 'strikeout' | 'draw' | 'redact';
+type Insert = 'text' | 'signature' | 'image' | 'stamp' | 'symbol' | 'date' | 'note' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'whiteout' | 'numbers';
 type Box = { x: number; y: number; w: number; h: number };
 type Style = { color: string; width: number; sizePt: number; font: FontFamily; bold: boolean; fill: string | null; highlight: string };
+type Picture = { src: string; width: number; height: number };
 
-type OpenDoc = { key: string; name: string; bytes: Uint8Array; pages: EditPage[]; fields: FormFieldInfo[] };
+type OpenDoc = { key: string; name: string; bytes: Uint8Array; pages: EditPage[]; fields: FormFieldInfo[]; hasText: boolean };
+/** A line of the PDF's own text that is open for changing. */
+type OpenLine = { pageId: string; index: number; id: string };
 
 let seq = 0;
 const newId = () => `m${Date.now().toString(36)}${(seq += 1).toString(36)}`;
 
 const TOOLS: { id: Tool; label: string; icon: ReactNode; hint: string }[] = [
-  { id: 'select', label: 'Select', icon: <MousePointer2 size={19} />, hint: 'Click a mark to move it, drag the corner to resize. Double-click text to change it. Delete removes it.' },
-  { id: 'text', label: 'Text', icon: <Type size={19} />, hint: 'Click where the words should go and type. Any language works.' },
-  { id: 'signature', label: 'Sign', icon: <Signature size={19} />, hint: 'Sign below, then place it. Drag it into position on the page.' },
-  { id: 'highlight', label: 'Highlight', icon: <Highlighter size={19} />, hint: 'Drag across the lines to highlight.' },
-  { id: 'draw', label: 'Draw', icon: <PenLine size={19} />, hint: 'Draw freehand: ticks, circles, notes.' },
-  { id: 'rect', label: 'Box', icon: <Square size={19} />, hint: 'Drag to draw a box.' },
-  { id: 'ellipse', label: 'Circle', icon: <Circle size={19} />, hint: 'Drag to draw a circle around something.' },
-  { id: 'line', label: 'Line', icon: <Minus size={19} />, hint: 'Drag to draw a straight line, for example to strike out.' },
-  { id: 'arrow', label: 'Arrow', icon: <ArrowUpRight size={19} />, hint: 'Drag from the tail to the point.' },
-  { id: 'image', label: 'Image', icon: <ImagePlus size={19} />, hint: 'Add a photo, logo or a scanned signature.' },
-  { id: 'stamp', label: 'Stamp', icon: <Stamp size={19} />, hint: 'Pick a stamp; it lands on the page you are on.' },
-  { id: 'whiteout', label: 'White-out', icon: <Eraser size={19} />, hint: 'Drag over words to cover them with white, then type the correction with Text.' },
-  { id: 'redact', label: 'Redact', icon: <SquareDashed size={19} />, hint: 'Black out private details. The page is saved as an image so the hidden text is really gone.' },
+  { id: 'select', label: 'Select', icon: <MousePointer2 size={19} />, hint: 'Click anything on the page to change it. Click a line of the PDF to retype it. Double-click an empty place to type there.' },
+  { id: 'edit', label: 'Edit text', icon: <FilePen size={19} />, hint: 'Every line you can change is outlined. Click one and type. One line at a time: a paragraph does not re-flow.' },
+  { id: 'highlight', label: 'Highlight', icon: <Highlighter size={19} />, hint: 'Drag across the words. The highlighter stays on until you pick Select.' },
+  { id: 'underline', label: 'Underline', icon: <span className="pe-letter"><u>U</u></span>, hint: 'Drag across the words to underline them.' },
+  { id: 'strikeout', label: 'Strike out', icon: <span className="pe-letter"><s>S</s></span>, hint: 'Drag across the words to strike them out.' },
+  { id: 'draw', label: 'Pen', icon: <PenLine size={19} />, hint: 'Draw freehand: circles, notes, initials.' },
+  { id: 'redact', label: 'Redact', icon: <Redact size={19} />, hint: 'Drag over private details to black them out. The page is saved as an image so the hidden text is really gone.' },
 ];
+const INSERTS: { id: Insert; label: string; icon: ReactNode; hint: string }[] = [
+  { id: 'text', label: 'Text', icon: <Type size={19} />, hint: 'Add text: start typing straight away, then drag it into place' },
+  { id: 'signature', label: 'Sign', icon: <Signature size={19} />, hint: 'Add your signature' },
+  { id: 'image', label: 'Image', icon: <ImagePlus size={19} />, hint: 'Add a photo or logo' },
+  { id: 'stamp', label: 'Stamp', icon: <Stamp size={19} />, hint: 'Add a stamp, then pick its words' },
+  { id: 'symbol', label: 'Tick', icon: <Check size={19} />, hint: 'Add a tick, cross or dot' },
+  { id: 'date', label: 'Date', icon: <Calendar size={19} />, hint: 'Add today’s date' },
+  { id: 'note', label: 'Note', icon: <FileText size={19} />, hint: 'Add a note on a yellow background' },
+  { id: 'rect', label: 'Box', icon: <Square size={19} />, hint: 'Add a box' },
+  { id: 'ellipse', label: 'Circle', icon: <Circle size={19} />, hint: 'Add a circle' },
+  { id: 'line', label: 'Line', icon: <Minus size={19} />, hint: 'Add a line' },
+  { id: 'arrow', label: 'Arrow', icon: <ArrowUpRight size={19} />, hint: 'Add an arrow' },
+  { id: 'whiteout', label: 'White-out', icon: <Eraser size={19} />, hint: 'Add a white box to cover something' },
+  { id: 'numbers', label: 'Page no.', icon: <Hash size={19} />, hint: 'Number every page' },
+];
+const pickTool = (id: Tool) => TOOLS.find((t) => t.id === id)!;
+/** Kept while the site is open, so signing again is one click. Never saved. */
+let lastSignature: Picture | null = null;
 
 const COLORS = ['#111111', '#1a56db', '#d32f2f', '#00a14b', '#f59e0b', '#7c3aed'];
 const HIGHLIGHTS = ['#ffe94d', '#9cf09a', '#9fd8ff', '#ffb3d6'];
-const STAMPS: { text: string; color: string }[] = [
-  { text: 'APPROVED', color: '#00a14b' },
-  { text: 'PAID', color: '#00a14b' },
-  { text: 'RECEIVED', color: '#1a56db' },
-  { text: 'VERIFIED', color: '#1a56db' },
-  { text: 'ORIGINAL', color: '#1a56db' },
-  { text: 'COPY', color: '#666666' },
-  { text: 'REJECTED', color: '#d32f2f' },
-  { text: 'CONFIDENTIAL', color: '#d32f2f' },
-];
+const NO_EDITS: Record<string, TextEdit> = {};
 const FONT_CSS: Record<FontFamily, string> = { sans: 'Helvetica, Arial, "Noto Sans", sans-serif', serif: '"Times New Roman", Times, serif', mono: '"Courier New", Courier, monospace' };
 
 const patch = (a: Annotation, p: Record<string, unknown>) => ({ ...a, ...p }) as Annotation;
-const isBoxTool = (t: Tool): t is 'highlight' | 'rect' | 'ellipse' | 'whiteout' | 'redact' => t === 'highlight' || t === 'rect' || t === 'ellipse' || t === 'whiteout' || t === 'redact';
-const NAMES: Record<Annotation['type'], string> = { text: 'Text', highlight: 'Highlight', ink: 'Drawing', rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow', image: 'Image', stamp: 'Stamp', whiteout: 'White-out', redact: 'Redaction' };
+const NAMES: Record<Annotation['type'], string> = { text: 'Text', highlight: 'Highlight', underline: 'Underline', strikeout: 'Strike-out', symbol: 'Tick or cross', ink: 'Drawing', rect: 'Box', ellipse: 'Circle', line: 'Line', arrow: 'Arrow', image: 'Image', stamp: 'Stamp', whiteout: 'White-out', redact: 'Redaction' };
+
+/** The line as it reads now: the PDF's own, with the changes made here. */
+function lineNow(line: PdfTextLine, edit: TextEdit | undefined) {
+  return { text: edit?.text ?? line.text, sizePt: edit?.sizePt ?? line.sizePt, color: edit?.color ?? line.color, bold: edit?.bold ?? line.bold };
+}
+
 
 function today() {
   return new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -180,6 +202,22 @@ function signaturePng(strokes: string[], color: string): { src: string; width: n
   return { src: out.toDataURL('image/png'), width: out.width, height: out.height };
 }
 
+/** A typed name in handwriting letters, as a transparent PNG. */
+function typedSignature(name: string, color: string): Picture | null {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const font = `italic 120px ${SIGN_FONT}`;
+  ctx.font = font;
+  canvas.width = Math.ceil(ctx.measureText(name).width) + 60;
+  canvas.height = 190;
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.fillText(name, 30, 128);
+  return { src: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
+}
+const SIGN_FONT = '"Segoe Script", "Snell Roundhand", "Brush Script MT", "Dancing Script", cursive';
+
 /* ------------------------------------------------------------------ page picture */
 
 /** One page drawn by pdf.js, only while it is near the screen. */
@@ -237,17 +275,32 @@ function PageCanvas({ pdf, index, rotate, widthPx }: { pdf: PDFDocumentProxy | n
 
 function MarkView({ a, editing }: { a: Annotation; editing?: boolean }) {
   switch (a.type) {
-    case 'text':
-      if (editing) return null;
+    case 'text': {
+      const b = a.bg ? noteBox(a) : null;
       return (
-        <text x={a.x} y={a.y} fontSize={a.sizePt} fill={a.color} fontFamily={FONT_CSS[a.font]} fontWeight={a.bold ? 700 : 400} style={{ whiteSpace: 'pre' }}>
-          {a.text.split('\n').map((line, i) => (
-            <tspan key={i} x={a.x} y={a.y + a.sizePt * (0.95 + i * LINE_HEIGHT)}>
-              {line || ' '}
-            </tspan>
-          ))}
-        </text>
+        <g opacity={a.opacity}>
+          {b ? <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={a.bg!} /> : null}
+          {editing
+            ? null
+            : layoutText(a).lines.map((l, i) => (
+                <g key={i}>
+                  <text x={l.x} y={l.baseline} fontSize={a.sizePt} fill={a.color} fontFamily={FONT_CSS[a.font]} fontWeight={a.bold ? 700 : 400} fontStyle={a.italic ? 'italic' : undefined} style={{ whiteSpace: 'pre' }} textLength={l.text.trim() && isPlain(l.text) ? l.w : undefined}>
+                    {l.text}
+                  </text>
+                  {a.underline && l.text ? <line x1={l.x} x2={l.x + l.w} y1={l.baseline + a.sizePt * 0.13} y2={l.baseline + a.sizePt * 0.13} stroke={a.color} strokeWidth={Math.max(0.6, a.sizePt * 0.06)} /> : null}
+                  {a.strike && l.text ? <line x1={l.x} x2={l.x + l.w} y1={l.baseline - a.sizePt * 0.27} y2={l.baseline - a.sizePt * 0.27} stroke={a.color} strokeWidth={Math.max(0.6, a.sizePt * 0.06)} /> : null}
+                </g>
+              ))}
+        </g>
       );
+    }
+    case 'underline':
+    case 'strikeout': {
+      const y = a.y + a.h * (a.type === 'underline' ? 0.98 : 0.56);
+      return <line x1={a.x} x2={a.x + a.w} y1={y} y2={y} stroke={a.color} strokeWidth={Math.max(0.8, a.h * 0.07)} strokeLinecap="round" />;
+    }
+    case 'symbol':
+      return a.kind === 'dot' ? <ellipse cx={a.x + a.w / 2} cy={a.y + a.h / 2} rx={a.w * 0.36} ry={a.h * 0.36} fill={a.color} /> : <path d={symbolPath(a.kind, a).map((q) => `M${q.map((c) => c.join(' ')).join('L')}`).join('')} fill="none" stroke={a.color} strokeWidth={Math.max(1, a.w * 0.13)} strokeLinecap="round" strokeLinejoin="round" />;
     case 'highlight':
       return <rect x={a.x} y={a.y} width={a.w} height={a.h} fill={a.color} opacity={0.45} style={{ mixBlendMode: 'multiply' }} />;
     case 'whiteout':
@@ -273,11 +326,11 @@ function MarkView({ a, editing }: { a: Annotation; editing?: boolean }) {
     case 'ink':
       return <path d={inkPath(a.strokes)} stroke={a.color} strokeWidth={a.width} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
     case 'image':
-      return <image href={a.src} x={a.x} y={a.y} width={a.w} height={a.h} preserveAspectRatio="none" />;
+      return <image href={a.src} x={a.x} y={a.y} width={a.w} height={a.h} opacity={a.opacity} preserveAspectRatio="none" />;
     case 'stamp': {
       const border = Math.max(1.5, Math.min(a.w, a.h) * 0.06);
       return (
-        <g opacity={0.9}>
+        <g opacity={0.9 * (a.opacity ?? 1)}>
           <rect x={a.x} y={a.y} width={a.w} height={a.h} fill="none" stroke={a.color} strokeWidth={border} rx={2} />
           <text x={a.x + a.w / 2} y={a.y + a.h / 2} fill={a.color} fontSize={a.h * 0.46} fontWeight={800} fontFamily={FONT_CSS.sans} textAnchor="middle" dominantBaseline="central" textLength={a.text.length > 4 ? a.w - border * 5 : undefined} lengthAdjust="spacingAndGlyphs">
             {a.text.toUpperCase()}
@@ -290,12 +343,12 @@ function MarkView({ a, editing }: { a: Annotation; editing?: boolean }) {
 
 /* ------------------------------------------------------------------ one editable page */
 
-type Hit = { pageId: string; id?: string; handle?: boolean };
+type Hit = { pageId: string; id?: string; handle?: Handle };
 type PageEvents = {
   down: (e: ReactPointerEvent<SVGSVGElement>, at: [number, number], hit: Hit) => void;
   move: (e: ReactPointerEvent<SVGSVGElement>, at: [number, number], pageId: string) => void;
   up: (e: ReactPointerEvent<SVGSVGElement>, at: [number, number], pageId: string) => void;
-  dbl: (pageId: string, id: string) => void;
+  dbl: (pageId: string, id: string | undefined, at: [number, number]) => void;
 };
 
 function EditablePage({
@@ -312,6 +365,14 @@ function EditablePage({
   onTextDone,
   number,
   pageRef,
+  lines,
+  textEdits,
+  openLine,
+  onLine,
+  onLineText,
+  onLineDone,
+  guides,
+  floating,
 }: {
   page: EditPage;
   marks: Annotation[];
@@ -326,16 +387,33 @@ function EditablePage({
   onTextDone: () => void;
   number: number;
   pageRef: (el: HTMLDivElement | null) => void;
+  /** The PDF's own lines, while the Edit text tool is on. */
+  lines: PdfTextLine[] | undefined;
+  textEdits: Record<string, TextEdit>;
+  openLine: string | null;
+  onLine: (line: PdfTextLine) => void;
+  onLineText: (line: PdfTextLine, text: string) => void;
+  onLineDone: () => void;
+  /** Lines shown while a dragged item is exactly in the middle of the page. */
+  guides: { x: boolean; y: boolean } | null;
+  /** Quick actions beside the selected item. */
+  floating: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
-  const at = (e: ReactPointerEvent<SVGSVGElement>): [number, number] => {
+  const at = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = svg.current!.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * page.width, ((e.clientY - r.top) / r.height) * page.height];
   };
   const selected = marks.find((m) => m.id === selectedId) ?? null;
   const box = selected ? boxOf(selected) : null;
-  const cls = tool === 'select' ? 'tool-select' : tool === 'text' ? 'tool-text' : tool === 'draw' ? 'tool-draw' : 'tool-shape';
-  const hitPad = 4 / zoom;
+  const cls = tool === 'edit' ? 'tool-edit' : tool === 'select' ? 'tool-select' : tool === 'draw' ? 'tool-draw' : 'tool-shape';
+  const hitPad = 5 / zoom;
+  const direct = tool === 'select' || tool === 'edit';
+  const handles = selected && box && direct && editing?.id !== selected.id ? handlesOf(selected, box) : [];
+  const turned = page.rotate % 180 !== 0;
+  const [viewW, viewH] = turned ? [page.height, page.width] : [page.width, page.height];
+  const open = lines?.find((l) => l.id === openLine) ?? null;
+  const openNow = open ? lineNow(open, textEdits[textKey({ page: open.page, line: open.id })]) : null;
 
   return (
     <div ref={pageRef} className={`pe-page ${cls}`} style={{ width: page.width * zoom, height: page.height * zoom }} data-page={page.id}>
@@ -352,7 +430,12 @@ function EditablePage({
           if (e.button !== 0) return;
           const target = e.target as Element;
           const id = target.getAttribute('data-id') ?? undefined;
-          const handle = target.getAttribute('data-handle') === '1';
+          const handle = (target.getAttribute('data-handle') as Handle | null) ?? undefined;
+          // Lines of the PDF's own text take a plain click.
+          if (target.hasAttribute('data-line')) {
+            events.down(e, at(e), { pageId: page.id });
+            return;
+          }
           e.currentTarget.setPointerCapture(e.pointerId);
           events.down(e, at(e), { pageId: page.id, id, handle });
         }}
@@ -360,27 +443,74 @@ function EditablePage({
         onPointerUp={(e) => events.up(e, at(e), page.id)}
         onPointerCancel={(e) => events.up(e, at(e), page.id)}
         onDoubleClick={(e) => {
-          const id = (e.target as Element).getAttribute('data-id');
-          if (id) events.dbl(page.id, id);
+          const target = e.target as Element;
+          if (!target.hasAttribute('data-line')) events.dbl(page.id, target.getAttribute('data-id') ?? undefined, at(e));
         }}>
-        {marks.map((a) => (
+        {paintOrder(marks).map((a) => (
           <MarkView key={a.id} a={a} editing={editing?.id === a.id} />
         ))}
         {draft ? <MarkView a={draft} /> : null}
-        {tool === 'select' || tool === 'text'
-          ? marks.map((a) => {
-              if (tool === 'text' && a.type !== 'text') return null;
-              const b = boxOf(a);
-              return <rect key={a.id} data-id={a.id} x={b.x - hitPad} y={b.y - hitPad} width={b.w + hitPad * 2} height={b.h + hitPad * 2} fill="transparent" style={{ cursor: tool === 'text' ? 'text' : 'move' }} />;
+        {lines?.map((l) => {
+          const b = turnBox(l, viewW, viewH, page.rotate);
+          const changed = textKey({ page: l.page, line: l.id }) in textEdits;
+          return (
+            <rect
+              key={l.id}
+              className={`pe-line${tool === 'select' ? ' quiet' : ''}${changed ? ' changed' : ''}${l.id === openLine ? ' on' : ''}`}
+              data-line={l.id}
+              x={b.x - 1.5}
+              y={b.y - 1}
+              width={b.w + 3}
+              height={b.h + 2}
+              role="button"
+              aria-label={`Edit: ${l.text}`}
+              onClick={() => onLine(l)}
+            />
+          );
+        })}
+        {direct
+          ? paintOrder(marks).map((a) => {
+              const b = a.type === 'text' && a.bg ? noteBox(a) : boxOf(a);
+              return <rect key={a.id} data-id={a.id} x={b.x - hitPad} y={b.y - hitPad} width={b.w + hitPad * 2} height={b.h + hitPad * 2} fill="transparent" style={{ cursor: 'move' }} />;
             })
           : null}
-        {box && tool === 'select' ? (
-          <>
-            <rect className="pe-sel" x={box.x - 2} y={box.y - 2} width={box.w + 4} height={box.h + 4} />
-            <rect className="pe-handle" data-handle="1" x={box.x + box.w + 2 - 6 / zoom} y={box.y + box.h + 2 - 6 / zoom} width={12 / zoom} height={12 / zoom} rx={2 / zoom} />
-          </>
-        ) : null}
+        {guides?.x ? <line className="pe-guide" x1={page.width / 2} x2={page.width / 2} y1={0} y2={page.height} /> : null}
+        {guides?.y ? <line className="pe-guide" x1={0} x2={page.width} y1={page.height / 2} y2={page.height / 2} /> : null}
+        {box && direct && selected?.type !== 'line' && selected?.type !== 'arrow' ? <rect className="pe-sel" x={box.x} y={box.y} width={box.w} height={box.h} /> : null}
+        {handles.map((h) => (
+          <g key={h.id}>
+            <circle className="pe-handle" cx={h.x} cy={h.y} r={5.5 / zoom} />
+            <circle data-handle={h.id} cx={h.x} cy={h.y} r={13 / zoom} fill="transparent" style={{ cursor: HANDLE_CURSOR[h.id] }} />
+          </g>
+        ))}
       </svg>
+      {open && openNow && page.rotate % 360 === 0 ? (
+        <input
+          key={open.id}
+          className="pe-lineedit"
+          autoFocus
+          aria-label="Change this line"
+          value={openNow.text}
+          placeholder="Empty: this line is removed"
+          onChange={(e) => onLineText(open, e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || e.key === 'Enter') {
+              e.preventDefault();
+              onLineDone();
+            }
+          }}
+          style={{
+            left: open.x * zoom - 4,
+            top: open.y * zoom - 3,
+            width: Math.min(Math.max(open.w + openNow.sizePt * 3, 120), page.width - open.x) * zoom,
+            height: open.h * zoom + 6,
+            fontSize: openNow.sizePt * zoom,
+            fontFamily: FONT_CSS[open.family],
+            fontWeight: openNow.bold ? 700 : 400,
+            fontStyle: open.italic ? 'italic' : 'normal',
+          }}
+        />
+      ) : null}
       {editing && editing.type === 'text' ? (
         <textarea
           className="pe-textedit"
@@ -389,7 +519,12 @@ function EditablePage({
           value={editing.text}
           placeholder="Type here"
           onChange={(e) => onText(e.target.value)}
-          onBlur={onTextDone}
+          onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+          onBlur={(e) => {
+            // Changing the size or colour while typing keeps the text open.
+            if (e.relatedTarget instanceof Element && e.relatedTarget.closest('.pe-props, .pe-float')) return;
+            onTextDone();
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
               e.preventDefault();
@@ -399,18 +534,29 @@ function EditablePage({
           style={{
             left: editing.x * zoom - 2,
             top: editing.y * zoom - 2,
-            width: Math.max(boxOf(editing).w + editing.sizePt * 2, 80) * zoom,
+            width: (editing.text ? boxOf(editing).w + (editing.align && editing.align !== 'left' ? 0 : editing.sizePt * 1.5) : editing.sizePt * 6) * zoom + 4,
             height: (editing.text.split('\n').length * LINE_HEIGHT * editing.sizePt + 4) * zoom,
             fontSize: editing.sizePt * zoom,
             fontFamily: FONT_CSS[editing.font],
             fontWeight: editing.bold ? 700 : 400,
+            fontStyle: editing.italic ? 'italic' : 'normal',
+            textDecoration: `${editing.underline ? 'underline ' : ''}${editing.strike ? 'line-through' : ''}` || 'none',
+            textAlign: editing.align ?? 'left',
             color: editing.color,
+            background: editing.bg ?? undefined,
           }}
         />
+      ) : null}
+      {floating && box && direct ? (
+        <div className="pe-float" role="toolbar" aria-label="Selected item" style={{ left: Math.max(4, Math.min(page.width * zoom - 4, (box.x + box.w / 2) * zoom)), top: box.y * zoom > 62 ? box.y * zoom - 56 : (box.y + box.h) * zoom + 16 }}>
+          {floating}
+        </div>
       ) : null}
     </div>
   );
 }
+
+const HANDLE_CURSOR: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', p1: 'grab', p2: 'grab' };
 
 /* ------------------------------------------------------------------ small controls */
 
@@ -436,13 +582,21 @@ function Range({ label, value, min, max, step = 1, unit = '', onChange }: { labe
 
 /* ------------------------------------------------------------------ opener */
 
+/** Whether the first pages have real text (a scan has only pictures). */
+async function anyText(bytes: Uint8Array) {
+  const pdf = await loadPdf(bytes);
+  for (let i = 0; i < Math.min(3, pdf.getPageCount()); i += 1) if ((await readPdfText(pdf, i)).length) return true;
+  return false;
+}
+
 /** Reads a picked file for editing: checked by its first bytes, not its name. */
 async function openForEdit(file: File): Promise<OpenDoc> {
   const bytes = await fileBytes(file);
   expectKind(bytes, ['pdf'], 'a PDF', file.name);
   const pages = await initialPages(bytes, newId);
   const fields = await readFormFields(bytes).catch(() => []);
-  return { key: newId(), name: file.name, bytes, pages, fields };
+  const hasText = await anyText(bytes).catch(() => false);
+  return { key: newId(), name: file.name, bytes, pages, fields, hasText };
 }
 
 function Opener({ onOpen }: { onOpen: (doc: OpenDoc) => void }) {
@@ -460,7 +614,7 @@ function Opener({ onOpen }: { onOpen: (doc: OpenDoc) => void }) {
     if (doc) onOpen(doc);
   }
   return (
-    <div style={{ maxWidth: 680, margin: '0 auto', display: 'grid', gap: 14 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
       <DropArea accept=".pdf,application/pdf" title={busy ? 'Opening…' : 'Drop a PDF to edit'} hint="Forms, letters, certificates, scanned pages: anything in PDF" types={['PDF']} icon={<FilePen size={28} />} onFiles={(f) => void open(f[0])} />
       {busy ? <Progress label="Opening the PDF…" /> : null}
       {error ? (
@@ -476,10 +630,11 @@ function Opener({ onOpen }: { onOpen: (doc: OpenDoc) => void }) {
       ) : null}
       <div className="pdf-tools" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
         {[
-          ['Type on it', 'Fill gaps, add dates and names', <Type key="t" size={20} />],
+          ['Change the words', 'Click a line of the PDF and retype it', <FilePen key="e" size={20} />],
+          ['Type on it', 'Text, dates, ticks, notes and stamps', <Type key="t" size={20} />],
           ['Sign it', 'Draw or upload a signature', <Signature key="s" size={20} />],
-          ['Fill the form', 'Real PDF form fields too', <FilePen key="f" size={20} />],
-          ['Hide details', 'White-out and true redaction', <SquareDashed key="r" size={20} />],
+          ['Fill the form', 'Real PDF form fields too', <Square key="f" size={20} />],
+          ['Hide details', 'White-out and true redaction', <Redact key="r" size={20} />],
         ].map(([title, text, icon]) => (
           <div key={String(title)} className="card" style={{ padding: 14, display: 'grid', gap: 6 }}>
             <span style={{ color: 'var(--green-ink)' }}>{icon}</span>
@@ -497,16 +652,21 @@ function Opener({ onOpen }: { onOpen: (doc: OpenDoc) => void }) {
 
 type History = { past: EditState[]; present: EditState; future: EditState[]; version: number };
 type Drag =
-  | { kind: 'create'; pageId: string; x0: number; y0: number }
+  | { kind: 'create'; tool: Tool; pageId: string; x0: number; y0: number }
   | { kind: 'ink'; pageId: string; points: [number, number][] }
   | { kind: 'move'; pageId: string; id: string; x0: number; y0: number; orig: Annotation; recorded: boolean }
-  | { kind: 'resize'; pageId: string; id: string; orig: Annotation; box: Box; recorded: boolean };
+  | { kind: 'resize'; pageId: string; id: string; orig: Annotation; box: Box; handle: Handle; recorded: boolean };
 
-function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: ReturnType<typeof useToolUsage>; onClose: () => void; start?: Tool }) {
+function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: ReturnType<typeof useToolUsage>; onClose: () => void; start?: Tool | 'signature' }) {
   const [toast, say] = useToastLine();
-  const [hist, setHist] = useState<History>(() => ({ past: [], present: { pages: doc.pages, marks: {}, form: {} }, future: [], version: 0 }));
+  const [hist, setHist] = useState<History>(() => ({ past: [], present: { pages: doc.pages, marks: {}, form: {}, text: {} }, future: [], version: 0 }));
   const state = hist.present;
-  const [tool, setTool] = useState<Tool>(start ?? (doc.fields.length ? 'select' : 'text'));
+  const [tool, setTool] = useState<Tool>(start === 'redact' ? 'redact' : 'select');
+  const [guides, setGuides] = useState<{ pageId: string; x: boolean; y: boolean } | null>(null);
+  // The Sign PDF tool opens with the signature pad ready.
+  const [signing, setSigning] = useState(start === 'signature');
+  const [typedSign, setTypedSign] = useState('');
+  const clipboard = useRef<Annotation | null>(null);
   const [style, setStyle] = useState<Style>({ color: '#111111', width: 2, sizePt: 12, font: 'sans', bold: false, fill: null, highlight: HIGHLIGHTS[0] });
   const [selected, setSelected] = useState<{ pageId: string; id: string } | null>(null);
   const [editing, setEditing] = useState<{ pageId: string; id: string } | null>(null);
@@ -516,7 +676,6 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
   const [tab, setTab] = useState<'tools' | 'form'>(doc.fields.length ? 'form' : 'tools');
   const [sig, setSig] = useState<string[]>([]);
   const [sigColor, setSigColor] = useState('#1a2a8c');
-  const [customStamp, setCustomStamp] = useState('');
   const [saving, setSaving] = useState<{ done: number; total: number } | null>(null);
   const [out, setOut] = useState<{ file: ResultFile; version: number } | null>(null);
   const [dragPage, setDragPage] = useState<{ from: number; over: number } | null>(null);
@@ -530,22 +689,25 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
   /* ---------- pdf.js document (the form-filled one while the form has values) */
   // The filled-in copy is kept with the document it was made from; an empty form draws the original.
   const [filled, setFilled] = useState<{ src: Uint8Array; bytes: Uint8Array } | null>(null);
-  const hasForm = Object.keys(state.form).length > 0;
-  const renderBytes = hasForm && filled && filled.src === doc.bytes ? filled.bytes : doc.bytes;
+  // The PDF being edited: the opened file, or the same file with the words read off its scanned pages.
+  const [source, setSource] = useState(doc.bytes);
+  const { form: formValues, text: textEdits = NO_EDITS } = state;
+  const rewritten = Object.keys(formValues).length > 0 || Object.keys(textEdits).length > 0;
+  const renderBytes = rewritten && filled && filled.src === source ? filled.bytes : source;
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   useEffect(() => {
-    if (!Object.keys(state.form).length) return;
+    if (!rewritten) return;
     let cancelled = false;
     const t = setTimeout(() => {
-      void previewFilledForm(doc.bytes, state.form)
-        .then((b) => !cancelled && setFilled({ src: doc.bytes, bytes: b }))
-        .catch(() => undefined);
+      void previewEdits(source, { form: formValues, text: textEdits }, canvasTextRaster)
+        .then((b) => !cancelled && setFilled({ src: source, bytes: b }))
+        .catch((e: unknown) => !cancelled && say(friendlyError(e, 'This change could not be drawn. Undo it and try again.'), 'error'));
     }, 350);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [doc.bytes, state.form]);
+  }, [source, formValues, textEdits, rewritten, say]);
   useEffect(() => {
     let cancelled = false;
     let opened: PDFDocumentProxy | null = null;
@@ -565,6 +727,49 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
       }
     };
   }, [renderBytes, say]);
+
+  /* ---------- the PDF's own text, read page by page while Edit text is on */
+  const [read, setRead] = useState<{ src: Uint8Array; pages: Record<number, PdfTextLine[]> }>({ src: source, pages: {} });
+  const pageLinesOf = (index: number | null) => (index !== null && read.src === source ? read.pages[index] : undefined);
+  const [openLine, setOpenLine] = useState<OpenLine | null>(null);
+  const [scanLang, setScanLang] = useState<'eng' | 'eng+hin'>('eng');
+  const [scanning, setScanning] = useState<{ label: string; done: number; total: number } | null>(null);
+  const wantLines = tool !== 'draw';
+  useEffect(() => {
+    if (!wantLines) return;
+    let cancelled = false;
+    void (async () => {
+      const pdfDoc = await loadPdf(source);
+      for (let i = 0; i < pdfDoc.getPageCount(); i += 1) {
+        const found = await readPdfText(pdfDoc, i).catch((): PdfTextLine[] => []);
+        if (cancelled) return;
+        setRead((r) => ({ src: source, pages: { ...(r.src === source ? r.pages : {}), [i]: found } }));
+        // Let the page stay smooth while a long PDF is read.
+        await new Promise((done) => setTimeout(done, 0));
+      }
+    })().catch(() => !cancelled && say('The text of this PDF could not be read. You can still add text on top.', 'error'));
+    return () => {
+      cancelled = true;
+    };
+  }, [source, wantLines, say]);
+
+  /** Reads the words of scanned pages, so they can be changed like typed ones. */
+  async function readScan() {
+    if (scanning) return;
+    setScanning({ label: 'Getting ready…', done: 0, total: doc.pages.length });
+    const next = await (async () => {
+      const { ocrPdfWords } = await import('~/lib/pdf/text');
+      const got = await ocrPdfWords(source, { langs: scanLang === 'eng' ? ['eng'] : ['eng', 'hin'], onProgress: (label, done, total) => setScanning({ label, done, total }) });
+      return addTextLayer(source, got.words);
+    })().catch((e: unknown) => {
+      say(friendlyError(e, 'The scan could not be read. Try a clearer scan, or cover the words with White-out and use Add text.'), 'error');
+      return null;
+    });
+    setScanning(null);
+    if (!next) return;
+    if (!next.words) return say('No words could be read on this scan. Use White-out and Add text instead.', 'error');
+    setSource(next.bytes);
+  }
 
   /* ---------- fit to width at the start */
   const fit = useCallback(() => {
@@ -590,10 +795,14 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
   const snapshot = useCallback(() => setHist((h) => ({ ...h, past: [...h.past.slice(-80), h.present], future: [] })), []);
   const undo = useCallback(() => {
     setEditing(null);
+    setOpenLine(null);
+    typed.current = null;
     setHist((h) => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future], version: h.version + 1 } : h));
   }, []);
   const redo = useCallback(() => {
     setEditing(null);
+    setOpenLine(null);
+    typed.current = null;
     setHist((h) => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1), version: h.version + 1 } : h));
   }, []);
 
@@ -608,74 +817,150 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
     setSelected((s) => (s?.id === id ? null : s));
   };
 
+  /** Changes a line of the PDF. Putting everything back as it was drops the change. */
+  function editLine(line: PdfTextLine, p: Partial<Pick<TextEdit, 'text' | 'sizePt' | 'color' | 'bold'>>, record = true) {
+    const key = textKey({ page: line.page, line: line.id });
+    change((s) => {
+      const all = { ...(s.text ?? {}) };
+      const next: TextEdit = { ...(all[key] ?? { text: line.text }), ...p, page: line.page, line: line.id };
+      const same = next.text === line.text && (next.sizePt ?? line.sizePt) === line.sizePt && (next.color ?? line.color) === line.color && (next.bold ?? line.bold) === line.bold;
+      if (same) delete all[key];
+      else all[key] = next;
+      return { ...s, text: all };
+    }, record);
+  }
+  // Typing in one line is one undo step.
+  const typed = useRef<string | null>(null);
+  function typeLine(line: PdfTextLine, text: string) {
+    const key = textKey({ page: line.page, line: line.id });
+    editLine(line, { text }, typed.current !== key);
+    typed.current = key;
+  }
+  function closeLine() {
+    typed.current = null;
+    setOpenLine(null);
+  }
+
   const selectedMark = selected ? (state.marks[selected.pageId] ?? []).find((a) => a.id === selected.id) ?? null : null;
   const editingMark = editing ? (state.marks[editing.pageId] ?? []).find((a) => a.id === editing.id) ?? null : null;
 
-  /* ---------- placing things in the middle of the current page */
+  /* ---------- putting things on the page: they land where you are looking, selected and ready to change */
   const currentPage = state.pages.find((p) => p.id === current) ?? state.pages[0];
-  function place(make: (page: EditPage) => Annotation) {
-    if (!currentPage) return;
-    const a = make(currentPage);
-    addMark(currentPage.id, a);
+  /** The page that fills most of the view, and the middle of the part you can see (in points). */
+  function lookingAt(): { page: EditPage; x: number; y: number } {
+    const view = stage.current?.getBoundingClientRect();
+    let best = { page: currentPage, x: currentPage.width / 2, y: currentPage.height / 2, area: 0 };
+    if (view)
+      for (const page of state.pages) {
+        const el = pageEls.current.get(page.id)?.getBoundingClientRect();
+        if (!el) continue;
+        const top = Math.max(view.top, el.top, 0);
+        const bottom = Math.min(view.bottom, el.bottom, window.innerHeight);
+        const left = Math.max(view.left, el.left);
+        const right = Math.min(view.right, el.right);
+        const area = Math.max(0, bottom - top) * Math.max(0, right - left);
+        if (area > best.area) best = { page, area, x: (((left + right) / 2 - el.left) / el.width) * page.width, y: (((top + bottom) / 2 - el.top) / el.height) * page.height };
+      }
+    return best;
+  }
+  function finishText() {
+    if (editing && editingMark?.type === 'text' && !editingMark.text.trim()) removeMark(editing.pageId, editing.id, false);
+    setEditing(null);
+  }
+  function land(make: (page: EditPage) => Annotation, exact?: ReturnType<typeof lookingAt>) {
+    const spot = exact ?? lookingAt();
+    finishText();
+    closeLine();
+    const a = make(spot.page);
+    const b = boxOf(a);
+    const others = (state.marks[spot.page.id] ?? []).map(boxOf);
+    const to = exact ? { x: exact.x, y: exact.y - b.h / 2 } : landingSpot(b.w, b.h, spot, spot.page, others, shownLines(spot.page));
+    const mark = moveAnnotation(a, to.x - b.x, to.y - b.y);
+    addMark(spot.page.id, mark);
+    setCurrent(spot.page.id);
     setTool('select');
-    pageEls.current.get(currentPage.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    setTab('tools');
+    return { pageId: spot.page.id, id: mark.id };
   }
-  function placeImage(img: { src: string; width: number; height: number }, widthPt: number) {
-    place((page) => {
-      const w = Math.min(widthPt, page.width * 0.8);
-      const h = (w * img.height) / img.width;
-      return { id: newId(), type: 'image', src: img.src, x: (page.width - w) / 2, y: Math.max(20, page.height / 2 - h / 2), w, h };
+  /** The PDF's own lines where they show on the page, after it was turned in the editor. */
+  function shownLines(page: EditPage) {
+    const [vw, vh] = page.rotate % 180 !== 0 ? [page.height, page.width] : [page.width, page.height];
+    return (pageLinesOf(page.index) ?? []).map((l) => ({ text: l.text, ...turnBox(l, vw, vh, page.rotate) }));
+  }
+  const words = (text: string, more: Record<string, unknown> = {}) => (): Annotation => ({ id: newId(), type: 'text', text, x: 0, y: 0, sizePt: style.sizePt, color: style.color, font: style.font, bold: style.bold, ...more }) as Annotation;
+  function placeImage(img: Picture, widthPt: number, sign = false) {
+    land((page) => {
+      const w = Math.min(widthPt, page.width * 0.8, (page.height * 0.7 * img.width) / img.height);
+      return { id: newId(), type: 'image', src: img.src, x: 0, y: 0, w, h: (w * img.height) / img.width, ...(sign ? { sign } : {}) };
     });
   }
-  function placeStamp(text: string, color: string) {
-    place((page) => {
-      const h = 34;
-      const w = Math.max(90, text.length * 13 + 26);
-      return { id: newId(), type: 'stamp', text, color, x: page.width - w - 50, y: 70, w, h };
-    });
+  function takeSignature(img: Picture) {
+    lastSignature = img;
+    setSigning(false);
+    placeImage(img, 150, true);
+  }
+  function insert(id: Insert) {
+    const box = (type: 'rect' | 'ellipse', w: number, h: number) => land(() => ({ id: newId(), type, x: 0, y: 0, w, h, stroke: style.color, fill: style.fill, width: style.width }));
+    if (id === 'text') setEditing(land(words('')));
+    else if (id === 'note') setEditing(land(words('', { bg: '#fff3a3', color: '#111111' })));
+    else if (id === 'date') land(words(today()));
+    else if (id === 'signature') {
+      if (lastSignature) placeImage(lastSignature, 150, true);
+      else setSigning(true);
+    } else if (id === 'image') imageInput.current?.click();
+    else if (id === 'stamp') land(() => ({ id: newId(), type: 'stamp', text: STAMPS[0].text, color: STAMPS[0].color, x: 0, y: 0, w: stampWidth(STAMPS[0].text), h: 34 }));
+    else if (id === 'symbol') land(() => ({ id: newId(), type: 'symbol', kind: 'tick', color: style.color, x: 0, y: 0, w: 18, h: 18 }));
+    else if (id === 'rect') box('rect', 150, 80);
+    else if (id === 'ellipse') box('ellipse', 130, 70);
+    else if (id === 'line' || id === 'arrow') land(() => ({ id: newId(), type: id, x1: 0, y1: 0, x2: 150, y2: 0, color: style.color, width: style.width }));
+    else if (id === 'whiteout') land(() => ({ id: newId(), type: 'whiteout', x: 0, y: 0, w: 150, h: 20 }));
+    else {
+      finishText();
+      change((s) => addPageNumbers(s, newId));
+      say(`Page numbers added to ${state.pages.length} ${state.pages.length === 1 ? 'page' : 'pages'}. Click one to change it; Undo takes them all back.`, 'ok');
+    }
+  }
+  function duplicate() {
+    if (selected && selectedMark) addMark(selected.pageId, { ...moveAnnotation(selectedMark, 12, 12), id: newId() });
+  }
+  function onEveryPage() {
+    if (!selected || !selectedMark) return;
+    change((s) => copyToEveryPage(s, selected.pageId, selectedMark, boxOf(selectedMark), moveAnnotation, newId));
+    say(`Copied to all ${state.pages.length} pages.`, 'ok');
+  }
+  function pointer(next: Tool) {
+    finishText();
+    closeLine();
+    setTool(next);
+    setSelected(null);
+    setTab('tools');
   }
 
   /* ---------- pointer */
   const events: PageEvents = {
-    down(e, [x, y], hit) {
+    down(_e, [x, y], hit) {
       setCurrent(hit.pageId);
-      if (editing) return;
-      if (tool === 'select') {
+      if (editing && hit.id !== editing.id) finishText();
+      if (openLine) closeLine();
+      if (tool === 'select' || tool === 'edit') {
         if (hit.handle && selected && selectedMark && selected.pageId === hit.pageId) {
-          drag.current = { kind: 'resize', pageId: hit.pageId, id: selected.id, orig: selectedMark, box: boxOf(selectedMark), recorded: false };
+          drag.current = { kind: 'resize', pageId: hit.pageId, id: selected.id, orig: selectedMark, box: boxOf(selectedMark), handle: hit.handle, recorded: false };
           return;
         }
-        if (hit.id) {
-          const a = (state.marks[hit.pageId] ?? []).find((m) => m.id === hit.id);
-          if (!a) return;
-          setSelected({ pageId: hit.pageId, id: a.id });
-          drag.current = { kind: 'move', pageId: hit.pageId, id: a.id, x0: x, y0: y, orig: a, recorded: false };
-          return;
-        }
-        setSelected(null);
+        const a = hit.id ? (state.marks[hit.pageId] ?? []).find((m) => m.id === hit.id) : undefined;
+        if (!a) return setSelected(null);
+        setSelected({ pageId: hit.pageId, id: a.id });
+        setTab('tools');
+        drag.current = { kind: 'move', pageId: hit.pageId, id: a.id, x0: x, y0: y, orig: a, recorded: false };
         return;
       }
-      if (tool === 'text') {
-        if (hit.id) {
-          setSelected({ pageId: hit.pageId, id: hit.id });
-          setEditing({ pageId: hit.pageId, id: hit.id });
-          return;
-        }
-        const a: Annotation = { id: newId(), type: 'text', text: '', x, y: y - style.sizePt * 0.6, sizePt: style.sizePt, color: style.color, font: style.font, bold: style.bold };
-        addMark(hit.pageId, a);
-        setEditing({ pageId: hit.pageId, id: a.id });
-        e.preventDefault();
-        return;
-      }
+      setSelected(null);
       if (tool === 'draw') {
         drag.current = { kind: 'ink', pageId: hit.pageId, points: [[x, y]] };
         setDraft({ pageId: hit.pageId, mark: { id: 'draft', type: 'ink', strokes: [[[x, y]]], color: style.color, width: style.width } });
         return;
       }
-      if (isBoxTool(tool) || tool === 'line' || tool === 'arrow') {
-        drag.current = { kind: 'create', pageId: hit.pageId, x0: x, y0: y };
-        setSelected(null);
-      }
+      drag.current = { kind: 'create', tool, pageId: hit.pageId, x0: x, y0: y };
     },
     move(_e, [x, y], pageId) {
       const d = drag.current;
@@ -689,11 +974,7 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
       }
       if (d.kind === 'create') {
         const b = { x: Math.min(d.x0, x), y: Math.min(d.y0, y), w: Math.abs(x - d.x0), h: Math.abs(y - d.y0) };
-        let mark: Annotation;
-        if (tool === 'line' || tool === 'arrow') mark = { id: 'draft', type: tool, x1: d.x0, y1: d.y0, x2: x, y2: y, color: style.color, width: style.width };
-        else if (tool === 'highlight') mark = { id: 'draft', type: 'highlight', color: style.highlight, ...b };
-        else if (tool === 'rect' || tool === 'ellipse') mark = { id: 'draft', type: tool, stroke: style.color, fill: style.fill, width: style.width, ...b };
-        else mark = { id: 'draft', type: tool === 'redact' ? 'redact' : 'whiteout', ...b };
+        const mark: Annotation = d.tool === 'redact' ? { id: 'draft', type: 'redact', ...b } : { id: 'draft', type: 'highlight', color: d.tool === 'highlight' ? style.highlight : '#cfd8d3', ...b };
         setDraft({ pageId, mark });
         return;
       }
@@ -703,7 +984,17 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
           snapshot();
           d.recorded = true;
         }
-        updateMark(pageId, d.id, () => moveAnnotation(d.orig, x - d.x0, y - d.y0), false);
+        const page = state.pages.find((p) => p.id === pageId);
+        const b = boxOf(d.orig);
+        let dx = x - d.x0;
+        let dy = y - d.y0;
+        const offX = page ? page.width / 2 - (b.x + b.w / 2 + dx) : 99;
+        const offY = page ? page.height / 2 - (b.y + b.h / 2 + dy) : 99;
+        const on = { x: Math.abs(offX) < 4 / zoom, y: Math.abs(offY) < 4 / zoom };
+        if (on.x) dx += offX;
+        if (on.y) dy += offY;
+        setGuides(on.x || on.y ? { pageId, ...on } : null);
+        updateMark(pageId, d.id, () => moveAnnotation(d.orig, dx, dy), false);
         return;
       }
       if (d.kind === 'resize') {
@@ -711,19 +1002,16 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
           snapshot();
           d.recorded = true;
         }
-        let w = Math.max(6, x - d.box.x);
-        let h = Math.max(6, y - d.box.y);
-        if (d.orig.type === 'image' || d.orig.type === 'text' || d.orig.type === 'stamp') {
-          const k = Math.max(w / Math.max(1, d.box.w), h / Math.max(1, d.box.h));
-          w = d.box.w * k;
-          h = d.box.h * k;
-        }
-        updateMark(pageId, d.id, () => resizeAnnotation(d.orig, { x: d.box.x, y: d.box.y, w, h }), false);
+        const { orig, handle } = d;
+        const page = state.pages.find((q) => q.id === pageId);
+        if (orig.type === 'line' || orig.type === 'arrow') updateMark(pageId, d.id, () => (handle === 'p1' ? { ...orig, x1: x, y1: y } : { ...orig, x2: x, y2: y }), false);
+        else if (page) updateMark(pageId, d.id, () => resizeAnnotation(orig, dragHandle(d.box, handle, x, y, keepsShape(orig), page)), false);
       }
     },
-    up(_e, _at, pageId) {
+    up(_e, [x, y], pageId) {
       const d = drag.current;
       drag.current = null;
+      setGuides(null);
       if (!d || d.pageId !== pageId) return;
       if (d.kind === 'ink') {
         setDraft(null);
@@ -732,15 +1020,26 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
         return;
       }
       if (d.kind === 'create' && draft && draft.pageId === pageId) {
-        const b = boxOf(draft.mark);
+        const b = { x: Math.min(d.x0, x), y: Math.min(d.y0, y), w: Math.abs(x - d.x0), h: Math.abs(y - d.y0) };
         setDraft(null);
         if (Math.max(b.w, b.h) < 3) return;
-        addMark(pageId, { ...draft.mark, id: newId() });
+        const page = state.pages.find((p) => p.id === pageId);
+        if (d.tool === 'redact' || !page) return setMarks(pageId, (m) => [...m, { id: newId(), type: 'redact', ...b }]);
+        // Over words: one neat mark per line of text.
+        const type = d.tool as 'highlight' | 'underline' | 'strikeout';
+        const color = type === 'highlight' ? style.highlight : style.color;
+        setMarks(pageId, (m) => [...m, ...markLines(b, shownLines(page)).map((q): Annotation => ({ id: newId(), type, color, ...q }))]);
       }
     },
-    dbl(pageId, id) {
-      const a = (state.marks[pageId] ?? []).find((m) => m.id === id);
-      if (a?.type === 'text') setEditing({ pageId, id });
+    dbl(pageId, id, [x, y]) {
+      if (tool !== 'select' && tool !== 'edit') return;
+      if (id) {
+        const a = (state.marks[pageId] ?? []).find((m) => m.id === id);
+        if (a?.type === 'text') setEditing({ pageId, id });
+        return;
+      }
+      const page = state.pages.find((p) => p.id === pageId);
+      if (page) setEditing(land(words(''), { page, x, y }));
     },
   };
 
@@ -757,6 +1056,23 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         redo();
+      } else if (mod && e.key.toLowerCase() === 'c' && selectedMark) {
+        clipboard.current = selectedMark;
+      } else if (mod && e.key.toLowerCase() === 'v' && clipboard.current) {
+        e.preventDefault();
+        const copied = clipboard.current;
+        land(() => ({ ...copied, id: newId() }));
+      } else if (mod && e.key.toLowerCase() === 'd' && selectedMark) {
+        e.preventDefault();
+        duplicate();
+      } else if (mod && selected && selectedMark?.type === 'text' && 'biu'.includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        const key = ({ b: 'bold', i: 'italic', u: 'underline' } as const)[e.key.toLowerCase() as 'b' | 'i' | 'u'];
+        const on = !selectedMark[key];
+        updateMark(selected.pageId, selected.id, (m) => patch(m, { [key]: on }));
+      } else if (e.key === 'Enter' && selected && selectedMark?.type === 'text') {
+        e.preventDefault();
+        setEditing(selected);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         e.preventDefault();
         removeMark(selected.pageId, selected.id);
@@ -807,6 +1123,7 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
     if (state.pages.length < 2) return;
     change((s) => ({ ...s, pages: s.pages.filter((q) => q.id !== id) }));
     if (selected?.pageId === id) setSelected(null);
+    if (openLine?.pageId === id) closeLine();
   }
   function addBlank(afterId: string) {
     change((s) => {
@@ -830,10 +1147,10 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
   /* ---------- save */
   async function save() {
     if (saving) return;
-    setEditing(null);
+    finishText();
     setSaving({ done: 0, total: state.pages.length });
     const version = hist.version;
-    const bytes = await flattenEdits(doc.bytes, state, { rasterize: rasterizeForRedaction, textRaster: canvasTextRaster, onProgress: (done, total) => setSaving({ done, total }) }).catch((e: unknown) => {
+    const bytes = await flattenEdits(source, { ...state, marks: Object.fromEntries(Object.entries(state.marks).map(([id, m]) => [id, m.filter((a) => a.type !== 'text' || a.text.trim())])) }, { rasterize: rasterizeForRedaction, textRaster: canvasTextRaster, onProgress: (done, total) => setSaving({ done, total }) }).catch((e: unknown) => {
       say(friendlyError(e, 'Could not save the PDF. Try again, or remove the last change.', 'this PDF'), 'error');
       return null;
     });
@@ -841,8 +1158,8 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
     if (bytes) setOut({ file: { bytes, name: outName(doc.name, ' edited'), pageCount: state.pages.length }, version });
   }
 
-  const markCount = useMemo(() => Object.values(state.marks).reduce((s, m) => s + m.length, 0), [state.marks]);
-  const toolInfo = TOOLS.find((t) => t.id === tool)!;
+  const markCount = useMemo(() => Object.values(state.marks).reduce((s, m) => s + m.length, 0) + Object.keys(textEdits).length, [state.marks, textEdits]);
+  const toolInfo = pickTool(tool);
 
   /* ---------- the properties panel */
   function stylePatch(p: Partial<Style>) {
@@ -865,20 +1182,87 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
     if (Object.keys(q).length) updateMark(selected.pageId, selected.id, (m) => patch(m, q));
   }
 
+  /** Changes the selected item. */
+  function change1(p: Record<string, unknown>) {
+    if (selected) updateMark(selected.pageId, selected.id, (m) => patch(m, p));
+  }
   const kind = selectedMark?.type;
-  const showColor = selectedMark ? !['highlight', 'image', 'whiteout', 'redact'].includes(kind!) : ['text', 'draw', 'rect', 'ellipse', 'line', 'arrow'].includes(tool);
+  const showColor = selectedMark ? !['highlight', 'image', 'whiteout', 'redact'].includes(kind!) : ['draw', 'underline', 'strikeout'].includes(tool);
   const showHighlight = selectedMark ? kind === 'highlight' : tool === 'highlight';
-  const showWidth = selectedMark ? ['ink', 'rect', 'ellipse', 'line', 'arrow'].includes(kind!) : ['draw', 'rect', 'ellipse', 'line', 'arrow'].includes(tool);
-  const showText = selectedMark ? kind === 'text' : tool === 'text';
-  const showFill = selectedMark ? kind === 'rect' || kind === 'ellipse' : tool === 'rect' || tool === 'ellipse';
+  const showWidth = selectedMark ? ['ink', 'rect', 'ellipse', 'line', 'arrow'].includes(kind!) : tool === 'draw';
+  const showText = kind === 'text';
+  const showFill = kind === 'rect' || kind === 'ellipse';
   const shown = selectedMark && selectedMark.type === 'text' ? selectedMark : null;
 
-  const props = (
+  const line = openLine ? (pageLinesOf(openLine.index)?.find((l) => l.id === openLine.id) ?? null) : null;
+  const now = line ? lineNow(line, textEdits[textKey({ page: line.page, line: line.id })]) : null;
+  const currentLines = pageLinesOf(currentPage?.index ?? null);
+  const editPanel = (
+    <>
+      <h4>Edit text</h4>
+      {line && now ? (
+        <>
+          <label className="pdf-field">
+            Words of this line
+            <textarea rows={3} value={now.text} onChange={(e) => typeLine(line, e.target.value.replace(/\n/g, ' '))} />
+          </label>
+          <Range label="Text size" value={now.sizePt} min={4} max={Math.max(48, Math.ceil(line.sizePt))} step={0.5} unit=" pt" onChange={(sizePt) => editLine(line, { sizePt })} />
+          <div className="pdf-field">
+            Colour
+            <Swatches colors={COLORS} value={now.color} onChange={(color) => editLine(line, { color })} />
+          </div>
+          <Toggle label="Bold" checked={now.bold} onChange={(bold) => editLine(line, { bold })} />
+          <div className="pdf-row">
+            <button type="button" className="btn btn-primary btn-sm" onClick={closeLine}>
+              Done
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                editLine(line, { text: '' });
+                closeLine();
+              }}>
+              <Trash2 size={15} /> Remove line
+            </button>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!(textKey({ page: line.page, line: line.id }) in textEdits)} onClick={() => editLine(line, { text: line.text, sizePt: line.sizePt, color: line.color, bold: line.bold })}>
+            <Undo2 size={15} /> Put the original back
+          </button>
+        </>
+      ) : currentPage?.index === null ? (
+        <p className="hint">This is a blank page. Use Add text to write on it.</p>
+      ) : !currentLines ? (
+        <p className="hint">Reading the text of this page…</p>
+      ) : currentLines.length ? (
+        <p className="hint">{pickTool('edit').hint} The new words use the PDF’s own font when it has the letters.</p>
+      ) : scanning ? (
+        <Progress label={scanning.label} done={scanning.done} total={scanning.total} />
+      ) : (
+        <>
+          <p className="hint">This page is a picture (a scan or photo), so it has no text to click yet. Read its words first, then click a line to change it. The new words cover the old ones in white.</p>
+          <div className="pe-tabs" role="group" aria-label="Language of the scan">
+            <button type="button" className={scanLang === 'eng' ? 'on' : ''} onClick={() => setScanLang('eng')}>
+              English
+            </button>
+            <button type="button" className={scanLang === 'eng+hin' ? 'on' : ''} onClick={() => setScanLang('eng+hin')}>
+              Hindi + English
+            </button>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={() => void readScan()}>
+            <Type size={17} /> Read the words on this scan
+          </button>
+        </>
+      )}
+    </>
+  );
+
+  const props = !selectedMark && (tool === 'edit' || line) ? editPanel : (
     <>
       {selectedMark ? (
         <div className="pdf-row">
           <h4 className="grow">{NAMES[selectedMark.type]}</h4>
-          <button type="button" className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={() => selected && addMark(selected.pageId, { ...moveAnnotation(selectedMark, 12, 12), id: newId() })}>
+          <button type="button" className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={duplicate}>
             <Copy size={16} />
           </button>
           <button type="button" className="icon-btn" aria-label="Delete" title="Delete (Del)" onClick={() => selected && removeMark(selected.pageId, selected.id)}>
@@ -905,7 +1289,7 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
       ) : null}
       {showWidth ? <Range label="Thickness" value={selectedMark && 'width' in selectedMark && kind !== 'image' && kind !== 'stamp' ? (selectedMark as { width: number }).width : style.width} min={0.5} max={10} step={0.5} unit=" pt" onChange={(width) => stylePatch({ width })} /> : null}
       {showFill ? <Toggle label="Filled" checked={!!(selectedMark && 'fill' in selectedMark ? selectedMark.fill : style.fill)} onChange={(on) => stylePatch({ fill: on ? (selectedMark && 'stroke' in selectedMark ? selectedMark.stroke : style.color) : null })} /> : null}
-      {showText ? (
+      {showText && shown ? (
         <>
           <Range label="Text size" value={shown?.sizePt ?? style.sizePt} min={6} max={48} step={0.5} unit=" pt" onChange={(sizePt) => stylePatch({ sizePt })} />
           <div className="pe-tabs" role="group" aria-label="Font">
@@ -915,22 +1299,59 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
               </button>
             ))}
           </div>
-          <Toggle label="Bold" checked={shown?.bold ?? style.bold} onChange={(bold) => stylePatch({ bold })} />
-          {shown ? (
+          <div className="pe-tabs" role="group" aria-label="Letters">
+            {(
+              [
+                ['bold', <b key="b">B</b>, 'Bold'],
+                ['italic', <i key="i">I</i>, 'Italic'],
+                ['underline', <u key="u">U</u>, 'Underline'],
+                ['strike', <s key="s">S</s>, 'Strike through'],
+              ] as const
+            ).map(([key, face, label]) => (
+              <button key={key} type="button" aria-label={label} title={label} aria-pressed={!!shown[key]} className={shown[key] ? 'on' : ''} onClick={() => (key === 'bold' ? stylePatch({ bold: !shown.bold }) : change1({ [key]: !shown[key] }))}>
+                {face}
+              </button>
+            ))}
+          </div>
+          {shown.text.includes('\n') ? (
+            <div className="pe-tabs" role="group" aria-label="Line up">
+              {(['left', 'center', 'right'] as const).map((align) => (
+                <button key={align} type="button" className={(shown.align ?? 'left') === align ? 'on' : ''} onClick={() => change1({ align })}>
+                  {align === 'left' ? 'Left' : align === 'center' ? 'Centre' : 'Right'}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="pdf-field">
+            Background
+            <div className="pdf-swatches">
+              <button type="button" aria-label="No background" className={`pdf-swatch pe-none${shown.bg ? '' : ' on'}`} onClick={() => change1({ bg: null })} />
+              {['#fff3a3', '#d6f5e1', '#dbeafe', '#ffffff'].map((c) => (
+                <button key={c} type="button" aria-label={`Background ${c}`} className={`pdf-swatch${shown.bg === c ? ' on' : ''}`} style={{ background: c }} onClick={() => change1({ bg: c })} />
+              ))}
+            </div>
+          </div>
+          {editing ? null : (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => selected && setEditing(selected)}>
               <Type size={15} /> Change the words
             </button>
-          ) : (
-            <div className="pdf-row">
-              <button type="button" className="pdf-pick" onClick={() => place((p) => ({ id: newId(), type: 'text', text: today(), x: p.width - 150, y: 60, sizePt: style.sizePt, color: style.color, font: style.font, bold: style.bold }))}>
-                Today’s date
-              </button>
-              <button type="button" className="pdf-pick" onClick={() => place((p) => ({ id: newId(), type: 'text', text: '✓', x: p.width / 2, y: p.height / 2, sizePt: 18, color: style.color, font: 'sans', bold: true }))}>
-                ✓ Tick
-              </button>
-            </div>
           )}
         </>
+      ) : null}
+      {selectedMark?.type === 'symbol' ? (
+        <div className="pe-tabs" role="group" aria-label="Sign">
+          {(['tick', 'cross', 'dot'] as const).map((k) => (
+            <button key={k} type="button" className={selectedMark.kind === k ? 'on' : ''} onClick={() => change1({ kind: k })}>
+              {k === 'tick' ? '✓ Tick' : k === 'cross' ? '✕ Cross' : '● Dot'}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {selectedMark && ['image', 'stamp', 'text'].includes(selectedMark.type) ? <Range label="Strength" value={Math.round(((selectedMark as { opacity?: number }).opacity ?? 1) * 100)} min={10} max={100} step={5} unit="%" onChange={(v) => change1({ opacity: v / 100 })} /> : null}
+      {selectedMark?.type === 'image' && selectedMark.sign ? (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSigning(true)}>
+          <Signature size={15} /> Use a different signature
+        </button>
       ) : null}
       {selectedMark?.type === 'stamp' ? (
         <label className="pdf-field">
@@ -938,57 +1359,57 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
           <input type="text" value={selectedMark.text} maxLength={30} onChange={(e) => selected && updateMark(selected.pageId, selected.id, (m) => patch(m, { text: e.target.value }), false)} onFocus={snapshot} />
         </label>
       ) : null}
-      {!selectedMark && tool === 'signature' ? (
-        <>
-          <div className="pe-sig" style={{ color: sigColor }}>
-            <SignaturePad strokes={sig} onChange={setSig} />
-          </div>
-          <div className="pdf-field">
-            Ink
-            <Swatches colors={['#1a2a8c', '#111111', '#1a56db']} value={sigColor} onChange={setSigColor} />
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!sig.length}
-            onClick={() => {
-              const png = signaturePng(sig, sigColor);
-              if (png) placeImage(png, 150);
-            }}>
-            <Signature size={17} /> Place signature
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => imageInput.current?.click()}>
-            <ImagePlus size={15} /> Upload a signature photo
-          </button>
-          <p className="hint">For a photo of a signature on white paper, a PNG with a clear background looks best.</p>
-        </>
+      {selectedMark?.type === 'stamp' ? (
+        <div className="pe-stamps">
+          {STAMPS.map((q) => (
+            <button key={q.text} type="button" style={{ color: q.color }} onClick={() => change1({ text: q.text, color: q.color, w: Math.max(selectedMark.w, stampWidth(q.text) * (selectedMark.h / 34)) })}>
+              {q.text}
+            </button>
+          ))}
+        </div>
       ) : null}
-      {!selectedMark && tool === 'image' ? (
-        <button type="button" className="btn btn-primary" onClick={() => imageInput.current?.click()}>
-          <ImagePlus size={17} /> Choose an image
-        </button>
-      ) : null}
-      {!selectedMark && tool === 'stamp' ? (
-        <>
-          <div className="pe-stamps">
-            {STAMPS.map((s) => (
-              <button key={s.text} type="button" style={{ color: s.color }} onClick={() => placeStamp(s.text, s.color)}>
-                {s.text}
-              </button>
-            ))}
-          </div>
-          <label className="pdf-field">
-            Your own words
-            <input type="text" value={customStamp} maxLength={30} placeholder="e.g. RECEIVED 12/05" onChange={(e) => setCustomStamp(e.target.value)} />
-          </label>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!customStamp.trim()} onClick={() => placeStamp(customStamp.trim(), style.color)}>
-            <Stamp size={15} /> Place it
+      {selectedMark ? (
+        <div className="pdf-row">
+          <button type="button" className="pdf-pick" onClick={() => selected && setMarks(selected.pageId, (m) => restack(m, selected.id, 'front'))}>
+            To front
           </button>
-        </>
+          <button type="button" className="pdf-pick" onClick={() => selected && setMarks(selected.pageId, (m) => restack(m, selected.id, 'back'))}>
+            To back
+          </button>
+          {state.pages.length > 1 ? (
+            <button type="button" className="pdf-pick" onClick={onEveryPage}>
+              Every page
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {!selectedMark && tool === 'redact' ? <Honest>Pages with a redaction are saved as a picture, so nobody can copy the hidden words out of the PDF.</Honest> : null}
     </>
   );
+
+  const floating = selectedMark ? (
+    <>
+      {selectedMark.type === 'text' ? (
+        <>
+          <button type="button" title="Smaller" aria-label="Smaller" onClick={() => stylePatch({ sizePt: Math.max(5, Math.round(selectedMark.sizePt) - 1) })}>
+            A−
+          </button>
+          <button type="button" title="Larger" aria-label="Larger" onClick={() => stylePatch({ sizePt: Math.min(120, Math.round(selectedMark.sizePt) + 1) })}>
+            A+
+          </button>
+          <button type="button" title="Bold" aria-label="Bold" aria-pressed={!!selectedMark.bold} onClick={() => stylePatch({ bold: !selectedMark.bold })}>
+            <b>B</b>
+          </button>
+        </>
+      ) : null}
+      <button type="button" title="Duplicate (Ctrl+D)" aria-label="Duplicate this" onClick={duplicate}>
+        <Copy size={17} />
+      </button>
+      <button type="button" title="Delete (Del)" aria-label="Delete this" onClick={() => selected && removeMark(selected.pageId, selected.id)}>
+        <Trash2 size={17} />
+      </button>
+    </>
+  ) : null;
 
   const formPanel = (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -1029,7 +1450,7 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
         <Link to="/pdf" className="icon-btn" aria-label="Back to PDF & Convert">
           <ArrowLeft size={20} />
         </Link>
-        <div style={{ minWidth: 0 }}>
+        <div className="pe-file">
           <div className="name" title={doc.name}>
             {doc.name}
           </div>
@@ -1038,7 +1459,9 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
           </div>
         </div>
         <span className="spacer" />
-        <UsageChip usage={usageTool.usage} kind="pdf_save" />
+        <span className="pe-wide">
+          <UsageChip usage={usageTool.usage} kind="pdf_save" />
+        </span>
         <span className="pe-group">
           <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!hist.past.length} onClick={undo}>
             <Undo2 size={19} />
@@ -1058,34 +1481,39 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
             <Plus size={16} />
           </button>
         </span>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => (!dirty || window.confirm('Open another PDF? Changes not saved will be lost.')) && onClose()}>
+        <button type="button" className="btn btn-ghost btn-sm pe-other" onClick={() => (!dirty || window.confirm('Open another PDF? Changes not saved will be lost.')) && onClose()}>
           Open another
         </button>
-        <button type="button" className="btn btn-primary" disabled={!!saving} onClick={() => void save()}>
-          <Save size={18} /> {saving ? 'Saving…' : 'Save & print'}
+        <button type="button" className="btn btn-primary pe-save" disabled={!!saving} onClick={() => void save()}>
+          <Save size={18} />{' '}
+          {saving ? 'Saving…' : (
+            <span>
+              Save<span className="pe-more"> &amp; print</span>
+            </span>
+          )}
         </button>
       </div>
 
       <div className="pe-bar" role="toolbar" aria-label="Editing tools">
-        {TOOLS.map((t, i) => (
-          <span key={t.id} style={{ display: 'contents' }}>
-            {i === 1 || i === 4 || i === 9 || i === 11 ? <span className="sep" /> : null}
-            <button
-              type="button"
-              className={`pe-tool${tool === t.id ? ' on' : ''}`}
-              aria-pressed={tool === t.id}
-              title={t.hint}
-              onClick={() => {
-                setTool(t.id);
-                setEditing(null);
-                if (t.id !== 'select') setSelected(null);
-                setTab('tools');
-                if (t.id === 'image') imageInput.current?.click();
-              }}>
-              {t.icon}
-              {t.label}
-            </button>
-          </span>
+        {TOOLS.slice(0, 2).map((t) => (
+          <button key={t.id} type="button" className={`pe-tool${tool === t.id ? ' on' : ''}`} aria-pressed={tool === t.id} title={t.hint} onClick={() => pointer(t.id)}>
+            {t.icon}
+            {t.label}
+          </button>
+        ))}
+        <span className="sep" />
+        {INSERTS.map((t) => (
+          <button key={t.id} type="button" className="pe-tool" title={t.hint} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(t.id)}>
+            {t.icon}
+            {t.label}
+          </button>
+        ))}
+        <span className="sep" />
+        {TOOLS.slice(2).map((t) => (
+          <button key={t.id} type="button" className={`pe-tool${tool === t.id ? ' on' : ''}`} aria-pressed={tool === t.id} title={t.hint} onClick={() => pointer(tool === t.id ? 'select' : t.id)}>
+            {t.icon}
+            {t.label}
+          </button>
         ))}
       </div>
 
@@ -1159,11 +1587,22 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
                 if (el) pageEls.current.set(p.id, el);
                 else pageEls.current.delete(p.id);
               }}
-              onText={(text) => editing && updateMark(editing.pageId, editing.id, (a) => patch(a, { text }), false)}
-              onTextDone={() => {
-                if (editing && editingMark?.type === 'text' && !editingMark.text.trim()) removeMark(editing.pageId, editing.id, false);
-                setEditing(null);
+              lines={tool === 'edit' || tool === 'select' ? pageLinesOf(p.index) : undefined}
+              guides={guides?.pageId === p.id ? guides : null}
+              floating={selected?.pageId === p.id && selectedMark ? floating : null}
+              textEdits={textEdits}
+              openLine={openLine?.pageId === p.id ? openLine.id : null}
+              onLine={(l) => {
+                typed.current = null;
+                setSelected(null);
+                setCurrent(p.id);
+                setTab('tools');
+                setOpenLine({ pageId: p.id, index: l.page, id: l.id });
               }}
+              onLineText={typeLine}
+              onLineDone={closeLine}
+              onText={(text) => editing && updateMark(editing.pageId, editing.id, (a) => patch(a, { text }), false)}
+              onTextDone={finishText}
             />
           ))}
         </div>
@@ -1193,11 +1632,56 @@ function Editor({ doc, tool: usageTool, onClose, start }: { doc: OpenDoc; tool: 
           e.target.value = '';
           if (!file) return;
           void imageForMark(file)
-            .then((img) => placeImage(img, tool === 'signature' ? 150 : 220))
+            .then((img) => (signing ? takeSignature(img) : placeImage(img, 220)))
             .catch((err: unknown) => say(friendlyError(err, 'Could not add the image. Try a JPG or PNG.'), 'error'));
         }}
       />
 
+      {signing ? (
+        <div className="pdf-overlay" role="dialog" aria-modal="true" aria-label="Your signature" onClick={(e) => e.target === e.currentTarget && setSigning(false)}>
+          <div className="pe-signbox">
+            <h3>Your signature</h3>
+            <div className="pe-sig" style={{ color: sigColor }}>
+              <SignaturePad strokes={sig} onChange={setSig} />
+            </div>
+            <div className="pdf-row">
+              <Swatches colors={['#1a2a8c', '#111111', '#1a56db']} value={sigColor} onChange={setSigColor} />
+              <span className="grow" />
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!sig.length} onClick={() => setSig([])}>
+                Clear
+              </button>
+            </div>
+            <label className="pdf-field">
+              Or type your name
+              <input type="text" value={typedSign} maxLength={40} placeholder="Your name" onChange={(e) => setTypedSign(e.target.value)} />
+            </label>
+            {typedSign.trim() ? (
+              <div className="pe-typed" style={{ color: sigColor }}>
+                {typedSign}
+              </div>
+            ) : null}
+            <div className="pdf-row">
+              <button type="button" className="btn btn-ghost" onClick={() => imageInput.current?.click()}>
+                <ImagePlus size={16} /> Use a photo
+              </button>
+              <span className="grow" />
+              <button type="button" className="btn btn-ghost" onClick={() => setSigning(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!sig.length && !typedSign.trim()}
+                onClick={() => {
+                  const png = sig.length ? signaturePng(sig, sigColor) : typedSignature(typedSign.trim(), sigColor);
+                  if (png) takeSignature(png);
+                }}>
+                Add to page
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {saving ? (
         <div className="pdf-overlay">
           <div style={{ width: 'min(420px, 100%)' }}>
@@ -1234,7 +1718,7 @@ export function PdfEditor() {
   // /pdf/sign and /pdf/redact open the editor with that tool picked (?tool=signature | redact).
   const [params] = useSearchParams();
   const asked = params.get('tool');
-  const start: Tool | undefined = asked === 'signature' || asked === 'redact' ? asked : undefined;
+  const start: 'signature' | 'redact' | undefined = asked === 'signature' || asked === 'redact' ? asked : undefined;
   const intro = start === 'signature' ? { title: 'Sign PDF', caption: 'Draw or type your signature and place it on any page, then print or share.' } : start === 'redact' ? { title: 'Redact PDF', caption: 'Black out Aadhaar numbers, account details and addresses. The text under the box is removed for good.' } : { title: 'Edit PDF', caption: 'Type, sign, highlight, white-out and fill forms, then print on Seznik.' };
   if (!doc) {
     return (

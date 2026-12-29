@@ -2,33 +2,39 @@ import { type Href, router } from 'expo-router';
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { ActionRow, Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
 import { ThemedText } from '@/components/themed-text';
 import { Colors } from '@/constants/theme';
-import { LIMITS, PAPER_KIND_OPTIONS, ROLL_LENGTH_OPTIONS, isCalibrated } from '@/lib/printer/paper';
+import { LIMITS, PAPER_KIND_OPTIONS, ROLL_LENGTH_OPTIONS, SHEET_SIZE_OPTIONS, isCalibrated } from '@/lib/printer/paper';
 import { savePaperSetup, usePaperSetup } from '@/lib/printer/paper-store';
 
-/** Which paper is in the printer (roll or A4 sheets), the roll's page length, and the Calibrate button. */
+const KIND_ART = { roll: 'paperRoll', sheet: 'sheetA4', mark: 'blackMark' } as const;
+export const PAPER_KINDS = PAPER_KIND_OPTIONS.map((option) => ({ ...option, art: KIND_ART[option.value] }));
+
+/** Which paper is in the printer (roll, sheets or black mark), its length, and the Calibrate button. */
 export function PaperPicker({ showLength = true }: { showLength?: boolean }) {
   const setup = usePaperSetup();
   const calibrated = isCalibrated(setup.calibration[setup.kind]);
   return (
     <>
-      <SettingGroup title="Paper in the printer" note={PAPER_KIND_OPTIONS.find((option) => option.value === setup.kind)?.hint}>
-        <Segmented options={PAPER_KIND_OPTIONS} value={setup.kind} onChange={(kind) => void savePaperSetup({ kind })} />
+      <SettingGroup title="Paper in the printer">
+        <Segmented options={PAPER_KINDS} value={setup.kind} onChange={(kind) => void savePaperSetup({ kind })} />
       </SettingGroup>
       {showLength && setup.kind === 'roll' ? (
-        <SettingGroup title="Page length" note={ROLL_LENGTH_OPTIONS.find((option) => option.value === setup.rollLength)?.hint}>
-          <Segmented options={ROLL_LENGTH_OPTIONS} value={setup.rollLength} onChange={(rollLength) => void savePaperSetup({ rollLength })} />
+        <SettingGroup title="Page length">
+          <Segmented options={ROLL_LENGTH_OPTIONS} value={setup.rollLength} onChange={(rollLength) => void savePaperSetup({ rollLength })} columns={2} />
           {setup.rollLength === 'custom' ? <LengthBox saved={setup.rollMm} /> : null}
         </SettingGroup>
       ) : null}
-      <PrimaryButton
-        label={calibrated ? 'Calibrate paper again' : 'Calibrate paper'}
-        icon="options"
-        variant="secondary"
-        compact
+      {setup.kind !== 'roll' ? (
+        <SettingGroup title="Paper size">
+          <Segmented options={SHEET_SIZE_OPTIONS} value={setup.size} onChange={(size) => void savePaperSetup({ size })} />
+        </SettingGroup>
+      ) : null}
+      <ActionRow
+        art="ruler"
+        title="Calibrate paper"
+        hint={calibrated ? 'Done for this paper. Tap to do it again.' : 'If the print sits too high, low or to one side'}
         onPress={() => router.push(`/calibrate?kind=${setup.kind}` as Href)}
       />
     </>

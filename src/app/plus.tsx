@@ -1,6 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppIcon } from '@/components/app-icon';
@@ -8,41 +6,22 @@ import { GlassCard } from '@/components/glass-card';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { PLUS_ON_SALE, PLUS_PERKS } from '@/constants/plus';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
-import { Alert, toast } from '@/lib/dialog';
+import { Alert } from '@/lib/dialog';
+import { isPaid, PLAN_NAMES } from '@/lib/plan';
 import { syncController, useSync } from '@/lib/sync/manager';
 
-/** Saved when someone asks to hear about Plus, so the screen remembers (and a later build can act on it). */
-const NOTIFY_KEY = 'a4.plus.notify.v1';
-
-const isPaid = (plan?: string | null) => plan === 'plus' || plan === 'business';
 
 /**
  * Seznik Plus: the one screen every "Upgrade" / "See Plus" in the app opens. Until Play Billing is wired
- * (src/constants/plus.ts PLUS_ON_SALE), it explains Plus and offers "Notify me".
+ * (src/lib/plan.ts PLUS_ON_SALE), it explains Plus.
  */
 export default function PlusScreen() {
   const sync = useSync();
-  const signedIn = sync.configured && sync.mode === 'cloud' && !!sync.user;
   const plan = sync.user?.plan ?? null;
-  const [notify, setNotify] = useState(false);
   const [checking, setChecking] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem(NOTIFY_KEY)
-        .then((raw) => setNotify(raw === '1'))
-        .catch(() => undefined);
-    }, [])
-  );
-
-  async function toggleNotify() {
-    const next = !notify;
-    setNotify(next);
-    await AsyncStorage.setItem(NOTIFY_KEY, next ? '1' : '0').catch(() => undefined);
-    toast({ message: next ? 'We’ll let you know here when Plus is available.' : 'Okay, no reminder.', tone: next ? 'success' : undefined });
-  }
 
   async function checkPlan() {
     if (checking) return;
@@ -67,7 +46,7 @@ export default function PlusScreen() {
         <GlassCard radius={22} style={styles.status}>
           <AppIcon name="checkmark-circle" size={28} color={Colors.light.primary} />
           <View style={styles.flex}>
-            <ThemedText type="smallBold">Your account has {plan === 'business' ? 'Business' : 'Plus'}</ThemedText>
+            <ThemedText type="smallBold">Your account has {PLAN_NAMES[plan ?? 'free']}</ThemedText>
             <ThemedText type="caption" themeColor="textSecondary">
               Everything below is already turned on.
             </ThemedText>
@@ -79,7 +58,7 @@ export default function PlusScreen() {
         {PLUS_PERKS.map((perk) => (
           <View key={perk.title} style={styles.perk}>
             <View style={styles.perkIcon}>
-              <AppIcon name={perk.icon} size={20} color={Colors.light.primaryInk} />
+              <StoryIcon name={perk.icon} size={34} />
             </View>
             <View style={styles.flex}>
               <ThemedText type="smallBold">{perk.title}</ThemedText>
@@ -102,23 +81,13 @@ export default function PlusScreen() {
               </ThemedText>
             </View>
             <ThemedText type="small" themeColor="textSecondary">
-              Plus is not on sale in the app yet. Everything in the Free plan keeps working, and nothing you make is lost.
+              Plus is not on sale in the app yet. On the Free plan everything keeps working on this phone, with or without internet, and nothing you make is lost.
             </ThemedText>
-            <PrimaryButton
-              label={notify ? 'We’ll notify you' : 'Notify me'}
-              icon={notify ? 'notifications' : 'notifications-outline'}
-              variant={notify ? 'secondary' : 'primary'}
-              onPress={() => void toggleNotify()}
-            />
           </GlassCard>
         )
       ) : null}
 
-      {signedIn ? (
-        <PrimaryButton label={checking ? 'Checking…' : 'I already have Plus, check again'} icon="refresh" variant="ghost" disabled={checking} onPress={() => void checkPlan()} />
-      ) : sync.configured ? (
-        <PrimaryButton label="Sign in" icon="log-in" variant="ghost" onPress={() => router.push('/auth' as Href)} />
-      ) : null}
+      {isPaid(plan) ? null : <PrimaryButton label={checking ? 'Checking…' : 'Check my plan again'} icon="refresh" variant="ghost" disabled={checking} onPress={() => void checkPlan()} />}
     </Screen>
   );
 }
@@ -130,12 +99,10 @@ const styles = themedStyles(() =>
     perks: { gap: Spacing.three, padding: Spacing.three },
     perk: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three },
     perkIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 14,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
     soon: { gap: Spacing.three, padding: Spacing.three },
     soonBadge: {

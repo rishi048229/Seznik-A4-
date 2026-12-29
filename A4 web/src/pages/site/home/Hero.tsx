@@ -2,7 +2,7 @@
  * Hero: "I work in…" switcher. Each persona plays a live loop of the website Studio (or the phone app on
  * narrow screens) making their page, and the Seznik printer feeding it out.
  */
-import { ArrowRight, Battery, Bluetooth, Check, Feather, Ruler, ScanLine, Smartphone } from 'lucide-react';
+import { ArrowRight, Battery, Bluetooth, Check, Ruler, ScanLine, Smartphone, NoInk } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -50,7 +50,7 @@ function HeroStage({ persona, narrow }: { persona: Persona; narrow: boolean }) {
 }
 
 const TRUST = [
-  { icon: Feather, label: 'No ink or toner, ever' },
+  { icon: NoInk, label: 'No ink or toner, ever' },
   { icon: Ruler, label: 'True A4, 216 mm wide' },
   { icon: ScanLine, label: 'About 200 dpi, sharp text' },
   { icon: Battery, label: 'Battery powered' },

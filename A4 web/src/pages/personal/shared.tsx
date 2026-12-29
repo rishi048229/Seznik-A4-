@@ -1,14 +1,17 @@
+import type { PhotoEdit } from '@/lib/photo-edit';
 import { useRef, useState, type ReactNode } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from '~/components/icons/glyph';
 
 import { PhotoInput } from '~/components/ui';
 import { fileToDataUri, imageSize } from '~/lib/print';
 import { confirm } from '~/lib/dialog';
+import { useHandedFile } from '~/lib/hand-file';
 
 import './personal.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** A picked image, read into memory. Never saved to localStorage (too big). */
-export type LoadedImage = { uri: string; name: string; width: number; height: number };
+export type LoadedImage = { uri: string; name: string; width: number; height: number; /** The photo editor changed it: the untouched picture and what was done. */ edited?: { from: string; edit: PhotoEdit } };
 
 export async function readImage(file: File): Promise<LoadedImage> {
   const uri = await fileToDataUri(file);
@@ -67,6 +70,7 @@ export function DropZone({
 }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  useHandedFile(onFiles);
   return (
     <div
       role="button"
@@ -90,7 +94,7 @@ export function DropZone({
         const files = Array.from(event.dataTransfer.files ?? []);
         if (files.length) onFiles(multiple ? files : files.slice(0, 1));
       }}>
-      <span className="ps-drop-icon">{icon}</span>
+      <StoryBox className="ps-drop-icon">{icon}</StoryBox>
       <b>{title}</b>
       {hint ? <span className="small">{hint}</span> : null}
       <input
@@ -113,12 +117,15 @@ export function DropZone({
 export function ThumbList({
   items,
   onRemove,
+  onEdit,
   onAdd,
   canAdd,
   accept = 'image/*',
 }: {
   items: { uri: string; name: string }[];
   onRemove: (index: number) => void;
+  /** Adds an Edit button to each photo. */
+  onEdit?: (index: number) => void;
   onAdd: (files: File[]) => void;
   canAdd: boolean;
   accept?: string;
@@ -132,6 +139,11 @@ export function ThumbList({
           <button type="button" className="ps-remove" aria-label={`Remove photo ${index + 1}`} onClick={() => onRemove(index)}>
             <X size={14} />
           </button>
+          {onEdit ? (
+            <button type="button" className="ps-edit" aria-label={`Edit photo ${index + 1}`} onClick={() => onEdit(index)}>
+              <Pencil size={14} /> Edit
+            </button>
+          ) : null}
         </div>
       ))}
       {canAdd ? (

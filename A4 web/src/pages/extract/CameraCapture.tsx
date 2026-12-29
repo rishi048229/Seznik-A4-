@@ -1,4 +1,4 @@
-import { Camera, X } from 'lucide-react';
+import { Camera, X } from '~/components/icons/glyph';
 import { useEffect, useRef, useState } from 'react';
 
 /** Live camera (webcam or phone camera) for snapping a page. Calls onShot with a JPEG blob. */

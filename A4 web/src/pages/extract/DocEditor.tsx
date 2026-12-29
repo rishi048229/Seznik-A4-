@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Heading, List, Plus, Rows3, Table2, TextCursorInput, Trash2, Type } from 'lucide-react';
+import { ArrowDown, ArrowUp, Heading, List, Plus, Rows3, Table2, TextCursorInput, Trash2, Type } from '~/components/icons/glyph';
 import type { ReactNode } from 'react';
 
 import {

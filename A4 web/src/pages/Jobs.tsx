@@ -1,7 +1,7 @@
-import { Clock, ExternalLink, Printer, ScrollText, Trash2 } from 'lucide-react';
+import { Clock, ExternalLink, Printer, ScrollText, Trash2 } from '~/components/icons/glyph';
 import { Link } from 'react-router';
 
-import { PrinterChip } from '~/components/studio/PrinterChip';
+import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { Rise } from '~/components/studio/SectionCard';
 import { PageHead } from '~/components/ui';
 import { clearJobs, removeJob, timeAgo, useJobs } from '~/lib/jobs';
@@ -15,7 +15,7 @@ export function Jobs() {
     <div className="me">
       <PageHead
         title="Jobs"
-        caption="Everything you’ve printed here. Print any of them again. Kept in this browser only."
+        caption="Everything you’ve printed here. Print any of them again."
         right={
           jobs.length ? (
             <button className="btn btn-ghost btn-sm" onClick={() =>
@@ -32,9 +32,6 @@ export function Jobs() {
           ) : null
         }
       />
-      <div style={{ justifySelf: 'start' }}>
-        <PrinterChip />
-      </div>
       {jobs.length === 0 ? (
         <div className="card empty">
           <Clock size={34} />
@@ -43,6 +40,7 @@ export function Jobs() {
             <br />
             <span className="small">Tap + to print a file, a photo or a tattoo.</span>
           </p>
+          <FreePlanNote />
           <Link to="/create" className="btn btn-primary">
             Print something
           </Link>

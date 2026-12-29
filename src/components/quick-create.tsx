@@ -11,6 +11,7 @@ import { A4Sheet, artForCategory } from '@/components/home/a4-sheet';
 import { SectionHeader } from '@/components/home/section-header';
 import { TileTints, TintedToolGrid, TintedToolTile } from '@/components/home/tinted-tool-tile';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { BrandFonts, Colors, Glass, Gradients, Spacing, themedStyles, byScheme } from '@/constants/theme';
 import { TEMPLATES, type CanvasTemplate } from '@/lib/canvas/templates';
@@ -116,7 +117,7 @@ export function QuickCreate({ open, onClose, target }: Props) {
             <Animated.View entering={enter(0)}>
               <AnimatedPressable accessibilityLabel="Blank A4 canvas. Text, shapes, photos and QR codes" onPress={go('/canvas/editor?preset=a4')} style={styles.blank}>
                 <View style={styles.blankIcon}>
-                  <AppIcon name="layers" size={24} color="#FFFFFF" />
+                  <StoryIcon name="layers" size={46} onGreen />
                 </View>
                 <View style={styles.flex}>
                   <ThemedText style={styles.blankTitle} numberOfLines={1}>
@@ -249,16 +250,14 @@ const styles = themedStyles(() =>
       paddingRight: 84,
       borderRadius: 22,
       overflow: 'hidden',
-      backgroundColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
       experimental_backgroundImage: Gradients.brand,
     },
     blankIcon: {
       width: 48,
       height: 48,
-      borderRadius: 24,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(255, 255, 255, 0.18)',
     },
     blankTitle: {
       fontFamily: BrandFonts.bold,

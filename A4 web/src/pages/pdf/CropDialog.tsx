@@ -1,4 +1,4 @@
-import { Maximize, ScanLine } from 'lucide-react';
+import { Maximize, ScanLine } from '~/components/icons/glyph';
 import { useEffect, useRef, useState } from 'react';
 
 import type { PreparedImage } from '~/lib/pdf/images';

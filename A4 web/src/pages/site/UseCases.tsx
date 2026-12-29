@@ -21,7 +21,7 @@ import {
   Store,
   MailOpen,
   type LucideIcon,
-} from 'lucide-react';
+} from '~/components/icons/glyph';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -31,6 +31,7 @@ import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
 import type { Tone } from '~/tools';
 
 import './site-pages.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * Copied (not imported) from the phone app's src/constants/use-cases.ts, which pulls in react-native
@@ -381,9 +382,9 @@ function UseCaseCard({ item }: { item: UseCase }) {
       transition={{ duration: 0.45, ease: EASE }}>
       <div className="panel panel-hover uc-card">
         <div className="uc-card-top">
-          <span className={`icon-badge tone-${item.tone}`}>
+          <StoryBox start className={`icon-badge tone-${item.tone}`}>
             <Icon size={24} />
-          </span>
+          </StoryBox>
           <span className="uc-who">{item.who}</span>
         </div>
         <h3 className="h-card">{item.title}</h3>
@@ -513,9 +514,9 @@ export function UseCases() {
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: 0.1 + i * 0.1, duration: 0.5, ease: EASE }}>
-                  <span className="icon-badge tone-lilac">
+                  <StoryBox className="icon-badge tone-lilac">
                     <Icon size={20} />
-                  </span>
+                  </StoryBox>
                   {label}
                 </motion.span>
               ))}

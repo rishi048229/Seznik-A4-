@@ -49,7 +49,7 @@ export function PrinterPill() {
 export function StatusDot({ on }: { on: boolean }) {
   const pulse = useSharedValue(0);
   useEffect(() => {
-    pulse.set(on ? withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false) : 0);
+    pulse.set(on ? withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), 3, false) : 0);
   }, [on, pulse]);
   const ring = useAnimatedStyle(() => ({
     opacity: on ? 0.55 * (1 - pulse.value) : 0,

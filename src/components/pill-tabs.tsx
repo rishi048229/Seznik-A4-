@@ -1,4 +1,3 @@
-import { BlurTargetView } from 'expo-blur';
 import {
   Tabs,
   TabList,
@@ -24,7 +23,7 @@ import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 
 const TABS: { name: string; href: Href; label: string; icon: AppIconName }[] = [
   { name: 'index', href: '/', label: 'Home', icon: 'home' },
-  { name: 'tattoos', href: '/tattoos' as Href, label: 'Tattoos', icon: 'sparkles' },
+  { name: 'tattoos', href: '/tattoos' as Href, label: 'Tattoos', icon: 'tattoo' },
   { name: 'jobs', href: '/jobs' as Href, label: 'Jobs', icon: 'time' },
   { name: 'profile', href: '/profile' as Href, label: 'Me', icon: 'person' },
 ];
@@ -36,9 +35,9 @@ export default function PillTabs() {
   return (
     <Tabs>
       {/* The only blur source: the dock, + button and quick-create panel frost what scrolls under them. */}
-      <BlurTargetView ref={slotTarget} collapsable={false} style={styles.slot}>
+      <View ref={slotTarget} collapsable={false} style={styles.slot}>
         <TabSlot style={styles.slot} />
-      </BlurTargetView>
+      </View>
       <QuickCreate open={menuOpen} onClose={() => setMenuOpen(false)} target={slotTarget} />
       <TabList asChild>
         <Dock target={slotTarget} plus={<PlusButton open={menuOpen} onPress={() => setMenuOpen((value) => !value)} target={slotTarget} />}>
@@ -245,7 +244,7 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   plusOpen: {
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
   },
 })
 );

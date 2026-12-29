@@ -1,12 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text as RNText, TextInput as RNTextInput, View, type LayoutChangeEvent } from 'react-native';
 
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PALETTE } from '@/lib/canvas/factory';
 
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+export type IconName = AppIconName;
 
 /** Large system font sizes stop at 1.3x here (as ThemedText does), so the fixed-height tray and sheets never overflow. */
 export const MAX_FONT_SCALE = 1.3;
@@ -47,13 +47,50 @@ export function ToolButton({
       onPress={onPress}
       hitSlop={4}
       style={({ pressed }) => [styles.tool, active && styles.toolActive, pressed && styles.pressed, label ? null : styles.toolIconOnly]}>
-      <Ionicons name={icon} size={21} color={color} />
+      <AppIcon name={icon} size={21} color={color} />
       {label ? (
         <Text numberOfLines={1} style={[styles.toolLabel, { color }]}>
           {label}
         </Text>
       ) : null}
     </Pressable>
+  );
+}
+
+/** A button drawn as a letter: B, I, U, S. */
+export function LetterButton({ letter, label, on, onPress }: { letter: string; label: string; on: boolean; onPress: () => void }) {
+  const color = on ? Colors.light.onPrimary : Colors.light.text;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} hitSlop={4} onPress={onPress} style={({ pressed }) => [styles.letter, on && styles.letterOn, pressed && styles.pressed]}>
+      <Text
+        style={[
+          styles.letterText,
+          { color },
+          letter === 'I' ? styles.italic : null,
+          letter === 'U' ? styles.underline : null,
+          letter === 'S' ? styles.strike : null,
+        ]}>
+        {letter}
+      </Text>
+      <Text numberOfLines={1} style={[styles.letterLabel, { color }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Typing into a text on the page, above the keyboard: it changes on the page with every letter.
+ * `fresh` marks sample words ("Add a heading") that the first letter replaces.
+ */
+export function TypeBar({ value, fresh, onText, onDone }: { value: string; fresh?: boolean; onText: (text: string) => void; onDone: () => void }) {
+  return (
+    <View style={styles.type}>
+      <TextInput autoFocus multiline selectTextOnFocus={fresh} value={value} onChangeText={onText} placeholder="Type here…" placeholderTextColor={Colors.light.muted} style={styles.typeInput} accessibilityLabel="Text on the page" />
+      <Pressable accessibilityRole="button" accessibilityLabel="Done typing" onPress={onDone} style={({ pressed }) => [styles.typeDone, pressed && styles.pressed]}>
+        <AppIcon name="checkmark" size={22} color={Colors.light.onPrimary} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -73,7 +110,7 @@ export function Swatches({
     <View style={styles.swatchRow}>
       {none ? (
         <Pressable accessibilityLabel="No colour" hitSlop={6} onPress={() => onPick('')} style={[styles.swatch, styles.swatchNone, value === '' && styles.swatchOn]}>
-          <Ionicons name="ban" size={16} color={Colors.light.muted} />
+          <AppIcon name="ban" size={16} color={Colors.light.muted} />
         </Pressable>
       ) : null}
       {colors.map((color) => (
@@ -140,11 +177,11 @@ export function Stepper({ value, onChange, min, max, step = 1, label }: { value:
   return (
     <View style={styles.stepper}>
       <Pressable accessibilityLabel={`Decrease ${label}`} hitSlop={4} onPress={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))} style={styles.stepBtn}>
-        <Ionicons name="remove" size={18} color={Colors.light.text} />
+        <AppIcon name="remove" size={18} color={Colors.light.text} />
       </Pressable>
       <Text style={styles.stepValue}>{Math.round(value * 10) / 10}</Text>
       <Pressable accessibilityLabel={`Increase ${label}`} hitSlop={4} onPress={() => onChange(Math.min(max, Math.round((value + step) * 100) / 100))} style={styles.stepBtn}>
-        <Ionicons name="add" size={18} color={Colors.light.text} />
+        <AppIcon name="add" size={18} color={Colors.light.text} />
       </Pressable>
     </View>
   );
@@ -165,7 +202,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
         const on = option.key === value;
         return (
           <Pressable key={option.key} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={option.label} hitSlop={{ top: 2, bottom: 2 }} onPress={() => onChange(option.key)} style={[styles.seg, on && styles.segOn]}>
-            {option.icon ? <Ionicons name={option.icon} size={16} color={on ? Colors.light.onPrimary : Colors.light.text} /> : null}
+            {option.icon ? <AppIcon name={option.icon} size={16} color={on ? Colors.light.onPrimary : Colors.light.text} /> : null}
             <Text numberOfLines={1} style={[styles.segText, on && styles.segTextOn]}>
               {option.label}
             </Text>
@@ -189,9 +226,19 @@ export const styles = themedStyles(() =>
       gap: 2,
     },
     toolIconOnly: { minWidth: 44 },
-    toolActive: { backgroundColor: Colors.light.primaryInk },
+    toolActive: { backgroundColor: Colors.light.primarySolid },
     pressed: { opacity: 0.6 },
     toolLabel: { fontFamily: BrandFonts.medium, fontSize: 11 },
+    letter: { minWidth: 52, minHeight: 48, paddingHorizontal: 8, paddingVertical: 4, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center', gap: 2 },
+    letterOn: { backgroundColor: Colors.light.primarySolid },
+    letterText: { fontFamily: BrandFonts.bold, fontSize: 17, lineHeight: 21 },
+    letterLabel: { fontFamily: BrandFonts.medium, fontSize: 11 },
+    italic: { fontStyle: 'italic' },
+    underline: { textDecorationLine: 'underline' },
+    strike: { textDecorationLine: 'line-through' },
+    type: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+    typeInput: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: Radius.sm, borderWidth: 1.5, borderColor: Colors.light.primary, paddingHorizontal: 12, paddingVertical: 10, fontFamily: BrandFonts.medium, fontSize: 16, color: Colors.light.text, backgroundColor: Colors.light.surface },
+    typeDone: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.primarySolid },
     swatchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: Colors.light.borderStrong },
     swatchNone: { alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.light.surfaceRaised },
@@ -209,7 +256,7 @@ export const styles = themedStyles(() =>
     panelRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
     segmented: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.light.surfaceRaised, borderRadius: Radius.lg, padding: 3, gap: 2 },
     seg: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, minHeight: 40, borderRadius: Radius.pill },
-    segOn: { backgroundColor: Colors.light.primaryInk },
+    segOn: { backgroundColor: Colors.light.primarySolid },
     segText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
     segTextOn: { color: Colors.light.onPrimary },
   })

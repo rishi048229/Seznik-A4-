@@ -7,7 +7,14 @@
  * - SUPPORT_EMAIL: shown on Support and the legal pages. While empty, Support offers a ready-made WhatsApp message instead.
  * WhatsApp number comes from STORE_WHATSAPP in src/constants/store.ts (shared with the phone app).
  */
-export { STORE_WHATSAPP } from '@/constants/store';
+import { STORE_WHATSAPP } from '@/constants/store';
+
+export { STORE_WHATSAPP };
+
+export function whatsappUrl(text: string) {
+  const encoded = encodeURIComponent(text);
+  return STORE_WHATSAPP ? `https://wa.me/${STORE_WHATSAPP}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
 
 // Set here, or at build time with VITE_ANDROID_APP_URL / VITE_SUPPORT_EMAIL (Vercel environment variables).
 export const ANDROID_APP_URL: string = String(import.meta.env.VITE_ANDROID_APP_URL ?? '').trim();
@@ -56,12 +63,20 @@ export const FOOTER_COLUMNS: { title: string; links: NavItem[] }[] = [
       { to: '/use-cases', label: 'Use cases' },
       { to: '/store', label: 'Shop' },
       { to: '/support', label: 'Support & FAQ' },
+      { to: '/contact', label: 'Contact us' },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
       { to: '/privacy', label: 'Privacy policy' },
-      { to: '/terms', label: 'Terms of use' },
+      { to: '/terms', label: 'Terms and conditions' },
+      { to: '/user-policy', label: 'User policy' },
+      { to: '/refunds', label: 'Refunds and cancellation' },
       { to: '/delete-account', label: 'Delete your account' },
     ],
   },
 ];
 
 /** Routes that use the full-width marketing frame (everything else is the Studio frame). */
-export const MARKETING_PATHS = ['/', '/features', '/printers', '/use-cases', '/how-it-works', '/download', '/support', '/about', '/privacy', '/terms', '/delete-account'];
+export const MARKETING_PATHS = ['/', '/features', '/printers', '/use-cases', '/how-it-works', '/download', '/support', '/about', '/privacy', '/terms', '/user-policy', '/refunds', '/contact', '/delete-account'];

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from '~/components/icons/glyph';
 
 import {
   DEFAULT_STYLE,
@@ -14,6 +14,7 @@ import {
   countLabels,
   labelTitle,
   parseBulk,
+  serialNote,
   presetById,
   resolveLayout,
   specFromPreset,
@@ -84,7 +85,7 @@ const trim = (value: number) => String(Math.round(value * 10) / 10);
 
 function manyNote(source: Source, kind: LabelKind) {
   if (source === 'list') return `One label per line. Separate the fields with | (a bar), for example: ${KIND_SLOTS[kind].map((s) => s.label).join(' | ')}`;
-  if (source === 'serial') return 'Numbers go on the first filled field of the label, one label per number.';
+  if (source === 'serial') return serialNote(kind);
   return 'The same label, repeated.';
 }
 
@@ -364,7 +365,7 @@ export function Labels() {
             ]}
           />
         ) : null}
-        <Toggle label="Bold text" checked={style.bold} onChange={(bold) => set({ style: { ...style, bold } })} />
+        {kind === 'code' ? null : <Toggle label="Bold text" checked={style.bold} onChange={(bold) => set({ style: { ...style, bold } })} />}
         {!layout.round ? <Stepper label="Rounded corners (mm)" value={Math.round(style.radius)} min={0} max={10} onChange={(radius) => set({ style: { ...style, radius } })} /> : null}
         <Stepper label={style.fontPt === 0 ? 'Text size (pt): auto, the largest that fits' : 'Text size (pt)'} value={style.fontPt} min={0} max={60} onChange={(fontPt) => set({ style: { ...style, fontPt } })} />
       </Group>

@@ -1,6 +1,6 @@
 /* /account/ai: Connected AIs (V1 Workspace "Connect" + "Activity" look on the site tokens). Prefix .ai- */
 
-.ai-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 1080px; margin: 0 auto; width: 100%; }
+.ai-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; }
 .ai-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .ai-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .ai-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); min-width: 0; }

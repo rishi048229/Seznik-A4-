@@ -9,6 +9,7 @@ import { FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
 import { ThemedText } from '@/components/themed-text';
+import { cardBleed } from '@/constants/layout';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import {
@@ -24,6 +25,7 @@ import {
   countLabels,
   labelTitle,
   parseBulk,
+  serialNote,
   presetById,
   resolveLayout,
   specFromPreset,
@@ -256,7 +258,7 @@ export default function LabelsScreen() {
             <NumField label="Page margin (mm)" value={custom.margin} onChange={(margin) => setCustom({ ...custom, margin })} />
           </View>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={cardBleed.row} contentContainerStyle={styles.presetRow}>
             {LABEL_PRESETS.filter((p) => p.group === group).map((item) => (
               <AnimatedPressable
                 key={item.id}
@@ -408,7 +410,7 @@ export default function LabelsScreen() {
             ]}
           />
         ) : null}
-        <ToggleRow title="Bold text" value={style.bold} onChange={(bold) => setStyle({ ...style, bold })} />
+        {kind === 'code' ? null : <ToggleRow title="Bold text" value={style.bold} onChange={(bold) => setStyle({ ...style, bold })} />}
         {!layout.round ? (
           <View style={styles.stepRow}>
             <ThemedText type="small" style={styles.flex}>
@@ -550,7 +552,7 @@ function trim(value: number) {
 
 function manyNote(source: Source, kind: LabelKind) {
   if (source === 'list') return 'One label per line. Separate the fields with | (a bar), for example: ' + KIND_SLOTS[kind].map((s) => s.label).join(' | ');
-  if (source === 'serial') return 'Numbers go on the first filled field of the label, one label per number.';
+  if (source === 'serial') return serialNote(kind);
   return 'The same label, repeated.';
 }
 
@@ -588,6 +590,7 @@ const styles = themedStyles(() =>
       minHeight: 48,
     },
     presetRow: {
+      ...cardBleed.content,
       gap: Spacing.two,
       paddingVertical: 2,
     },
@@ -603,8 +606,8 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
     },
     presetOn: {
-      backgroundColor: Colors.light.primaryInk,
-      borderColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
+      borderColor: Colors.light.primarySolid,
     },
     onInk: {
       color: Colors.light.white,

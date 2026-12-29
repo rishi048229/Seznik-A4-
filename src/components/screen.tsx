@@ -7,8 +7,10 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Backdrop, type BackdropTone } from '@/components/backdrop';
 import { FadeIn } from '@/components/fade-in';
+import { restIcons } from '@/components/icons/live-turns';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { ThemedText } from '@/components/themed-text';
+import { PAGE_MARGIN } from '@/constants/layout';
 import { BottomTabInset, Colors, Glass, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
 
 /** Lets a part of the page (the form section jump bar) bring another part into view. */
@@ -35,6 +37,8 @@ type ScreenProps = ViewProps & {
   backdrop?: BackdropTone;
   /** Show a back button. Defaults to true on screens without the tab bar. */
   back?: boolean;
+  /** What the back button does instead of leaving the page (e.g. close a folder). */
+  onBack?: () => void;
   /** Pinned under the scroll area (e.g. the Print button). */
   footer?: ReactNode;
 };
@@ -49,6 +53,7 @@ export function Screen({
   eyebrow,
   backdrop = 'quiet',
   back,
+  onBack,
   footer,
   style,
 }: ScreenProps) {
@@ -89,19 +94,23 @@ export function Screen({
     });
   }
 
+  // A pushed page slides in complete; a second entrance on top of the slide made opening look rough.
+  const Body = tabBar ? FadeIn : View;
   const content = (
-    <FadeIn style={[styles.inner, scroll ? styles.innerScroll : styles.innerFill, style]}>
+    <Body style={[styles.inner, scroll ? styles.innerScroll : styles.innerFill, style]}>
       {title ? (
         <View style={styles.header}>
           {(back ?? !tabBar) ? (
             <AnimatedPressable
               accessibilityLabel="Go back"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              onPress={() => (onBack ? onBack() : router.canGoBack() ? router.back() : router.replace('/'))}
               style={styles.back}>
               <AppIcon name="chevron-back" size={22} color={Colors.light.text} />
             </AnimatedPressable>
           ) : null}
           <View style={styles.headerText}>
+            {/* As tall as the back button, so the title sits on the button's middle and the subtitle hangs below. */}
+            <View style={styles.headerTitle}>
             {eyebrow ? (
               <ThemedText type="label" themeColor="primaryDark">
                 {eyebrow}
@@ -110,19 +119,20 @@ export function Screen({
             <ThemedText type="heading" accessibilityRole="header" numberOfLines={2}>
               {title}
             </ThemedText>
+            </View>
             {subtitle ? (
               <ThemedText type="small" themeColor="textSecondary" numberOfLines={3}>
                 {subtitle}
               </ThemedText>
             ) : null}
           </View>
-          {headerRight}
+          {headerRight ? <View style={styles.headerRight}>{headerRight}</View> : null}
         </View>
       ) : null}
       <ScreenErrorBoundary>
         <ScreenScrollContext value={{ scrollToView, holdScroll: setHeld }}>{children}</ScreenScrollContext>
       </ScreenErrorBoundary>
-    </FadeIn>
+    </Body>
   );
 
   const paddingBottom = (tabBar ? BottomTabInset : 0) + Spacing.four;
@@ -135,6 +145,7 @@ export function Screen({
       contentContainerStyle={{ paddingBottom, flexGrow: 1 }}
       onScroll={(event) => {
         scrollY.current = event.nativeEvent.contentOffset.y;
+        restIcons();
       }}
       scrollEventThrottle={32}
       keyboardShouldPersistTaps="handled">
@@ -192,7 +203,7 @@ const styles = themedStyles(() =>
   inner: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: PAGE_MARGIN,
     paddingTop: Spacing.three,
     gap: Spacing.three,
   },
@@ -206,7 +217,7 @@ const styles = themedStyles(() =>
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: Spacing.two,
+    gap: 12,
     marginBottom: Spacing.one,
   },
   back: {
@@ -224,6 +235,15 @@ const styles = themedStyles(() =>
     flex: 1,
     gap: 4,
   },
+  headerTitle: {
+    minHeight: 48,
+    justifyContent: 'center',
+    gap: 2,
+  },
+  headerRight: {
+    minHeight: 48,
+    justifyContent: 'center',
+  },
   footer: {
     backgroundColor: Colors.light.surface,
     borderTopWidth: 1,
@@ -233,7 +253,7 @@ const styles = themedStyles(() =>
   footerInner: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: PAGE_MARGIN,
     paddingTop: 12,
     paddingBottom: 12,
     gap: 8,

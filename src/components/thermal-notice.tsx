@@ -7,6 +7,7 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Glass, Spacing, byScheme, themedStyles } from '@/constants/theme';
 import { loadNoticePrefs, recordNoticeAnswer, turnNoticesBackOn } from '@/lib/printer/notice-store';
 import {
@@ -97,7 +98,7 @@ function NoticeBody({ mode, kind }: { mode: 'official' | 'first'; kind: Official
   return (
     <View style={styles.body}>
       <View style={styles.iconWrap}>
-        <AppIcon name="time" size={28} color={byScheme('#8A4B00', '#FFC56B')} live />
+        <StoryIcon name="time" size={42} />
       </View>
       {kind && mode === 'official' ? (
         <ThemedText type="label" style={styles.kind}>
@@ -122,7 +123,7 @@ function NoticeBody({ mode, kind }: { mode: 'official' | 'first'; kind: Official
 
 /**
  * The same notice as a card, for the printer help (Connect) and settings: what thermal paper is,
- * the long-life paper link, and a button to show the notices again after "don't show again".
+ * the paper link, and a button to show the notices again after "don't show again".
  */
 export function ThermalPaperCard({ showReset = true }: { showReset?: boolean }) {
   const [reset, setReset] = useState(false);
@@ -164,12 +165,10 @@ const styles = themedStyles(() =>
       gap: 8,
     },
     iconWrap: {
-      width: 52,
-      height: 52,
-      borderRadius: 18,
+      width: 42,
+      height: 42,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: byScheme('#FFF1D6', '#3A2A10'),
       marginBottom: 4,
     },
     kind: {

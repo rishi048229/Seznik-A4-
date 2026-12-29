@@ -11,7 +11,6 @@ import './home/home.css';
 import './home/screens.css';
 
 const NoInk = page(() => import('./home/Pillars'), 'NoInk');
-const Mcp = page(() => import('./home/Pillars'), 'Mcp');
 const Anywhere = page(() => import('./home/Pillars'), 'Anywhere');
 const CloudSync = page(() => import('./home/Pillars'), 'CloudSync');
 
@@ -36,9 +35,8 @@ export function Landing() {
   return (
     <div className="hm">
       <Hero />
-      <Suspense fallback={<Wait h="300vh" />}>
+      <Suspense fallback={<Wait h="240vh" />}>
         <NoInk />
-        <Mcp />
         <Anywhere />
         <CloudSync />
       </Suspense>

@@ -25,12 +25,12 @@ import {
   type PriceTagSize,
 } from '@/lib/printables/shop';
 
-type Row = { key: string; name: string; price: string; mrp: string; unit: string };
+type Row = { key: string; name: string; price: string; mrp: string; unit: string; code: string };
 
 let rowSeq = 0;
 function newRow(patch: Partial<Row> = {}): Row {
   rowSeq += 1;
-  return { key: `row-${Date.now()}-${rowSeq}`, name: '', price: '', mrp: '', unit: '', ...patch };
+  return { key: `row-${Date.now()}-${rowSeq}`, name: '', price: '', mrp: '', unit: '', code: '', ...patch };
 }
 
 function toNumber(value: string) {
@@ -56,6 +56,7 @@ export default function PriceTagsScreen() {
       price: toNumber(row.price),
       mrp: toNumber(row.mrp) || undefined,
       unit: row.unit,
+      code: row.code,
     }));
   const perPage = priceTagsPerPage(size);
   const tagCount = fill ? Math.max(1, Math.ceil(items.length / perPage)) * perPage : items.length;
@@ -153,8 +154,9 @@ export default function PriceTagsScreen() {
             })}
           </View>
           <View style={styles.row}>
-            <PrimaryButton label="Cancel" variant="ghost" onPress={() => setPicker(null)} style={styles.flex} />
+            <PrimaryButton label="Cancel" compact variant="ghost" onPress={() => setPicker(null)} style={styles.flex} />
             <PrimaryButton
+              compact
               label={picked.size ? `Add ${picked.size}` : 'Add'}
               icon="add"
               disabled={picked.size === 0}
@@ -171,7 +173,7 @@ export default function PriceTagsScreen() {
               onChange={setRows}
               keyOf={(row) => row.key}
               make={() => newRow()}
-              duplicate={(row) => newRow({ name: row.name, price: row.price, mrp: row.mrp, unit: row.unit })}
+              duplicate={(row) => newRow({ name: row.name, price: row.price, mrp: row.mrp, unit: row.unit, code: row.code })}
               addLabel="Add item"
               noun="item"
               min={1}
@@ -191,11 +193,14 @@ export default function PriceTagsScreen() {
                       <FormField label="MRP" value={row.mrp} onChangeText={(mrp) => update(row.key, { mrp })} kind="currency" />
                       <FormField label="Per" value={row.unit} onChangeText={(unit) => update(row.key, { unit })} placeholder="kg" style={styles.unit} />
                     </FieldRow>
+                    {showBarcode ? (
+                      <FormField label="Barcode number" value={row.code} onChangeText={(code) => update(row.key, { code })} placeholder="8901234567894" hint={/[A-Za-z0-9]/.test(row.name) || !row.name.trim() ? 'Leave empty to use the item name' : 'Needed for a barcode: the bars cannot hold a Hindi name'} />
+                    ) : null}
                   </View>
                 );
               }}
             />
-            <PrimaryButton label="Add from my saved items" icon="list" variant="ghost" disabled={loading} onPress={() => void openPicker()} />
+            <PrimaryButton label="Add saved items" icon="list" variant="ghost" disabled={loading} onPress={() => void openPicker()} />
             {loading ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
           </FormSection>
 
@@ -213,7 +218,7 @@ export default function PriceTagsScreen() {
             </SettingGroup>
             <FormField label="Shop name on tags" value={shopName} onChangeText={setShopName} kind="name" placeholder="Your shop name" hint="Shown on medium and large tags. Leave empty to hide." />
             <ToggleRow title="MRP and % off" hint="Strikes out the MRP when your price is lower" icon="pricetag" value={showMrp} onChange={setShowMrp} />
-            <ToggleRow title="Barcode" hint="Made from the item name" icon="barcode" value={showBarcode} onChange={setShowBarcode} />
+            <ToggleRow title="Barcode" hint="From your barcode number, or the item name in English letters" icon="barcode" value={showBarcode} onChange={setShowBarcode} />
             <ToggleRow title="Fill the sheet" hint="Repeat items so no paper is wasted" icon="grid" value={fill} onChange={setFill} />
           </FormSection>
         </Animated.View>
@@ -231,8 +236,7 @@ const styles = themedStyles(() =>
     gap: Spacing.two,
   },
   unit: {
-    flex: 0,
-    width: 84,
+    flex: 0.7,
   },
   row: {
     flexDirection: 'row',

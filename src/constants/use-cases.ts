@@ -55,7 +55,7 @@ export const USE_CASES: UseCase[] = [
       "Turn a client's photo into line art",
       'Mirrored and true to size in cm',
     ],
-    icon: 'brush',
+    icon: 'stencil',
     tint: 'peach',
     groups: ['creative', 'work'],
     actions: [
@@ -340,7 +340,7 @@ export const USE_CASES: UseCase[] = [
 
 /** Benefits of thermal printing, for the "Why no ink" section. No specs, just benefits. */
 export const NO_INK_BENEFITS: { icon: AppIconName; title: string; body: string }[] = [
-  { icon: 'flame', title: 'No ink or toner, ever', body: 'Heat draws on thermal paper, so there are no cartridges to buy or dry out.' },
+  { icon: 'noInk', title: 'No ink or toner, ever', body: 'Heat draws on thermal paper, so there are no cartridges to buy or dry out.' },
   { icon: 'hand-left', title: 'Palm-size', body: 'Small enough for a bag, a drawer or a shop counter.' },
   { icon: 'battery-full', title: 'Runs on battery', body: 'Print where there is no plug point.' },
   { icon: 'bluetooth', title: 'Bluetooth', body: 'Pairs with your phone. No cables, no Wi-Fi setup.' },

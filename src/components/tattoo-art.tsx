@@ -4,7 +4,7 @@ import type { StyleProp, ImageStyle } from 'react-native';
 import type { TattooDesign } from '@/constants/tattoos/types';
 
 export function tattooSource(design: TattooDesign) {
-  return typeof design.image === 'number' ? design.image : { uri: design.image };
+  return typeof design.image === 'string' ? { uri: design.image } : design.image;
 }
 
 /** The design as line art on white. `mirrored` shows it the way it lands on skin from transfer paper. */

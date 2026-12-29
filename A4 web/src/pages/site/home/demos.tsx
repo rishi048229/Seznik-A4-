@@ -18,7 +18,8 @@ import {
   Shapes,
   Smile,
   Type,
-} from 'lucide-react';
+  Morph,
+} from '~/components/icons/glyph';
 
 import { Sheet, type DocKind } from './docs';
 import { lerp, ph, seg, typed, win } from './engine';
@@ -49,7 +50,7 @@ export function PrintSheet({ t, from, to, pages = 1 }: { t: number; from: number
     <div className="s-app-sheetup" style={{ transform: `translateY(${(1 - up) * 110}%)` }}>
       <span className="s-grab" />
       <div className="s-app-sheetup-row">
-        {done ? <Check size={18} className="s-ok" /> : <Printer size={18} />}
+        <Morph when={done} on={Check} off={Printer} size={18} className={done ? 's-ok' : undefined} />
         <span>
           <b>{done ? 'Printed' : 'Printing…'}</b>
           <small>

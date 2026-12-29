@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFonts } from 'expo-font';
-import { useEffect, useRef, useState } from 'react';
-import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, type Href, router, Stack, ThemeProvider, useNavigationContainerRef, usePathname } from 'expo-router';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, type Href, router, Stack, ThemeProvider, usePathname } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
@@ -10,12 +11,16 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { CrashScreen, useLastCrashReport } from '@/components/crash-screen';
 import { DialogHost } from '@/components/dialog/dialog-host';
+import { AppLockScreen } from '@/components/app-lock-screen';
+import { restIcons } from '@/components/icons/live-turns';
 import { RemotePrintCard } from '@/components/remote-print-card';
 import { ThemeRippleHost } from '@/components/theme-ripple';
 import { BrandFonts, Colors, currentScheme, themedStyles } from '@/constants/theme';
-import { installNavGuard, setNavigationRef } from '@/lib/nav-guard';
+import { SIGNED_IN_ROUTES } from '@/lib/app-routes';
+import { installNavGuard, takeAfterLogin } from '@/lib/nav-guard';
 import { useIncomingShares } from '@/lib/share-inbox';
-import { useSync } from '@/lib/sync/manager';
+import { SIGNED_OUT_ROUTES } from '@/lib/sync/core/app-gate';
+import { useAppGate } from '@/lib/sync/manager';
 import { startSyncSafely } from '@/lib/sync-startup';
 
 SplashScreen.preventAutoHideAsync();
@@ -44,11 +49,10 @@ function brandTheme() {
 
 export default function RootLayout() {
   useLastCrashReport();
-  const navigation = useNavigationContainerRef();
+  const gate = useAppGate();
   useEffect(() => {
-    setNavigationRef(navigation);
-    return () => setNavigationRef(null);
-  }, [navigation]);
+    void startSyncSafely();
+  }, []);
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     [BrandFonts.regular]: require('@/assets/fonts/Switzer-Regular.ttf'),
@@ -69,13 +73,14 @@ export default function RootLayout() {
 
   // A font that fails to load (corrupt install, low storage) falls back to system fonts instead of
   // leaving the user on the splash screen forever.
-  if (!fontsLoaded && !fontError) {
+  // The saved sign-in is read first too (from this phone, no internet), so neither login nor Home flashes.
+  if ((!fontsLoaded && !fontError) || gate === 'loading') {
     return null;
   }
 
   return (
-    <GestureHandlerRootView style={styles.root}>
-      <AppStack key={epoch} restorePath={restorePath} />
+    <GestureHandlerRootView style={styles.root} onTouchStart={() => restIcons(1500)}>
+      <AppStack key={epoch} open={gate === 'open'} restorePath={restorePath} />
       {epoch === 0 ? <AnimatedSplashOverlay /> : null}
       <ThemeRippleHost
         onSwitch={() => {
@@ -84,27 +89,39 @@ export default function RootLayout() {
         }}
       />
       {/* Print from anywhere: a job sent from the website or another phone. Hidden unless Cloud is on. */}
-      <RemotePrintCard />
+      {gate === 'open' ? <RemotePrintCard /> : null}
       {/* Last, so our pop-ups sit above every screen, the splash and the theme ripple. */}
       <DialogHost />
+      {gate === 'open' ? <AppLockScreen /> : null}
     </GestureHandlerRootView>
   );
 }
 
-/** The navigator and everything themed. Rebuilt (new key) on a theme change. */
-function AppStack({ restorePath }: { restorePath?: string }) {
-  const sync = useSync();
+type ScreenOptions = ComponentProps<typeof Stack.Screen>['options'];
+
+/** Screens that do not simply slide in from the right. */
+const OPTIONS: Record<string, ScreenOptions> = {
+  welcome: { animation: 'fade', gestureEnabled: false },
+  preview: { animation: 'slide_from_bottom' },
+  'photo-edit': { animation: 'fade_from_bottom', gestureEnabled: false },
+  connect: { animation: 'slide_from_bottom' },
+  share: { animation: 'slide_from_bottom' },
+};
+
+/**
+ * The navigator and everything themed. Rebuilt (new key) on a theme change.
+ *
+ * Login is required (lib/sync/core/app-gate.ts). The guards decide which screens exist at all, so a deep link, a
+ * shared file or a restored screen cannot get around the sign-in: while signed out a link to any other screen
+ * does nothing, and signing in or out moves the stack to Home or to the first sign-in screen.
+ */
+function AppStack({ open, restorePath }: { open: boolean; restorePath?: string }) {
   useEffect(() => {
-    void startSyncSafely();
-  }, []);
-  // First run: ask where the data should live (only when cloud sync is available).
-  const needsWelcome = sync.ready && sync.configured && !sync.chosen;
-  useEffect(() => {
-    if (needsWelcome) {
-      const id = setTimeout(() => router.push('/welcome' as Href), 0);
-      return () => clearTimeout(id);
-    }
-  }, [needsWelcome]);
+    const next = open ? takeAfterLogin() : null;
+    if (!next) return;
+    const id = setTimeout(() => router.push(next), 0);
+    return () => clearTimeout(id);
+  }, [open]);
 
   useEffect(() => {
     // Come back to the screen the theme was changed on.
@@ -123,60 +140,23 @@ function AppStack({ restorePath }: { restorePath?: string }) {
             // Screens draw their own glass header with a back button (components/screen.tsx).
             headerShown: false,
             contentStyle: { backgroundColor: Colors.light.background },
-            animation: 'slide_from_right',
+            // The page under it moves along, like the phone's own apps; the page itself arrives complete (screen.tsx).
+            animation: 'ios_from_right',
           }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="preview" options={{ animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="tattoo/[id]" />
-          <Stack.Screen name="browser" />
-          <Stack.Screen name="connect" options={{ animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
-          <Stack.Screen name="account" />
-          <Stack.Screen name="create" />
-          <Stack.Screen name="construction" />
-          <Stack.Screen name="invoice" />
-          <Stack.Screen name="templates" />
-          <Stack.Screen name="labels" />
-          <Stack.Screen name="tattoo/stencil" />
-          <Stack.Screen name="extract" />
-          <Stack.Screen name="scan" />
-          <Stack.Screen name="paper" />
-          <Stack.Screen name="id-photos" />
-          <Stack.Screen name="collage" />
-          <Stack.Screen name="poster" />
-          <Stack.Screen name="use-cases" />
-          <Stack.Screen name="share" options={{ animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="bills/index" />
-          <Stack.Screen name="bills/edit" />
-          <Stack.Screen name="bills/[id]" />
-          <Stack.Screen name="bills/business" />
-          <Stack.Screen name="ai" />
-          <Stack.Screen name="shop/index" />
-          <Stack.Screen name="shop/price-tags" />
-          <Stack.Screen name="shop/signs" />
-          <Stack.Screen name="shop/upi" />
-          <Stack.Screen name="biodata" />
-          <Stack.Screen name="resume" />
-          <Stack.Screen name="office/index" />
-          <Stack.Screen name="office/rent-receipt" />
-          <Stack.Screen name="office/salary-slip" />
-          <Stack.Screen name="office/certificate" />
-          <Stack.Screen name="office/visiting-card" />
-          <Stack.Screen name="cards" />
-          <Stack.Screen name="kids/index" />
-          <Stack.Screen name="kids/colouring" />
-          <Stack.Screen name="kids/stickers" />
-          <Stack.Screen name="kids/charts" />
-          <Stack.Screen name="kids/[id]" />
-          <Stack.Screen name="study/index" />
-          <Stack.Screen name="study/[id]" />
-          <Stack.Screen name="agreements/index" />
-          <Stack.Screen name="agreements/[doc]" />
-          <Stack.Screen name="store/index" />
-          <Stack.Screen name="store/[id]" />
-          <Stack.Screen name="store/cart" options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Protected guard={!open}>
+            {SIGNED_OUT_ROUTES.map((name) => (
+              <Stack.Screen key={name} name={name} options={OPTIONS[name]} />
+            ))}
+          </Stack.Protected>
+          <Stack.Protected guard={open}>
+            {SIGNED_IN_ROUTES.map((name) => (
+              <Stack.Screen key={name} name={name} options={OPTIONS[name]} />
+            ))}
+          </Stack.Protected>
         </Stack>
-        <IncomingShares />
+        {/* Not before login: a shared file waits in the native module until someone asks for it. */}
+        {open ? <IncomingShares /> : null}
+        {open ? <TappedReminder /> : null}
       </ThemeProvider>
     </>
   );
@@ -185,6 +165,19 @@ function AppStack({ restorePath }: { restorePath?: string }) {
 /** Opens the Share screen when WhatsApp (or any app) sends us a file. */
 function IncomingShares() {
   useIncomingShares();
+  return null;
+}
+
+/** A tap on the paper reminder opens that paper in the shop. */
+function TappedReminder() {
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const url = response?.notification.request.content.data?.url;
+    if (typeof url !== 'string' || !url.startsWith('/store')) return;
+    Notifications.clearLastNotificationResponse();
+    const id = setTimeout(() => router.push(url as Href), 0);
+    return () => clearTimeout(id);
+  }, [response]);
   return null;
 }
 

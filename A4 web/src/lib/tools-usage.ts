@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import {
+  accountUsage,
   consumeOffline,
   type ConsumeResult,
   DEVICE_COUNT_KEY,
@@ -12,8 +13,8 @@ import {
   type ToolKind,
   type ToolUsage,
   todayIndia,
-  resetsAtIndia,
 } from '@/lib/convert/usage';
+import { asPlan } from '@/lib/plan';
 import { errorParts } from '@/lib/sync/core/auth-client';
 import { AuthError } from '@/lib/sync/core/errors';
 import { mcpMockActive } from '~/lib/mcp/api';
@@ -205,11 +206,12 @@ function rememberServer(usage: ToolUsage) {
   writeJson(SERVER_KEY, usage);
 }
 
-/** The last server numbers (today's), plus the uses not yet sent; Free numbers when there are none. */
+/** The plan in the saved sign-in, known without a connection. */
+const savedPlan = () => asPlan(syncController().session.user()?.plan);
+
+/** The last server numbers (today's) or the saved plan's own limits, plus the uses not yet sent. */
 function fallbackUsage(): ToolUsage {
-  const last = parseUsage(readJson<unknown>(SERVER_KEY));
-  const day = todayIndia();
-  const base = last && last.day === day ? last : offlineUsage(null);
+  const base = accountUsage(parseUsage(readJson<unknown>(SERVER_KEY)), savedPlan());
   const extra = pendingList();
   const counter = (kind: ToolKind) => {
     const used = base[kind].used + extra.filter((p) => p.kind === kind).reduce((s, p) => s + p.count, 0);
@@ -425,6 +427,5 @@ export function useToolUsage() {
 
 /** Placeholder numbers while the first answer loads. */
 export function emptyUsage(): ToolUsage {
-  const day = todayIndia();
-  return { day, resetsAt: resetsAtIndia(day), plan: 'free', convert: { used: 0, limit: 10, remaining: 10 }, pdf_save: { used: 0, limit: 5, remaining: 5 }, plus: { convert: 500, pdf_save: 500 } };
+  return { ...offlineUsage(null, Date.now(), savedPlan()), offline: undefined };
 }

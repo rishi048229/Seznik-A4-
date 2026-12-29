@@ -14,6 +14,7 @@ import { Screen } from '@/components/screen';
 import { TattooArt } from '@/components/tattoo-art';
 import { ThemedText } from '@/components/themed-text';
 import { customToDesign, getTattooCatalog, matchesQuery } from '@/constants/tattoos/catalog';
+import { PAGE_MARGIN } from '@/constants/layout';
 import { TATTOO_CATEGORIES, type TattooDesign } from '@/constants/tattoos/types';
 import { BrandFonts, Colors, InkOnLight, MaxContentWidth, themedStyles } from '@/constants/theme';
 import { showError } from '@/lib/dialog';
@@ -50,18 +51,17 @@ const CATEGORY_ICONS: Record<(typeof TATTOO_CATEGORIES)[number], AppIconName> = 
 
 const QUICK_SIZES = [5, 9, 13];
 
-/** Side padding of the page, as on Home. */
-const SIDE = 24;
+const SIDE = PAGE_MARGIN;
 const GRID_GAP = 12;
 
 /** The studio's paperwork and setup, in the order artists reach for them. */
 const TOOLS: { key: string; label: string; hint: string; icon: AppIconName; tint: string; href: string }[] = [
-  { key: 'stencil', label: 'Stencil maker', hint: 'Photo or sketch to lines', icon: 'color-wand', tint: TileTints.violet, href: '/tattoo/stencil' },
-  { key: 'clients', label: 'Clients', hint: 'Sessions, placement, notes', icon: 'people', tint: TileTints.green, href: '/tattoo/clients' },
-  { key: 'consent', label: 'Consent form', hint: 'Release with signature', icon: 'create', tint: TileTints.peach, href: '/tattoo/papers?doc=consent' },
+  { key: 'stencil', label: 'Stencil maker', hint: 'Photo or sketch to lines', icon: 'stencil', tint: TileTints.violet, href: '/tattoo/stencil' },
+  { key: 'clients', label: 'Clients', hint: 'Sessions and notes', icon: 'people', tint: TileTints.green, href: '/tattoo/clients' },
+  { key: 'consent', label: 'Consent form', hint: 'Release with signature', icon: 'docSign', tint: TileTints.peach, href: '/tattoo/papers?doc=consent' },
   { key: 'aftercare', label: 'Aftercare', hint: 'Card in English & हिंदी', icon: 'medkit', tint: TileTints.teal, href: '/tattoo/papers?doc=aftercare' },
-  { key: 'appointment', label: 'Appointments', hint: 'Cards and estimate', icon: 'calendar', tint: TileTints.blue, href: '/tattoo/papers?doc=appointment' },
-  { key: 'paper', label: 'Stencil paper', hint: 'Heat presets, test strip', icon: 'flask', tint: TileTints.yellow, href: '/tattoo/paper' },
+  { key: 'appointment', label: 'Bookings', hint: 'Cards and estimate', icon: 'calendar', tint: TileTints.blue, href: '/tattoo/papers?doc=appointment' },
+  { key: 'paper', label: 'Stencil paper', hint: 'Heat presets, test strip', icon: 'thermometer', tint: TileTints.yellow, href: '/tattoo/paper' },
 ];
 
 /**
@@ -160,7 +160,7 @@ export default function TattoosScreen() {
           <ThemedText accessibilityRole="header" style={styles.title}>
             Stencil desk
           </ThemedText>
-          <ThemedText style={styles.lede}>{catalog.length} flash designs, printed at true size in cm</ThemedText>
+          <ThemedText style={styles.lede}>{catalog.length} designs, printed at true size</ThemedText>
         </View>
         <AnimatedPressable
           accessibilityLabel={booked ? `Clients and sessions, ${booked} booked` : 'Clients and sessions'}
@@ -200,10 +200,6 @@ export default function TattoosScreen() {
             <AppIcon name="flame" size={15} color="#C9B8FF" />
             <ThemedText style={styles.heroChipText}>{heat} heat</ThemedText>
           </AnimatedPressable>
-          <View style={styles.heroChip}>
-            <AppIcon name="resize" size={15} color="#C9B8FF" />
-            <ThemedText style={styles.heroChipText}>True size</ThemedText>
-          </View>
         </View>
 
         <View style={styles.heroActions}>
@@ -351,7 +347,6 @@ const styles = themedStyles(() =>
     flex: { flex: 1 },
     list: {
       paddingHorizontal: SIDE,
-      paddingTop: 6,
       paddingBottom: 24,
       gap: GRID_GAP,
     },
@@ -390,6 +385,8 @@ const styles = themedStyles(() =>
       color: Colors.light.textSecondary,
     },
     round: {
+      // Centred on the two title lines, as on Jobs.
+      marginTop: 5,
       width: 44,
       height: 44,
       borderRadius: 22,
@@ -407,7 +404,7 @@ const styles = themedStyles(() =>
       height: 18,
       paddingHorizontal: 4,
       borderRadius: 9,
-      backgroundColor: '#7C4DFF',
+      backgroundColor: '#007A36',
       borderWidth: 2,
       borderColor: Colors.light.surface,
       alignItems: 'center',
@@ -488,9 +485,11 @@ const styles = themedStyles(() =>
     heroChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      height: 34,
-      paddingHorizontal: 12,
+      justifyContent: 'center',
+      flexGrow: 1,
+      gap: 5,
+      minHeight: 34,
+      paddingHorizontal: 8,
       borderRadius: 999,
       backgroundColor: 'rgba(255, 255, 255, 0.1)',
       borderWidth: 1,
@@ -517,7 +516,7 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
       gap: 8,
       height: 48,
-      paddingHorizontal: 16,
+      paddingHorizontal: 12,
       borderRadius: 999,
       backgroundColor: '#FFFFFF',
     },
@@ -534,7 +533,7 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
       gap: 8,
       height: 48,
-      paddingHorizontal: 16,
+      paddingHorizontal: 12,
       borderRadius: 999,
       backgroundColor: 'rgba(255, 255, 255, 0.14)',
     },
@@ -571,6 +570,7 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
     },
     bleed: {
+      flexGrow: 0,
       marginHorizontal: -SIDE,
     },
     chips: {
@@ -589,8 +589,8 @@ const styles = themedStyles(() =>
       borderColor: Colors.light.border,
     },
     chipOn: {
-      backgroundColor: Colors.light.text,
-      borderColor: Colors.light.text,
+      backgroundColor: Colors.light.primarySolid,
+      borderColor: Colors.light.primarySolid,
     },
     chipText: {
       fontFamily: BrandFonts.semibold,
@@ -599,7 +599,7 @@ const styles = themedStyles(() =>
       color: Colors.light.text,
     },
     chipTextOn: {
-      color: Colors.light.surface,
+      color: Colors.light.onPrimary,
     },
     sizeRow: {
       flexDirection: 'row',
@@ -640,7 +640,7 @@ const styles = themedStyles(() =>
       justifyContent: 'center',
     },
     segmentItemOn: {
-      backgroundColor: Colors.light.text,
+      backgroundColor: Colors.light.primarySolid,
     },
     segmentText: {
       fontFamily: BrandFonts.semibold,
@@ -649,7 +649,7 @@ const styles = themedStyles(() =>
       color: Colors.light.textSecondary,
     },
     segmentTextOn: {
-      color: Colors.light.surface,
+      color: Colors.light.onPrimary,
     },
     tile: {
       borderRadius: 20,

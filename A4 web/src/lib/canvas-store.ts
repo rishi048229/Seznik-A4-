@@ -5,6 +5,7 @@ import { notifyLocalChange, notifyLocalDelete } from '@/lib/sync/hooks';
 import { summaryOf } from '@/lib/canvas/ops';
 import type { Doc, DocSummary } from '@/lib/canvas/types';
 import { uid } from '@/lib/canvas/types';
+import { canvasDbName } from '~/lib/sync/owner';
 
 /**
  * Where Canvas designs live on the web: this browser's IndexedDB (designs carry their photos as
@@ -21,19 +22,26 @@ export interface CanvasStore {
   deleteDoc(id: string): Promise<void>;
 }
 
-const DB_NAME = 'a4-canvas';
 const DOCS = 'docs';
 const INDEX = 'index';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let openName = '';
 
 function openDb() {
+  // Each account on a shared browser has its own designs (lib/sync/owner.ts).
+  const name = canvasDbName();
+  if (name !== openName) {
+    openName = name;
+    dbPromise = null;
+    memoryDocs.clear();
+  }
   dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB is not available'));
       return;
     }
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(DOCS)) db.createObjectStore(DOCS, { keyPath: 'id' });

@@ -15,7 +15,7 @@ import { barcodeSvg, qrSvg } from '@/lib/printables/codes';
 type Tool = 'text' | 'sticker' | 'barcode' | 'qr' | 'date';
 type CanvasItem = { id: string; type: Tool; value: string };
 
-/** What still scans: a QR any phone reads, and a Code 39 barcode that fits the page width. */
+/** What still scans: a QR any phone reads, and a barcode that fits the page width. */
 const MAX_LENGTH: Record<Tool, number> = { text: 2000, sticker: 8, barcode: 24, qr: 500, date: 80 };
 
 const STICKERS = ['⭐', '❤️', '🔥', '✨', '🦋', '🌸', '⚡', '💎', '😊', '🎯'];
@@ -28,8 +28,8 @@ export default function CreateScreen() {
   function add(value: string) {
     const next = value.trim().slice(0, MAX_LENGTH[tool]);
     if (!next) return;
-    if (tool === 'barcode' && !/^[A-Za-z0-9 .-]+$/.test(next)) {
-      Alert.alert('Not for a barcode', 'A barcode holds English letters, numbers, spaces, dots and dashes. Use a QR code for anything else.');
+    if (tool === 'barcode' && !/^[\x20-\x7e]+$/.test(next)) {
+      Alert.alert('Not for a barcode', 'A barcode holds English letters, numbers and signs only. Use a QR code for anything else.');
       return;
     }
     setItems((current) => [...current, { id: `${Date.now()}-${current.length}`, type: tool, value: next }]);
@@ -118,9 +118,9 @@ export default function CreateScreen() {
       ) : null}
 
       <View style={styles.row}>
-        <PrimaryButton label="Add" icon="add" onPress={addCurrent} variant="secondary" style={styles.flex} />
-        <PrimaryButton label="Undo" icon="arrow-undo" disabled={!items.length} onPress={() => setItems((current) => current.slice(0, -1))} variant="ghost" style={styles.flex} />
-        <PrimaryButton label="Clear" icon="close-circle" disabled={!items.length} onPress={() => setItems([])} variant="ghost" style={styles.flex} />
+        <PrimaryButton label="Add" icon="add" onPress={addCurrent} variant="secondary" compact style={styles.flex} />
+        <PrimaryButton label="Undo" icon="arrow-undo" disabled={!items.length} onPress={() => setItems((current) => current.slice(0, -1))} variant="ghost" compact style={styles.flex} />
+        <PrimaryButton label="Clear" icon="close-circle" disabled={!items.length} onPress={() => setItems([])} variant="ghost" compact style={styles.flex} />
       </View>
       <PrimaryButton label="Print" icon="print" disabled={!items.length} onPress={printCanvas} />
     </Screen>

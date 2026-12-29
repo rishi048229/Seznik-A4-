@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { createAdapters } from './adapters';
+import { nextGate, type GateState } from './core/app-gate';
 import { GOOGLE_CALLBACK, readCloudConfig, readGoogleHost } from './config';
 import { SyncController, type AuthNext, type ControllerSnapshot } from './core/controller';
 import { getGoogleIdToken } from './core/google';
@@ -43,14 +44,19 @@ const controller = new SyncController({
   },
 });
 
+let gate: GateState = 'loading';
+/** Sign-in steps still playing their finish. */
+let holds = 0;
+
 function emit() {
+  gate = nextGate(gate, { ready, signedIn: controller.getSnapshot().signedIn, finishing: holds > 0 });
   view = null;
   for (const listener of listeners) listener();
 }
 
 function current(): View {
   const snap = controller.getSnapshot();
-  if (!view || view.mode !== snap.mode || view.sync !== snap.sync || view.user !== snap.user || view.chosen !== snap.chosen || view.configured !== snap.configured || view.live !== snap.live || view.ready !== ready || view.conflicts !== conflicts) {
+  if (!view || view.mode !== snap.mode || view.sync !== snap.sync || view.user !== snap.user || view.signedIn !== snap.signedIn || view.otherData !== snap.otherData || view.chosen !== snap.chosen || view.configured !== snap.configured || view.live !== snap.live || view.ready !== ready || view.conflicts !== conflicts) {
     view = { ...snap, ready, conflicts, devUser: config?.devUser ?? null, googleConfigured: googleHost !== null };
   }
   return view;
@@ -135,6 +141,31 @@ export function useSync(): View {
   );
 }
 
+/** The login rule (core/app-gate.ts): which half of the app exists right now. */
+export function useAppGate(): GateState {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => gate,
+    () => gate,
+  );
+}
+
+/** Keeps the sign-in screens up until the returned function is called, so a finished step can play its stamp. */
+export function holdGate(): () => void {
+  let held = true;
+  holds += 1;
+  emit();
+  return () => {
+    if (!held) return;
+    held = false;
+    holds -= 1;
+    emit();
+  };
+}
+
 export function dismissConflicts() {
   conflicts = [];
   emit();
@@ -170,7 +201,7 @@ export function useCapabilities(): { caps: AuthCapabilities | null; google: bool
 
 /** One line for the sync indicator. */
 export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured' | 'live'>): string {
-  if (v.mode === 'offline') return v.configured ? 'This phone only' : 'This phone only · cloud not set up';
+  if (v.mode === 'offline') return 'On this phone only';
   if (v.mode === 'connecting') return 'Signing in…';
   switch (v.sync.status) {
     case 'syncing':
@@ -178,7 +209,7 @@ export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured' | 'liv
     case 'signed-out':
       return 'Sign in again to sync';
     case 'plan-required':
-      return 'Cloud sync is a Plus feature';
+      return 'On this phone only';
     case 'waiting':
       return 'Offline – will sync later';
     case 'error':

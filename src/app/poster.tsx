@@ -13,6 +13,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { useThermalNotice } from '@/components/thermal-notice';
+import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { pickPhotos } from '@/lib/printables/image-data';
@@ -245,13 +246,13 @@ export default function PosterScreen() {
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.pickers}>
           <PickTile icon="image" title="Pick a photo" hint="From your gallery" onPress={() => void pickImage(false)} />
           <PickTile icon="camera" title="Take a photo" hint="Shoot it straight on" onPress={() => void pickImage(true)} />
-          <PickTile icon="document-text" title="PDF page" hint="A page from a PDF, or an image file" onPress={() => void pickFile()} />
+          <PickTile icon="filePdf" title="PDF page" hint="A page from a PDF, or an image file" onPress={() => void pickFile()} />
         </Animated.View>
       ) : (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
           <View style={controlStyles.card}>
             <View style={styles.fileRow}>
-              <AppIcon name={source.isPdf ? 'document-text' : 'image'} size={26} color={Colors.light.text} />
+              <StoryIcon name={source.isPdf ? 'filePdf' : 'fileJpg'} size={40} />
               <View style={styles.flex}>
                 <ThemedText type="smallBold" numberOfLines={1}>
                   {source.name}
@@ -353,7 +354,7 @@ function PickTile({ icon, title, hint, onPress }: { icon: AppIconName; title: st
   return (
     <AnimatedPressable onPress={onPress} style={styles.pick}>
       <View style={styles.pickIcon}>
-        <AppIcon name={icon} size={30} color={Colors.light.text} />
+        <StoryIcon name={icon} size={42} />
       </View>
       <View style={styles.flex}>
         <ThemedText type="subheading">{title}</ThemedText>
@@ -441,10 +442,8 @@ const styles = themedStyles(() =>
     boxShadow: Glass.shadow,
   },
   pickIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    backgroundColor: Colors.light.backgroundElement,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -516,7 +515,7 @@ const styles = themedStyles(() =>
     color: Colors.light.text,
   },
   cellLabelOn: {
-    backgroundColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
     color: Colors.light.white,
   },
   sheetWrap: {

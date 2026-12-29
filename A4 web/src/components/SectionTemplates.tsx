@@ -3,7 +3,7 @@
  * each a real thumbnail of the template. A click opens its large preview in Canvas, where it can be
  * used (Plus ones offer the upgrade there).
  */
-import { ChevronRight, Star } from 'lucide-react';
+import { ChevronRight, Star } from '~/components/icons/glyph';
 import { Link } from 'react-router';
 
 import { sectionTemplates, templatePreviewDoc, type TemplateCategory } from '@/lib/canvas/templates';

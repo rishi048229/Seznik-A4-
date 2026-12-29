@@ -1141,12 +1141,7 @@ export function visitingCardsHtml(input: VisitingCardInput) {
     .map((key) => `<div class="ic"><svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg">${CONTACT_ICONS[key]}</svg><span>${e(input[key])}</span></div>`)
     .join('');
   const stacked = contact.map((c) => `<div>${escapeHtml(c)}</div>`).join('');
-  const initials = (input.business || input.name)
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
+  const initials = initialsOf(input.business || input.name);
   const name = e(input.name) || 'Your name';
   const title = input.title.trim() ? `<div class="tt">${e(input.title)}</div>` : '';
   const biz = input.business.trim() ? `<div class="biz">${e(input.business)}</div>` : '';
@@ -1158,7 +1153,7 @@ export function visitingCardsHtml(input: VisitingCardInput) {
       break;
     case 'bold':
       card = `<div class="card bold">
-        <div class="band">${escapeHtml(initials || 'A4')}</div>
+        <div class="band">${escapeHtml(initials)}</div>
         <div class="body"><div class="nm">${name}</div>${title}${biz}<div class="ct">${stacked}</div></div>
         ${qr ? `<div class="qr">${qr}</div>` : ''}
       </div>`;
@@ -1174,7 +1169,7 @@ export function visitingCardsHtml(input: VisitingCardInput) {
       break;
     case 'monogram':
       card = `<div class="card monogram">
-        <div class="ring">${escapeHtml(initials || 'A4')}</div>
+        <div class="ring">${escapeHtml(initials)}</div>
         <div class="vr"></div>
         <div class="mbody"><div class="nm">${name}</div>${title}${biz}<div class="ct">${stacked}</div></div>
       </div>`;

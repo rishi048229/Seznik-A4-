@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image as ImageIcon, Maximize2 } from 'lucide-react';
+import { Image as ImageIcon, Maximize2 } from '~/components/icons/glyph';
 
 import { wrapPrintHtml } from '@/lib/documents/html';
 import { formatCm, posterSourceWidthMm, SHEET_CONTENT_H_MM, SHEET_W_MM, sheetName, type PosterSize } from '@/lib/printables/poster';
@@ -7,6 +7,7 @@ import { ChoiceGrid, EditorPage, Group, PhotoInput, Segmented, TextField, Toggle
 
 import { posterHtml, posterLayout, type PosterLayout } from './posterHtml';
 import { DropZone, isImageFile, readImage, type LoadedImage } from './shared';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 type Overlap = '5' | '10' | '15';
 
@@ -73,9 +74,9 @@ export function Poster() {
       ) : (
         <Group>
           <div className="ps-file-row">
-            <span className="ps-file-icon">
+            <StoryBox className="ps-file-icon">
               <ImageIcon size={22} />
-            </span>
+            </StoryBox>
             <div className="grow">
               <b>{source.name}</b>
               <span className="caption">

@@ -9,6 +9,7 @@ import { createStore } from '~/lib/store';
 import type { Raster } from './encode';
 import {
   ESC,
+  isPageDone,
   MODELS,
   TSPL,
   canPrintIn,
@@ -171,6 +172,8 @@ export function usePrinter(): PrinterSnapshot {
 }
 
 export const getPrinter = current;
+/** Called on every change of the snapshot, outside React. Returns stop. */
+export const onPrinterChange = subscribe;
 
 /* ---------- Connection ---------- */
 
@@ -353,8 +356,9 @@ function paperFor(model: PrinterModel, options: PrintOptions, saved: PaperType):
   if (special !== 'continuous') return { paper: special, place: null, sheets: false };
   const setup = options.paperSetup ?? getPaperSetup();
   const place = { ...placeOptions(options.paper ? { ...setup, kind: 'roll' } : setup), keepScale: options.keepScale };
-  const sheets = place.kind === 'sheet';
-  return { paper: sheets ? 'gap' : 'continuous', place, sheets };
+  // Black mark sheets are joined: no paper means the pack is empty, not that the next sheet is due.
+  const paper = ({ roll: 'continuous', sheet: 'gap', mark: 'blackmark' } as const)[place.kind];
+  return { paper, place, sheets: place.kind === 'sheet' };
 }
 
 type Payload = { raster: Raster; data: Uint8Array };
@@ -442,9 +446,9 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
           lineUp = true;
         }
         if (status !== null && !canPrintIn(status)) throw new PrinterError(stateMessage(status));
-        if (status === null && active.heard) throw new PrinterError('The printer did not answer.', 'timeout');
-        // A serial port always carries replies: silence means it is off or this is another port, and the page would be lost.
-        if (status === null && active.transport.kind === 'serial') {
+        // A printer that has answered before is only busy (feeding, waking up, taking a sheet): send the page, its own
+        // reports decide. A serial port that never carried a reply is off or another port, and the page would be lost.
+        if (status === null && !active.heard && active.transport.kind === 'serial') {
           throw new PrinterError('The printer did not answer. Check that it is on and that you picked its port, then connect again.', 'timeout');
         }
 
@@ -458,7 +462,21 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
           copies: total,
           lineUp,
         });
-        const done = listen(active, (chunk, all) => (pageAnswered(chunk, all, last) ? true : undefined), true, sheets);
+        const edged = settings.paper === 'gap' || settings.paper === 'blackmark';
+        const started = Date.now();
+        const rows = payload.raster.height;
+        const done = listen<'done' | 'printed'>(
+          active,
+          (chunk, all) => {
+            if (!pageAnswered(chunk, all, last)) return undefined;
+            // Sheets and black mark: only "OK" says that the edge was found, and an answer sooner than the page can print
+            // belongs to the page before.
+            const atEdge = !edged || (isPageDone(all, 'gap') && Date.now() - started >= rows * 1.25);
+            return atEdge ? 'done' : 'printed';
+          },
+          true,
+          sheets
+        );
         try {
           await sendPage(active, bytes, (sent) => at('sending', 0.05 + (0.75 * sent) / bytes.length));
         } catch (error) {
@@ -467,10 +485,19 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
           throw done.problem() ?? error;
         }
         at('printing', 0.85);
-        const finished = await done.wait(Math.max(payload.raster.height * 30, 10_000));
+        const waitMs = Math.max(payload.raster.height * 30, 10_000);
+        // About as long as the page takes to print; a printer that does not say "page done" is asked after that.
+        let finished = await done.wait(Math.max(payload.raster.height * 6, 6000) + (edged ? 3000 : 0));
+        const printed = finished === 'printed';
+        if (printed && !done.sheetOut()) {
+          // The picture is out, but the paper may still be moving to the edge.
+          await sleep(Math.max(3000, started + rows * 3 - Date.now()), new AbortController().signal);
+          finished = null;
+        }
+        if (finished === null && !done.sheetOut() && (await askPageOut(active, waitMs, sheets))) finished = 'done';
         // No reply at all on this link (e.g. BLE without notifications): carry on blind.
         // A loose sheet that has left the printer has no next edge to find and say "OK" for: it is printed.
-        if (finished === null && active.heard && !done.sheetOut()) throw new PrinterError('The printer timed out while printing.', 'timeout');
+        if (finished === null && !printed && active.heard && !done.sheetOut()) throw new PrinterError('The printer timed out while printing.', 'timeout');
         at('printing', 1);
       }
     }
@@ -497,8 +524,45 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
   }
 }
 
+/**
+ * Not every printer says "page done". Asks whether it is ready until `ms` is over: ready twice in a row, or a loose sheet
+ * that has left, means the page is out. Null when it never got there.
+ */
+async function askPageOut(active: Link, ms: number, sheets: boolean): Promise<true | null> {
+  const until = Date.now() + ms;
+  const never = new AbortController().signal;
+  let late = false;
+  let ready = 0;
+  let quiet = 0;
+  const off = active.transport.onData((chunk) => {
+    if (pageAnswered(chunk, chunk, false)) late = true;
+  });
+  try {
+    while (Date.now() < until) {
+      const state = await ask(active, ESC.status, statusAnswer, 1500, never, false);
+      if (late || (sheets && state === 'no-paper')) return true;
+      if (state === null || state === 'unknown') {
+        // Nothing has ever come back on this link: carry on blind.
+        if (++quiet >= 4 && !active.heard) return null;
+      } else if (!canPrintIn(state)) throw new PrinterError(stateMessage(state));
+      else if (state === 'printing') ready = 0;
+      else if (++ready >= 2) return true;
+      await sleep(1000, never);
+      if (late) return true;
+    }
+    return null;
+  } finally {
+    off();
+  }
+}
+
 async function askStatus(active: Link, signal: AbortSignal) {
-  return (await ask(active, ESC.status, statusAnswer, 1500, signal, false)) ?? (await ask(active, ESC.status, statusAnswer, 1500, signal, false));
+  // A printer that is still feeding, waking up or taking a sheet is quiet for a few seconds: ask again.
+  for (let i = 0; i < 4; i++) {
+    const state = await ask(active, ESC.status, statusAnswer, 1500, signal, false);
+    if (state !== null) return state;
+  }
+  return null;
 }
 
 /** Loose sheets: how long to wait for the next one, how often to look, and the time to let the printer take hold of it. */
@@ -512,7 +576,7 @@ const SHEET_OUT_MS = 8000;
 async function nextSheet(active: Link, another: boolean, signal: AbortSignal): Promise<PrinterState> {
   const until = Date.now() + SHEET_WAIT_MS;
   // On top of whatever page started the print, with its own Cancel.
-  const note = loading(another ? 'Put in the next A4 sheet' : 'Put in an A4 sheet', { delayMs: 0, onCancel: cancelPrint });
+  const note = loading(another ? 'Put in the next sheet' : 'Put in a sheet', { delayMs: 0, onCancel: cancelPrint });
   try {
     while (Date.now() < until) {
       await sleep(SHEET_POLL_MS, signal);
@@ -522,17 +586,18 @@ async function nextSheet(active: Link, another: boolean, signal: AbortSignal): P
       if (canPrintIn(status)) await sleep(SHEET_SETTLE_MS, signal);
       return status;
     }
-    throw new PrinterError('No sheet was put in. Put in an A4 sheet, then print again.');
+    throw new PrinterError('No sheet was put in. Put in a sheet, then print again.');
   } finally {
     note.close();
   }
 }
 
 /**
- * A4 printers: lets the printer measure where a sheet starts and ends (SDK LEARN_LABEL). It may feed a sheet or two.
- * Not every firmware answers, so silence counts as sent.
+ * A4 printers: moves the paper to its next gap or black mark and up to the tear bar by printing a short blank page. Every
+ * printed page ends that way; the same commands sent without a page did nothing for testers. True when the printer
+ * confirmed it, false when it did not say.
  */
-export async function findSheetEdge(): Promise<void> {
+export async function findSheetEdge(): Promise<boolean> {
   const active = requireLink();
   if (active.model.language === 'tspl') throw new PrinterError('This is only for the A4 printers.');
   const controller = new AbortController();
@@ -540,14 +605,26 @@ export async function findSheetEdge(): Promise<void> {
   update({ status: 'printing', error: undefined, progress: undefined, cancelling: false });
   let problem: string | undefined;
   try {
-    const reply = listen(active, (chunk) => (classifyReply(chunk) === 'other' ? true : undefined), true, true);
+    const mark = getPaperSetup().kind === 'mark';
+    const { compressRaster, escPageJob } = await import('./encode');
+    const state = await askStatus(active, controller.signal);
+    if (state !== null && !canPrintIn(state)) throw new PrinterError(stateMessage(state));
+    const rowBytes = Math.ceil(active.model.pageWidthDots / 8);
+    const blank = { width: rowBytes * 8, height: 64, rowBytes, bits: new Uint8Array(rowBytes * 64) };
+    const bytes = escPageJob(active.model, blank, compressRaster(active.model, blank), { paper: mark ? 'blackmark' : 'gap', density: null, feedDots: 0, copyIndex: 1, copies: 1, search: true });
+    const done = listen(active, (chunk, all) => (isPageDone(all, 'gap') ? true : undefined), true, !mark);
     try {
-      await active.transport.write(concat([ESC.enable, ESC.setPaperType('gap'), ESC.learnLabel, ESC.disable]));
+      await sendPage(active, bytes, () => undefined);
     } catch (error) {
-      reply.stop();
-      throw error;
+      done.stop();
+      throw done.problem() ?? error;
     }
-    await reply.wait(6000, controller.signal);
+    // Nothing may be asked while the paper moves: a question stops it half way.
+    const found = await done.wait(20_000, controller.signal);
+    if (found === true || done.sheetOut()) return true;
+    // Ready again, but it never said that it found the edge.
+    await askPageOut(active, 20_000, !mark);
+    return false;
   } catch (error) {
     if (!(error instanceof PrinterError && error.code === 'cancelled')) problem = errorText(error, 'The printer did not take the command.');
     throw error;

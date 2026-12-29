@@ -1,15 +1,4 @@
-import { useIsFocused } from 'expo-router';
-import { useEffect } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, {
-  Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
-import { Defs, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 
 import { Brand, themedStyles, byScheme } from '@/constants/theme';
 import { useUiPrefs } from '@/lib/ui-prefs';
@@ -17,7 +6,7 @@ import { useUiPrefs } from '@/lib/ui-prefs';
 type Blob = { color: string; opacity: number; size: number; x: number; y: number };
 
 /**
- * home:  brand light, one green blob drifts slowly while the screen is focused.
+ * home:  brand light, the strongest light. Still, like the others: a moving one made the whole page draw again every frame.
  * quiet: the same light, static (Jobs, Me, Connect).
  * peach: peach-led and static (Tattoo studio).
  * flat:  plain #F5F5F5, no light (preview, settings, forms, site plans).
@@ -47,58 +36,36 @@ const TONES: Record<Exclude<BackdropTone, 'flat'>, Blob[]> = themedStyles(() => 
 
 export function Backdrop({ tone = 'quiet' }: { tone?: BackdropTone }) {
   const { width, height } = useWindowDimensions();
-  const { simple, reduceMotion } = useUiPrefs();
+  const { simple } = useUiPrefs();
   if (tone === 'flat' || simple) {
     return <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flat]} />;
   }
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base]}>
       {TONES[tone].map((blob, index) => (
-        <LightBlob
-          key={index}
-          blob={blob}
-          width={width}
-          height={height}
-          id={`${tone}-${index}`}
-          drift={tone === 'home' && index === 0 && !reduceMotion}
-        />
+        <LightBlob key={index} blob={blob} width={width} height={height} />
       ))}
     </View>
   );
 }
 
-function LightBlob({ blob, width, height, id, drift }: { blob: Blob; width: number; height: number; id: string; drift: boolean }) {
-  const focused = useIsFocused();
-  const t = useSharedValue(0);
-  useEffect(() => {
-    if (drift && focused) {
-      t.set(withRepeat(withTiming(1, { duration: 11000, easing: Easing.inOut(Easing.sin) }), -1, true));
-    } else {
-      cancelAnimation(t);
-    }
-    return () => cancelAnimation(t);
-  }, [drift, focused, t]);
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: (t.value - 0.5) * 48 }, { translateY: (0.5 - t.value) * 24 }],
-  }));
+/** A gradient the graphics chip paints by itself: no picture to build when a page opens, nothing to redraw after. */
+function LightBlob({ blob, width, height }: { blob: Blob; width: number; height: number }) {
   const diameter = width * blob.size;
+  const rgb = [1, 3, 5].map((at) => parseInt(blob.color.slice(at, at + 2), 16)).join(', ');
   return (
-    <Animated.View
+    <View
       style={[
         styles.blob,
-        { width: diameter, height: diameter, left: width * blob.x - diameter / 4, top: height * blob.y },
-        drift ? style : null,
-      ]}>
-      <Svg width={diameter} height={diameter}>
-        <Defs>
-          <RadialGradient id={id} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={blob.color} stopOpacity={blob.opacity} />
-            <Stop offset="1" stopColor={blob.color} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width={diameter} height={diameter} fill={`url(#${id})`} />
-      </Svg>
-    </Animated.View>
+        {
+          width: diameter,
+          height: diameter,
+          left: width * blob.x - diameter / 4,
+          top: height * blob.y,
+          experimental_backgroundImage: `radial-gradient(circle at 50% 50%, rgba(${rgb}, ${blob.opacity.toFixed(3)}) 0%, rgba(${rgb}, 0) 70.7%)`,
+        },
+      ]}
+    />
   );
 }
 

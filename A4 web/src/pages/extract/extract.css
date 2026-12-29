@@ -11,6 +11,10 @@
 .ocr-drop[data-over='true'] { border-color: var(--green); background: var(--mint); }
 .ocr-drop-head { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .ocr-drop-head .grow { flex: 1 1 220px; }
+@media (max-width: 560px) {
+  .ocr-drop-head .ocr-sources { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ocr-drop-head .ocr-sources > .btn { padding-inline: 6px; justify-content: center; }
+}
 .ocr-drop-head h2 { font-size: 17px; font-weight: 700; margin: 0; }
 .ocr-sources { display: flex; gap: 8px; flex-wrap: wrap; }
 .ocr-sources .btn { cursor: pointer; }
@@ -59,7 +63,7 @@
 /* ---------- Tabs ---------- */
 .ocr-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); overflow-x: auto; }
 .ocr-tabs button { flex: 1 0 auto; display: inline-flex; gap: 6px; align-items: center; justify-content: center; padding: 9px 12px; border-radius: 10px; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.ocr-tabs button[aria-selected='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.ocr-tabs button[aria-selected='true'] { background: var(--green-solid); color: #fff; box-shadow: var(--shadow); }
 .ocr-tabs .count { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--mint); color: var(--primary-text); }
 
 /* ---------- Document blocks ---------- */
@@ -114,6 +118,7 @@
 .ocr-empty svg { color: var(--muted); }
 
 .ocr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 560px) { .ocr-actions { display: grid; grid-template-columns: 1fr 1fr; } .ocr-actions > .btn:first-child { grid-column: 1 / -1; } }
 
 /* ---------- Camera ---------- */
 .ocr-camera { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.82); display: grid; place-items: center; padding: 16px; }

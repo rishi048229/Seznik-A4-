@@ -1,6 +1,6 @@
 /**
  * Jobs, in the Home design language ("Search First" + "Printer Card"): a large title, the printer strip,
- * a green "Printing now" card while a sent job prints, the print inbox (pages sent from the website or an AI app)
+ * a green "Printing now" card while a sent job prints, the print inbox (pages sent from the website or another device)
  * and the print history as clean list cards with drawn A4 thumbnails.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,12 +14,16 @@ import { AppIcon } from '@/components/app-icon';
 import { FadeIn } from '@/components/fade-in';
 import { A4Sheet, artForKind, type SheetArt } from '@/components/home/a4-sheet';
 import { SectionHeader } from '@/components/home/section-header';
+import { PlusTag } from '@/components/plus-tag';
 import { PrinterPhoto } from '@/components/printer-photo';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
+import { PAGE_MARGIN } from '@/constants/layout';
 import { BottomTabInset, BrandFonts, Colors, MaxContentWidth, themedStyles } from '@/constants/theme';
 import { Alert, showError, toast } from '@/lib/dialog';
 import { openSaved } from '@/lib/open-recent';
+import { isPaid } from '@/lib/plan';
 import { kindLabel } from '@/lib/printables/kind';
 import { familyLabel, printerFamily } from '@/lib/printer/models';
 import type { PrintJob } from '@/lib/printer/types';
@@ -96,7 +100,7 @@ export default function JobsScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.pad, { paddingBottom: BottomTabInset + 24 }]}>
         <View style={styles.inner}>
           <View style={styles.header}>
-            <View style={styles.flex}>
+            <View style={styles.headerText}>
               <ThemedText style={styles.eyebrow}>Print activity</ThemedText>
               <ThemedText accessibilityRole="header" style={styles.title}>
                 Jobs
@@ -153,7 +157,8 @@ export default function JobsScreen() {
 function CloudButton() {
   const sync = useSync();
   if (!sync.ready || (!sync.configured && sync.mode === 'offline')) return null;
-  const cloud = sync.mode === 'cloud';
+  // On the free plan everything is on this phone only: a phone, never a cloud.
+  const cloud = sync.mode === 'cloud' && isPaid(sync.user?.plan);
   const bad = cloud && (sync.sync.status === 'error' || sync.sync.status === 'signed-out');
   return (
     <AnimatedPressable onPress={() => router.push('/account' as Href)} accessibilityLabel={`Storage and sync: ${describeSync(sync)}`} style={styles.round}>
@@ -165,7 +170,7 @@ function CloudButton() {
 /** The printer in one line: photo, name, battery, and Connect / Manage. */
 function PrinterStrip({ printer }: { printer: ReturnType<typeof usePrinterStatus> }) {
   const family = printer.connected ? printerFamily(printer.model as never, printer.name) : null;
-  const name = printer.connected ? (familyLabel(family) ?? printer.name ?? 'Printer') : 'No printer connected';
+  const name = printer.connected ? (familyLabel(family) ?? printer.name ?? 'Printer') : 'No printer';
   const battery = batteryLabel(printer.info);
   return (
     <AnimatedPressable accessibilityLabel={printer.connected ? `${name} connected${battery ? `, battery ${battery}` : ''}. Open printer` : 'Connect your printer'} onPress={() => router.push('/connect' as Href)} style={styles.strip}>
@@ -173,7 +178,7 @@ function PrinterStrip({ printer }: { printer: ReturnType<typeof usePrinterStatus
         <PrinterPhoto family={family} width={64} height={44} />
       ) : (
         <View style={styles.stripIcon}>
-          <AppIcon name="print" size={22} color={Colors.light.primaryInk} />
+          <StoryIcon name="print" size={34} />
         </View>
       )}
       <View style={styles.flex}>
@@ -183,7 +188,7 @@ function PrinterStrip({ printer }: { printer: ReturnType<typeof usePrinterStatus
         <View style={styles.statusLine}>
           <View style={[styles.statusDot, !printer.connected && styles.statusDotOff]} />
           <ThemedText type="caption" themeColor={printer.connected ? 'primaryDark' : 'textSecondary'} numberOfLines={1}>
-            {printer.connected ? (battery ? `Ready · ${battery}` : 'Ready') : 'Connect to print and reprint'}
+            {printer.connected ? (battery ? `Ready · ${battery}` : 'Ready') : 'Not connected'}
           </ThemedText>
         </View>
       </View>
@@ -224,20 +229,23 @@ function PrintingNow({ title, step, art, printerName }: { title: string; step: s
 }
 
 function InboxSection({ inbox, jobs, connected }: { inbox: InboxState; jobs: RemoteJob[]; connected: boolean }) {
-  if (!inbox.available) {
+  // Locked only on the Free plan. (Plus without a connection to the account right now shows the empty inbox.)
+  const paid = isPaid(useSync().user?.plan);
+  if (!paid) {
     return (
       <View style={styles.section}>
         <SectionHeader title="Print inbox" />
-        <AnimatedPressable accessibilityLabel="Print from anywhere. Send pages from the Seznik website or your AI app to this phone." onPress={() => router.push('/ai' as Href)} style={styles.hintCard}>
+        <AnimatedPressable accessibilityLabel="Print from anywhere, a Plus feature. Send pages from the Seznik website to this phone." onPress={() => router.push('/plus' as Href)} style={styles.hintCard}>
           <View style={styles.hintIcon}>
-            <AppIcon name="cloud-download" size={22} color={Colors.light.primaryInk} />
+            <StoryIcon name="cloud-download" size={34} />
           </View>
           <View style={styles.flex}>
             <ThemedText type="smallBold">Print from anywhere</ThemedText>
             <ThemedText type="caption" themeColor="textSecondary">
-              With Seznik Cloud, pages you send from the website or your AI app land here, ready to print.
+              With Plus, pages you send from the website land here, ready to print.
             </ThemedText>
           </View>
+          <PlusTag />
           <AppIcon name="chevron-forward" size={18} color={Colors.light.textSecondary} />
         </AnimatedPressable>
       </View>
@@ -246,7 +254,7 @@ function InboxSection({ inbox, jobs, connected }: { inbox: InboxState; jobs: Rem
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Print inbox" badge={jobs.length ? `${jobs.length} waiting` : undefined} caption="Pages you send from the Seznik website or a connected AI land here." />
+      <SectionHeader title="Print inbox" badge={jobs.length ? `${jobs.length} waiting` : undefined} caption="Pages you send from the website or another device land here." />
       {jobs.length ? (
         <View style={styles.listCard}>
           {jobs.map((job, index) => (
@@ -256,7 +264,7 @@ function InboxSection({ inbox, jobs, connected }: { inbox: InboxState; jobs: Rem
       ) : (
         <View style={styles.emptyCard}>
           <View style={styles.hintIcon}>
-            <AppIcon name="checkmark-done" size={22} color={Colors.light.primaryInk} />
+            <StoryIcon name="checkmark-done" size={34} />
           </View>
           <View style={styles.flex}>
             <ThemedText type="smallBold">{inbox.active ? 'Nothing else waiting' : 'All caught up'}</ThemedText>
@@ -383,7 +391,7 @@ const styles = themedStyles(() =>
     },
     pad: {
       alignItems: 'center',
-      paddingHorizontal: 24,
+      paddingHorizontal: PAGE_MARGIN,
     },
     inner: {
       width: '100%',
@@ -395,9 +403,13 @@ const styles = themedStyles(() =>
     },
     header: {
       flexDirection: 'row',
-      alignItems: 'flex-end',
+      alignItems: 'center',
       gap: 12,
       paddingTop: 6,
+    },
+    headerText: {
+      flex: 1,
+      gap: 4,
     },
     eyebrow: {
       fontFamily: BrandFonts.medium,
@@ -442,10 +454,8 @@ const styles = themedStyles(() =>
     stripIcon: {
       width: 64,
       height: 44,
-      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
     statusLine: {
       flexDirection: 'row',
@@ -472,8 +482,8 @@ const styles = themedStyles(() =>
       borderColor: Colors.light.border,
     },
     stripBtnPrimary: {
-      backgroundColor: Colors.light.primaryInk,
-      borderColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
+      borderColor: Colors.light.primarySolid,
     },
     stripBtnText: {
       fontFamily: BrandFonts.semibold,
@@ -602,7 +612,7 @@ const styles = themedStyles(() =>
       borderRadius: 999,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
     },
     printPillText: {
       fontFamily: BrandFonts.semibold,
@@ -668,12 +678,10 @@ const styles = themedStyles(() =>
       borderColor: Colors.light.border,
     },
     hintIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
     },
   })
 );

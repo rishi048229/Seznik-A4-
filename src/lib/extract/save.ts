@@ -15,9 +15,17 @@ export async function saveToPhone(name: string, mimeType: string, content: strin
   return true;
 }
 
+/** "1,150.00" becomes a real number so Excel can add it up; codes like "007" and long IDs stay as typed. */
+function cellValue(text: string): string | number {
+  const value = text.trim();
+  if (!/^-?(0|[1-9]\d{0,2}(,\d{2,3})*|[1-9]\d*)(\.\d+)?$/.test(value)) return text;
+  const digits = value.replaceAll(',', '');
+  return digits.replace(/\D/g, '').length > 11 ? text : Number(digits);
+}
+
 export function rowsToXlsx(rows: string[][]) {
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'Extracted');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows.map((row) => row.map(cellValue))), 'Extracted');
   const data = XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
   return new Uint8Array(data);
 }

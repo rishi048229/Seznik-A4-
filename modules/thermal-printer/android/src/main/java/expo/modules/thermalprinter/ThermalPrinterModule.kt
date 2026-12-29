@@ -33,8 +33,9 @@ class PrintOptionsRecord : Record {
   @Field val feedDots: Int = 160
   /** Previews only: show the page as printFile lays it out, never longer than A4. */
   @Field val fitPage: Boolean = false
-  /** Separate A4 sheets: each page stays on its own sheet. The rest places the page (src/lib/printer/paper.ts). */
+  /** Sheet or black mark paper: each page stays on its own sheet. The rest places the page (src/lib/printer/paper.ts). */
   @Field val sheets: Boolean = false
+  @Field val sheetMm: Double = 297.0
   @Field val rollLength: String = "a4"
   @Field val rollMm: Double = 297.0
   @Field val topMm: Double = 0.0
@@ -221,7 +222,7 @@ class ThermalPrinterModule : Module() {
           Doc.open(context, uri).use { doc ->
             val index = page.coerceIn(0, doc.pageCount - 1)
             val previewDotsPerMm = session.model().dotsPerMm * PREVIEW_WIDTH / session.pageWidthDots().toFloat()
-            val maxHeight = if (options.fitPage) maxPageHeight(PREVIEW_WIDTH, previewDotsPerMm) else 0
+            val maxHeight = if (options.fitPage) maxPageHeight(PREVIEW_WIDTH, previewDotsPerMm, options) else 0
             val rendered = renderPage(doc, index, PREVIEW_WIDTH, options.landscape, options.mirrored, previewDotsPerMm, maxHeight)
             val bitmap = if (options.fitPage && maxHeight > 0) placeOnPaper(rendered, placeOf(options, false), previewDotsPerMm, showSheet = true) else rendered
             val dots = Dots.prepareForPreview(bitmap, options.dither, options.threshold)
@@ -245,12 +246,12 @@ class ThermalPrinterModule : Module() {
       running
     }
 
-    /** Lets the printer find where its A4 sheets start and end. */
-    AsyncFunction("learnSheets") { promise: Promise ->
+    /** Lets the printer find where its sheets start and end. */
+    AsyncFunction("learnSheets") { blackMark: Boolean, promise: Promise ->
       if (jobRunning) {
         promise.reject("ERR_PRINT", "The printer is still printing.", null)
       } else {
-        command(promise) { session.learnSheets(promiseResult(promise)) }
+        command(promise) { session.learnSheets(blackMark, promiseResult(promise)) }
       }
     }
 
@@ -273,7 +274,7 @@ class ThermalPrinterModule : Module() {
       // Each printer family takes a different page width.
       val width = session.pageWidthDots()
       val dotsPerMm = session.model().dotsPerMm.toFloat()
-      val maxHeight = maxPageHeight(width, dotsPerMm)
+      val maxHeight = maxPageHeight(width, dotsPerMm, options)
       printPages(doc, indexes.size, options, promise, keepScale = false) { position ->
         renderPage(doc, indexes[position], width, options.landscape, options.mirrored, dotsPerMm, maxHeight)
       }
@@ -376,6 +377,7 @@ class ThermalPrinterModule : Module() {
 
   private fun placeOf(options: PrintOptionsRecord, keepScale: Boolean) = PaperPlace(
     sheets = options.sheets,
+    sheetMm = options.sheetMm.toFloat().coerceIn(100f, 400f),
     rollLength = options.rollLength,
     rollMm = options.rollMm.toFloat().coerceIn(30f, 600f),
     topMm = options.topMm.toFloat().coerceIn(-15f, 15f),
@@ -400,8 +402,16 @@ class ThermalPrinterModule : Module() {
   }
 
   /** One A4 sheet in dots on the A4 printers; no limit (0) on narrow label printers. */
-  private fun maxPageHeight(width: Int, dotsPerMm: Float): Int =
-    if (width / dotsPerMm >= 200f) Math.round(Plans.SHEET_H_MM.toFloat() * dotsPerMm) else 0
+  private fun maxPageHeight(width: Int, dotsPerMm: Float, options: PrintOptionsRecord): Int {
+    if (width / dotsPerMm < 200f) return 0
+    // A Legal page keeps its size on Legal paper.
+    val length = when {
+      options.sheets -> options.sheetMm
+      options.rollLength == "custom" -> options.rollMm
+      else -> 0.0
+    }
+    return Math.round(maxOf(Plans.SHEET_H_MM.toDouble(), length.coerceAtMost(400.0)).toFloat() * dotsPerMm)
+  }
 
   /** Android 11 and older find nothing while Location is switched off, without any error: say so instead. */
   private fun requireLocationForScan() {
@@ -580,7 +590,8 @@ class ThermalPrinterModule : Module() {
             feedDots = if (position == count - 1) sdkOptions.feedDots else 0
             firstPage = position == 0
             lastPage = position == count - 1
-            sheets = options.sheets && !paced
+            // Black mark sheets are joined: no paper means the pack is empty, not that the next sheet is due.
+            sheets = options.sheets && !paced && options.paperType != 2
             waitSink = A80Printer.WaitSink { waiting ->
               sendEvent("onPrintProgress", mapOf("page" to position + 1, "total" to count, "done" to false, "error" to null, "waiting" to waiting))
             }

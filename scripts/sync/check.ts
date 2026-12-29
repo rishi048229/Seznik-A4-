@@ -4,6 +4,8 @@
  * used. The real server is exercised by scripts/sync/e2e.ts.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
 
 import {
   ApiClient,
@@ -47,7 +49,12 @@ import {
   UPDATE_APP_REASON,
   utf8Bytes,
   utf8Decode,
+  nextGate,
+  SIGNED_OUT_ROUTES,
 } from '../../src/lib/sync/core';
+import { SIGNED_IN_ROUTES } from '../../src/lib/app-routes';
+import { rememberedDesign } from '../../src/lib/canvas/plan';
+import { accountUsage, offlineUsage } from '../../src/lib/convert/usage';
 
 // ---- tiny test runner -------------------------------------------------------------------
 
@@ -394,7 +401,7 @@ class FakeCloud {
       return this.res(200, { ok: true });
     }
     if (path === '/v1/me' && method === 'GET') {
-      return this.res(200, { userId: token.sub, plan, planStatus: plan === 'free' ? 'free' : this.lapsed.has(token.sub) ? 'lapsed' : 'active', usage: { items: u.items.size, bytes: 10, quotaBytes: 1000 } });
+      return this.res(200, { userId: token.sub, plan, planStatus: plan === 'free' ? (this.lapsed.has(token.sub) ? 'lapsed' : 'free') : this.lapsed.has(token.sub) ? 'lapsed' : 'active', usage: { items: u.items.size, bytes: 10, quotaBytes: 1000 } });
     }
     if (path === '/v1/me' && method === 'DELETE') {
       if (!body.password && !body.code) return this.err(403, 'confirm_required', 'Confirm it is you');
@@ -1950,6 +1957,152 @@ test('a different account on the same device is told the data here is not its ow
   await a.controller.forgetLastAccount();
   const clean = await a.controller.signIn('a@example.com', 'Passw0rd!');
   ok(clean.next === 'done' && !clean.otherAccount, 'not after the data was removed');
+});
+
+// ---- login required, free plan on this device only ------------------------------------------------
+
+test('login gate: loading keeps the splash, no account closes it, a finish delays only the opening', async () => {
+  const g = (ready: boolean, signedIn: boolean, finishing = false) => ({ ready, signedIn, finishing });
+  eq(nextGate('loading', g(false, false)), 'loading', 'nothing shows before the saved sign-in is read');
+  eq(nextGate('loading', g(true, true)), 'open', 'a saved sign-in opens straight to Home');
+  eq(nextGate('loading', g(true, false)), 'closed', 'no account: sign-in');
+  eq(nextGate('closed', g(true, true, true)), 'closed', 'waits while the sign-in finish plays');
+  eq(nextGate('closed', g(true, true)), 'open', 'then opens');
+  eq(nextGate('open', g(true, true, true)), 'open', 'a busy account screen never closes it');
+  eq(nextGate('open', g(true, false, true)), 'closed', 'signed out: closed at once');
+});
+
+test('login gate: every screen in src/app is either a sign-in screen or needs an account', async () => {
+  const root = path.resolve(process.cwd(), 'src/app');
+  const files = (readdirSync(root, { recursive: true }) as string[]).map((f) => f.replace(/\\/g, '/')).filter((f) => f.endsWith('.tsx'));
+  const names = new Set(files.filter((f) => !/(^|\/)_layout\.tsx$/.test(f) && f !== '+native-intent.tsx').map((f) => (f.startsWith('(tabs)/') ? '(tabs)' : f.replace(/\.tsx$/, ''))));
+  eq([...SIGNED_IN_ROUTES, ...SIGNED_OUT_ROUTES].slice().sort(), [...names].sort(), 'route lists match the files');
+});
+
+test('signed in once: later starts work offline, an expired token locks nobody out, only a refusal does', async () => {
+  const cloud = new FakeCloud();
+  const first = await signedIn(cloud);
+  const saved = { kv: first.kv, secure: first.secure, docs: first.docs };
+  let answer: FetchLike = async () => {
+    throw new TypeError('Network request failed');
+  };
+  cloud.fetch = (url, init) => answer(url, init);
+  cloud.now += 40 * 24 * 3600_000;
+  const offline = await device(cloud, saved);
+  eq(offline.controller.getSnapshot().signedIn, true, 'open without internet, long after the access token expired');
+  await offline.controller.syncNow();
+  await offline.controller.me().catch(() => undefined);
+  eq(offline.controller.getSnapshot().signedIn, true, 'a failed refresh without internet changes nothing');
+  // A Wi-Fi login page answers 401/403 with a web page.
+  answer = async () => ({ ok: false, status: 403, json: async () => Promise.reject(new Error('html')), arrayBuffer: async () => new ArrayBuffer(0) }) as unknown as ResponseLike;
+  await offline.controller.syncNow();
+  eq(offline.controller.getSnapshot().signedIn, true, 'a captive portal does not sign anyone out');
+  answer = async () => ({ ok: false, status: 401, json: async () => ({ error: { code: 'unauthorized', message: 'no' } }), arrayBuffer: async () => new ArrayBuffer(0) }) as unknown as ResponseLike;
+  await offline.controller.syncNow();
+  eq(offline.controller.getSnapshot().signedIn, false, 'the server refusing the session does');
+});
+
+test('a saved sign-in counts even when saving the mode failed', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  await a.kv.remove('a4.sync.mode.v1');
+  const b = await device(cloud, { kv: a.kv, secure: a.secure });
+  eq([b.controller.getSnapshot().mode, b.controller.getSnapshot().signedIn], ['cloud', true], 'still signed in');
+});
+
+test('free plan: nothing is sent or read, also after a restart; Plus uploads what was already here', async () => {
+  const cloud = new FakeCloud();
+  cloud.addAccount('free@example.com', 'Passw0rd!');
+  cloud.setPlan('free@example.com', 'free');
+  const a = await device(cloud);
+  a.docs.data.set('bill:old', { title: 'from before the account' });
+  await a.controller.signIn('free@example.com', 'Passw0rd!');
+  const b = await device(cloud, { kv: a.kv, secure: a.secure, docs: a.docs });
+  eq(b.controller.getSnapshot().sync.status, 'plan-required', 'a restart does not look like syncing');
+  b.docs.data.set('bill:new', { title: 'made on the free plan' });
+  b.controller.localChanged('documents', 'bill:new');
+  b.controller.startRealtime();
+  await b.controller.syncNow({ manual: true });
+  await b.controller.syncNow({ manual: false });
+  eq(await b.controller.incomingPrintJobs(), [], 'no print jobs');
+  await settle();
+  const touched = cloud.log.filter((l) => /\/v1\/(sync|blobs|print-jobs|stream-ticket|devices)/.test(l));
+  eq(touched, [], 'no document, photo, print job or socket request');
+  eq(b.controller.getSnapshot().sync.error, null, 'and no error');
+  cloud.setPlan('free@example.com', 'plus');
+  await b.controller.me();
+  await settle();
+  const items = [...[...cloud.users.values()][0].items.keys()];
+  ok(items.includes('documents/bill:old') && items.includes('documents/bill:new'), 'both documents reached the account');
+});
+
+test('Plus ends: /me says lapsed, the device goes on like Free, nothing is lost, renewal sends what was made since', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  a.docs.data.set('bill:1', { title: 'made on Plus' });
+  await a.controller.uploadLocalAndSync();
+  ok(a.controller.canPrintRemotely(), 'print from anywhere works on Plus');
+  const [sub] = [...cloud.users.keys()];
+  cloud.lapsed.add(sub);
+  cloud.plans.set(sub, 'free'); // the real server: plan "free", planStatus "lapsed"
+  eq((await a.controller.me()).planStatus, 'lapsed', 'the server says it ended');
+  eq(a.controller.getSnapshot().user?.plan, 'free', 'saved plan is Free');
+  eq(a.controller.getSnapshot().sync.status, 'plan-required', 'no syncing');
+  eq(a.controller.getSnapshot().sync.error, null, 'and no error');
+  eq(a.controller.canPrintRemotely(), false, 'print from anywhere is locked');
+  a.docs.data.set('bill:2', { title: 'made after it ended' });
+  a.controller.localChanged('documents', 'bill:2');
+  const from = cloud.log.length;
+  await a.controller.syncNow({ manual: true });
+  eq(cloud.log.slice(from).filter((l) => /\/v1\/(sync|blobs|print-jobs|stream-ticket)/.test(l)), [], 'the cloud is left alone');
+  eq([...a.docs.data.keys()].sort(), ['bill:1', 'bill:2'], 'both documents are still here');
+  cloud.lapsed.delete(sub);
+  cloud.plans.set(sub, 'plus');
+  await a.controller.me();
+  await settle();
+  ok(cloud.users.get(sub)!.items.has('documents/bill:2'), 'renewed: the new one is sent');
+  ok(a.controller.canPrintRemotely(), 'and printing from anywhere is back');
+});
+
+test('daily limits without a connection follow the saved plan', async () => {
+  const now = Date.UTC(2026, 11, 20, 6);
+  const free = offlineUsage(null, now);
+  eq([free.plan, free.convert.limit, free.pdf_save.limit], ['free', 10, 5], 'Free');
+  eq([accountUsage(null, 'plus', now).plan, accountUsage(null, 'plus', now).convert.limit], ['plus', 500], 'Plus stays Plus offline');
+  eq(accountUsage(null, 'business', now).convert.limit, 2000, 'Business too');
+  const used = offlineUsage({ day: free.day, convert: 9, pdf_save: 1 }, now);
+  eq(accountUsage(used, 'free', now), used, 'the numbers of today are kept');
+  const upgraded = accountUsage(used, 'plus', now);
+  eq([upgraded.convert.used, upgraded.convert.remaining], [9, 491], 'an upgrade today keeps what was used');
+  eq(accountUsage({ ...used, day: '2026-01-01' }, 'free', now).convert.used, 0, 'an old day does not count');
+});
+
+test('a remembered Plus design falls back without Plus, and comes back with it', async () => {
+  const options = [{ value: 'classic' }, { value: 'royal', premium: true }];
+  eq(rememberedDesign(options, 'royal', 'classic', 'free'), 'classic', 'Free');
+  eq(rememberedDesign(options, 'royal', 'classic', undefined), 'classic', 'signed out');
+  eq(rememberedDesign(options, 'royal', 'classic', 'plus'), 'royal', 'Plus');
+});
+
+test('Plus on a phone with two accounts: only the new account’s own work is uploaded until the rest is claimed', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  a.docs.data.set('bill:a', { title: 'of A' });
+  await a.controller.signOut();
+  cloud.addAccount('b@example.com', 'Passw0rd!');
+  cloud.setPlan('b@example.com', 'free');
+  await a.controller.signIn('b@example.com', 'Passw0rd!');
+  eq(a.controller.getSnapshot().otherData, true, 'flagged');
+  a.docs.data.set('bill:b', { title: 'of B' });
+  a.controller.localChanged('documents', 'bill:b');
+  cloud.setPlan('b@example.com', 'plus');
+  await a.controller.me();
+  await settle();
+  const itemsOfB = () => [...(cloud.users.get(cloud.accounts.get('b@example.com')!.sub)?.items.keys() ?? [])];
+  eq(itemsOfB().filter((k) => k.startsWith('documents/')), ['documents/bill:b'], 'A’s bill stays out');
+  await a.controller.uploadLocalAndSync();
+  ok(itemsOfB().includes('documents/bill:a'), 'claimed: uploaded');
+  eq(a.controller.getSnapshot().otherData, false, 'flag gone');
 });
 
 // ---- run ---------------------------------------------------------------------------------

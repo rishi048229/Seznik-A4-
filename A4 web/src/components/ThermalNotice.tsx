@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleCheck, Clock, ShoppingBag } from 'lucide-react';
+import { CircleCheck, Clock, ShoppingBag } from '~/components/icons/glyph';
 import { Link, useNavigate } from 'react-router';
 
 import {
@@ -18,6 +18,7 @@ import {
   type OfficialMeta,
 } from '@/lib/printer/thermal-notice';
 import './thermal-notice.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
  * "Thermal prints fade" notice for the website (the phone app has the same one, src/components/thermal-notice.tsx).
@@ -140,9 +141,9 @@ function NoticeModal({
 function NoticeBody({ first, kind }: { first: boolean; kind: OfficialKind | 'official' | null }) {
   return (
     <div className="tn-body">
-      <span className="tn-icon" aria-hidden>
+      <StoryBox className="tn-icon" aria-hidden>
         <Clock size={26} />
-      </span>
+      </StoryBox>
       {kind && !first ? <p className="tn-kind">{OFFICIAL_LABELS[kind]}</p> : null}
       <h2 id="tn-title" className="tn-title">
         {first ? THERMAL_NOTICE.firstTitle : THERMAL_NOTICE.title}
@@ -159,7 +160,7 @@ function NoticeBody({ first, kind }: { first: boolean; kind: OfficialKind | 'off
   );
 }
 
-/** The notice as a card, for printer help: the long-life paper link and "show notices again". */
+/** The notice as a card, for printer help: the paper link and "show notices again". */
 export function ThermalPaperCard() {
   const [reset, setReset] = useState(false);
   return (

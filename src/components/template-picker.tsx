@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
@@ -12,6 +11,7 @@ import { UpgradeSheet } from '@/components/canvas/template-browser';
 import { PrimaryButton } from '@/components/primary-button';
 import { TEMPLATE_PREVIEW_IMAGES } from '@/components/template-preview-images';
 import { ThemedText } from '@/components/themed-text';
+import { cardBleed } from '@/constants/layout';
 import { A4_RATIO, Brand, BrandFonts, Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { canUsePremium } from '@/lib/canvas/plan';
 import { Alert } from '@/lib/dialog';
@@ -94,15 +94,18 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
       setUpgradeFor(null);
       onChange(option.value);
     } else if (me) {
-      Alert.alert('Still on the Free plan', 'We could not see Plus on your account yet. It can take a minute after paying.');
+      // The sheet is a window of its own and would hide the message.
+      setUpgradeFor(null);
+      Alert.alert('Still on the Free plan', 'Your account does not have Plus yet.');
     } else {
+      setUpgradeFor(null);
       Alert.alert('Could not check', 'Check your internet connection and try again.');
     }
   }
 
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="radiogroup">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={cardBleed.row} contentContainerStyle={styles.row} accessibilityRole="radiogroup">
         {options.map((option) => {
           const selected = option.value === value;
           const locked = !!option.premium && !premiumOk;
@@ -128,7 +131,7 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
                 ) : null}
                 {option.premium ? (
                   <View style={styles.plus}>
-                    <Ionicons name={locked ? 'lock-closed' : 'star'} size={9} color={PLUS_INK} />
+                    <AppIcon name={locked ? 'lock-closed' : 'star'} size={9} color={PLUS_INK} />
                     <Text style={styles.plusText}>PLUS</Text>
                   </View>
                 ) : option.tag ? (
@@ -145,7 +148,7 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
                     hitSlop={8}
                     onPress={() => setPreviewing(option)}
                     style={styles.eye}>
-                    <Ionicons name="expand" size={13} color={Colors.light.white} />
+                    <AppIcon name="expand" size={13} color={Colors.light.white} />
                   </Pressable>
                 ) : null}
               </View>
@@ -228,7 +231,7 @@ function DesignPreview<T extends string>({
       <SafeAreaView style={styles.previewRoot} edges={['top', 'bottom']}>
         <View style={styles.previewTop}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={onClose} style={styles.closeBtn}>
-            <Ionicons name="close" size={22} color="#FFFFFF" />
+            <AppIcon name="close" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={styles.flex}>
             <Text style={styles.previewTitle} numberOfLines={1}>
@@ -240,7 +243,7 @@ function DesignPreview<T extends string>({
           </View>
           {option?.premium ? (
             <View style={styles.plusInline}>
-              <Ionicons name="star" size={11} color={PLUS_INK} />
+              <AppIcon name="star" size={11} color={PLUS_INK} />
               <Text style={styles.plusText}>PLUS</Text>
             </View>
           ) : null}
@@ -464,7 +467,7 @@ const PLUS_INK = '#3B2500';
 const styles = themedStyles(() =>
   StyleSheet.create({
     flex: { flex: 1 },
-    row: { gap: Spacing.two, paddingRight: Spacing.three, paddingVertical: 2 },
+    row: { gap: Spacing.two, ...cardBleed.content, paddingVertical: 2 },
     item: { width: 112, gap: 2 },
     frame: {
       padding: 5,
@@ -486,7 +489,7 @@ const styles = themedStyles(() =>
       width: 22,
       height: 22,
       borderRadius: 11,
-      backgroundColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
       alignItems: 'center',
       justifyContent: 'center',
     },

@@ -1,9 +1,9 @@
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid } from '~/components/icons/glyph';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { TEMPLATE_GROUPS, TEMPLATES, templateHtml, type TemplateId } from '@/lib/printables/templates';
-import { Rise } from '~/components/studio/SectionCard';
+import { PickTabs } from '~/components/ToolPicker';
 import { EditorPage, Group, PageHead } from '~/components/ui';
 
 /** The real page, drawn small: the template's own HTML in a scaled, non-interactive frame (with a paper margin, as printed). */
@@ -27,6 +27,7 @@ function PageThumb({ html, title }: { html: string; title: string }) {
 /** The app's Templates screen: ready blank pages to fill in by hand, by group. */
 export function Templates() {
   const pages = useMemo(() => Object.fromEntries(TEMPLATES.map((item) => [item.id, templateHtml(item.id)])) as Record<TemplateId, string>, []);
+  const [group, setGroup] = useState<string>(TEMPLATE_GROUPS[0]);
   return (
     <>
       <PageHead
@@ -35,9 +36,8 @@ export function Templates() {
         caption={`${TEMPLATES.length} ready pages to fill in by hand: planners, registers, bills and study sheets.`}
       />
       <div className="studio-home">
-        {TEMPLATE_GROUPS.map((group, index) => (
-          <Rise key={group} delay={index * 0.05} className="template-group">
-            <h2 className="subheading">{group}</h2>
+        <PickTabs tabs={TEMPLATE_GROUPS.map((g) => ({ id: g, title: g }))} value={group} onChange={setGroup} />
+        <div key={group} className="template-group pick-body">
             <div className="template-grid">
               {TEMPLATES.filter((item) => item.group === group).map((item) => (
                 <Link key={item.id} to={`/templates/${item.id}`} className="template-cell" aria-label={`${item.name}. ${item.blurb}`}>
@@ -47,8 +47,7 @@ export function Templates() {
                 </Link>
               ))}
             </div>
-          </Rise>
-        ))}
+        </div>
       </div>
     </>
   );

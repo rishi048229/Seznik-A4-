@@ -3,17 +3,21 @@ import { useCallback, useRef, useState } from 'react';
 
 import { SCENE_TIMING, type SceneDone } from '@/components/auth-scene/auth-shell';
 import { SceneError } from '@/components/auth-scene/scene-fields';
-import { leaveAuth } from '@/lib/nav-guard';
+import { openAfterLogin } from '@/lib/nav-guard';
 import type { AuthNext } from '@/lib/sync/core/controller';
 import { ApiError, AuthError, authErrorFrom, NetworkError, OfflineModeError } from '@/lib/sync/core/errors';
+import { holdGate, syncController } from '@/lib/sync/manager';
 import { useUiPrefs } from '@/lib/ui-prefs';
+
+/** A build without a sync server: nobody can sign in with it. */
+export const NO_SERVER = 'This version of the app was built without its account server, so nobody can sign in. Install the latest Seznik A4 Print from the Play Store or ask Seznik for help. Anything already on this phone is kept.';
 
 /** Plain words for whatever went wrong while signing in. */
 export function authMessage(error: unknown): string {
   if (error instanceof AuthError) return error.message;
   if (error instanceof ApiError) return authErrorFrom(error.status, error.code, error.message, error.retryAfterSec).message;
-  if (error instanceof NetworkError) return 'No internet connection. Try again when you are online.';
-  if (error instanceof OfflineModeError) return 'Cloud sync is off. Sign in to turn it on.';
+  if (error instanceof NetworkError) return 'No internet connection. Signing in needs internet once; after that the app works offline.';
+  if (error instanceof OfflineModeError) return 'Sign in to continue.';
   return 'Something went wrong. Please try again.';
 }
 
@@ -28,6 +32,8 @@ export function useAction() {
     running.current = true;
     setBusy(true);
     setError(null);
+    // Signing in opens the app: not before the finish has played.
+    const release = holdGate();
     let result: T | undefined;
     try {
       result = await task();
@@ -36,6 +42,7 @@ export function useAction() {
     }
     running.current = false;
     setBusy(false);
+    release();
     return result;
   }, []);
 
@@ -72,10 +79,16 @@ export function useFinish() {
   return { done, finish };
 }
 
-/** After a step succeeds: more input needed, or signed in. */
+/**
+ * After a step succeeds: more input needed, or signed in. Once signed in the login gate opens Home by itself.
+ * What was on the phone before the first account belongs to that account; work made with another account is only
+ * added when the person says it is theirs.
+ */
 export function goNext(next: AuthNext) {
   if (next.next === 'confirm') router.push('/auth/verify' as Href);
   else if (next.next === 'code') router.push('/auth/phone?step=code' as Href);
-  else if (next.localCount > 0) router.replace((next.otherAccount ? '/auth/upload?other=1' : '/auth/upload') as Href);
-  else leaveAuth('/account');
+  else if (next.localCount > 0) {
+    if (next.otherAccount) openAfterLogin('/auth/upload' as Href);
+    else void syncController().uploadLocalAndSync().catch(() => undefined);
+  }
 }

@@ -1,5 +1,7 @@
 import { Alert, showError } from '@/lib/dialog';
 import AsyncStorage from '@/lib/sync/synced-storage';
+import { rememberedDesign } from '@/lib/canvas/plan';
+import { useSync } from '@/lib/sync/manager';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -51,16 +53,16 @@ const OCCASION_ICONS: Record<CardOccasionId, AppIconName> = {
 };
 
 const LANGUAGE_OPTIONS: { value: CardLanguage; label: string; hint: string }[] = [
-  { value: 'en', label: 'English', hint: 'Happy Diwali' },
+  { value: 'en', label: 'English', hint: 'Only' },
   { value: 'hi', label: 'हिंदी', hint: 'शुभ दीपावली' },
-  { value: 'both', label: 'Both', hint: 'Hindi + English' },
+  { value: 'both', label: 'Both', hint: 'Two lines' },
 ];
 
 const FORMAT_OPTIONS: { value: CardFormat; label: string; hint: string }[] = [
   { value: 'folded', label: 'Folded', hint: 'A5 card' },
-  { value: 'flat', label: 'Full page', hint: 'One A4' },
+  { value: 'flat', label: 'Full', hint: 'One A4' },
   { value: 'two', label: 'Two', hint: 'A5 each' },
-  { value: 'four', label: 'Four', hint: 'Postcards' },
+  { value: 'four', label: 'Four', hint: 'Small' },
 ];
 
 const FORMAT_NOTES: Record<CardFormat, string> = {
@@ -88,7 +90,9 @@ export default function CardsScreen() {
   const [invite, setInvite] = useState(EMPTY_INVITE);
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [style, setStyle] = useState<CardStyle>('classic');
+  const [picked, setStyle] = useState<CardStyle>('classic');
+  // The last design is remembered; a Plus one waits until the account has Plus again.
+  const style = rememberedDesign(greetingOptions(format), picked, 'classic', useSync().user?.plan);
 
   // Remember the last design so the next card starts in the same look.
   useEffect(() => {

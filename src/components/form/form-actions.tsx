@@ -92,7 +92,7 @@ const styles = themedStyles(() =>
     summary: { flexShrink: 1, minWidth: 72, gap: 0 },
     secondary: {
       minWidth: 56,
-      minHeight: 52,
+      minHeight: 54,
       paddingHorizontal: 8,
       borderRadius: 16,
       alignItems: 'center',

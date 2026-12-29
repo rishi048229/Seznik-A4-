@@ -4,9 +4,9 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppIcon } from '@/components/app-icon';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Glass, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { showError, toast } from '@/lib/dialog';
 import { dismissRemoteJob, printRemoteJob, startRemotePrintInbox, useRemotePrintInbox } from '@/lib/remote-print/inbox';
@@ -61,7 +61,7 @@ export function RemotePrintCard() {
       <Animated.View key={job.id} entering={FadeInUp.duration(260)} exiting={FadeOutUp.duration(200)} style={styles.card} accessibilityLiveRegion="polite">
         <View style={styles.head}>
           <View style={styles.badge}>
-            <AppIcon name={card.kind === 'bill' ? 'receipt' : card.kind === 'design' ? 'document-text' : 'cloud-download'} size={20} color={Colors.light.white} />
+            <StoryIcon name={card.kind === 'bill' ? 'receipt' : card.kind === 'design' ? 'document-text' : 'cloud-download'} size={34} />
           </View>
           <View style={styles.text}>
             <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
@@ -78,11 +78,11 @@ export function RemotePrintCard() {
         </View>
         {busy ? null : (
           <View style={styles.row}>
-            <PrimaryButton label="Dismiss" variant="secondary" onPress={() => void dismissRemoteJob(job)} style={styles.flex} />
+            <PrimaryButton label="Dismiss" compact variant="secondary" onPress={() => void dismissRemoteJob(job)} style={styles.flex} />
             {needsPrinter ? (
-              <PrimaryButton label="Connect printer" icon="bluetooth" onPress={() => router.push('/connect' as Href)} style={styles.flex} />
+              <PrimaryButton label="Connect printer" compact icon="bluetooth" onPress={() => router.push('/connect' as Href)} style={styles.flex} />
             ) : (
-              <PrimaryButton label="Print" icon="print" onPress={() => void print()} style={styles.flex} />
+              <PrimaryButton label="Print" compact icon="print" onPress={() => void print()} style={styles.flex} />
             )}
           </View>
         )}
@@ -145,10 +145,8 @@ const styles = themedStyles(() =>
       gap: 12,
     },
     badge: {
-      width: 40,
-      height: 40,
-      borderRadius: 14,
-      backgroundColor: Colors.light.primaryInk,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
     },

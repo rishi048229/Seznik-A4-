@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
+import { StoryIcon } from '@/components/story-icon';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 
 type Props = {
@@ -16,7 +17,7 @@ export function ActionCard({ title, subtitle, icon, onPress }: Props) {
   return (
     <AnimatedPressable onPress={onPress} style={styles.card}>
       <View style={styles.iconWrap}>
-        <AppIcon name={icon} size={22} />
+        <StoryIcon name={icon} size={42} />
       </View>
       <View style={styles.copy}>
         <ThemedText type="smallBold">{title}</ThemedText>
@@ -42,10 +43,8 @@ const styles = themedStyles(() =>
     gap: Spacing.three,
   },
   iconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: Colors.light.backgroundElement,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },

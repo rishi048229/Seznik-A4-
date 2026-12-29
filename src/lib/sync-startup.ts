@@ -48,7 +48,7 @@ export function startSyncSafely(): Promise<void> {
     if (cleared) {
       Alert.alert(
         'Please sign in again',
-        'This phone could not read your saved sign-in (this can happen after restoring a backup or a system update). Your files on this phone are safe. Sign in again from Me → Account to keep syncing.'
+        'This phone could not read your saved sign-in (this can happen after restoring a backup or a system update). Your files on this phone are safe. Sign in with the same account to continue.'
       );
     }
   })();

@@ -1,8 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppIcon } from '@/components/app-icon';
+import { StoryIcon } from '@/components/story-icon';
 import { Alert, choose, prompt, showError, withLoading } from '@/lib/dialog';
 
 import { SizeSheet } from '@/components/canvas/sheets';
@@ -12,6 +13,9 @@ import { Sketch } from '@/components/canvas/thumb';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { PickTabs } from '@/components/tool-picker';
+import { EmptyState } from '@/components/empty-state';
+import { bleed } from '@/constants/layout';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PAGE_PRESETS, type PagePreset } from '@/lib/canvas/pages';
 import { canUsePremium } from '@/lib/canvas/plan';
@@ -64,7 +68,16 @@ async function askSvgSize(naturalMm: { w: number; h: number } | null, aspect: nu
   return { kind: 'width', mm: Number(picked.slice(1)) };
 }
 
+type Tab = 'you' | 'all' | 'mine' | 'sizes';
+const TABS: { id: Tab; title: string }[] = [
+  { id: 'you', title: 'For you' },
+  { id: 'all', title: 'All templates' },
+  { id: 'mine', title: 'My designs' },
+  { id: 'sizes', title: 'Page sizes' },
+];
+
 export default function CanvasHub() {
+  const [tab, setTab] = useState<Tab>('you');
   const params = useLocalSearchParams<{ preview?: string }>();
   const provider = useCanvasFonts();
   const sync = useSync();
@@ -103,8 +116,11 @@ export default function CanvasHub() {
       setUpgradeFor(null);
       open(`template=${tpl.id}`);
     } else if (me) {
-      Alert.alert('Still on the Free plan', 'We could not see Plus on your account yet. It can take a minute after paying.');
+      // The sheet is a window of its own and would hide the message.
+      setUpgradeFor(null);
+      Alert.alert('Still on the Free plan', 'Your account does not have Plus yet.');
     } else {
+      setUpgradeFor(null);
       Alert.alert('Could not check', 'Check your internet connection and try again.');
     }
   }
@@ -151,12 +167,16 @@ export default function CanvasHub() {
   }
 
   return (
-    <Screen title="Canvas" eyebrow="Design" subtitle="Make your own ad, poster, card or label, then print it on A4." tabBar={false} backdrop="flat">
-      <PrimaryButton label="Start a blank A4 design" icon="add-circle" onPress={() => open('preset=a4')} />
-      <PrimaryButton label="Print an SVG (logo, sticker, line art)" icon="color-wand" variant="secondary" onPress={() => void printSvg()} />
+    <Screen title="Canvas" eyebrow="Design" tabBar={false} backdrop="flat">
+      <View style={styles.start}>
+        <PrimaryButton label="Blank A4" icon="add-circle" compact onPress={() => open('preset=a4')} style={styles.startBtn} />
+        <PrimaryButton label="SVG or logo" icon="color-wand" compact variant="secondary" onPress={() => void printSvg()} style={styles.startBtn} />
+      </View>
+      <PickTabs tabs={TABS} value={tab} onChange={(id) => setTab(id as Tab)} />
 
+      {tab === 'sizes' ? (
       <Section title="Page size" caption="Pick the paper, label or card you are designing">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+        <View style={styles.sizes}>
           {popular.map((preset) => (
             <Pressable key={preset.id} accessibilityRole="button" accessibilityLabel={`${preset.label}, ${preset.w} by ${preset.h} millimetres`} onPress={() => open(`preset=${preset.id}`)} style={styles.preset}>
               <View style={styles.presetArt}>
@@ -172,17 +192,19 @@ export default function CanvasHub() {
           ))}
           <Pressable accessibilityRole="button" accessibilityLabel="More sizes and custom size" onPress={() => setSizeOpen(true)} style={styles.preset}>
             <View style={styles.presetArt}>
-              <Ionicons name="resize" size={28} color={Colors.light.text} />
+              <AppIcon name="resize" size={28} color={Colors.light.text} />
             </View>
             <Text style={styles.presetName}>More sizes</Text>
             <Text style={styles.presetSize}>or your own</Text>
           </Pressable>
-        </ScrollView>
+        </View>
       </Section>
+      ) : null}
 
-      {designs.length > 0 ? (
+      {tab === 'mine' && designs.length === 0 ? <EmptyState icon="color-palette" title="No designs yet" message="Start a blank page or use a template. Your designs are saved here by themselves." /> : null}
+      {tab === 'mine' && designs.length > 0 ? (
         <Section title="Your designs" caption="Saved automatically on this phone">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={bleed.row} contentContainerStyle={styles.rail}>
             {designs.map((item) => (
               <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.name}. Hold for options.`} onPress={() => open(`id=${item.id}`)} onLongPress={() => manage(item)} style={styles.card}>
                 <View style={styles.cardArt}>
@@ -196,7 +218,7 @@ export default function CanvasHub() {
                   {ago(item.updatedAt)}
                 </Text>
                 <Pressable accessibilityLabel={`Options for ${item.name}`} onPress={() => manage(item)} hitSlop={8} style={styles.more}>
-                  <Ionicons name="ellipsis-horizontal" size={16} color={Colors.light.textSecondary} />
+                  <AppIcon name="ellipsis-horizontal" size={16} color={Colors.light.textSecondary} />
                 </Pressable>
               </Pressable>
             ))}
@@ -204,11 +226,13 @@ export default function CanvasHub() {
         </Section>
       ) : null}
 
-      <ForYou provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} />
+      {tab === 'you' ? <ForYou provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} /> : null}
 
+      {tab === 'all' ? (
       <Section title="Templates" caption={premiumOk ? 'Your plan opens every template, premium included' : 'Preview any template. Premium ones (★ Plus) open on Seznik Plus'}>
         <TemplateBrowser provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} />
       </Section>
+      ) : null}
 
       <TemplatePreview tpl={previewing} provider={provider} locked={!!previewing?.premium && !premiumOk} onClose={() => setPreviewing(null)} onUse={startTemplate} />
       <UpgradeSheet
@@ -268,7 +292,7 @@ function ForYou({ provider, premiumOk, onPreview, onUse }: CardProps) {
         <View style={styles.who}>
           {PROFESSIONS.map((p) => (
             <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`${p.label}: ${p.hint}`} onPress={() => choose(p.key)} style={styles.whoCard}>
-              <Text style={styles.whoEmoji}>{p.emoji}</Text>
+              <StoryIcon story={p.icon} size={34} align="start" />
               <Text style={styles.whoName} numberOfLines={1}>
                 {p.label}
               </Text>
@@ -287,7 +311,7 @@ function ForYou({ provider, premiumOk, onPreview, onUse }: CardProps) {
       <View style={styles.forHead}>
         <View style={styles.forTitle}>
           <ThemedText type="subheading">
-            {who.emoji} For {who.label.toLowerCase()}
+            For {who.label.toLowerCase()}
           </ThemedText>
           <ThemedText type="caption" themeColor="textSecondary">
             {who.hint}
@@ -297,7 +321,7 @@ function ForYou({ provider, premiumOk, onPreview, onUse }: CardProps) {
           <Text style={styles.changeText}>Change</Text>
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={bleed.row} contentContainerStyle={styles.rail}>
         {list.map((tpl) => (
           <TemplateCard key={tpl.id} tpl={tpl} width={140} provider={provider} locked={!!tpl.premium && !premiumOk} onPreview={onPreview} onUse={onUse} />
         ))}
@@ -329,7 +353,10 @@ function Section({ title, caption, children }: { title: string; caption: string;
 const styles = themedStyles(() =>
   StyleSheet.create({
     section: { gap: Spacing.two },
-    rail: { gap: Spacing.two, paddingRight: Spacing.three, paddingVertical: 2 },
+    start: { flexDirection: 'row', gap: Spacing.two },
+    startBtn: { flex: 1 },
+    sizes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+    rail: { gap: Spacing.two, ...bleed.content, paddingVertical: 2 },
     preset: { width: 104, gap: 3 },
     presetArt: { height: 88, borderRadius: Radius.md, backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Colors.light.border, alignItems: 'center', justifyContent: 'center' },
     presetPage: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: Colors.light.borderStrong, borderRadius: 2 },
@@ -340,8 +367,7 @@ const styles = themedStyles(() =>
     cardName: { fontFamily: BrandFonts.semibold, fontSize: 13, color: Colors.light.text },
     cardSub: { fontFamily: BrandFonts.regular, fontSize: 11, color: Colors.light.textSecondary },
     who: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-    whoCard: { flexBasis: '47%', flexGrow: 1, minHeight: 92, padding: Spacing.two, gap: 2, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
-    whoEmoji: { fontSize: 22 },
+    whoCard: { flexBasis: '47%', flexGrow: 1, minHeight: 98, padding: 12, gap: 3, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
     whoName: { fontFamily: BrandFonts.semibold, fontSize: 14, color: Colors.light.text },
     whoHint: { fontFamily: BrandFonts.regular, fontSize: 11, color: Colors.light.textSecondary },
     forHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

@@ -79,6 +79,7 @@ const styles = themedStyles(() =>
     gap: 10,
   },
   primary: {
+    backgroundColor: Colors.light.primarySolid,
     experimental_backgroundImage: Gradients.brand,
     boxShadow: '0 10px 24px rgba(0, 132, 59, 0.30)',
   },

@@ -9,6 +9,7 @@
  * (locally: npx tsx server/admin.ts ...)
  */
 import { loadConfig } from './config';
+import { PLANS } from './shared/plan';
 import { accountWhere } from './util';
 
 async function main() {
@@ -23,7 +24,7 @@ async function main() {
     if (cmd === 'set-plan') {
       const [who, plan, days] = args;
       if (days !== undefined && !(Number(days) > 0)) throw new Error('days must be a number above 0');
-      if (!who || !['free', 'plus', 'business'].includes(plan ?? '')) throw new Error('usage: set-plan <email|phone|id> <free|plus|business> [days]');
+      if (!who || !(PLANS as readonly string[]).includes(plan ?? '')) throw new Error('usage: set-plan <email|phone|id> <free|plus|business> [days]');
       const p = await c.query<{ limits: { storage_bytes: number } }>('select limits from plans where id = $1', [plan]);
       if (!p.rows[0]) throw new Error(`plan ${plan} is not in the plans table (run migrations)`);
       const expires = days ? new Date(Date.now() + Number(days) * 86_400_000) : null;

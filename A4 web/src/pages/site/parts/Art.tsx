@@ -1,4 +1,4 @@
-import { Bluetooth, Laptop, Smartphone } from 'lucide-react';
+import { Bluetooth, Laptop, Smartphone } from '~/components/icons/glyph';
 
 /**
  * Bespoke animated drawings for the site pages. All motion is CSS (transform/opacity),

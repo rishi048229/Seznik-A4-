@@ -721,13 +721,14 @@ function habitPage({ opts, p }: PageContext) {
   const nameW = 44;
   const dayW = (R - L - nameW) / 31;
   const headH = 7;
-  const rows = Math.max(1, Math.min(25, Math.round(opts.habitRows)));
-  const rowH = Math.min(20, (B - top - headH) / rows);
-  const bottom = top + headH + rows * rowH;
   const names = opts.habits
     .split(/[\n,]/)
     .map((h) => h.trim())
     .filter(Boolean);
+  // Every habit that was typed gets a row.
+  const rows = Math.max(1, Math.min(25, Math.max(Math.round(opts.habitRows), names.length)));
+  const rowH = Math.min(20, (B - top - headH) / rows);
+  const bottom = top + headH + rows * rowH;
   svg += text(L + 2, top + 5, 'Habit', 3.6, { bold: true });
   for (let d = 0; d < 31; d++) {
     svg += text(L + nameW + d * dayW + dayW / 2, top + 4.9, String(d + 1), 2.6, { anchor: 'middle' });

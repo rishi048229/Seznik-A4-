@@ -1,0 +1,27 @@
+/* Story icons (src/components/icons/story.ts): Seznik green, no box behind them. */
+:root { --st-tag: #007a36; --st-tag-ink: #fff; --st-line: #00592b; --st-green: #00b451; --st-paper: #fff; --st-check: #fff; }
+:root[data-theme='dark'] { --st-line: #eafbf1; --st-paper: #17231d; }
+.on-green.on-green { --st-tag: #fff; --st-tag-ink: #00592b; --st-line: #fff; --st-green: #00b451; --st-paper: rgba(255, 255, 255, 0.16); --st-check: #fff; }
+.story { overflow: visible; flex: none; display: block; fill: none; }
+.story * { transform-box: view-box; }
+.story path { stroke-linecap: round; stroke-linejoin: round; stroke-width: var(--st-w, 3.4); }
+.story .s-d, .story .s-gd, .story .s-wd { stroke: var(--st-line); }
+.story .s-g, .story .s-gd, .story .s-glow { fill: var(--st-green); }
+.story .s-w, .story .s-wd { fill: var(--st-paper); }
+.story .s-t { fill: var(--st-tag); }
+/* Letters keep their own weight at every size. */
+.story .s-tl { stroke: var(--st-tag-ink); stroke-width: 4.3; }
+.story .s-k { fill: var(--st-line); }
+.story .s-gl { stroke: var(--st-green); stroke-width: calc(var(--st-w, 3.4) + 1); }
+.story .s-wl { stroke: #fff; }
+.story .s-dk { stroke: var(--st-check); stroke-width: calc(var(--st-w, 3.4) + 1); }
+.story .s-glow { opacity: 0.25; }
+.story path[pathLength] { stroke-dasharray: 1 1.2; }
+/* Subjects without their own drawing: the line glyph in the same colours. */
+.story[data-glyph] path { stroke-width: 1.05; stroke: var(--st-line); }
+.story[data-glyph] .sg-body { fill: var(--st-paper); }
+.story[data-glyph] .sg-accent { stroke: var(--st-green); stroke-width: 1.5; }
+.story[data-glyph] .sg-fill { fill: var(--st-green); stroke: none; }
+.story[data-glyph] .sg-ink { fill: var(--st-line); stroke: none; }
+.story-box.story-box { display: grid; place-items: center; flex: none; background: none !important; border: 0; box-shadow: none !important; }
+.story-box > .story { width: 100%; height: 100%; }

@@ -1,15 +1,16 @@
 import { type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import Animated, { LinearTransition, ZoomIn } from 'react-native-reanimated';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { StoryIcon } from '@/components/story-icon';
 import { ThemedText } from '@/components/themed-text';
 import { BrandFonts, Colors, Glass, themedStyles } from '@/constants/theme';
 
 /* Solid (T3) controls for settings people choose before spending paper. */
 
-type Option<T> = { value: T; label: string; hint?: string; icon?: AppIconName };
+type Option<T> = { value: T; label: string; hint?: string; /** A small line icon. */ icon?: AppIconName; /** A picture: the feature icon of that name. */ art?: AppIconName };
 
 export function SettingGroup({ title, children, note }: { title: string; children: ReactNode; note?: string }) {
   return (
@@ -25,7 +26,10 @@ export function SettingGroup({ title, children, note }: { title: string; childre
   );
 }
 
-/** One choice from a few, as a row of solid segments. */
+/**
+ * One choice from a few. Words alone share one track; choices with a picture are cards with a tick on the chosen
+ * one. The hint of the chosen option is written once below, so nothing is cut off inside a button.
+ */
 export function Segmented<T extends string>({
   options,
   value,
@@ -37,43 +41,72 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   columns?: number;
 }) {
+  const cards = options.some((option) => option.icon || option.art);
+  const hint = options.find((option) => option.value === value)?.hint;
   return (
-    <View accessibilityRole="radiogroup" style={[styles.segments, columns ? styles.wrap : null]}>
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <AnimatedPressable
-            key={option.value}
-            accessibilityRole="radio"
-            accessibilityState={{ selected }}
-            accessibilityLabel={option.hint ? `${option.label}. ${option.hint}` : option.label}
-            onPress={() => onChange(option.value)}
-            style={[
-              styles.segment,
-              columns ? { width: `${100 / columns - 3}%` as `${number}%`, flexGrow: 1 } : styles.segmentFlex,
-              selected && styles.segmentOn,
-            ]}>
-            {option.icon ? (
-              <AppIcon
-                name={option.icon}
-                size={20}
-                selected={selected}
-                color={selected ? Colors.light.white : Colors.light.text}
-                accent={selected ? Colors.light.white : Colors.light.primaryInk}
-              />
-            ) : null}
-            <ThemedText type="smallBold" style={[styles.segmentLabel, selected && styles.onInk]} numberOfLines={1}>
-              {option.label}
-            </ThemedText>
-            {option.hint ? (
-              <ThemedText type="caption" style={[styles.segmentHint, selected && styles.onInkSoft]} numberOfLines={1}>
-                {option.hint}
-              </ThemedText>
-            ) : null}
-          </AnimatedPressable>
-        );
-      })}
+    <View style={styles.choice}>
+      <View accessibilityRole="radiogroup" style={cards ? styles.cards : styles.track}>
+        {rowsOf(options, columns).map((row, index) => (
+          <View key={index} style={[styles.row, cards && styles.cardRow]}>
+            {row.map((option) => {
+              const selected = option.value === value;
+              return (
+                <AnimatedPressable
+                  key={option.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={option.hint ? `${option.label}. ${option.hint}` : option.label}
+                  onPress={() => onChange(option.value)}
+                  style={cards ? [styles.card, option.art ? styles.cardTall : null, selected && styles.cardOn] : [styles.segment, selected && styles.segmentOn]}>
+                  {option.art ? <StoryIcon name={option.art} size={36} /> : null}
+                  {option.icon ? <AppIcon name={option.icon} size={22} selected={selected} color={Colors.light.text} accent={Colors.light.primaryInk} /> : null}
+                  <ThemedText type="smallBold" style={[styles.segmentLabel, selected && (cards ? styles.cardLabelOn : styles.onInk)]} numberOfLines={2}>
+                    {option.label}
+                  </ThemedText>
+                  {cards && selected ? (
+                    <Animated.View entering={ZoomIn.duration(160)} style={styles.tick}>
+                      <AppIcon name="checkmark" size={12} color={Colors.light.white} />
+                    </Animated.View>
+                  ) : null}
+                </AnimatedPressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      {hint ? (
+        <ThemedText type="caption" themeColor="textSecondary" accessibilityLiveRegion="polite">
+          {hint}
+        </ThemedText>
+      ) : null}
     </View>
+  );
+}
+
+/** Full rows; one lonely button is never left on a row of its own. */
+function rowsOf<T>(options: Option<T>[], columns = options.length) {
+  const n = options.length;
+  let across = Math.max(1, columns);
+  if (n > across && n % across === 1) {
+    if (across > 2 && n % (across - 1) !== 1) across -= 1;
+    else if (across < 3 && options.every((option) => option.label.length <= 16)) across += 1;
+  }
+  return Array.from({ length: Math.ceil(n / across) }, (_, i) => options.slice(i * across, (i + 1) * across));
+}
+
+/** A row that opens something: a picture, what it is, how it stands now. */
+export function ActionRow({ art, title, hint, onPress }: { art: AppIconName; title: string; hint: string; onPress: () => void }) {
+  return (
+    <AnimatedPressable accessibilityLabel={`${title}. ${hint}`} onPress={onPress} style={styles.action}>
+      <StoryIcon name={art} size={34} />
+      <View style={styles.flex}>
+        <ThemedText type="smallBold">{title}</ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">
+          {hint}
+        </ThemedText>
+      </View>
+      <AppIcon name="chevron-forward" size={18} color={Colors.light.textSecondary} />
+    </AnimatedPressable>
   );
 }
 
@@ -148,40 +181,40 @@ export function ToggleRow({
           </ThemedText>
         ) : null}
       </View>
-      <View style={[styles.track, value && styles.trackOn]}>
+      <View style={[styles.switch, value && styles.switchOn]}>
         <Animated.View layout={LinearTransition.duration(160)} style={[styles.knob, value ? styles.knobOn : styles.knobOff]} />
       </View>
     </Pressable>
   );
 }
 
-/** Five steps from lighter to darker. */
+const INK = ['#B4BBB7', '#868E8A', '#5A625E', '#303633', '#000000'];
+
+/** Five steps from lighter to darker, each shown as the ink it gives. */
 export function LevelPicker({ value, onChange }: { value: number; onChange: (value: 1 | 2 | 3 | 4 | 5) => void }) {
   return (
-    <View style={styles.levels}>
-      <ThemedText type="caption" themeColor="textSecondary">
-        Lighter
-      </ThemedText>
-      <View style={styles.levelRow} accessibilityRole="adjustable" accessibilityLabel={`Contrast ${value} of 5`}>
+    <View style={styles.choice}>
+      <View style={styles.levelRow} accessibilityRole="radiogroup" accessibilityLabel={`Contrast ${value} of 5`}>
         {([1, 2, 3, 4, 5] as const).map((level) => (
-          <Pressable
+          <AnimatedPressable
             key={level}
-            accessibilityLabel={`Contrast ${level}`}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: level === value }}
+            accessibilityLabel={`Contrast ${level} of 5`}
             onPress={() => onChange(level)}
-            hitSlop={6}
-            style={styles.levelHit}>
-            <View
-              style={[
-                styles.level,
-                { height: 14 + level * 5, backgroundColor: level <= value ? Colors.light.primaryInk : Colors.light.borderStrong },
-              ]}
-            />
-          </Pressable>
+            style={[styles.level, level === value && styles.cardOn]}>
+            <ThemedText style={[styles.sample, { color: INK[level - 1] }]}>Aa</ThemedText>
+          </AnimatedPressable>
         ))}
       </View>
-      <ThemedText type="caption" themeColor="textSecondary">
-        Darker
-      </ThemedText>
+      <View style={styles.levelEnds}>
+        <ThemedText type="caption" themeColor="textSecondary">
+          Lighter
+        </ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">
+          Darker
+        </ThemedText>
+      </View>
     </View>
   );
 }
@@ -191,62 +224,114 @@ const styles = themedStyles(() =>
   group: {
     gap: 8,
   },
-  segments: {
-    flexDirection: 'row',
+  choice: {
     gap: 8,
   },
-  wrap: {
-    flexWrap: 'wrap',
+  track: {
+    gap: 4,
+    padding: 4,
+    borderRadius: 16,
+    backgroundColor: Colors.light.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  cards: {
+    gap: 10,
+  },
+  cardRow: {
+    gap: 10,
   },
   segment: {
-    minHeight: 52,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 16,
-    backgroundColor: Colors.light.surface,
-    borderWidth: 1,
-    borderColor: Colors.light.borderStrong,
+    flex: 1,
+    minHeight: 44,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-  },
-  segmentFlex: {
-    flex: 1,
   },
   segmentOn: {
-    backgroundColor: Colors.light.primaryInk,
-    borderColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
+    boxShadow: '0 2px 6px rgba(0, 60, 27, 0.25)',
+  },
+  card: {
+    flex: 1,
+    minHeight: 68,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderRadius: 16,
+    backgroundColor: Colors.light.surface,
+    borderWidth: 2,
+    borderColor: Colors.light.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  cardTall: {
+    minHeight: 88,
+  },
+  cardOn: {
+    borderColor: Colors.light.primarySolid,
+    boxShadow: '0 4px 12px rgba(0, 60, 27, 0.12)',
+  },
+  cardLabelOn: {
+    color: Colors.light.primaryDark,
+  },
+  tick: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.light.primarySolid,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   segmentLabel: {
     textAlign: 'center',
   },
-  segmentHint: {
-    textAlign: 'center',
-    color: Colors.light.textSecondary,
+  action: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: Colors.light.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
   },
   onInk: {
     color: Colors.light.white,
   },
-  onInkSoft: {
-    color: 'rgba(255,255,255,0.92)',
-  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    padding: 3,
+    borderRadius: 26,
+    backgroundColor: Colors.light.surfaceRaised,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
   },
   stepButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: Colors.light.surface,
     borderWidth: 1,
-    borderColor: Colors.light.borderStrong,
+    borderColor: Colors.light.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepValue: {
-    minWidth: 28,
+    minWidth: 48,
+    paddingHorizontal: 6,
     textAlign: 'center',
   },
   dim: {
@@ -263,7 +348,7 @@ const styles = themedStyles(() =>
     flex: 1,
     gap: 2,
   },
-  track: {
+  switch: {
     width: 52,
     height: 32,
     borderRadius: 16,
@@ -271,8 +356,8 @@ const styles = themedStyles(() =>
     padding: 3,
     flexDirection: 'row',
   },
-  trackOn: {
-    backgroundColor: Colors.light.primaryInk,
+  switchOn: {
+    backgroundColor: Colors.light.primarySolid,
   },
   knob: {
     width: 26,
@@ -287,27 +372,28 @@ const styles = themedStyles(() =>
   knobOff: {
     marginLeft: 0,
   },
-  levels: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
   levelRow: {
-    flex: 1,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    height: 48,
-  },
-  levelHit: {
-    flex: 1,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
+    gap: 8,
   },
   level: {
-    width: '70%',
-    borderRadius: 6,
+    flex: 1,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: Colors.light.paper,
+    borderWidth: 2,
+    borderColor: Colors.light.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sample: {
+    fontFamily: BrandFonts.bold,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  levelEnds: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
 })
 );

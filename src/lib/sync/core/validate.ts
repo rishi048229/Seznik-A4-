@@ -1,15 +1,15 @@
+import { asPlan } from '../../plan';
 import { ApiError } from './errors';
 import {
   BLOB_KEY_PATTERN,
   ID_PATTERN,
   isCollection,
   type AuthCapabilities,
-  type AuthSessionTokens,
+  type AccountActivity, AuthSessionTokens,
   type AuthUser,
   type DeviceInfo,
   type Item,
   type MeResponse,
-  type Plan,
   type PlanStatus,
   type PullResponse,
   type PushResult,
@@ -94,7 +94,6 @@ export function parsePush(value: unknown, expected: number): PushResult[] {
   });
 }
 
-const asPlan = (v: unknown): Plan => (v === 'plus' || v === 'business' ? v : 'free');
 
 export function parseMe(value: unknown): MeResponse {
   const o = obj(value) ?? bad('me');
@@ -170,6 +169,17 @@ export function parseAuthSession(value: unknown): AuthSessionTokens {
   return { accessToken: o.accessToken, refreshToken: o.refreshToken, expiresInSec: Number.isFinite(expiresInSec) && expiresInSec > 0 ? expiresInSec : 900, user: parseUser(o.user) };
 }
 
+function printerOf(value: unknown): DeviceInfo['printer'] {
+  const p = obj(value);
+  return p && typeof p.name === 'string' ? { name: p.name, state: p.state === 'printing' ? 'printing' : 'ready' } : null;
+}
+
+export function parseActivity(value: unknown): AccountActivity[] {
+  const o = obj(value);
+  if (!o || !Array.isArray(o.activity)) return bad('activity');
+  return o.activity.map(obj).filter((a) => a && typeof a.action === 'string' && typeof a.at === 'number').map((a) => ({ action: a!.action as string, at: a!.at as number, userAgent: typeof a!.userAgent === 'string' ? a!.userAgent : null }));
+}
+
 export function parseDevices(value: unknown): DeviceInfo[] {
   const o = obj(value) ?? bad('devices');
   if (!Array.isArray(o.devices)) bad('devices list');
@@ -183,6 +193,9 @@ export function parseDevices(value: unknown): DeviceInfo[] {
       name: typeof d.name === 'string' ? d.name : undefined,
       createdAt: d.createdAt ? Date.parse(String(d.createdAt)) || Number(d.createdAt) || undefined : undefined,
       lastSeenAt: d.lastSeenAt ? Date.parse(String(d.lastSeenAt)) || Number(d.lastSeenAt) || undefined : undefined,
+      online: typeof d.online === 'boolean' ? d.online : undefined,
+      printer: printerOf(d.printer),
+      auto: d.auto === true,
     });
   }
   return out;

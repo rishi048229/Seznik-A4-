@@ -1,3 +1,4 @@
+import { asPlan } from '../../plan';
 import { AuthError, NetworkError } from './errors';
 import type { Clock, LockRunner, SecureStorage } from './ports';
 import type { AuthSessionTokens, AuthUser } from './types';
@@ -215,7 +216,7 @@ function parseUser(raw: string | null): AuthUser | null {
       sub: u.sub,
       email: typeof u.email === 'string' ? u.email : undefined,
       phone: typeof u.phone === 'string' ? u.phone : undefined,
-      plan: u.plan === 'plus' || u.plan === 'business' ? u.plan : 'free',
+      plan: asPlan(u.plan),
       name: typeof u.name === 'string' ? u.name : undefined,
     };
   } catch {

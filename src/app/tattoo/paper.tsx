@@ -75,7 +75,7 @@ export default function StencilPaperScreen() {
                     {item.hint}
                   </ThemedText>
                 </View>
-                {on ? <AppIcon name="checkmark-circle" size={22} color={Ink.purple} /> : null}
+                {on ? <AppIcon name="checkmark-circle" size={22} color={Ink.green} /> : null}
               </AnimatedPressable>
             </Animated.View>
           );
@@ -104,7 +104,6 @@ export default function StencilPaperScreen() {
             </ThemedText>
           </View>
         ))}
-        <PrimaryButton label="Buy tattoo stencil paper" icon="cart" variant="secondary" onPress={() => router.push('/store/tattoo-stencil-paper' as Href)} />
       </View>
     </Screen>
   );
@@ -125,16 +124,16 @@ const styles = themedStyles(() =>
       alignItems: 'center',
       gap: Spacing.three,
     },
-    presetOn: { borderColor: Ink.purple, backgroundColor: Ink.raised },
+    presetOn: { borderColor: Ink.green, backgroundColor: Ink.raised },
     heat: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, width: 40 },
     bar: { width: 5, borderRadius: 2, backgroundColor: Ink.line },
-    barOn: { backgroundColor: Ink.red },
+    barOn: { backgroundColor: Ink.green },
     step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     stepNumber: {
       width: 28,
       height: 28,
       borderRadius: 14,
-      backgroundColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
       alignItems: 'center',
       justifyContent: 'center',
     },

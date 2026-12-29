@@ -40,7 +40,7 @@ export default function SalarySlipScreen() {
   const [deductions, setDeductions] = useState<Row[]>(() => toRows(DEFAULT_DEDUCTIONS));
   const [signature, setSignature] = useState<string[]>([]);
   const [useSignature, setUseSignature] = useState(false);
-  const [template, setTemplate] = useTemplateChoice('salary-slip', 'classic', SLIP_TEMPLATES);
+  const [template, setTemplate] = useTemplateChoice('salary-slip', 'classic', SLIP_TEMPLATES, SLIP_OPTIONS);
 
   useEffect(() => {
     let alive = true;
@@ -163,7 +163,7 @@ export default function SalarySlipScreen() {
         </FormSection>
 
         <MoneyRows id="earnings" title="Earnings" noun="earning" rows={earnings} onChange={setEarnings} total={gross} totalLabel="Gross" />
-        <MoneyRows id="deductions" title="Deductions" noun="deduction" rows={deductions} onChange={setDeductions} total={totalDeductions} totalLabel="Total deductions" />
+        <MoneyRows id="deductions" title="Deductions" noun="deduction" rows={deductions} onChange={setDeductions} total={totalDeductions} totalLabel="Total" />
 
         <FormSection id="net" title="Net pay" icon="wallet-outline" badge={rupees(net)}>
           <ThemedText type="caption" themeColor={net < 0 ? 'danger' : 'textSecondary'} accessibilityLiveRegion="polite">
@@ -231,6 +231,6 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
     backgroundColor: Colors.light.backgroundElement,
   },
-  amount: { flex: 0, width: 130 },
+  amount: { flex: 0.75 },
 })
 );

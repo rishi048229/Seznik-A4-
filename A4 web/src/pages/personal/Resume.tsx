@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Briefcase, GraduationCap, ImageIcon, Palette, Sparkles, User } from 'lucide-react';
+import { Briefcase, GraduationCap, ImageIcon, Palette, Sparkles, User } from '~/components/icons/glyph';
 
 import {
   EMPTY_JOB,

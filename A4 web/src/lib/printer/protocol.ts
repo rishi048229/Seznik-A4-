@@ -56,7 +56,7 @@ export function modelFor(btName: string | null | undefined): PrinterModel {
 
 /**
  * The two Seznik A4 printers, told apart by Bluetooth name (same rule as the phone app's seznikFamily):
- *   A4 Lite: "seznik_A4lite_" in any capitalisation, then a number.
+ *   A4 Lite: "seznik_A4lite_" in any capitalisation or "C80" (C80_BA49), then a number.
  *   A4 HD:   "A80…" (A80, A80H…).
  * Both print with the A80 command set.
  */
@@ -67,11 +67,11 @@ export const PRINTER_FAMILIES: readonly PrinterFamily[] = ['a4-lite', 'a4-hd'];
 export const FAMILY_LABEL: Record<PrinterFamily, string> = { 'a4-lite': 'A4 Lite', 'a4-hd': 'A4 HD' };
 
 /** How each family's Bluetooth names look, for hints. */
-export const FAMILY_NAME_HINT: Record<PrinterFamily, string> = { 'a4-lite': 'Seznik_A4lite_…', 'a4-hd': 'A80… / A80H…' };
+export const FAMILY_NAME_HINT: Record<PrinterFamily, string> = { 'a4-lite': 'Seznik_A4lite_… / C80…', 'a4-hd': 'A80… / A80H…' };
 
 export function familyFor(btName: string | null | undefined): PrinterFamily | null {
   const name = baseName(btName ?? '');
-  if (/^seznik_a4lite_/i.test(name)) return 'a4-lite';
+  if (/^(seznik_a4lite_|c80)/i.test(name)) return 'a4-lite';
   if (/^a80/i.test(name)) return 'a4-hd';
   return null;
 }
@@ -81,7 +81,7 @@ export function familyFor(btName: string | null | undefined): PrinterFamily | nu
  * "seznik_A4lite_" are all listed.
  */
 export const FAMILY_BLE_PREFIXES: Record<PrinterFamily, string[]> = {
-  'a4-lite': ['Seznik_A4lite_', 'Seznik_A4Lite_', 'Seznik_A4LITE_', 'Seznik_a4lite_', 'seznik_A4lite_', 'seznik_A4Lite_', 'seznik_A4LITE_', 'seznik_a4lite_', 'SEZNIK_a4lite_', 'SEZNIK_A4LITE_', 'SEZNIK_A4Lite_', 'SEZNIK_A4lite_'],
+  'a4-lite': ['C80', 'c80', 'Seznik_A4lite_', 'Seznik_A4Lite_', 'Seznik_A4LITE_', 'Seznik_a4lite_', 'seznik_A4lite_', 'seznik_A4Lite_', 'seznik_A4LITE_', 'seznik_a4lite_', 'SEZNIK_a4lite_', 'SEZNIK_A4LITE_', 'SEZNIK_A4Lite_', 'SEZNIK_A4lite_'],
   'a4-hd': ['A80', 'a80'],
 };
 
@@ -147,8 +147,6 @@ export const ESC = {
   forward: bytes(0x1f, 0x11, 0x50),
   /** Find the next gap or black mark. */
   fixedPoint: bytes(0x1d, 0x0c),
-  /** SDK LEARN_LABEL: measure where a sheet starts and ends. Decoded from the SDK, not tested on a printer. */
-  learnLabel: bytes(0x1f, 0x30, 0x60),
   battery: bytes(0x10, 0xff, 0x50, 0xf1),
   version: bytes(0x10, 0xff, 0x20, 0xf1),
   serial: bytes(0x10, 0xff, 0x20, 0xf2),

@@ -1,16 +1,16 @@
-import { ArrowRight, Mail, MessageCircle, Printer, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Mail, MessageCircle, Printer, ShoppingBag, type LucideIcon } from '~/components/icons/glyph';
 import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { FREE_DELIVERY_FROM, rupees } from '@/constants/store';
 import { EASE, Reveal, SectionHead, Stagger, StaggerItem, TiltCard } from '~/components/motion';
-import { whatsappUrl } from '~/lib/cart';
+import { whatsappUrl } from '~/site';
 import { SUPPORT_EMAIL } from '~/site';
 import { PairingArt } from '~/pages/site/parts/Art';
 import { CtaBand, PageHero } from '~/pages/site/parts/PageBits';
 
 import './site-pages.css';
+import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 const HELP_TEXT = 'Hi Seznik, I need help with my printer.';
 /** Without a support email, longer questions go over WhatsApp as a ready-made message (the details we ask for). */
@@ -51,14 +51,14 @@ const FAQ: { q: string; a: ReactNode }[] = [
     q: 'What paper does it use?',
     a: (
       <>
-        Thermal paper only. No ink, toner or ribbon. The A4 printers take thermal A4 sheets, and receipt printers take billing rolls.
+        Thermal paper only. No ink, toner or ribbon. The A4 printers take thermal A4 sheets and rolls.
         All of them are in the <Link to="/store" className="site-link">shop</Link>.
       </>
     ),
   },
   {
     q: 'Will the print fade?',
-    a: 'Thermal print can fade with heat and strong sunlight. Keep printed pages in a file or drawer, away from heat and sun. For bills and agreements you want to keep for years, use our long-life A4 paper.',
+    a: 'Thermal print can fade with heat and strong sunlight. Keep printed pages in a file or drawer, away from heat and sun. For bills and agreements you want to keep for years, make a photocopy.',
   },
   {
     q: 'My print looks light. What do I do?',
@@ -81,14 +81,22 @@ const FAQ: { q: string; a: ReactNode }[] = [
     q: 'How do I order paper or a printer?',
     a: (
       <>
-        Add items to your cart in the <Link to="/store" className="site-link">shop</Link>, fill in your delivery details and tap order. It opens WhatsApp with your
-        order written out, so you just press send. Orders of {rupees(FREE_DELIVERY_FROM)} and above ship free.
+        Open the <Link to="/store" className="site-link">shop</Link>, pick what you need and tap Buy on Amazon. You pay on Amazon, and Amazon delivers it and handles
+        returns.
       </>
     ),
   },
   {
     q: 'Are my documents uploaded anywhere?',
-    a: 'No. The Studio makes your documents right in your browser. Your details and recent prints are saved in this browser only, so you can print again later.',
+    a: 'On the free plan, no. The Studio makes your documents right in your browser, and your details and recent prints are saved in that browser only. With Plus, your saved work is stored in your account so it shows on your other devices.',
+  },
+  {
+    q: 'Do I need an account?',
+    a: 'Yes, a free one, on the phone app and in the Studio. Sign in once and it keeps working, also without internet. The same account works on both.',
+  },
+  {
+    q: 'Why don’t I see my phone’s work on the website?',
+    a: 'On the free plan each device shows only the work made on it. Plus keeps your phone and your browsers in sync; what you already made is uploaded when it starts.',
   },
 ];
 
@@ -177,7 +185,7 @@ export function Support() {
       icon: ShoppingBag,
       tone: 'sun',
       title: 'Need paper?',
-      body: 'Thermal A4 sheets and rolls, ordered over WhatsApp.',
+      body: 'A4 sheets and rolls, delivered by Amazon.',
       label: 'Visit the shop',
       href: '/store',
       external: false,
@@ -227,9 +235,9 @@ export function Support() {
               const Icon = contact.icon;
               const inner = (
                 <>
-                  <span className={`icon-badge tone-${contact.tone}`}>
+                  <StoryBox start className={`icon-badge tone-${contact.tone}`}>
                     <Icon size={24} />
-                  </span>
+                  </StoryBox>
                   <h3 className="h-card">{contact.title}</h3>
                   <p className="muted">{contact.body}</p>
                   <span className="site-link sp-contact-go">

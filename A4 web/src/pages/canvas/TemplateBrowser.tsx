@@ -2,7 +2,7 @@
  * Canvas templates on the website: search, audience and category filters, a Premium filter, and a
  * grid of real page thumbnails (drawn as they scroll into view) with Plus badges, Preview and Use.
  */
-import { Eye, Lock, Search, Star, X, ZoomIn } from 'lucide-react';
+import { Eye, Lock, Search, Star, X, ZoomIn } from '~/components/icons/glyph';
 import { useState } from 'react';
 
 import { AUDIENCES, TEMPLATE_CATEGORIES, filterTemplates, templatePreviewDoc, type Audience, type CanvasTemplate } from '@/lib/canvas/templates';

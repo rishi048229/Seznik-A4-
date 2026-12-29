@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { type ReactNode } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { type GlassTarget } from '@/components/glass-card';
 import { Glass, themedStyles, Colors } from '@/constants/theme';
@@ -15,7 +15,7 @@ type Props = {
 
 /**
  * T1 true glass for floating chrome only (dock, + button, quick-create panel).
- * Real blur on Android 12+ with enough memory; a 92% frosted fill otherwise,
+ * Real blur on iPhone; a 92% frosted fill on Android (lib/ui-prefs.ts says why),
  * and solid white in Simple view.
  */
 export function ChromeGlass({ children, target, style, intensity = 50 }: Props) {
@@ -27,10 +27,6 @@ export function ChromeGlass({ children, target, style, intensity = 50 }: Props) 
           <BlurView
             intensity={intensity}
             tint="extraLight"
-            blurReductionFactor={2}
-            {...(Platform.OS === 'android'
-              ? { blurMethod: 'dimezisBlurViewSdk31Plus' as const, blurTarget: target }
-              : {})}
             style={StyleSheet.absoluteFill}
           />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.veil]} />

@@ -1,37 +1,32 @@
-import { ChevronRight } from 'lucide-react';
-import { Link } from 'react-router';
-
 import { AGREEMENT_DOCS, AGREEMENT_GROUPS } from '@/lib/printables/agreements';
 import { previewDoc } from '@/lib/printables/template-previews';
 import { Thumb } from '~/components/DesignPicker';
 import { SectionTemplates } from '~/components/SectionTemplates';
-import { PageHead } from '~/components/ui';
+import { ToolPicker } from '~/components/ToolPicker';
+import { toolIcon } from '~/pages/tools/icons';
+
+const ITEMS = AGREEMENT_DOCS.map((doc) => ({
+  href: `/agreements/${doc.id}`,
+  title: doc.title,
+  hint: doc.hint,
+  icon: toolIcon(doc.icon),
+  group: doc.group as string,
+  art: <Thumb doc={previewDoc('agreement-doc', doc.id)} width={34} />,
+}));
 
 export function Agreements() {
   return (
-    <>
-      <PageHead title="Agreements & letters" caption="Legal formats in plain English, ready to print and sign: affidavits, NOCs, RTI, police complaints and letters. Each has a worked example to start from." />
-      {AGREEMENT_GROUPS.map((group) => (
-        <section key={group.id} className="section fade-in" style={{ marginTop: 20 }}>
-          <h2 className="subheading" style={{ marginBottom: 12 }}>
-            {group.title}
-          </h2>
-          <div className="list">
-            {AGREEMENT_DOCS.filter((doc) => doc.group === group.id).map((doc) => (
-              <Link key={doc.id} to={`/agreements/${doc.id}`} className="glass list-row">
-                <Thumb doc={previewDoc('agreement-doc', doc.id)} width={52} />
-                <span style={{ flex: 1 }}>
-                  <b>{doc.title}</b>
-                  <br />
-                  <span className="caption">{doc.hint}</span>
-                </span>
-                <ChevronRight size={18} />
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
-      <SectionTemplates categories={['Legal']} title="More legal templates" caption="Undertakings, indemnity bonds, legal notices and more, ready to edit in Canvas" />
-    </>
+    <ToolPicker
+      title="Agreements & letters"
+      eyebrow="Documents"
+      tabs={[
+        ...AGREEMENT_GROUPS.map((g) => ({ id: g.id as string, title: g.title })),
+        { id: 'templates', title: 'More templates', render: () => <SectionTemplates categories={['Legal']} title="More legal templates" caption="Undertakings, indemnity bonds, legal notices and more, ready to edit in Canvas" /> },
+      ]}
+      items={ITEMS}
+      picks={['/agreements/general-affidavit', '/agreements/rent-agreement', '/agreements/money-receipt', '/agreements/leave-application']}
+      searchHint={`Search ${ITEMS.length} formats: NOC, RTI…`}
+      footer={<p className="caption pick-foot">Common formats for everyday use, not legal advice. For property sale, court or high-value matters, ask a lawyer or notary.</p>}
+    />
   );
 }

@@ -19,7 +19,7 @@ import { READY_SIGNS, offerPosterHtml, signHtml, type SignOrientation, type Sign
 type Mode = 'sign' | 'offer';
 
 const STYLE_OPTIONS: { value: SignStyle; label: string; hint: string }[] = [
-  { value: 'bold', label: 'Bold', hint: 'Thick border' },
+  { value: 'bold', label: 'Bold', hint: 'Thick' },
   { value: 'outline', label: 'Outline', hint: 'Light on ink' },
   { value: 'banner', label: 'Banner', hint: 'Black band' },
 ];
@@ -157,6 +157,7 @@ export default function SignsScreen() {
                   {details}
                 </ThemedText>
               ) : null}
+              {validTill.trim() ? <ThemedText style={styles.previewSmall}>Offer valid till {validTill.trim()}</ThemedText> : null}
             </>
           )}
         </View>

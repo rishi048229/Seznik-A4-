@@ -313,8 +313,8 @@ export function craftSheets(v: Values): string[] {
     const w = CW - 18;
     let svg = '';
     for (let part = 0; part < 3; part += 1) {
-      const y = MT + 4 + part * 92;
-      const h = 84;
+      const y = MT + 4 + part * 90;
+      const h = 80;
       const spike = 38;
       const baseTop = y + spike;
       let d = `M${n(ML + 2)} ${n(y + h)}V${n(baseTop)}`;
@@ -342,7 +342,8 @@ export function craftSheets(v: Values): string[] {
     let svg = '';
     for (let part = 0; part < 2; part += 1) {
       const cx = PW / 2;
-      const cy = MT + 52 + part * 132;
+      // The bunny's ears are taller, so its masks sit lower on the page.
+      const cy = MT + (style === 'bunny' ? 70 : 52) + part * 132;
       const w = 160;
       let body = '';
       if (style === 'cat') {
@@ -357,7 +358,9 @@ export function craftSheets(v: Values): string[] {
       svg += `<ellipse cx="${n(cx - eyes)}" cy="${n(cy + 2)}" rx="${style === 'hero' ? 17 : 11}" ry="${style === 'hero' ? 9 : 11}" fill="none" stroke="#000" stroke-width="0.6" stroke-dasharray="2 1.5"/>`;
       svg += `<ellipse cx="${n(cx + eyes)}" cy="${n(cy + 2)}" rx="${style === 'hero' ? 17 : 11}" ry="${style === 'hero' ? 9 : 11}" fill="none" stroke="#000" stroke-width="0.6" stroke-dasharray="2 1.5"/>`;
       if (style !== 'hero') svg += Pa(`M${n(cx - 5)} ${n(cy + 14)}L${n(cx)} ${n(cy + 20)}L${n(cx + 5)} ${n(cy + 14)}Z`, { fill: '#000', sw: 0.3 });
-      svg += Ci(cx - w / 2 + 3, cy, 1.6, { sw: 0.5 }) + Ci(cx + w / 2 - 3, cy, 1.6, { sw: 0.5 });
+      // String holes, just inside the outline of each mask.
+      const [hx, hy] = style === 'cat' ? [57, 2] : style === 'bunny' ? [48, 5] : [w / 2 - 6, 1];
+      svg += Ci(cx - hx, cy + hy, 1.6, { sw: 0.5 }) + Ci(cx + hx, cy + hy, 1.6, { sw: 0.5 });
       svg += T('Cut the dashed eye holes. Punch the dots and tie a string or elastic.', PW / 2, cy + 52, 3.4, { anchor: 'middle', weight: 500 });
     }
     return [svg];
@@ -382,11 +385,11 @@ export function craftSheets(v: Values): string[] {
     svg += T('Cut along the black lines. Punch the hole and add a tassel.', PW / 2, MB - 6, 3.6, { anchor: 'middle', weight: 500 });
     return [svg];
   }
-  // Dice net: a cross of six squares with glue tabs and pips.
+  // Dice net: a cross of six squares with glue tabs and pips. Opposite faces add up to 7.
   const f = 40;
   const x0 = PW / 2 - f * 2;
   const y0 = MT + 20;
-  const cells: [number, number, number][] = [[1, 0, 1], [0, 1, 2], [1, 1, 3], [2, 1, 4], [3, 1, 5], [1, 2, 6]];
+  const cells: [number, number, number][] = [[1, 0, 1], [0, 1, 2], [1, 1, 3], [2, 1, 5], [3, 1, 4], [1, 2, 6]];
   let svg = T('Cut out, fold on the dashed lines and glue the tabs to make a dice.', PW / 2, MT + 8, 4.2, { anchor: 'middle', weight: 700 });
   const pip: Record<number, [number, number][]> = {
     1: [[0.5, 0.5]],

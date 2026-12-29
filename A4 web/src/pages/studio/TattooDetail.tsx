@@ -1,4 +1,4 @@
-import { Heart, Minus, Plus, Sparkles, Trash2, WandSparkles } from 'lucide-react';
+import { Heart, Minus, Plus, Sparkles, Trash2, WandSparkles } from '~/components/icons/glyph';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 

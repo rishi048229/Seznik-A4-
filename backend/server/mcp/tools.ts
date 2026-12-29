@@ -5,7 +5,7 @@ import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
-import { requireSync, writeLimit } from '../gate';
+import { requireFeature, writeLimit } from '../gate';
 import { createSourceJob, getJob, recentJobs } from '../routes/print-jobs';
 import type { Scope, Principal } from './auth';
 import { SCOPE_TEXT } from './auth';
@@ -82,7 +82,7 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
           `This AI connection is not allowed to ${SCOPE_TEXT[scope].toLowerCase()} (scope "${scope}"). Reconnect it and allow that, or manage it at ${ctx.cfg.websiteUrl}/account/ai.`,
         );
       }
-      await ctx.db.tx((q) => requireSync(ctx, q, p.user, mode), { userId: p.user.id });
+      requireFeature(p.user, 'connect_ai'); // reading too: a plan that ended has no AI connection
       if (mode === 'write') await writeLimit(ctx, p.user);
       const out = await fn();
       summary = out.summary;
@@ -92,7 +92,7 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
       if (e instanceof ApiError) {
         summary = summary || `failed: ${e.code}`;
         if (e.code === 'plan_required') {
-          return errorResult(`Seznik A4 AI connections need the Plus plan (it includes cloud sync). Upgrade at ${ctx.cfg.websiteUrl}/account, then try again.`);
+          return errorResult(`Seznik A4 AI connections need the Plus plan of the Seznik account. See ${ctx.cfg.websiteUrl}/account/plus.`);
         }
         return errorResult(e.message);
       }

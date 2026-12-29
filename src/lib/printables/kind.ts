@@ -43,14 +43,6 @@ export function fileBadge(kind: PrintKind, mimeType?: string, title?: string): '
   return null;
 }
 
-export function fileIcon(kind: PrintKind, mimeType?: string, title?: string): AppIconName {
-  const badge = fileBadge(kind, mimeType, title);
-  if (badge === 'PDF') return 'reader';
-  if (badge === 'IMG') return 'image';
-  if (badge === 'DOC') return 'document-text';
-  return kindIcon(kind);
-}
-
 export function kindLabel(kind: PrintKind) {
   switch (kind) {
     case 'image':

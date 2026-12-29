@@ -214,8 +214,8 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   chipOn: {
-    backgroundColor: Colors.light.primaryInk,
-    borderColor: Colors.light.primaryInk,
+    backgroundColor: Colors.light.primarySolid,
+    borderColor: Colors.light.primarySolid,
   },
   onInk: {
     color: Colors.light.white,

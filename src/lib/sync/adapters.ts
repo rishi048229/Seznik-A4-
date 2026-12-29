@@ -19,6 +19,8 @@ import {
 } from '@/lib/storage/custom-tattoos';
 import { loadRecents, putRecentFromSync, removeRecentFromSync, type RecentItem } from '@/lib/storage/recents';
 
+import { cloudFiles } from '@/lib/storage/cloud-files';
+
 import type { CollectionAdapter } from './core/engine';
 import { itemIdToKvKey, kvKeyToItem, SHOP_PROFILE_ID } from './core/keymap';
 import type { Collection } from './core/types';
@@ -247,6 +249,7 @@ export function createAdapters(): CollectionAdapter[] {
   return [
     billsAdapter,
     tattoosAdapter,
+    cloudFiles.adapter,
     kvAdapter('documents'),
     kvAdapter('settings', shopProfile),
     designsAdapter,

@@ -1,10 +1,9 @@
 /**
  * Home, built from the two chosen lab designs:
- *  - "Search First": date + greeting, inbox bell, avatar, then a search field and space chips that pin to the top.
- *  - "Printer Card": a deep green card with the printer (battery, paper, cloud), swipe for Cloud, and four big
- *    actions under it.
- * Then: print inbox, continue editing, top tools, convert to PDF, spaces, templates for you, tattoo studio,
- * your AI, and the thermal paper note.
+ *  - "Search First": date + greeting, the cloud (or Plus) and the shop, then a search field and space chips that pin to the top.
+ *  - "Printer Card": one low green card with the printer, and four big actions under it.
+ * Then: print inbox, continue editing, the shop, top tools, convert to PDF, spaces, templates for you, tattoo studio
+ * and the thermal paper note.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type Href, router, useFocusEffect } from 'expo-router';
@@ -16,52 +15,62 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { FadeIn } from '@/components/fade-in';
 import { A4Sheet, artForCategory, artForKind, type SheetArt } from '@/components/home/a4-sheet';
-import { HomeHeader, HomeSearch, initialsOf } from '@/components/home/home-header';
-import { ActionRow, PrinterCard, type CloudInfo } from '@/components/home/printer-card';
+import type { CloudState } from '@/components/home/header-buttons';
+import { HomeHeader, HomeSearch } from '@/components/home/home-header';
+import { ActionRow, PrinterCard } from '@/components/home/printer-card';
 import { SectionHeader } from '@/components/home/section-header';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
+import { ShopShelf } from '@/components/shop/shop-shelf';
 import { TattooArt } from '@/components/tattoo-art';
 import { ThemedText } from '@/components/themed-text';
+import { restIcons } from '@/components/icons/live-turns';
+import { StoryIcon } from '@/components/story-icon';
+import { openTool, useSuggested } from '@/components/tool-picker';
 import { getTattooCatalog } from '@/constants/tattoos/catalog';
-import { BottomTabInset, BrandFonts, Colors, MaxContentWidth, themedStyles } from '@/constants/theme';
+import { BottomTabInset, BrandFonts, Colors, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
 import { PROFESSION_KEY, professionByKey, templatesFor } from '@/lib/canvas/professions';
 import { TEMPLATES, type CanvasTemplate } from '@/lib/canvas/templates';
 import { showError, toast } from '@/lib/dialog';
 import { openRecent } from '@/lib/open-recent';
+import { isPaid } from '@/lib/plan';
 import { kindLabel } from '@/lib/printables/kind';
 import { usePrinterStatus } from '@/lib/printer/use-printer';
 import { useQuickActions } from '@/lib/quick-actions';
 import { printRemoteJob, useRemotePrintInbox } from '@/lib/remote-print/inbox';
+import { CATALOG } from '@/lib/tool-catalog';
 import { loadRecents, type RecentItem } from '@/lib/storage/recents';
-import type { MeResponse } from '@/lib/sync/core/types';
-import { describeSync, syncController, useSync } from '@/lib/sync/manager';
+import { describeSync, useSync } from '@/lib/sync/manager';
 
 const go = (path: string) => () => router.push(path as Href);
 
 /** The tools people use most, in order (Canvas, PDF and converters first). */
-const TOP_TOOLS: { key: string; label: string; icon: AppIconName; tint: string; href: string }[] = [
-  { key: 'canvas', label: 'Canvas', icon: 'color-palette', tint: '#D9F1E3', href: '/canvas' },
-  { key: 'pdf', label: 'PDF editor', icon: 'create', tint: '#E4ECFF', href: '/pdf-tools/edit' },
-  { key: 'convert', label: 'Convert', icon: 'swap-horizontal', tint: '#FFE2D9', href: '/pdf-tools' },
-  { key: 'scan', label: 'Scan', icon: 'scan', tint: '#FFF2C6', href: '/scan' },
-  { key: 'templates', label: 'Templates', icon: 'grid', tint: '#EDE4FF', href: '/canvas' },
-  { key: 'labels', label: 'Labels', icon: 'pricetag', tint: '#E1F5F2', href: '/labels' },
-  { key: 'photos', label: 'ID photos', icon: 'id-card', tint: '#FDE7F1', href: '/id-photos' },
-  { key: 'extract', label: 'Extract text', icon: 'text', tint: '#ECF0EE', href: '/extract' },
+const HOME_TOOLS: { key: string; label: string; icon: AppIconName; href: string }[] = [
+  { key: 'canvas', label: 'Canvas', icon: 'color-palette', href: '/canvas' },
+  { key: 'pdf', label: 'PDF editor', icon: 'create', href: '/pdf-tools/edit' },
+  { key: 'convert', label: 'Convert', icon: 'swap-horizontal', href: '/pdf-tools' },
+  { key: 'scan', label: 'Scan', icon: 'scan', href: '/scan' },
+  { key: 'templates', label: 'Templates', icon: 'grid', href: '/templates' },
+  { key: 'labels', label: 'Labels', icon: 'pricetag', href: '/labels' },
+  { key: 'photos', label: 'ID photos', icon: 'id-card', href: '/id-photos' },
+  { key: 'extract', label: 'Extract', icon: 'text', href: '/extract' },
 ];
 
-const CONVERTERS: { key: string; label: string; badge: string; color: string; href: string }[] = [
-  { key: 'word', label: 'Word → PDF', badge: 'DOC', color: '#2F6FB2', href: '/pdf-tools/word' },
-  { key: 'images', label: 'Image → PDF', badge: 'JPG', color: '#E2683C', href: '/pdf-tools/images' },
-  { key: 'markdown', label: 'Markdown → PDF', badge: 'MD', color: '#2F3431', href: '/pdf-tools/markdown' },
-  { key: 'sheet', label: 'Excel → PDF', badge: 'XLS', color: '#1E9E52', href: '/pdf-tools/sheet' },
-  { key: 'merge', label: 'Merge PDFs', badge: 'PDF', color: '#C93D26', href: '/pdf-tools/merge' },
-  { key: 'pdf-word', label: 'PDF → Word', badge: 'DOC', color: '#2F6FB2', href: '/pdf-tools/pdf-word' },
-  { key: 'unlock', label: 'Unlock PDF', badge: 'PDF', color: '#C93D26', href: '/pdf-tools/unlock' },
+/** Anything the person has opened can move up here; these come first until then. */
+const PICKS = HOME_TOOLS.map((t) => t.href);
+const SUGGESTABLE = [...HOME_TOOLS, ...CATALOG.filter((t) => !PICKS.includes(t.href))];
+
+const CONVERTERS: { key: string; label: string; icon: AppIconName; href: string }[] = [
+  { key: 'word', label: 'Word → PDF', icon: 'wordToPdf', href: '/pdf-tools/word' },
+  { key: 'images', label: 'Image → PDF', icon: 'jpgToPdf', href: '/pdf-tools/images' },
+  { key: 'markdown', label: 'Markdown → PDF', icon: 'mdToPdf', href: '/pdf-tools/markdown' },
+  { key: 'sheet', label: 'Excel → PDF', icon: 'excelToPdf', href: '/pdf-tools/sheet' },
+  { key: 'merge', label: 'Merge PDFs', icon: 'merge', href: '/pdf-tools/merge' },
+  { key: 'pdf-word', label: 'PDF → Word', icon: 'pdfToWord', href: '/pdf-tools/pdf-word' },
+  { key: 'unlock', label: 'Unlock PDF', icon: 'lock', href: '/pdf-tools/unlock' },
 ];
 
 const SPACES: { key: string; label: string; blurb: string; art: SheetArt; tint: string; ink: string; href: string }[] = [
-  { key: 'legal', label: 'Legal & government', blurb: 'Affidavits, notices, agreements', art: 'legal', tint: '#E3F4EA', ink: '#0B7A3B', href: '/agreements' },
+  { key: 'legal', label: 'Legal & govt', blurb: 'Affidavits, notices, agreements', art: 'legal', tint: '#E3F4EA', ink: '#0B7A3B', href: '/agreements' },
   { key: 'study', label: 'Study', blurb: 'Worksheets, papers, timetables', art: 'study', tint: '#E7EEFF', ink: '#3D6BE0', href: '/study' },
   { key: 'kids', label: 'Kids', blurb: 'Tracing, colouring, charts', art: 'kids', tint: '#FFEDE5', ink: '#C4552C', href: '/kids' },
   { key: 'office', label: 'Office', blurb: 'Letters, certificates, cards', art: 'letter', tint: '#EFEAFF', ink: '#6B4FD8', href: '/office' },
@@ -99,18 +108,16 @@ export default function HomeScreen() {
   // null until read, so the "nothing yet" card does not flash first.
   const [recents, setRecents] = useState<RecentItem[] | null>(null);
   const [profession, setProfession] = useState<string | null>(null);
-  const [me, setMe] = useState<MeResponse | null>(null);
   const [headerH, setHeaderH] = useState(120);
-  const [compact, setCompact] = useState(false);
+  const [stuck, setStuck] = useState(false);
 
-  const signedIn = sync.mode === 'cloud' && !!sync.user;
+  const suggested = useSuggested(SUGGESTABLE, PICKS, 8);
 
   useFocusEffect(
     useCallback(() => {
       void loadRecents().then(setRecents);
       void AsyncStorage.getItem(PROFESSION_KEY).then(setProfession, () => undefined);
-      if (signedIn) syncController().me().then(setMe, () => setMe(null));
-    }, [signedIn])
+    }, [])
   );
 
   const featuredTattoos = useMemo(() => {
@@ -124,22 +131,24 @@ export default function HomeScreen() {
   const user = sync.user;
   const fullName = user?.name?.trim() || null;
   const firstName = fullName ? fullName.split(/\s+/)[0] : null;
-  const plus = user?.plan === 'plus' || user?.plan === 'business';
-  // `me` can be left over from an account that has just signed out.
-  const usage = signedIn && me && me.planStatus !== 'free' ? me.usage : null;
-  const cloud: CloudInfo = {
-    on: signedIn,
-    line: describeSync(sync),
-    plus: plus && signedIn,
-    usedBytes: usage ? usage.bytes : null,
-    quotaBytes: usage ? usage.quotaBytes : null,
-  };
+  const plus = isPaid(user?.plan);
+  const status = sync.sync.status;
+  const cloudState: CloudState = !plus
+    ? 'free'
+    : sync.mode === 'connecting' || status === 'syncing'
+      ? 'busy'
+      : status === 'waiting' || sync.sync.pending > 0
+        ? 'waiting'
+        : status === 'error' || status === 'signed-out'
+          ? 'problem'
+          : 'ok';
   const waiting = inbox.available ? inbox.jobs.length : 0;
   const byKey = Object.fromEntries(actions.map((action) => [action.key, action]));
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    restIcons();
     const next = event.nativeEvent.contentOffset.y > headerH - 4;
-    if (next !== compact) setCompact(next);
+    if (next !== stuck) setStuck(next);
   };
 
   return (
@@ -152,13 +161,17 @@ export default function HomeScreen() {
         contentContainerStyle={{ paddingBottom: BottomTabInset + 24 }}>
         <View style={styles.pad} onLayout={(e: LayoutChangeEvent) => setHeaderH(e.nativeEvent.layout.height)}>
           <View style={styles.inner}>
-            <HomeHeader name={firstName} initials={initialsOf(fullName)} plus={plus} waiting={waiting} />
+            <HomeHeader name={firstName} cloud={{ state: cloudState, line: describeSync(sync) }} />
           </View>
         </View>
 
-        <View style={[styles.pad, styles.stickyBg]}>
-          <View style={styles.inner}>
-            <HomeSearch compact={compact} />
+        {/* React Native moves the style of a sticky child onto its own wrapper and gives the child `flex: 1`, so
+            this outer view may only carry a background: padding or alignItems here would shrink and shift the bar. */}
+        <View style={styles.stickyBg}>
+          <View style={styles.pad}>
+            <View style={styles.inner}>
+              <HomeSearch stuck={stuck} />
+            </View>
           </View>
         </View>
 
@@ -166,7 +179,7 @@ export default function HomeScreen() {
           <ScreenErrorBoundary>
             <View style={[styles.inner, styles.body]}>
               <FadeIn delay={40}>
-                <PrinterCard printer={printer} cloud={cloud} />
+                <PrinterCard printer={printer} />
               </FadeIn>
 
               <FadeIn delay={80}>
@@ -219,20 +232,22 @@ export default function HomeScreen() {
                   <View style={styles.flex}>
                     <ThemedText type="smallBold">Your pages show up here</ThemedText>
                     <ThemedText type="caption" themeColor="textSecondary">
-                      {signedIn ? 'Print or save something and pick up where you left off.' : 'Print or save something and pick up where you left off. Files stay on this phone.'}
+                      {plus ? 'Print or save something and pick up where you left off.' : 'Print or save something and pick up where you left off. Files stay on this phone.'}
                     </ThemedText>
                   </View>
                 </View>
               ) : null}
 
-              <SectionHeader title="Top tools" action="All tools" onAction={go('/search')} />
+              <ShopShelf connected={printer.connected} />
+
+              <SectionHeader title="Suggested for you" action="All tools" onAction={go('/search')} />
               <View style={styles.toolGrid}>
-                {TOP_TOOLS.map((tool) => (
-                  <AnimatedPressable key={tool.key} accessibilityLabel={tool.label} onPress={go(tool.href)} style={styles.tool}>
-                    <View style={[styles.toolTile, { backgroundColor: tool.tint }]}>
-                      <AppIcon name={tool.icon} size={26} color="#141B18" />
+                {suggested.map((tool) => (
+                  <AnimatedPressable key={tool.key} accessibilityLabel={tool.label} onPress={() => openTool(tool.href)} style={styles.tool}>
+                    <View style={styles.toolTile}>
+                      <StoryIcon name={tool.icon} size={42} />
                     </View>
-                    <ThemedText style={styles.toolLabel} numberOfLines={1}>
+                    <ThemedText maxFontSizeMultiplier={1.15} style={styles.toolLabel} numberOfLines={1}>
                       {tool.label}
                     </ThemedText>
                   </AnimatedPressable>
@@ -243,9 +258,7 @@ export default function HomeScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.pills}>
                 {CONVERTERS.map((c) => (
                   <AnimatedPressable key={c.key} accessibilityLabel={c.label} onPress={go(c.href)} style={styles.pill}>
-                    <View style={[styles.pillBadge, { backgroundColor: c.color }]}>
-                      <ThemedText style={styles.pillBadgeText}>{c.badge}</ThemedText>
-                    </View>
+                    <StoryIcon name={c.icon} size={40} />
                     <ThemedText style={styles.pillText}>{c.label}</ThemedText>
                   </AnimatedPressable>
                 ))}
@@ -270,7 +283,7 @@ export default function HomeScreen() {
               </View>
 
               <SectionHeader title={who ? `Templates for ${who.label.toLowerCase()}` : 'Popular templates'} action="See all" onAction={go('/canvas')} />
-              <View style={styles.tplGrid}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.carousel}>
                 {templates.map((tpl) => (
                   <AnimatedPressable key={tpl.id} accessibilityLabel={`Template: ${tpl.label}${tpl.premium ? ', Plus' : ''}`} onPress={go(`/canvas?preview=${tpl.id}`)} style={styles.tpl}>
                     <View style={styles.tplArt}>
@@ -286,7 +299,7 @@ export default function HomeScreen() {
                     </ThemedText>
                   </AnimatedPressable>
                 ))}
-              </View>
+              </ScrollView>
 
               <View style={styles.studio}>
                 <AnimatedPressable accessibilityLabel="Tattoo studio: stencils at true size" onPress={go('/tattoos')} style={styles.studioHead}>
@@ -313,29 +326,16 @@ export default function HomeScreen() {
                 </ScrollView>
               </View>
 
-              <AnimatedPressable accessibilityLabel="Use with your AI. Ask Claude, ChatGPT or Gemini to make a page; it arrives here ready to print." onPress={go('/ai')} style={styles.ai}>
-                <View style={styles.aiIcon}>
-                  <AppIcon name="sparkles" size={22} color={Colors.light.primaryInk} selected />
-                </View>
-                <View style={styles.flex}>
-                  <ThemedText type="smallBold">Use with your AI</ThemedText>
-                  <ThemedText type="caption" themeColor="textSecondary">
-                    Ask Claude, ChatGPT or Gemini for a notice, letter or worksheet. It lands in your print inbox.
-                  </ThemedText>
-                </View>
-                <AppIcon name="chevron-forward" size={18} color={Colors.light.textSecondary} />
-              </AnimatedPressable>
-
-              <AnimatedPressable accessibilityLabel="Thermal paper can fade. Shop Seznik long-life paper" onPress={go('/store')} style={styles.note}>
+              <AnimatedPressable accessibilityLabel="Thermal paper can fade. Make a photocopy of papers you must keep. Opens scan" onPress={go('/scan')} style={styles.note}>
                 <View style={styles.noteIcon}>
-                  <AppIcon name="information-circle" size={20} color="#A4472A" />
+                  <StoryIcon name="information-circle" size={34} />
                 </View>
                 <View style={styles.flex}>
                   <ThemedText style={styles.noteTitle}>For records you must keep</ThemedText>
                   <ThemedText style={styles.noteText}>
-                    Thermal paper can fade over time. For court, office and government papers, use Seznik long-life paper.
+                    Thermal paper can fade over time. For court, office and government papers, keep a photocopy or a scan.
                   </ThemedText>
-                  <ThemedText style={styles.noteLink}>Shop long-life paper ›</ThemedText>
+                  <ThemedText style={styles.noteLink}>Scan a paper ›</ThemedText>
                 </View>
               </AnimatedPressable>
             </View>
@@ -401,7 +401,7 @@ const styles = themedStyles(() =>
     },
     pad: {
       alignItems: 'center',
-      paddingHorizontal: 24,
+      paddingHorizontal: Spacing.four,
     },
     stickyBg: {
       backgroundColor: Colors.light.background,
@@ -421,11 +421,11 @@ const styles = themedStyles(() =>
       flex: 1,
     },
     bleed: {
-      marginHorizontal: -24,
+      marginHorizontal: -Spacing.four,
     },
     carousel: {
       gap: 12,
-      paddingHorizontal: 24,
+      paddingHorizontal: Spacing.four,
     },
     recent: {
       width: 132,
@@ -471,17 +471,18 @@ const styles = themedStyles(() =>
     toolGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
+      justifyContent: 'space-between',
       rowGap: 16,
     },
+    // Four tiles that fill the row: the first and last sit on the page margin like the cards.
     tool: {
-      width: '25%',
+      width: '22.6%',
       alignItems: 'center',
       gap: 8,
     },
     toolTile: {
-      width: 62,
-      height: 62,
-      borderRadius: 20,
+      width: '100%',
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -494,32 +495,19 @@ const styles = themedStyles(() =>
     },
     pills: {
       gap: 8,
-      paddingHorizontal: 24,
+      paddingHorizontal: Spacing.four,
     },
     pill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      height: 48,
-      paddingLeft: 6,
+      height: 58,
+      paddingLeft: 12,
       paddingRight: 16,
       borderRadius: 999,
       backgroundColor: Colors.light.surface,
       borderWidth: 1,
       borderColor: Colors.light.border,
-    },
-    pillBadge: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    pillBadgeText: {
-      fontFamily: BrandFonts.bold,
-      fontSize: 10,
-      lineHeight: 12,
-      color: '#FFFFFF',
     },
     pillText: {
       fontFamily: BrandFonts.semibold,
@@ -535,7 +523,7 @@ const styles = themedStyles(() =>
     },
     space: {
       width: '48.3%',
-      height: 176,
+      height: 128,
       borderRadius: 22,
       padding: 14,
       overflow: 'hidden',
@@ -557,7 +545,7 @@ const styles = themedStyles(() =>
       position: 'absolute',
       left: 0,
       right: 0,
-      bottom: -34,
+      bottom: -52,
       height: 110,
     },
     spaceSheetBack: {
@@ -573,14 +561,8 @@ const styles = themedStyles(() =>
       bottom: 4,
       transform: [{ rotate: '6deg' }],
     },
-    tplGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'space-between',
-      rowGap: 14,
-    },
     tpl: {
-      width: '31.5%',
+      width: 104,
       gap: 6,
     },
     tplArt: {
@@ -667,24 +649,6 @@ const styles = themedStyles(() =>
     studioTileText: {
       color: '#141B18',
     },
-    ai: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      padding: 14,
-      borderRadius: 20,
-      backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
-    },
-    aiIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: Colors.light.backgroundElement,
-    },
     note: {
       flexDirection: 'row',
       gap: 12,
@@ -695,12 +659,10 @@ const styles = themedStyles(() =>
       borderColor: '#FFD9CB',
     },
     noteIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
+      width: 34,
+      height: 34,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#FFE2D9',
     },
     noteTitle: {
       fontFamily: BrandFonts.semibold,
@@ -745,7 +707,7 @@ const styles = themedStyles(() =>
       borderRadius: 999,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.primaryInk,
+      backgroundColor: Colors.light.primarySolid,
     },
     printBtnBusy: {
       opacity: 0.6,
