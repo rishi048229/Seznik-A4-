@@ -9,6 +9,7 @@
     "@pdfsmaller/pdf-encrypt-lite": "^1.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/react-native-skia": "2.14.0",
+    "@tanstack/react-table": "^9.3.8",
     "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
     "expo-blur": "~58.0.6",

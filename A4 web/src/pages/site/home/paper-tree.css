@@ -1,0 +1,35 @@
+/* The tree of papers (PaperTree.tsx). */
+.hm .pt-grid { display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 88px); align-items: center; }
+.hm .pt-copy .hm-head { margin-bottom: 32px; }
+.hm .pt-now { display: grid; gap: 4px; padding-top: 20px; border-top: 1px solid var(--border); }
+.hm .pt-now b { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; animation: pt-swap 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hm .pt-now span { color: var(--text-2); font-size: 16px; }
+@keyframes pt-swap { from { opacity: 0; transform: translateY(8px); } }
+
+.hm .pt-tree { position: relative; justify-self: end; width: min(100%, calc(max(100svh - 150px, 540px) * var(--shape))); }
+.hm .pt-tree > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hm .pt-base, .hm .pt-live { stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.hm .pt-base { stroke: var(--border-strong); }
+.hm .pt-live { stroke: var(--green); stroke-width: 3; opacity: 0; }
+.hm .pt-dot { fill: var(--green); opacity: 0; }
+.hm .pt-printer { position: absolute; top: 0; left: 50%; translate: -50% 0; pointer-events: none; }
+
+.hm .pt-leaf { position: absolute; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-align: center; cursor: pointer; }
+.hm .pt-page { position: relative; display: block; border-radius: 4px; outline: 2px solid transparent; outline-offset: 4px; transition: outline-color 0.35s; }
+.hm .pt-sheet { display: block; border-radius: 4px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); }
+.hm .pt-beam { position: absolute; left: 0; right: 0; top: 0; height: 3px; margin-top: -2px; border-radius: 2px; background: var(--green); opacity: 0; }
+.hm .pt-leaf b { display: block; margin-top: 10px; font-size: 14px; font-weight: 650; line-height: 1.2; white-space: nowrap; transition: color 0.35s; }
+.hm .pt-leaf.is-now b, .hm .pt-leaf:hover b { color: var(--text); }
+.hm .pt-leaf.is-now .pt-page, .hm .pt-leaf:focus-visible .pt-page { outline-color: var(--green); }
+.hm .pt-leaf:focus-visible { outline: none; }
+
+@media (max-width: 900px) {
+  .hm .pt-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .hm .pt-copy .hm-head { margin-bottom: 18px; }
+  .hm .pt-now { padding-top: 14px; }
+  .hm .pt-now b { font-size: 21px; }
+  .hm .pt-tree { justify-self: center; width: min(100%, 640px); }
+}
+@media (max-width: 760px) {
+  .hm .pt-leaf b { font-size: 12.5px; margin-top: 8px; }
+}

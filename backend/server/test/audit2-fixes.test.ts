@@ -234,7 +234,7 @@ test('migration 009 keeps the files already stored', async () => {
       },
       { privileged: true },
     );
-    expect(await migrate(lite.migrateTarget)).toEqual(['009_audit2.sql', '010_audit3.sql', '011_far_print.sql']);
+    expect(await migrate(lite.migrateTarget)).toEqual(['009_audit2.sql', '010_audit3.sql', '011_far_print.sql', '012_free_five.sql']);
     expect((await lite.db.tx((q) => q.query('select 1 from blobs'), { privileged: true })).rows).toHaveLength(1);
   } finally {
     await lite.db.close();

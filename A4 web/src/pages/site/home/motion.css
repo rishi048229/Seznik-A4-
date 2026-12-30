@@ -2,35 +2,17 @@
 .is-opening em div div, .is-opening > div > div { transform-origin: 0 100%; animation: letter-open 0.8s cubic-bezier(0.16, 0.84, 0.28, 1) both; }
 @keyframes letter-open { from { opacity: 0; transform: translate(-85%, 45%) rotate(-14deg); } }
 
-.hm .br { padding-bottom: clamp(40px, 6vw, 80px); }
-.hm .br-track { height: 280vh; height: 280svh; }
-.hm .br-stage { position: sticky; top: 76px; height: calc(100vh - 84px); height: calc(100svh - 84px); display: grid; grid-template-columns: minmax(0, 0.54fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 48px); align-items: center; }
-.hm .br-stage .hm-head { margin: 0; }
-.hm .br-stage .hm-h2 { font-size: clamp(32px, 4.4vw, 64px); }
-.hm .br-tree { position: relative; justify-self: center; width: min(100%, calc((100vh - 130px) * var(--shape))); width: min(100%, calc((100svh - 130px) * var(--shape))); }
-.hm .br-tree > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.hm .br-route { stroke: var(--green); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; }
-.hm .br-printer { position: absolute; top: 0; left: 50%; translate: -50% 0; }
-.hm .br-leaf { position: absolute; transform-origin: 50% 0; }
-.hm .br-sway { transform-origin: 50% 0; }
-.hm .br-sway > :first-child { border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 14px 26px -14px rgba(0, 0, 0, 0.45); }
-.hm .br-sway b { display: block; margin-top: 7px; font-size: 13.5px; font-weight: 700; text-align: center; white-space: nowrap; }
 
-.hm .bw { overflow: clip; padding: clamp(18px, 3vw, 40px) 0; }
-.hm .bw-row { display: flex; align-items: center; width: max-content; gap: 0.42em; font-size: clamp(60px, 11vw, 168px); font-weight: 900; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; color: var(--green); }
-/* The second row lies over the first one. */
-.hm .bw-row.is-line { margin-top: -0.2em; color: var(--text); }
+.hm .bw { display: grid; gap: clamp(14px, 2.2vw, 34px); overflow: clip; padding: clamp(48px, 7vw, 112px) 0; }
+.hm .bw-row { display: flex; align-items: baseline; width: max-content; gap: 0.5em; padding-right: 0.5em; font-size: clamp(52px, 9vw, 144px); font-weight: 900; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; color: var(--green); }
+/* Every word stands on its row's baseline; the rows never touch, so the dot of अनुबंध stays in its own row. */
+.hm .bw-row.is-line { color: var(--text); }
 .hm .bw .is-legal { font-family: 'Source Serif 4', var(--font); font-weight: 700; }
-.hm .bw .is-kids { font: 400 0.72em/1.4 'PlaywriteIN-Regular', var(--font); letter-spacing: 0; }
+.hm .bw .is-kids { font: 400 0.7em/1 'PlaywriteIN-Regular', var(--font); letter-spacing: 0; }
 .hm .bw .is-study { font-family: Outfit, var(--font); font-weight: 700; }
 .hm .bw .is-shop { font-family: 'Barlow Condensed', var(--font); font-weight: 600; text-transform: uppercase; letter-spacing: 0; }
+.hm .bw .is-hindi { font-size: 0.8em; font-weight: 700; letter-spacing: 0; }
 .hm .bw .is-tattoo { font-family: 'Grenze Gotisch', var(--font); font-weight: 700; letter-spacing: 0; }
 
 @media (max-width: 760px) {
-  .hm .br-track { height: 230vh; height: 230svh; }
-  .hm .br-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px; padding-top: 58px; align-items: start; }
-  .hm .br-stage .hm-lead { display: none; }
-  .hm .br-tree { width: min(100%, calc((100vh - 330px) * var(--shape))); width: min(100%, calc((100svh - 330px) * var(--shape))); }
-  .hm .br-sway b { font-size: 11.5px; margin-top: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .hm .br-track { height: auto; } .hm .br-stage { position: static; } }

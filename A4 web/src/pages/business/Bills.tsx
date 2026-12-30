@@ -1,4 +1,4 @@
-import { Building2, Calculator, Copy, FilePlus2, Package, Receipt, Save, Trash2, User, Wallet } from '~/components/icons/glyph';
+import { Building2, Calculator, FilePlus2, Package, Receipt, Save, User, Wallet } from '~/components/icons/glyph';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -27,6 +27,7 @@ import { EditorPage, Group, Segmented, TextField, Toggle, useStoredState, useToa
 import { anyFilled } from '@/lib/forms/fields';
 
 import './business.css';
+import { SavedBills } from './SavedBills';
 import { BUSINESS_KEY, EMPTY_PROFILE, Fold, SelectField, StateSelect, newId } from './shared';
 import { confirm } from '~/lib/dialog';
 
@@ -451,45 +452,24 @@ export function Bills() {
 
       {saved.length ? (
         <Group title={`Saved bills (${saved.length})`}>
-          <div className="biz-saved">
-            {saved.slice(0, 30).map((item) => {
-              const total = billTotals(item, profile.state).total;
-              return (
-                <div className="biz-saved-row" key={item.id}>
-                  <button type="button" className="grow" style={{ textAlign: 'left', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit' }} onClick={() => void openSaved(item)}>
-                    <b>
-                      {item.number} · {item.customer.name || 'Cash customer'}
-                    </b>
-                    <span className="caption">
-                      {formatDate(item.date)} · {rupees(total, 0)} · {item.type === 'estimate' ? 'Estimate' : STATUS_LABEL[item.status]}
-                      {item.id === bill.id ? ' · open' : ''}
-                    </span>
-                  </button>
-                  <button type="button" className="biz-remove" title="Copy into a new bill" aria-label="Copy into a new bill" onClick={() => void duplicate(item)}>
-                    <Copy size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="biz-remove"
-                    title="Delete"
-                    aria-label={`Delete ${item.number}`}
-                    onClick={() => {
-                      void confirm({
-                        title: `Delete ${item.number}?`,
-                        message: 'The bill is removed from this browser. Bill numbers are not reused.',
-                        confirmLabel: 'Delete bill',
-                        cancelLabel: 'Keep it',
-                        tone: 'danger',
-                      }).then((yes) => {
-                        if (yes) setSaved((list) => list.filter((entry) => entry.id !== item.id));
-                      });
-                    }}>
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <SavedBills
+            bills={saved}
+            state={profile.state}
+            openId={bill.id}
+            onOpen={(item) => void openSaved(item)}
+            onCopy={(item) => void duplicate(item)}
+            onDelete={(item) =>
+              void confirm({
+                title: `Delete ${item.number}?`,
+                message: 'The bill is removed from this browser. Bill numbers are not reused.',
+                confirmLabel: 'Delete bill',
+                cancelLabel: 'Keep it',
+                tone: 'danger',
+              }).then((yes) => {
+                if (yes) setSaved((list) => list.filter((entry) => entry.id !== item.id));
+              })
+            }
+          />
           <FreePlanNote />
         </Group>
       ) : null}

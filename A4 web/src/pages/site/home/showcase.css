@@ -1,8 +1,7 @@
 /* Convert, Templates, Safety and Printers (Showcase.tsx). Heads, bands, tabs and the container are the page's own. */
 
-/* ---------- convert: pinned under the header and the chapter menu ---------- */
-.hm .cv { height: 280vh; }
-.hm .cv-pin { position: sticky; top: 0; height: 100vh; height: 100svh; min-height: 560px; padding-top: 116px; padding-bottom: 28px; display: grid; align-items: center; }
+/* ---------- convert ---------- */
+.hm .cv-pin { padding: clamp(72px, 10vw, 130px) 0; }
 .hm .cv-grid { width: 100%; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
 .hm .cv .hm-head { margin-bottom: 14px; }
 .hm .cv-free { font-weight: 600; }

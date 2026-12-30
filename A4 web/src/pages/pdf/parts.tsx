@@ -99,7 +99,7 @@ export function SignInPanel() {
           <Check size={17} /> {TOOL_LIMITS.free.convert} conversions and {TOOL_LIMITS.free.pdf_save} edited PDFs a day, free
         </li>
         <li>
-          <Check size={17} /> {TOOL_LIMITS.plus.convert} a day with Seznik Plus
+          <Check size={17} /> No daily limit with Seznik Plus
         </li>
         <li>
           <ShieldCheck size={17} /> Nothing is uploaded. A free account does not sync your files.

@@ -26,11 +26,19 @@ export function isPaid(plan: unknown): boolean {
 
 export type PlanFeature = 'cloud_sync' | 'high_limits' | 'premium_templates' | 'connect_ai' | 'print_anywhere';
 
+/** Paid plans: no daily limit. */
+export const UNLIMITED = 1_000_000;
+
+/** A number nobody reaches in a day: shown as "no daily limit", never as a count. */
+export function isUnlimited(limit: number): boolean {
+  return limit >= UNLIMITED;
+}
+
 /** Uses a day of the PDF & Convert tools. The `plans` table on the server has the same numbers (a test checks). */
 export const TOOL_LIMITS: Record<Plan, { convert: number; pdf_save: number }> = {
-  free: { convert: 10, pdf_save: 5 },
-  plus: { convert: 500, pdf_save: 500 },
-  business: { convert: 2000, pdf_save: 2000 },
+  free: { convert: 5, pdf_save: 5 },
+  plus: { convert: UNLIMITED, pdf_save: UNLIMITED },
+  business: { convert: UNLIMITED, pdf_save: UNLIMITED },
 };
 
 /** Each paid feature: the first plan that has it, and how the Plus page explains it. Everything else is free. */
@@ -38,8 +46,8 @@ export const PLAN_FEATURES: Record<PlanFeature, { from: Plan; title: string; tex
   cloud_sync: { from: 'plus', title: 'Cloud sync', text: 'Bills, designs, documents and your own files saved to your account, on the website and every phone.' },
   high_limits: {
     from: 'plus',
-    title: `${TOOL_LIMITS.plus.convert} conversions a day`,
-    text: `PDF & Convert tools: ${TOOL_LIMITS.plus.convert} conversions and ${TOOL_LIMITS.plus.pdf_save} edited PDF saves a day (Free: ${TOOL_LIMITS.free.convert} and ${TOOL_LIMITS.free.pdf_save}).`,
+    title: 'No daily limit',
+    text: `Convert and edit as many files as you like. Free gives ${TOOL_LIMITS.free.convert} conversions and ${TOOL_LIMITS.free.pdf_save} edited PDF saves a day.`,
   },
   premium_templates: { from: 'plus', title: 'Plus designs', text: 'Premium templates for bills, resumes, biodata, cards and the canvas.' },
   connect_ai: { from: 'plus', title: 'Connect an AI', text: 'Claude or ChatGPT can make and print documents through your account.' },

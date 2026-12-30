@@ -237,7 +237,7 @@ export default function ExtractScreen() {
                   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                   rowsToXlsx(rows)
                 );
-      if (ok) Alert.alert('Saved', 'The file is in the folder you picked.');
+      if (ok) Alert.alert('Saved', `The file is in ${ok}.`);
     });
     if (!done.ok) {
       showError('Could not save', done.error, 'Try another folder.');
@@ -249,7 +249,7 @@ export default function ExtractScreen() {
       const bytes = await new File(image.uri).bytes();
       const jpeg = image.uri.toLowerCase().endsWith('.jpg');
       const ok = await saveToPhone(safeFileName(`${input?.name ?? 'image'}-${index + 1}`, jpeg ? 'jpg' : 'png'), jpeg ? 'image/jpeg' : 'image/png', bytes);
-      if (ok) Alert.alert('Saved', 'The picture is in the folder you picked.');
+      if (ok) Alert.alert('Saved', `The picture is in ${ok}.`);
     });
     if (!done.ok) {
       showError('Could not save', done.error, 'Try another folder.');

@@ -2,8 +2,8 @@ import { Crown, Gauge, LogIn, Sparkles, WifiOff } from '~/components/icons/glyph
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
-import { noun, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
-import { asPlan, isPaid, PLAN_NAMES } from '@/lib/plan';
+import { leftText, noun, plusText, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
+import { isPaid, isUnlimited } from '@/lib/plan';
 import { signInHref } from '~/lib/mcp/account';
 
 import './pdf.css';
@@ -47,7 +47,7 @@ export function UsageChip({ usage, kind }: { usage: ToolUsage | null; kind: Tool
     <span className={`pdf-chip-usage${c.remaining === 0 ? ' out' : ''}`} title={usageLine(usage, kind)} aria-live="polite">
       <Ring fraction={c.limit ? c.remaining / c.limit : 0} />
       <span>
-        <b>{c.remaining}</b> of {c.limit} {noun(kind, c.limit)} left today
+        {leftText(c, kind)}
       </span>
       {usage.offline ? (
         <span className="offline">
@@ -67,10 +67,10 @@ function Meter({ usage, kind, label }: { usage: ToolUsage; kind: ToolKind; label
       <div className="pdf-meter-top">
         <span>{label}</span>
         <span>
-          <b>{c.remaining}</b> of {c.limit} left
+          {isUnlimited(c.limit) ? <b>No daily limit</b> : <><b>{c.remaining}</b> of {c.limit} left</>}
         </span>
       </div>
-      <div className={`pdf-bar${cls}`} role="meter" aria-valuemin={0} aria-valuemax={c.limit} aria-valuenow={c.remaining} aria-label={`${label}: ${c.remaining} of ${c.limit} left today`}>
+      <div className={`pdf-bar${cls}`} role="meter" aria-valuemin={0} aria-valuemax={c.limit} aria-valuenow={c.remaining} aria-label={`${label}: ${leftText(c, kind)}`}>
         <span style={{ width: `${Math.max(0, Math.min(100, 100 - used * 100))}%` }} />
       </div>
     </div>
@@ -88,14 +88,14 @@ export function UsageMeter({ usage }: { usage: ToolUsage }) {
           <>
             <Crown size={18} />
             <span>
-              Plus gives <b>{usage.plus.convert}</b> conversions and <b>{usage.plus.pdf_save}</b> saves a day. {resetText(usage)}.
+              {plusText(usage, 'convert')}. {resetText(usage)}.
             </span>
           </>
         ) : (
           <>
             <Sparkles size={18} />
             <span>
-              {PLAN_NAMES[asPlan(usage.plan)]} limits. {resetText(usage)}.
+              Convert and edit as much as you need.
             </span>
           </>
         )}
@@ -141,7 +141,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           </div>
           {free ? (
             <div className="plus">
-              <b>{usage.plus[kind]}</b>a day on Plus
+              <b>{isUnlimited(usage.plus[kind]) ? '∞' : usage.plus[kind]}</b>a day on Plus
             </div>
           ) : null}
           <div>
@@ -149,7 +149,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           </div>
         </div>
         {guest ? <p className="small">You are not signed in, so this browser counts the free uses. A free Seznik account has its own daily numbers on every device; sign-in opens in a new tab and this page keeps your file.</p> : null}
-        {free ? <p className="small">Seznik Plus gives {usage.plus[kind]} {noun(kind, 2)} a day, and keeps your phone and browsers in sync. Plus is coming soon.</p> : null}
+        {free ? <p className="small">{plusText(usage, kind)}, and it keeps your phone and browsers in sync. Plus is coming soon.</p> : null}
         <div className="pdf-row">
           {guest ? (
             <a href={signInHref()} target="_blank" rel="noopener" className="btn btn-primary">
@@ -161,7 +161,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           </button>
           {free ? (
             <Link to="/account/plus" className="btn btn-ghost" target="_blank">
-              <Crown size={16} /> Plus gives {usage.plus[kind]} a day
+              <Crown size={16} /> {plusText(usage, kind)}
             </Link>
           ) : null}
         </div>

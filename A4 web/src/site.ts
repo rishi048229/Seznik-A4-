@@ -18,7 +18,7 @@ export function whatsappUrl(text: string) {
 
 // Set here, or at build time with VITE_ANDROID_APP_URL / VITE_SUPPORT_EMAIL (Vercel environment variables).
 export const ANDROID_APP_URL: string = String(import.meta.env.VITE_ANDROID_APP_URL ?? '').trim();
-export const SUPPORT_EMAIL: string = String(import.meta.env.VITE_SUPPORT_EMAIL ?? '').trim();
+export const SUPPORT_EMAIL: string = String(import.meta.env.VITE_SUPPORT_EMAIL || 'support@seznik.in').trim();
 export const BRAND = 'Seznik';
 
 export type NavItem = { to: string; label: string };

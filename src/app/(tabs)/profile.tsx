@@ -162,6 +162,9 @@ export default function ProfileScreen() {
                 <AppIcon name="chevron-forward" size={18} color="#A4472A" />
               </AnimatedPressable>
 
+              <SectionHeader title="Where your work is kept" />
+              <WhereKept plus={plus} />
+
               <SectionHeader title="Settings" />
               <View style={styles.listCard}>
                 <Row icon={plus ? 'cloud' : 'phone-portrait'} title="Storage & sync" subtitle={syncLine} onPress={go('/account')} first />
@@ -298,6 +301,34 @@ function AccountCard({
       </View>
       <AppIcon name="chevron-forward" size={18} color={Colors.light.textSecondary} />
     </AnimatedPressable>
+  );
+}
+
+/** In a few words: where the person's work is, on Free and on Plus. */
+function WhereKept({ plus }: { plus: boolean }) {
+  const lines: { icon: AppIconName; title: string; text: string }[] = [
+    { icon: 'phone-portrait', title: 'On this phone', text: 'What you make is saved inside the app. After you sign in once it works without internet.' },
+    plus
+      ? { icon: 'cloud', title: 'Copied to your cloud', text: 'Plus keeps a copy in your own account, so your other devices show it too.' }
+      : { icon: 'shield-checkmark', title: 'Nothing is uploaded', text: 'We keep only your sign-in details, signed-in devices and daily tool counts. Cloud comes with Plus.' },
+    { icon: 'folder-open', title: 'Files you save', text: 'Find them in your phone’s Download folder, inside “A4 Seznik”.' },
+  ];
+  return (
+    <View style={styles.listCard}>
+      {lines.map((line, i) => (
+        <View key={line.title} style={[styles.row, i > 0 && styles.rowDivider]}>
+          <View style={styles.rowIcon}>
+            <StoryIcon name={line.icon} size={34} />
+          </View>
+          <View style={styles.flex}>
+            <ThemedText type="smallBold">{line.title}</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              {line.text}
+            </ThemedText>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 

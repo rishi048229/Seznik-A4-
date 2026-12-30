@@ -10,7 +10,7 @@ import { syncController } from '@/lib/sync/manager';
  * The phone's client for backend/TOOLS-USAGE.md: today's PDF & Convert numbers and "count one use".
  *
  * Who counts (a missing connection never blocks anyone):
- * - Cloud mode and signed in: the server counts (Free 10 conversions / 5 edited-PDF saves a day, Plus 500).
+ * - Cloud mode and signed in: the server counts (Free 5 conversions / 5 edited-PDF saves a day, Plus no limit).
  * - Signed in but the server cannot be reached, is slow or rejects the session: the last numbers it gave plus
  *   the uses made since, which are sent once it answers again. A weak connection never blocks a print.
  * - The account has to sign in again ('guest'): the Free numbers, counted on this phone.

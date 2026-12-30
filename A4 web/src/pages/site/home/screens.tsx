@@ -18,6 +18,7 @@ export function PrinterFeed({
   kind,
   fill,
   busy,
+  page,
   className,
   style,
 }: {
@@ -26,6 +27,8 @@ export function PrinterFeed({
   kind: DocKind;
   fill?: Record<string, string>;
   busy?: boolean;
+  /** A picture of a real page, in place of the drawn sheet. */
+  page?: string;
   className?: string;
   style?: CSSProperties;
 }) {
@@ -40,7 +43,7 @@ export function PrinterFeed({
         aria-hidden
         style={{ top: `${info.slot.y * 100}%`, left: `${info.slot.x0 * 100}%`, width: `${(info.slot.x1 - info.slot.x0) * 100}%` }}>
         <div className="s-pf-paper" style={{ transform: `translateY(${(p - 1) * 8}%)`, clipPath: `inset(0 0 ${(1 - p) * 100}% 0)` }}>
-          <Sheet kind={kind} fill={fill} />
+          {page ? <img src={page} alt="" width={794} height={1123} loading="lazy" draggable={false} /> : <Sheet kind={kind} fill={fill} />}
           {p > 0 && p < 1 ? <span className="s-pf-edge" style={{ top: `${p * 100}%` }} /> : null}
         </div>
       </div>

@@ -47,14 +47,14 @@ export default function AccountScreen() {
     const inCloud = synced && sync.sync.status !== 'plan-required' && !signedOut;
     const items = inCloud ? await controller.exportAll() : await exportLocalData();
     const ok = await saveToPhone('a4-print-my-data.json', 'application/json', JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2));
-    if (ok) Alert.alert('Saved', `${items.length} items exported. Photos are not inside the file.`);
+    if (ok) Alert.alert('Saved', `${items.length} items saved in ${ok}. Photos are not inside the file.`);
   }
 
   /** Plus has ended: what the account still holds (this phone may not have all of it). */
   async function exportAccount() {
     const items = await controller.exportAll();
     const ok = await saveToPhone('a4-print-my-account.json', 'application/json', JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2));
-    if (ok) Alert.alert('Saved', `${items.length} items downloaded from your account. Photos are not inside the file.`);
+    if (ok) Alert.alert('Saved', `${items.length} items from your account saved in ${ok}. Photos are not inside the file.`);
   }
 
   async function checkPlan() {

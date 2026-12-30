@@ -7,12 +7,13 @@ import { fileGlyph } from '@/lib/convert/file-glyph';
 import { planAllows } from '@/lib/plan';
 import { FileIcon } from '~/components/FileIcon';
 import { ArrowLeft, Check, Cloud, Download, ExternalLink, FilePenLine, FolderInput, FolderPlus, LoaderCircle, Pencil, Plus, Printer, Search, Trash2, X } from '~/components/icons/glyph';
-import { PageHead } from '~/components/ui';
+import { PageHead, useStoredState } from '~/components/ui';
 import { cloudFiles, cloudSpace, openFromCloud, saveToCloud, useCloudFiles, useFolderRecords } from '~/lib/cloud-files';
 import { choose, confirm, prompt, showError, toast } from '~/lib/dialog';
 import { handFile } from '~/lib/hand-file';
 import { useAccountUser } from '~/lib/sync/status';
 import { CloudFolder } from './CloudFolder';
+import { FileTable } from './FileTable';
 import { FolderEditor } from './FolderEditor';
 import './files.css';
 
@@ -91,6 +92,7 @@ function Files() {
     return () => clearTimeout(timer);
   }, [opening, setParams]);
   const [sort, setSort] = useState<FileSort>('new');
+  const [asList, setAsList] = useStoredState('files.list', false);
   const [words, setWords] = useState('');
   const typed = useDeferredValue(words);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -207,7 +209,15 @@ function Files() {
               ) : (
                 <h2>{folder ? 'Files' : 'Found in all folders'}</h2>
               )}
-              <select value={sort} onChange={(e) => setSort(e.target.value as FileSort)} aria-label="Sort by">
+              <div className="fl-view" role="group" aria-label="Show files as">
+                <button type="button" aria-pressed={!asList} className={asList ? '' : 'on'} onClick={() => setAsList(false)}>
+                  Pictures
+                </button>
+                <button type="button" aria-pressed={asList} className={asList ? 'on' : ''} onClick={() => setAsList(true)}>
+                  List
+                </button>
+              </div>
+              <select hidden={asList} value={sort} onChange={(e) => setSort(e.target.value as FileSort)} aria-label="Sort by">
                 <option value="new">Newest first</option>
                 <option value="name">By name</option>
                 <option value="size">Largest first</option>
@@ -237,7 +247,9 @@ function Files() {
               {files.length ? <h2 className="fl-lately">Added lately</h2> : null}
             </>
           )}
-          {shown.length ? (
+          {shown.length && asList && (folder || searching) ? (
+            <FileTable files={shown} openId={openId} onOpen={setOpenId} sizeText={sizeText} day={day} />
+          ) : shown.length ? (
             <ul className="fl-grid">
               {shown.map((file) => (
                 <li key={file.id}>

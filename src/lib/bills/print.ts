@@ -7,6 +7,7 @@ import { shareBridge } from 'thermal-printer';
 import { balanceDue, billHtml, billTitle, stateLabel } from '@/lib/bills/bill-html';
 import { billTotals, formatDate, rupees, upiLink } from '@/lib/bills/gst';
 import type { Bill, BusinessProfile } from '@/lib/bills/types';
+import { saveFileToPhone } from '@/lib/extract/save';
 
 export { balanceDue, billHtml, billTitle, type CopyLabel } from '@/lib/bills/bill-html';
 
@@ -64,6 +65,12 @@ export async function sendBillOnWhatsApp(bill: Bill, profile: BusinessProfile, w
 export async function shareBillPdf(bill: Bill, profile: BusinessProfile, withQr = true) {
   const uri = await billPdf(bill, profile, withQr);
   return shareBridge.shareFile({ uri, mimeType: 'application/pdf', title: `${billTitle(bill)} ${bill.number}`, target: 'any' });
+}
+
+/** The bill as a PDF in Download/A4 Seznik. Resolves to where it went, or null if cancelled. */
+export async function saveBillPdf(bill: Bill, profile: BusinessProfile, withQr = true) {
+  const uri = await billPdf(bill, profile, withQr);
+  return saveFileToPhone(uri, new File(uri).name, 'application/pdf');
 }
 
 /** A polite payment reminder in the customer's WhatsApp chat, with a UPI pay link. */

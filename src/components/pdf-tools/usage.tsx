@@ -7,9 +7,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { attempt } from '@/lib/attempt';
 import { confirm } from '@/lib/dialog';
-import { noun, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
+import { leftText, noun, plusText, resetText, usageLine, type ToolKind, type ToolUsage } from '@/lib/convert/usage';
 import { consumeTool, fetchToolUsage, toolsAccess } from '@/lib/convert/usage-client';
-import { isPaid } from '@/lib/plan';
+import { isPaid, isUnlimited } from '@/lib/plan';
 import { useSync } from '@/lib/sync/manager';
 
 /**
@@ -47,7 +47,7 @@ export function useToolsUsage() {
       setUsage(r.usage);
       const c = r.usage[kind];
       const free = !isPaid(r.usage.plan);
-      const plus = free ? ` Seznik Plus gives ${r.usage.plus[kind]} ${noun(kind, 2)} a day.` : '';
+      const plus = free ? ` ${plusText(r.usage, kind)}.` : '';
       const upgrade = await confirm({
         title: `That’s today’s ${noun(kind, 2)}`,
         message: `${r.message} (${c.used} of ${c.limit} used). ${resetText(r.usage)}.${plus} Your file is still here.`,
@@ -102,7 +102,7 @@ export function UsageStrip({ usage, kind }: { usage: ToolUsage | null; kind: Too
       <View style={styles.stripTop}>
         <AppIcon name={kind === 'convert' ? 'swap-horizontal' : 'create'} size={18} color={Colors.light.text} />
         <ThemedText type="smallBold" style={styles.flex}>
-          {c.remaining} of {c.limit} {noun(kind, c.limit)} left today
+          {leftText(c, kind)}
         </ThemedText>
         {usage.offline || usage.device ? (
           <ThemedText type="caption" themeColor="textSecondary">
@@ -110,12 +110,14 @@ export function UsageStrip({ usage, kind }: { usage: ToolUsage | null; kind: Too
           </ThemedText>
         ) : null}
       </View>
-      <View style={styles.bar}>
-        <View style={[styles.fill, { width: `${Math.max(0, Math.min(1, fraction)) * 100}%` }, fraction < 0.2 && styles.fillLow]} />
-      </View>
+      {isUnlimited(c.limit) ? null : (
+        <View style={styles.bar}>
+          <View style={[styles.fill, { width: `${Math.max(0, Math.min(1, fraction)) * 100}%` }, fraction < 0.2 && styles.fillLow]} />
+        </View>
+      )}
       {!isPaid(usage.plan) ? (
         <ThemedText type="caption" themeColor="textSecondary">
-          Plus gives {usage.plus[kind]} a day · {resetText(usage)}
+          {plusText(usage, kind)} · {resetText(usage)}
         </ThemedText>
       ) : null}
     </View>

@@ -6,23 +6,40 @@ import { AGREEMENT_DOCS } from '@/lib/printables/agreements';
 import { KIDS_TOOLS, STUDY_TOOLS } from '@/lib/tools/registry';
 import { Stagger, StaggerItem } from '~/components/motion';
 
-import { RealLaptop, RealPhone } from './Devices';
 import { Head } from './kit';
-import { useScene } from './scene';
+import { playInView, playOnce, useScene } from './scene';
 import { PrinterFeed } from './screens';
+import { LiveAffidavit, LiveTracing } from './WorkLive';
 import './chapters.css';
 
 const count = (tools: { href?: unknown }[]) => tools.filter((tool) => !tool.href).length;
 
 export function WorkPanels() {
   const ref = useRef<HTMLElement>(null);
-  // The tiles come up as an overlapping pile and spread out; what is inside them moves at its own pace.
-  useScene(ref, ({ gsap }, el, wide) => {
-    gsap.utils.toArray<HTMLElement>('.wk-tile', el).forEach((tile, i) => {
-      const line = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: tile.parentElement, start: 'top bottom', end: 'top 35%', scrub: 0.5 } });
-      if (wide) line.from(tile, { y: 150, rotation: i % 2 ? 5 : -4, scale: 0.88, duration: 0.7 }, 0);
-      line.fromTo(tile.querySelectorAll('.wk-art > *'), { y: 46 }, { y: -6, duration: 1 }, 0);
+  // Each tile rises once and what is inside it follows. It plays to the end by itself, so it never stops half-way.
+  useScene(ref, ({ gsap }, el) => {
+    const stops = gsap.utils.toArray<HTMLElement>('.wk-tile', el).map((tile, i) => {
+      const line = gsap
+        .timeline({ paused: true, defaults: { ease: 'power3.out' }, delay: (i % 3) * 0.08 })
+        .from(tile, { y: 70, duration: 0.9, clearProps: 'transform' }, 0)
+        .from(tile.querySelectorAll('.wk-art > *'), { y: 80, duration: 1.1, clearProps: 'transform' }, 0.12);
+      return playOnce(tile.parentElement ?? tile, line);
     });
+    // The three printers take turns: one prints, then the next. At the end the pages drop out and new ones start.
+    const papers = gsap.utils.toArray<HTMLElement>('.s-pf-paper', el);
+    const lights = gsap.utils.toArray<HTMLElement>('.s-pf-led', el);
+    const run = gsap.timeline({ paused: true, repeat: -1, delay: 1.2 });
+    run.set(lights, { autoAlpha: 0 }, 0);
+    papers.forEach((paper, i) => {
+      const at = i * 1.9;
+      run
+        .set(lights[i], { autoAlpha: 1 }, at)
+        .fromTo(paper, { clipPath: 'inset(0% 0% 100% 0%)', yPercent: -8, y: 0, opacity: 1 }, { clipPath: 'inset(0% 0% 0% 0%)', yPercent: 0, duration: 2.6, ease: 'none', immediateRender: false }, at)
+        .set(lights[i], { autoAlpha: 0 }, at + 2.6);
+    });
+    run.to(papers, { yPercent: 40, opacity: 0, duration: 0.6, ease: 'power2.in', stagger: 0.12 }, '+=2.4');
+    stops.push(playInView(papers[0].closest('.wk-tile') ?? el, run));
+    return () => stops.forEach((stop) => stop());
   });
   return (
     <section ref={ref} className="band band-alt hm-sec" id="work">
@@ -45,7 +62,7 @@ export function WorkPanels() {
                 <span>{AGREEMENT_DOCS.length} formats: affidavits, NOCs, rent agreements and applications, for advocates, offices and police stations.</span>
               </span>
               <span className="wk-art is-laptop">
-                <RealLaptop screens={['agree']} alts={['Agreements and letters in the Studio']} />
+                <LiveAffidavit />
               </span>
             </Link>
           </StaggerItem>
@@ -56,7 +73,7 @@ export function WorkPanels() {
                 <span>{count(KIDS_TOOLS)} sheets: tracing, mazes and colouring, with their name on top.</span>
               </span>
               <span className="wk-art is-phone">
-                <RealPhone screens={['kids']} alts={['Kids corner in the app']} />
+                <LiveTracing />
               </span>
             </Link>
           </StaggerItem>
@@ -67,7 +84,7 @@ export function WorkPanels() {
                 <span>{count(STUDY_TOOLS)} sheets: maths practice, timetables, OMR and exam papers.</span>
               </span>
               <span className="wk-art">
-                <PrinterFeed model="a4-hd" p={1} kind="notes" />
+                <PrinterFeed model="a4-hd" p={1} kind="notes" busy />
               </span>
             </Link>
           </StaggerItem>
@@ -78,7 +95,7 @@ export function WorkPanels() {
                 <span>GST bills, price tags, offer posters and a UPI QR for the counter.</span>
               </span>
               <span className="wk-art">
-                <PrinterFeed model="a4-lite" p={1} kind="bill" />
+                <PrinterFeed model="a4-lite" p={1} kind="bill" busy />
               </span>
             </Link>
           </StaggerItem>
@@ -89,7 +106,7 @@ export function WorkPanels() {
                 <span>From a photo or a ready design. Mirrored and true to size.</span>
               </span>
               <span className="wk-art">
-                <PrinterFeed model="a4-lite" p={1} kind="stencil" />
+                <PrinterFeed model="a4-lite" p={1} kind="stencil" busy />
               </span>
             </Link>
           </StaggerItem>

@@ -8,7 +8,7 @@ import { PRICES_READ, SHOP_PRODUCTS } from './shop-data';
  */
 
 /** The business WhatsApp number for questions, with country code, digits only. While empty, no page offers WhatsApp. */
-export const STORE_WHATSAPP = '';
+export const STORE_WHATSAPP = '918237869618';
 
 export type StoreCategory = 'a4' | 'mini' | 'label' | 'rolls' | 'labels' | 'extras';
 

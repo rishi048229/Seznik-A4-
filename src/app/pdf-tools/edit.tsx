@@ -29,6 +29,7 @@ import { addPageNumbers, copyToEveryPage, landingSpot, restack, STAMPS, stampWid
 import { addTextLayer, type LayerWord } from '@/lib/convert/pdf-pages';
 import { readPdfText, type PdfTextLine, type TextEdit } from '@/lib/convert/pdf-text';
 import { pdfInfo } from '@/lib/convert/pdf-tools';
+import { saveFileToPhone } from '@/lib/extract/save';
 import { imageDataUri, readBytes, safeName, sharePdf, signatureDataUri, skiaTextRaster, writeFile } from '@/lib/convert/phone-files';
 import { choose, confirm, friendlyError, toast, withLoading } from '@/lib/dialog';
 import { openPreview } from '@/lib/open-preview';
@@ -496,6 +497,13 @@ export default function PdfEditScreen() {
     openPreview({ title: file.name.replace(/\.pdf$/, ''), kind: 'document', uri: file.uri, mimeType: 'application/pdf', pageCount: file.pages });
   }
 
+  async function saveCopy(file: Saved) {
+    if (!(await pay(file.uri))) return;
+    const r = await attempt(() => saveFileToPhone(file.uri, file.name, 'application/pdf'));
+    if (!r.ok) toast({ message: friendlyError(r.error).message, tone: 'danger' });
+    else if (r.value) toast({ message: `Saved in ${r.value}`, tone: 'success' });
+  }
+
   async function share(file: Saved) {
     if (!(await pay(file.uri))) return;
     const r = await attempt(() => sharePdf(file.uri, file.name));
@@ -512,7 +520,7 @@ export default function PdfEditScreen() {
 
   if (!doc || !current || saved) {
     const footer = !canWork ? undefined : saved ? (
-      <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: () => void print(saved) }} secondary={[{ label: 'Share', icon: 'share-social', onPress: () => void share(saved) }]} />
+      <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: () => void print(saved) }} secondary={[{ label: 'Save', icon: 'save', onPress: () => void saveCopy(saved) }, { label: 'Share', icon: 'share-social', onPress: () => void share(saved) }]} />
     ) : (
       <FormActionBar primary={{ label: 'Choose a PDF', icon: 'document-attach', onPress: () => void open() }} />
     );

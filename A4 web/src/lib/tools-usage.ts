@@ -9,7 +9,6 @@ import {
   offlineUsage,
   type OfflineCount,
   parseUsage,
-  PLUS_LIMITS,
   type ToolKind,
   type ToolUsage,
   todayIndia,
@@ -153,7 +152,7 @@ function browserUsage(guest: boolean, count = readCount(OFFLINE_KEY)): ToolUsage
 function consumeInBrowser(kind: ToolKind, count: number): ConsumeResult {
   const next = consumeOffline(readCount(OFFLINE_KEY), kind, count);
   if (!next) {
-    const message = `You have used today’s ${FREE_LIMITS[kind]} free ${kind === 'convert' ? 'conversions' : 'edited PDF saves'} in this browser. Sign in (free) for more, or get ${PLUS_LIMITS[kind]} a day with Plus`;
+    const message = `You have used today’s ${FREE_LIMITS[kind]} free ${kind === 'convert' ? 'conversions' : 'edited PDF saves'} in this browser. Plus has no daily limit`;
     return { ok: false, reason: 'limit', usage: browserUsage(true), message };
   }
   writeCount(OFFLINE_KEY, next);

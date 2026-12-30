@@ -1,0 +1,9 @@
+/* Work panels in use (WorkLive.tsx). */
+.hm .lv { position: relative; display: block; }
+.hm .shots .lv-shot { opacity: 0; transform: none; transition: none; z-index: 2; }
+.hm .lv-hand { position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none; transform-origin: 0 0; }
+.hm .lv-hand svg { position: absolute; left: -4px; top: -3px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); }
+.hm .lv-ring { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--green); opacity: 0; }
+.hm .lv-tip { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0, 180, 81, 0.55); border: 2px solid #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); }
+/* The phone slides up behind the heading, not over it. */
+.hm .wk-art.is-phone { overflow: clip; }

@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { FREE_LIMITS, PLUS_LIMITS } from '@/lib/convert/usage';
+import { FREE_LIMITS } from '@/lib/convert/usage';
 import { EASE, Reveal, Stagger, StaggerItem } from '~/components/motion';
 
 import { FAQ, FREE, PLUS } from './content';
@@ -107,7 +107,7 @@ export function Plans() {
         <div className="hm-plan-top">
           <b>Seznik Plus</b>
           <span className="hm-price">Price soon</span>
-          <small>High limits, premium templates and sync</small>
+          <small>No daily limits, premium templates and sync</small>
         </div>
         <ul>
           {PLUS.map((x) => (
@@ -115,9 +115,6 @@ export function Plans() {
               <Check size={16} aria-hidden /> {x}
             </li>
           ))}
-          <li>
-            <Check size={16} aria-hidden /> {PLUS_LIMITS.convert} conversions and {PLUS_LIMITS.pdf_save} PDF saves a day
-          </li>
         </ul>
         <Link className="btn btn-light btn-lg" to="/auth/sign-up">
           Create an account

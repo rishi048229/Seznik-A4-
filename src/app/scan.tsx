@@ -179,7 +179,7 @@ export default function ScanScreen() {
       const uri = sign || !scan.pdf ? (await Print.printToFileAsync({ html: await pagesHtml(scan, sign), width: 595, height: 842 })).uri : scan.pdf;
       const bytes = await new File(uri).bytes();
       const ok = await saveToPhone(safeFileName(`${sign ? 'Signed scan' : 'Scan'} ${new Date().toISOString().slice(0, 10)}`, 'pdf'), 'application/pdf', bytes);
-      if (ok) Alert.alert('Saved', sign ? 'The signed PDF is in the folder you picked.' : 'The PDF is in the folder you picked.');
+      if (ok) Alert.alert('Saved', `The ${sign ? 'signed ' : ''}PDF is in ${ok}.`);
     });
     setBusy(false);
     if (!done.ok) {

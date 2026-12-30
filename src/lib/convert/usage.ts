@@ -3,7 +3,7 @@
  * The tools run on the device; the server only counts. This file has the shared types, words and the
  * small "no connection" allowance; each app brings its own HTTP client and storage.
  */
-import { isPaid, TOOL_LIMITS, type Plan } from '@/lib/plan';
+import { isPaid, isUnlimited, TOOL_LIMITS, type Plan } from '@/lib/plan';
 
 export type ToolKind = 'convert' | 'pdf_save';
 
@@ -41,11 +41,21 @@ export function noun(kind: ToolKind, n: number) {
   return NOUN[kind][n === 1 ? 0 : 1];
 }
 
-/** "7 of 10 conversions left today · Plus gives 500" */
+/** "3 of 5 conversions left today" / "No daily limit" */
+export function leftText(c: Counter, kind: ToolKind) {
+  return isUnlimited(c.limit) ? 'No daily limit' : `${c.remaining} of ${c.limit} ${noun(kind, c.limit)} left today`;
+}
+
+/** "Plus has no daily limit" / "Plus gives 500 conversions a day" */
+export function plusText(usage: ToolUsage, kind: ToolKind) {
+  return isUnlimited(usage.plus[kind]) ? 'Plus has no daily limit' : `Plus gives ${usage.plus[kind]} ${noun(kind, 2)} a day`;
+}
+
+/** "3 of 5 conversions left today · Plus has no daily limit" */
 export function usageLine(usage: ToolUsage, kind: ToolKind) {
   const c = usage[kind];
-  const left = `${c.remaining} of ${c.limit} ${noun(kind, c.limit)} left today`;
-  const plus = !isPaid(usage.plan) && usage.plus[kind] > c.limit ? ` · Plus gives ${usage.plus[kind]}` : '';
+  const left = leftText(c, kind);
+  const plus = !isPaid(usage.plan) && usage.plus[kind] > c.limit ? ` · ${plusText(usage, kind)}` : '';
   return `${left}${plus}${usage.offline ? ' (offline)' : usage.device ? ' on this device' : ''}`;
 }
 

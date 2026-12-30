@@ -8,7 +8,7 @@ import { PRINTER_PHOTO_INFO, type PrinterPhotoModel } from '~/components/Printer
 
 import { ph, useSceneClock } from './engine';
 import { Faq, FadeNote, Head, Plans } from './kit';
-import { useOpenLetters, useScene } from './scene';
+import { playOnce, useOpenLetters, useScene } from './scene';
 import { PrinterFeed } from './screens';
 import type { DocKind } from './docs';
 
@@ -118,7 +118,7 @@ export function PlansSection() {
               Free to start. <em>Plus for every day.</em>
             </>
           }
-          lead="Printing is always free. Editors and converters are free with a few uses a day. Plus gives high limits, premium templates, and your phone and the website in sync."
+          lead="Printing is always free. Editors and converters are free with a few uses a day. Plus removes the daily limits and adds premium templates, and your phone and the website in sync."
         />
         <Plans />
       </div>
@@ -141,9 +141,9 @@ export function FinalCta() {
   const ref = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useOpenLetters(title);
-  // The card grows from small to full as it arrives.
+  // The card grows to full once, as it arrives.
   useScene(ref, ({ gsap }, el) => {
-    gsap.from(el.querySelector('.hm-cta'), { scale: 0.8, rotation: -2.5, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'top 40%', scrub: 0.5 } });
+    return playOnce(el, gsap.from(el.querySelector('.hm-cta'), { paused: true, scale: 0.92, y: 40, duration: 0.9, ease: 'power3.out', clearProps: 'transform' }));
   });
   return (
     <section ref={ref} id="start" className="band-tight hm-sec">

@@ -15,7 +15,7 @@ import './home/motion.css';
 
 const RealApp = page(() => import('./home/Real'), 'RealApp');
 const Workbench = page(() => import('./home/FeaturesA'), 'Workbench');
-const Branches = page(() => import('./home/Branches'), 'Branches');
+const PaperTree = page(() => import('./home/PaperTree'), 'PaperTree');
 const BigWords = page(() => import('./home/Branches'), 'BigWords');
 const WorkPanels = page(() => import('./home/Work'), 'WorkPanels');
 const NoInk = page(() => import('./home/Pillars'), 'NoInk');
@@ -40,7 +40,7 @@ export function Landing() {
         <RealApp />
         <Workbench />
         <ConvertSection />
-        <Branches />
+        <PaperTree />
         <WorkPanels />
       </Suspense>
       <Suspense fallback={<Wait h="300vh" />}>

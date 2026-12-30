@@ -100,14 +100,14 @@ export const PERSONAS: Persona[] = [
 
 export const FREE = [
   'Canvas designer with free templates',
-  'PDF editor and converters, a few a day',
+  'PDF editor and every converter',
   'Every printable: worksheets, notices, resumes, agreements',
   'Print on your Seznik over Bluetooth',
   'Works offline; your work stays on the device you made it on',
 ];
 
 export const PLUS = [
-  'Very high daily limits on editors and converters',
+  'No daily limit on editors and converters',
   'Premium templates in every section',
   'Your phone and the website in sync, with 200 MB of storage',
   'Print from anywhere to your phone',
@@ -134,7 +134,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'What is free and what is Plus?',
-    a: 'Free includes the Canvas designer, the PDF editor and the converters with a few uses a day, and every printable. Your work stays on the device you made it on. Plus gives very high limits, premium templates, your phone and the website in sync with 200 MB of storage, printing from anywhere, and connecting an AI app you already use (MCP). The Plus price is coming soon.',
+    a: 'Free includes the Canvas designer, the PDF editor and the converters with a few uses a day, and every printable. Your work stays on the device you made it on. Plus has no daily limits, and gives premium templates, your phone and the website in sync with 200 MB of storage, printing from anywhere, and connecting an AI app you already use (MCP). The Plus price is coming soon.',
   },
   { q: 'Can I print from a computer?', a: 'Yes. In Chrome or Edge on a computer, pair the printer once and connect from the website. With Plus you can also tap Send to phone and your phone prints it.' },
   { q: 'Does it work on iPhone?', a: 'iPhone browsers cannot reach Bluetooth printers. You can make pages on the website and save them as a PDF, or with Plus send them to an Android phone with the app.' },

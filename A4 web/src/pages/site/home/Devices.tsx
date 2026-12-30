@@ -9,8 +9,8 @@ import { useScheme } from '~/lib/theme';
 import { useAutoSteps } from './steps';
 import './real.css';
 
-export type AppShot = 'home' | 'pdf' | 'kids' | 'agreements' | 'preview' | 'files' | 'templates' | 'canvas' | 'lock';
-export type WebShot = 'studio' | 'canvas' | 'pdf' | 'pdfs' | 'agree' | 'kids' | 'templates';
+export type AppShot = 'home' | 'pdf' | 'kids' | 'agreements' | 'preview' | 'files' | 'templates' | 'canvas' | 'lock' | 'far-0';
+export type WebShot = 'studio' | 'canvas' | 'pdf' | 'pdfs' | 'agree' | 'kids' | 'templates' | 'far-1';
 
 function Shots({ srcs, current, alts, width, height, eager }: { srcs: string[]; current: number; alts?: string[]; width: number; height: number; eager?: boolean }) {
   const scheme = useScheme();
@@ -48,12 +48,13 @@ export const RealPhone = memo(function RealPhone({ screens, current = 0, alts, e
 });
 
 /** A laptop with real Studio pages inside. */
-export const RealLaptop = memo(function RealLaptop({ screens, current = 0, alts, eager }: { screens: WebShot[]; current?: number; alts?: string[]; eager?: boolean }) {
+export const RealLaptop = memo(function RealLaptop({ screens, current = 0, alts, eager, children }: { screens: WebShot[]; current?: number; alts?: string[]; eager?: boolean; children?: ReactNode }) {
   return (
     <div className="lap">
       <div className="lap-lid">
         <div className="lap-shot shots">
           <Shots srcs={screens.map((s) => `web-${s}`)} current={current} alts={alts} width={1280} height={800} eager={eager} />
+          {children}
         </div>
       </div>
       <div className="lap-base" aria-hidden />

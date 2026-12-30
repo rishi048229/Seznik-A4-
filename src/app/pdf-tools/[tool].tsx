@@ -24,6 +24,7 @@ import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { attempt } from '@/lib/attempt';
 import { decodeText, htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
 import { docxToHtml, isLegacyDoc, markdownToHtml, readSheetBook, sheetsToHtml } from '@/lib/convert/documents';
+import { saveFileToPhone } from '@/lib/extract/save';
 import { htmlToPdfFile, photoForPdf, readBytes, safeName, shareFileAny, sharePdf, skiaTextRaster, writeFile } from '@/lib/convert/phone-files';
 import {
   A4_PT,
@@ -338,6 +339,14 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
     openPreview({ title: file.name.replace(/\.pdf$/, ''), kind: 'document', uri: file.uri, mimeType: 'application/pdf', pageCount: file.pages });
   }
 
+  /** Download/A4 Seznik, where every file manager shows it. Counts once, like sharing. */
+  async function save(file: { uri: string; name: string; type?: string }, key: string) {
+    if (!(await pay(key))) return;
+    const r = await attempt(() => saveFileToPhone(file.uri, file.name, file.type ?? 'application/pdf'));
+    if (!r.ok) toast({ message: friendlyError(r.error).message, tone: 'danger' });
+    else if (r.value) toast({ message: `Saved in ${r.value}`, tone: 'success' });
+  }
+
   async function share(file: Result, key: string) {
     if (!(await pay(key))) return;
     const r = await attempt(() => sharePdf(file.uri, file.name));
@@ -355,14 +364,14 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
       : false;
 
   const footer = result?.locked ? (
-    <FormActionBar primary={{ label: 'Share', icon: 'share-social', onPress: () => void share(result, result.uri) }} />
+    <FormActionBar primary={{ label: 'Share', icon: 'share-social', onPress: () => void share(result, result.uri) }} secondary={[{ label: 'Save', icon: 'save', onPress: () => void save(result, result.uri) }]} />
   ) : result ? (
-    <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: () => void print(result, result.uri) }} secondary={[{ label: 'Share', icon: 'share-social', onPress: () => void share(result, result.uri) }]} />
+    <FormActionBar primary={{ label: 'Preview & print', icon: 'print', onPress: () => void print(result, result.uri) }} secondary={[{ label: 'Save', icon: 'save', onPress: () => void save(result, result.uri) }, { label: 'Share', icon: 'share-social', onPress: () => void share(result, result.uri) }]} />
   ) : outFiles ? (
     outFiles.images ? (
       <FormActionBar primary={{ label: 'Print on A4', icon: 'print', onPress: () => void printFiles(outFiles) }} />
     ) : (
-      <FormActionBar primary={{ label: 'Share', icon: 'share-social', onPress: () => void shareOut(outFiles.files[0], outFiles.files[0].uri) }} secondary={[{ label: 'Print', icon: 'print', onPress: () => void printFiles(outFiles) }]} />
+      <FormActionBar primary={{ label: 'Share', icon: 'share-social', onPress: () => void shareOut(outFiles.files[0], outFiles.files[0].uri) }} secondary={[{ label: 'Save', icon: 'save', onPress: () => void save(outFiles.files[0], outFiles.files[0].uri) }, { label: 'Print', icon: 'print', onPress: () => void printFiles(outFiles) }]} />
     )
   ) : (
     <FormActionBar primary={{ label: more.handles ? more.actionLabel : tool.id === 'merge' ? 'Merge PDFs' : tool.id === 'split' ? 'Split' : 'Make PDF', icon: 'document', onPress: () => void make(), disabled: !ready }} />
@@ -412,6 +421,9 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
                   {kb(f.bytes)}
                 </ThemedText>
               </View>
+              <AnimatedPressable accessibilityLabel={`Save ${f.name} to the phone`} onPress={() => void save(f, outFiles.files[0].uri)} style={styles.iconBtn}>
+                <AppIcon name="save" size={20} color={Colors.light.text} />
+              </AnimatedPressable>
               <AnimatedPressable accessibilityLabel={`Share ${f.name}`} onPress={() => void shareOut(f, outFiles.files[0].uri)} style={styles.iconBtn}>
                 <AppIcon name="share-social" size={20} color={Colors.light.text} />
               </AnimatedPressable>
@@ -423,13 +435,13 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
             </ThemedText>
           ) : null}
           <ThemedText type="caption" themeColor="textSecondary">
-            Sharing or printing counts as one conversion today.
+            Saving, sharing or printing counts as one conversion today.
           </ThemedText>
         </GlassCard>
       ) : null}
 
       {parts.length ? (
-        <FormSection id="parts" title={`${parts.length} files`} hint="Print or share each part. The split counts once." icon="documents-outline">
+        <FormSection id="parts" title={`${parts.length} files`} hint="Print, save or share each part. The split counts once." icon="documents-outline">
           {parts.map((p, i) => (
             <View key={p.uri} style={styles.fileRow}>
               <FileMark title="part.pdf" />
@@ -441,6 +453,9 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
               </View>
               <AnimatedPressable accessibilityLabel={`Print part ${i + 1}`} onPress={() => void print(p, parts[0].uri)} style={styles.iconBtn}>
                 <AppIcon name="print" size={20} color={Colors.light.text} />
+              </AnimatedPressable>
+              <AnimatedPressable accessibilityLabel={`Save part ${i + 1} to the phone`} onPress={() => void save({ ...p, name: p.name }, parts[0].uri)} style={styles.iconBtn}>
+                <AppIcon name="save" size={20} color={Colors.light.text} />
               </AnimatedPressable>
               <AnimatedPressable accessibilityLabel={`Share part ${i + 1}`} onPress={() => void share(p, parts[0].uri)} style={styles.iconBtn}>
                 <AppIcon name="share-social" size={20} color={Colors.light.text} />

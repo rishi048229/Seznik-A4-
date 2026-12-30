@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Alert, showError } from '@/lib/dialog';
+import { Alert, showError, toast } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Badge } from '@/components/bill-fields';
@@ -15,7 +15,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { billTotals, formatDate, money, rupees } from '@/lib/bills/gst';
-import { balanceDue, billHtml, billTitle, sendBillOnWhatsApp, sendReminder, shareBillPdf, type CopyLabel } from '@/lib/bills/print';
+import { balanceDue, billHtml, billTitle, sendBillOnWhatsApp, sendReminder, saveBillPdf, shareBillPdf, type CopyLabel } from '@/lib/bills/print';
 import { EMPTY_PROFILE, deleteBill, getBill, loadBusiness, saveBill, saveBusiness } from '@/lib/bills/store';
 import type { Bill, BillTemplate, BusinessProfile } from '@/lib/bills/types';
 import { BILL_OPTIONS } from '@/lib/printables/template-options';
@@ -188,6 +188,16 @@ export default function BillScreen() {
         <View style={styles.grid}>
           <Action icon="logo-whatsapp" label={busy === 'wa' ? 'Opening…' : 'Send on WhatsApp'} onPress={() => void task('wa', () => sendBillOnWhatsApp(current, profile, withQr))} />
           <Action icon="share-social" label={busy === 'share' ? 'Opening…' : 'Share PDF'} onPress={() => void task('share', () => shareBillPdf(current, profile, withQr))} />
+          <Action
+            icon="save"
+            label={busy === 'save' ? 'Saving…' : 'Save PDF'}
+            onPress={() =>
+              void task('save', async () => {
+                const where = await saveBillPdf(current, profile, withQr);
+                if (where) toast({ message: `Saved in ${where}`, tone: 'success' });
+              })
+            }
+          />
           {!estimate && due > 0 && current.customer.phone ? (
             <Action icon="notifications" label="Payment reminder" onPress={() => void task('remind', () => sendReminder(current, profile))} />
           ) : null}

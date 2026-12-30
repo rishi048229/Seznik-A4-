@@ -7,6 +7,7 @@ import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { Badge, ChipRow, Field } from '@/components/bill-fields';
+import { BillList } from '@/components/bills/bill-list';
 import { Segmented, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -62,13 +63,11 @@ export default function BillBookScreen() {
   const monthTotal = sales.filter((b) => b.date.startsWith(month)).reduce((sum, b) => sum + billTotals(b, profile.state).total, 0);
   const dueTotal = sales.reduce((sum, b) => sum + balanceDue(b, billTotals(b, profile.state)), 0);
 
-  const q = query.trim().toLowerCase();
   const shown = bills.filter((b) => {
-    if (filter === 'estimates' && b.type !== 'estimate') return false;
-    if (filter === 'paid' && (b.type === 'estimate' || b.status !== 'paid')) return false;
-    if (filter === 'due' && (b.type === 'estimate' || b.status === 'paid')) return false;
-    if (!q) return true;
-    return b.number.toLowerCase().includes(q) || b.customer.name.toLowerCase().includes(q) || b.customer.phone.includes(q);
+    if (filter === 'estimates') return b.type === 'estimate';
+    if (filter === 'paid') return b.type !== 'estimate' && b.status === 'paid';
+    if (filter === 'due') return b.type !== 'estimate' && b.status !== 'paid';
+    return true;
   });
 
   async function exportRegister() {
@@ -80,7 +79,7 @@ export default function BillBookScreen() {
     }
     try {
       const ok = await saveToPhone(`Sales register ${fy}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', salesRegisterXlsx(inYear, profile));
-      if (ok) Alert.alert('Saved', `Sales register FY ${fy} with ${inYear.length} ${inYear.length === 1 ? 'bill' : 'bills'}. Send it to your accountant for GST returns.`);
+      if (ok) Alert.alert('Saved', `Sales register FY ${fy} with ${inYear.length} ${inYear.length === 1 ? 'bill' : 'bills'} is in ${ok}. Send it to your accountant for GST returns.`);
     } catch (error) {
       showError('Could not save', error, 'Try another folder.');
     }
@@ -152,17 +151,22 @@ export default function BillBookScreen() {
             onChange={setFilter}
             format={(f) => ({ all: 'All', due: 'Due', paid: 'Paid', estimates: 'Estimates' })[f]}
           />
-          {shown.length === 0 && loaded ? (
-            <View style={styles.empty}>
-              <AppIcon name="receipt" size={40} color={Colors.light.muted} />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-                {bills.length === 0 ? 'Your bills will show here. Tap New bill to make the first one.' : 'No bills match.'}
-              </ThemedText>
-            </View>
-          ) : null}
-          {shown.map((bill) => (
-            <BillRow key={bill.id} bill={bill} businessState={profile.state} />
-          ))}
+          <BillList
+            bills={shown}
+            businessState={profile.state}
+            query={query}
+            renderRow={(bill) => <BillRow key={bill.id} bill={bill} businessState={profile.state} />}
+            empty={
+              loaded ? (
+                <View style={styles.empty}>
+                  <AppIcon name="receipt" size={40} color={Colors.light.muted} />
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                    {bills.length === 0 ? 'Your bills will show here. Tap New bill to make the first one.' : 'No bills match.'}
+                  </ThemedText>
+                </View>
+              ) : null
+            }
+          />
           {sales.length > 0 ? (
             <PrimaryButton label="Sales register for your CA (Excel)" icon="download" variant="ghost" onPress={() => void exportRegister()} />
           ) : null}

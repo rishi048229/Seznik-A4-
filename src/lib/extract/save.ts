@@ -1,18 +1,41 @@
-import { Directory, File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
+import { shareBridge } from 'thermal-printer';
 import * as XLSX from 'xlsx';
 
-/** Asks for a folder (Downloads, Documents…) and writes the file there. Resolves false if cancelled. */
-export async function saveToPhone(name: string, mimeType: string, content: string | Uint8Array) {
+let seq = 0;
+
+/**
+ * Saves a file where the person can find it without the app: Download/A4 Seznik in the phone's storage. Phones that
+ * cannot (Android 9 and older, iPhone) are asked for a folder. Resolves to where it went, or null if cancelled.
+ */
+export async function saveToPhone(name: string, mimeType: string, content: string | Uint8Array): Promise<string | null> {
+  seq += 1;
+  const temp = new Directory(Paths.cache, `save-${Date.now()}-${seq}`);
+  temp.create({ intermediates: true });
+  try {
+    const file = new File(temp, 'out');
+    file.create();
+    file.write(content);
+    return await saveFileToPhone(file.uri, name, mimeType);
+  } finally {
+    if (temp.exists) temp.delete();
+  }
+}
+
+/** The same for a file that already exists in the app's cache or documents. */
+export async function saveFileToPhone(uri: string, name: string, mimeType: string): Promise<string | null> {
+  const saved = await shareBridge.saveToPhone({ uri, name, mimeType });
+  if (saved) return saved;
   let folder: Directory;
   try {
     folder = await Directory.pickDirectoryAsync();
   } catch {
-    return false;
+    return null;
   }
-  if (!folder) return false;
+  if (!folder) return null;
   const file = folder.createFile(name, mimeType);
-  await file.write(content);
-  return true;
+  file.write(await new File(uri).bytes());
+  return 'the folder you picked';
 }
 
 /** "1,150.00" becomes a real number so Excel can add it up; codes like "007" and long IDs stay as typed. */

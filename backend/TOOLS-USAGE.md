@@ -13,8 +13,8 @@ Plan limits live in `plans.limits` (jsonb), next to the others:
 
 | key                       | free | plus | business |
 |---------------------------|-----:|-----:|---------:|
-| `convert_per_day`         |   10 |  500 |     2000 |
-| `pdf_edit_saves_per_day`  |    5 |  500 |     2000 |
+| `convert_per_day`         |    5 | 1000000 | 1000000 |
+| `pdf_edit_saves_per_day`  |    5 | 1000000 | 1000000 |
 
 A plan row without these keys falls back to the same numbers (`DEFAULT_TOOL_LIMITS`). A lapsed paid plan counts as
 Free, like everywhere else. A value of `0` switches the tool off for that plan.
@@ -46,14 +46,14 @@ them to sign in or create a free account.
   "day": "2026-12-22",
   "resetsAt": 1766428200000,
   "plan": "free",
-  "convert":  { "used": 3, "limit": 10, "remaining": 7 },
+  "convert":  { "used": 3, "limit": 5, "remaining": 2 },
   "pdf_save": { "used": 0, "limit": 5,  "remaining": 5 },
-  "plus":     { "convert": 500, "pdf_save": 500 }
+  "plus":     { "convert": 1000000, "pdf_save": 1000000 }
 }
 ```
 
 `resetsAt` is the next midnight in India (epoch ms). `plus` is what Plus would give, for the upgrade note
-("7 of 10 conversions left today · Plus gives 500"). Rate limit: 120 requests a minute per user.
+("2 of 5 conversions left today · Plus has no daily limit"). Rate limit: 120 requests a minute per user.
 
 ### `POST /v1/usage/tools/consume`
 
@@ -65,10 +65,10 @@ Body: `{ "kind": "convert" | "pdf_save", "count"?: 1..100 }` (default `count` 1,
 
   ```json
   {
-    "error": { "code": "limit_reached", "message": "You have used all 10 conversions for today" },
+    "error": { "code": "limit_reached", "message": "You have used all 5 conversions for today" },
     "kind": "convert",
     "usage": { "day": "2026-12-22", "resetsAt": 1766428200000, "plan": "free",
-               "convert": { "used": 10, "limit": 10, "remaining": 0 }, "pdf_save": { … }, "plus": { … } }
+               "convert": { "used": 5, "limit": 5, "remaining": 0 }, "pdf_save": { … }, "plus": { … } }
   }
   ```
 

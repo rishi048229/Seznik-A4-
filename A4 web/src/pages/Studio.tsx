@@ -15,6 +15,7 @@ import { timeAgo, useJobs } from '~/lib/jobs';
 import { printHtml } from '~/lib/print';
 import { printTestPage, usePrinter, usePrinterSettings } from '~/lib/printer';
 import { featuredTattoos, tattooSrc } from '~/lib/tattoos';
+import { PRINTER_PHOTO_INFO } from '~/components/PrinterPhoto';
 import { ProductCard } from '~/pages/store/StoreUi';
 import { usePaperReminder } from '~/lib/paper-reminder';
 import '~/pages/store/store.css';
@@ -252,7 +253,8 @@ function PrinterPanel() {
   const on = printer.status === 'connected' || printer.status === 'printing';
   const { last } = usePrinterSettings();
   const name = on ? printer.device?.modelLabel ?? printer.device?.name ?? 'Seznik printer' : last?.label ?? 'Your Seznik printer';
-  const photo = (on ? printer.device?.family : last?.family) === 'a4-hd' ? '/printers/a4-hd.webp' : '/printers/a4-lite.webp';
+  const info = PRINTER_PHOTO_INFO[(on ? printer.device?.family : last?.family) === 'a4-hd' ? 'a4-hd' : 'a4-lite'];
+  const photo = info.src;
   const status =
     printer.status === 'printing'
       ? 'Printing now'
@@ -306,7 +308,17 @@ function PrinterPanel() {
           </p>
         ) : null}
       </div>
-      <img src={photo} alt="" className="sh-printer-img" width={220} height={150} loading="lazy" />
+      <div className={`sh-printer-art${printer.status === 'printing' ? ' is-printing' : ''}`} aria-hidden>
+        <img src={photo} alt="" className="sh-printer-img" width={220} height={Math.round(220 / info.aspect)} loading="lazy" />
+        <span className="sh-slot" style={{ top: `${info.slot.y * 100}%`, left: `${info.slot.x0 * 100}%`, width: `${(info.slot.x1 - info.slot.x0) * 100}%` }}>
+          <span className="sh-paper">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        </span>
+      </div>
     </Rise>
   );
 }

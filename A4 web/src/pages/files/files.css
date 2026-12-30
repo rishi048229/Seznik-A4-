@@ -11,7 +11,11 @@
 .fl-sending { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 16px; border-radius: 12px; background: var(--mint); font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
 .fl-spin { animation: fl-spin 0.9s linear infinite; flex: none; }
 @keyframes fl-spin { to { transform: rotate(1turn); } }
-.fl-tools select { border: 1px solid var(--border); border-radius: 12px; background-color: var(--surface); color: var(--text); margin-left: auto; width: auto; height: 38px; padding: 0 32px 0 12px; font-size: 14px; }
+.fl-view { display: flex; margin-left: auto; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+.fl-view button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fl-view button.on { background: var(--green); color: var(--on-green); }
+.fl-tools select[hidden] { display: none; }
+.fl-tools select { border: 1px solid var(--border); border-radius: 12px; background-color: var(--surface); color: var(--text); width: auto; height: 38px; padding: 0 32px 0 12px; font-size: 14px; }
 .fl-tools h2, .fl-lately { margin: 0; font-size: 19px; }
 .fl-tools h2 small { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .fl-lately { margin: 28px 0 14px; }

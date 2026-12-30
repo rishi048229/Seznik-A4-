@@ -34,6 +34,8 @@ export type ShareOutOptions = {
 type NativeShare = {
   takeShared(): Promise<SharedPayload | null>;
   shareFile(options: ShareOutOptions): Promise<'whatsapp' | 'chooser'>;
+  /** Missing in builds older than 1.27. */
+  saveToPhone?(options: { uri: string; name: string; mimeType: string }): Promise<string | null>;
   isWhatsAppInstalled(): boolean;
   openWhatsApp(): boolean;
 };
@@ -60,6 +62,13 @@ export const shareBridge = {
   async shareFile(options: ShareOutOptions) {
     if (!native) throw new Error('Sharing needs the latest A4 Print app.');
     return native.shareFile({ mimeType: 'application/pdf', target: 'any', ...options });
+  },
+  /**
+   * Copies one of the app's files to Download/A4 Seznik and returns that folder. null: this phone (Android 9 or
+   * older, iPhone) cannot do it without asking for a folder first.
+   */
+  async saveToPhone(options: { uri: string; name: string; mimeType: string }): Promise<string | null> {
+    return native?.saveToPhone ? native.saveToPhone(options) : null;
   },
   isWhatsAppInstalled() {
     try {

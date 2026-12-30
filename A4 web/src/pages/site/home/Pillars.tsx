@@ -2,16 +2,13 @@
  * No ink, and Print from anywhere.
  * Each has its own scene, driven by a clock that runs only while the scene is on screen.
  */
-import { Bluetooth, Check, Cloud, Droplet, Flame, Laptop, Printer, RefreshCw, Smartphone, Zap } from '~/components/icons/glyph';
-import { useRef } from 'react';
+import { Check, Droplet, Flame, RefreshCw, Zap } from '~/components/icons/glyph';
 
 import { Reveal } from '~/components/motion';
 
-import { RealLaptop, RealPhone, type AppShot, type WebShot } from './Devices';
-import { Fit, Sheet, type DocKind } from './docs';
-import { lerp, ph, seg, useLoop, useNarrow, useOnScreen, useSceneClock, win } from './engine';
-import { Checks, Head, MoreLink } from './kit';
-import { PrinterFeed } from './screens';
+import { ph, seg, useSceneClock } from './engine';
+import { FarScene } from './FarScene';
+import { Checks, Head } from './kit';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /* ================================================================ 1. No ink */
@@ -142,99 +139,6 @@ export function NoInk() {
 
 /* ================================================================ 2. Print from anywhere */
 
-type Pt = { x: number; y: number };
-const ROUTE_WIDE = { w: 1120, h: 400, src: { x: 130, y: 170 }, cloud: { x: 430, y: 170 }, phone: { x: 700, y: 170 }, printer: { x: 965, y: 120 } };
-const ROUTE_NARROW = { w: 380, h: 890, src: { x: 190, y: 132 }, cloud: { x: 190, y: 325 }, phone: { x: 190, y: 530 }, printer: { x: 190, y: 710 } };
-
-function at(a: Pt, b: Pt, k: number): Pt {
-  return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) };
-}
-
-// Constant lists: the frames skip the scene's redraws.
-const SRC_SHOTS: WebShot[] = ['canvas', 'agree'];
-const PHONE_SHOTS: AppShot[] = ['home', 'preview'];
-
-function AnywhereScene() {
-  const narrow = useNarrow(760);
-  const ref = useRef<HTMLDivElement>(null);
-  const on = useOnScreen(ref);
-  const T = useLoop(20, on, 0.32);
-  const t = (T * 2) % 1;
-  const second = Math.floor(T * 2) % 2 === 1;
-  const R = narrow ? ROUTE_NARROW : ROUTE_WIDE;
-  const leg1 = ph(t, 0.14, 0.32);
-  const leg2 = ph(t, 0.4, 0.56);
-  const packet = t < 0.36 ? at(R.src, R.cloud, leg1) : at(R.cloud, R.phone, leg2);
-  const packetOn = win(t, 0.13, 0.57, 0.02);
-  const cloudHot = win(t, 0.3, 0.42, 0.02);
-  const phoneHot = t > 0.56 && t < 0.97;
-  const bt = win(t, 0.62, 0.74, 0.02);
-  const paper = ph(t, 0.7, 0.95);
-  const doc: DocKind = second ? 'meeting' : 'certificate';
-  const send = t > 0.08 && t < 0.13;
-  const track = (a: Pt, b: Pt, k: number) => (
-    <>
-      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="an-track" />
-      <line x1={a.x} y1={a.y} x2={lerp(a.x, b.x, k)} y2={lerp(a.y, b.y, k)} className="an-lit" />
-    </>
-  );
-  return (
-    <div ref={ref} className={`an-stage ${narrow ? 'is-narrow' : ''}`} aria-hidden>
-      <Fit w={R.w} h={R.h}>
-        <div className="an" style={{ width: R.w, height: R.h }}>
-          <svg className="an-lines" width={R.w} height={R.h}>
-            {track(R.src, R.cloud, leg1)}
-            {track(R.cloud, R.phone, leg2)}
-          </svg>
-
-          {/* source: the website */}
-          <div className="an-node an-src" style={{ left: R.src.x, top: R.src.y }}>
-            <div className="an-card">
-                <RealLaptop screens={SRC_SHOTS} current={second ? 1 : 0} />
-              <span className={`an-send ${send ? 'is-down' : ''}`}>Send to phone</span>
-            </div>
-            <span className="an-label">
-              <Laptop size={13} /> Website, at home
-            </span>
-          </div>
-
-          <div className={`an-node an-cloud ${cloudHot > 0.5 ? 'is-hot' : ''}`} style={{ left: R.cloud.x, top: R.cloud.y }}>
-            <span className="an-orb" style={{ boxShadow: `0 0 0 ${10 + cloudHot * 14}px rgba(0, 180, 81, ${0.08 + cloudHot * 0.12})` }}>
-              <Cloud size={30} />
-            </span>
-            <span className="an-label">Seznik cloud</span>
-          </div>
-
-          <div className={`an-node an-phone ${phoneHot ? 'is-hot' : ''}`} style={{ left: R.phone.x, top: R.phone.y }}>
-            <div className="an-ph">
-              <RealPhone screens={PHONE_SHOTS} current={phoneHot ? 1 : 0} />
-            </div>
-            <span className="an-label">
-              <Smartphone size={13} /> Phone with the app
-            </span>
-            <span className="an-bt" style={{ opacity: bt }}>
-              <Bluetooth size={14} />
-            </span>
-          </div>
-
-          <div className="an-node an-printer" style={{ left: R.printer.x, top: R.printer.y }}>
-            <div className="an-pf">
-              <PrinterFeed p={paper} kind={doc} busy={t > 0.68 && t < 0.96} />
-            </div>
-            <span className="an-label">
-              <Printer size={13} /> Seznik, at the office
-            </span>
-          </div>
-
-          <div className="an-packet" style={{ left: packet.x, top: packet.y, opacity: packetOn }}>
-            <Sheet kind={doc} />
-          </div>
-        </div>
-      </Fit>
-    </div>
-  );
-}
-
 export function Anywhere() {
   return (
     <section className="band hm-sec hm-anywhere" id="print-anywhere">
@@ -250,7 +154,7 @@ export function Anywhere() {
           lead="Anything you make on the website goes through the Seznik cloud to your phone with the app. The Seznik next to that phone prints it."
         />
         <Reveal y={30}>
-          <AnywhereScene />
+          <FarScene />
         </Reveal>
         <Reveal className="an-note" y={14}>
           <Check size={18} aria-hidden />

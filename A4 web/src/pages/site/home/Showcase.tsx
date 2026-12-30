@@ -10,7 +10,7 @@ import { Link } from 'react-router';
 
 import { TEMPLATES, templatePreviewDoc, type Audience } from '@/lib/canvas/templates';
 import { CONVERT_TOOLS } from '@/lib/convert/tools';
-import { FREE_LIMITS, PLUS_LIMITS } from '@/lib/convert/usage';
+import { FREE_LIMITS } from '@/lib/convert/usage';
 import { Bluetooth, Smartphone } from '~/components/icons/glyph';
 import { EASE, Reveal } from '~/components/motion';
 import { PRINTER_PHOTO_INFO, type PrinterPhotoModel } from '~/components/PrinterPhoto';
@@ -23,7 +23,7 @@ import { ph, useNarrow, useOnScreen, useSceneClock } from './engine';
 import { A4_ONLY, PREMIUM, TABS } from './FeaturesB';
 import { FadeNote, Head, MoreLink } from './kit';
 import { IndiaStrip, SAFE, SAFE_SHOTS } from './Real';
-import { useScene } from './scene';
+import { playInView, playOnce, useScene } from './scene';
 import { FileIcon, PrinterFeed } from './screens';
 import { useDevices } from './useDevices';
 import './showcase.css';
@@ -47,7 +47,8 @@ export function ConvertSection() {
     const pile = el.querySelector<HTMLElement>('.cv-pile')!;
     const files = kit.gsap.utils.toArray<HTMLElement>('.cv-file', el);
     const pages = kit.gsap.utils.toArray<HTMLElement>('.cv-page', el);
-    const tl = kit.gsap.timeline({ scrollTrigger: { trigger: el, start: 'top 20%', end: 'bottom bottom', scrub: 0.5, invalidateOnRefresh: true } });
+    const icons = kit.gsap.utils.toArray<HTMLElement>('.cv-file .s-file', el);
+    const tl = kit.gsap.timeline({ paused: true, repeat: -1, repeatDelay: 0.6 });
     files.forEach((file, i) => {
       const icon = file.querySelector<HTMLElement>('.s-file')!;
       const gap = () => {
@@ -62,14 +63,33 @@ export function ConvertSection() {
         const g = gap();
         return [{ x: 0, y: 0 }, { x: g.x * 0.45, y: Math.min(0, g.y) - 110 }, { x: g.x, y: g.y }];
       };
-      const at = i * 0.8;
+      const at = 0.4 + i * 1.1;
       // The file leaves its shelf in an arc, and lands on the pile as a finished page.
       tl.to(icon, { motionPath: { path: arc, curviness: 1.3 } as unknown as gsap.TweenVars['motionPath'], rotation: 14, scale: 1.5, duration: 1, ease: 'power2.inOut' }, at)
         .to(icon, { autoAlpha: 0, duration: 0.12 }, at + 0.88)
-        .from(pages[i], { autoAlpha: 0, scale: 0.5, rotation: 16, duration: 0.5, ease: 'back.out(1.6)' }, at + 0.86)
+        .fromTo(pages[i], { autoAlpha: 0, scale: 0.5, rotation: 16 }, { autoAlpha: 1, scale: 1, rotation: 0, duration: 0.5, ease: 'back.out(1.6)' }, at + 0.86)
         .to(file, { opacity: 0.45, duration: 0.3 }, at + 0.6);
     });
-    tl.to({}, { duration: 0.5 });
+    // The finished pile stays for a moment, then the shelf fills again and it starts over.
+    tl.to(pages, { autoAlpha: 0, y: -24, duration: 0.45, stagger: { each: 0.05, from: 'end' } }, '+=2.2')
+      .set(icons, { x: 0, y: 0, rotation: 0, scale: 0.7 })
+      .to(files, { opacity: 1, duration: 0.3 }, '<')
+      .to(icons, { autoAlpha: 1, scale: 1, duration: 0.45, ease: 'back.out(1.6)', stagger: 0.06 }, '<');
+    const stop = playInView(el.querySelector('.cv-stage')!, tl);
+    // A new window size moves the shelf and the pile, so the arcs are measured again from the start.
+    let width = window.innerWidth;
+    const resized = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      const playing = !tl.paused();
+      tl.pause(0).invalidate();
+      if (playing) tl.play();
+    };
+    window.addEventListener('resize', resized);
+    return () => {
+      stop();
+      window.removeEventListener('resize', resized);
+    };
   });
   return (
     <section ref={ref} className="hm-sec band-alt cv" id="convert">
@@ -86,7 +106,7 @@ export function ConvertSection() {
               lead="Turn files into PDFs and back, on your own device. Merge, split, compress and number the pages too."
             />
             <p className="cv-free">
-              Free: {FREE_LIMITS.convert} conversions a day. Plus: {PLUS_LIMITS.convert} a day.
+              Free: {FREE_LIMITS.convert} conversions a day. Plus: no daily limit.
             </p>
             <MoreLink to="/pdf">See all PDF tools</MoreLink>
           </div>
@@ -315,11 +335,15 @@ function PrinterRow({ model, doc, line, dpi, delay }: (typeof MODELS)[number] & 
 export function PrinterRows() {
   const ref = useRef<HTMLElement>(null);
   useScene(ref, ({ gsap: g }, el, wide) => {
-    // Short enough to stay inside the page edges the whole way.
-    g.utils.toArray<HTMLElement>('.pn-row', el).forEach((row, i) => {
-      g.from(row.querySelector('.pn-art'), { x: wide ? (i ? 34 : -34) : 0, y: 50, opacity: 0, ease: 'none', scrollTrigger: { trigger: row, start: 'top 95%', end: 'top 55%', scrub: 0.4 } });
-      g.from(row.querySelectorAll('.pn-copy > *'), { y: 26, opacity: 0, stagger: 0.07, duration: 0.8, ease: 'power3.out', scrollTrigger: { trigger: row, start: 'top 65%', once: true } });
+    // Each printer slides in once with its facts after it. Short enough to stay inside the page edges the whole way.
+    const stops = g.utils.toArray<HTMLElement>('.pn-row', el).map((row, i) => {
+      const line = g
+        .timeline({ paused: true, defaults: { ease: 'power3.out' } })
+        .from(row.querySelector('.pn-art'), { x: wide ? (i ? 34 : -34) : 0, y: 50, opacity: 0, duration: 1 }, 0)
+        .from(row.querySelectorAll('.pn-copy > *'), { y: 26, opacity: 0, stagger: 0.07, duration: 0.8 }, 0.15);
+      return playOnce(row, line);
     });
+    return () => stops.forEach((stop) => stop());
   });
   return (
     <section ref={ref} className="band hm-sec hm-printers" id="printers">

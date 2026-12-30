@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { todayIndia } from '../mcp/documents';
 import { DEFAULT_TOOL_LIMITS, MAX_CONSUME, resetsAtIndia, toolLimit } from '../routes/tools-usage';
+import { UNLIMITED } from '../shared/plan';
 import { Harness } from './helpers';
 
 let h: Harness;
@@ -20,16 +21,16 @@ describe('GET /v1/usage/tools', () => {
     expect((await h.req('POST', '/v1/usage/tools/consume', { kind: 'convert' })).status).toBe(401);
   });
 
-  test('a new free account has 10 conversions and 5 PDF saves today, and sees the Plus numbers', async () => {
+  test('a new free account has 5 conversions and 5 PDF saves today, and sees the Plus numbers', async () => {
     const s = await h.signup('tools-free@example.com');
     const r = await status(s.accessToken);
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({
       plan: 'free',
       day: todayIndia(h.kit.clock.now()),
-      convert: { used: 0, limit: 10, remaining: 10 },
+      convert: { used: 0, limit: 5, remaining: 5 },
       pdf_save: { used: 0, limit: 5, remaining: 5 },
-      plus: { convert: 500, pdf_save: 500 },
+      plus: { convert: UNLIMITED, pdf_save: UNLIMITED },
     });
     expect(r.json.resetsAt).toBe(resetsAtIndia(r.json.day));
     expect(r.json.resetsAt).toBeGreaterThan(h.kit.clock.now());
@@ -37,45 +38,45 @@ describe('GET /v1/usage/tools', () => {
 
   test('Plus and Business limits come from the plans table', async () => {
     const p = await h.plusUser('tools-plus@example.com');
-    expect((await status(p.accessToken)).json).toMatchObject({ plan: 'plus', convert: { limit: 500 }, pdf_save: { limit: 500 } });
+    expect((await status(p.accessToken)).json).toMatchObject({ plan: 'plus', convert: { limit: UNLIMITED }, pdf_save: { limit: UNLIMITED } });
     const b = await h.signup('tools-biz@example.com');
     await h.setPlan('tools-biz@example.com', 'business');
-    expect((await status(b.accessToken)).json).toMatchObject({ plan: 'business', convert: { limit: 2000 }, pdf_save: { limit: 2000 } });
+    expect((await status(b.accessToken)).json).toMatchObject({ plan: 'business', convert: { limit: UNLIMITED }, pdf_save: { limit: UNLIMITED } });
   });
 
   test('a lapsed Plus plan counts as Free', async () => {
     const s = await h.signup('tools-lapsed@example.com');
     await h.setPlan('tools-lapsed@example.com', 'plus', new Date(h.kit.clock.now() - 1000));
-    expect((await status(s.accessToken)).json).toMatchObject({ plan: 'free', convert: { limit: 10 } });
+    expect((await status(s.accessToken)).json).toMatchObject({ plan: 'free', convert: { limit: 5 } });
   });
 });
 
 describe('POST /v1/usage/tools/consume', () => {
   test('counts down and refuses with 429 limit_reached at the limit', async () => {
     const s = await h.signup('tools-count@example.com');
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 5; i++) {
       const r = await consume(s.accessToken, { kind: 'convert' });
       expect(r.status).toBe(200);
-      expect(r.json).toMatchObject({ kind: 'convert', counted: 1, convert: { used: i, limit: 10, remaining: 10 - i } });
+      expect(r.json).toMatchObject({ kind: 'convert', counted: 1, convert: { used: i, limit: 5, remaining: 5 - i } });
     }
     const over = await consume(s.accessToken, { kind: 'convert' });
     expect(over.status).toBe(429);
     expect(over.json.error.code).toBe('limit_reached');
-    expect(over.json.error.message).toMatch(/all 10 conversions/);
-    expect(over.json).toMatchObject({ kind: 'convert', usage: { convert: { used: 10, remaining: 0 } } });
+    expect(over.json.error.message).toMatch(/all 5 conversions/);
+    expect(over.json).toMatchObject({ kind: 'convert', usage: { convert: { used: 5, remaining: 0 } } });
     // PDF saves are counted separately.
     const save = await consume(s.accessToken, { kind: 'pdf_save' });
-    expect(save.json).toMatchObject({ pdf_save: { used: 1, limit: 5, remaining: 4 }, convert: { used: 10 } });
+    expect(save.json).toMatchObject({ pdf_save: { used: 1, limit: 5, remaining: 4 }, convert: { used: 5 } });
   });
 
   test('a batch is all or nothing', async () => {
     const s = await h.signup('tools-batch@example.com');
-    expect((await consume(s.accessToken, { kind: 'convert', count: 7 })).json.convert.remaining).toBe(3);
-    const r = await consume(s.accessToken, { kind: 'convert', count: 4 });
+    expect((await consume(s.accessToken, { kind: 'convert', count: 3 })).json.convert.remaining).toBe(2);
+    const r = await consume(s.accessToken, { kind: 'convert', count: 3 });
     expect(r.status).toBe(429);
-    expect(r.json.error.message).toMatch(/Only 3 of your 10/);
-    expect((await status(s.accessToken)).json.convert.used).toBe(7);
-    expect((await consume(s.accessToken, { kind: 'convert', count: 3 })).json.convert.remaining).toBe(0);
+    expect(r.json.error.message).toMatch(/Only 2 of your 5/);
+    expect((await status(s.accessToken)).json.convert.used).toBe(3);
+    expect((await consume(s.accessToken, { kind: 'convert', count: 2 })).json.convert.remaining).toBe(0);
     // A first request bigger than the limit inserts nothing.
     const t = await h.signup('tools-big@example.com');
     expect((await consume(t.accessToken, { kind: 'pdf_save', count: 6 })).status).toBe(429);
@@ -90,10 +91,10 @@ describe('POST /v1/usage/tools/consume', () => {
     expect((await status(s.accessToken)).json.pdf_save).toEqual({ used: 5, limit: 5, remaining: 0 });
   });
 
-  test('Plus has the high limit', async () => {
+  test('Plus has no daily limit', async () => {
     const p = await h.plusUser('tools-plus2@example.com');
     const r = await consume(p.accessToken, { kind: 'convert', count: 50 });
-    expect(r.json.convert).toEqual({ used: 50, limit: 500, remaining: 450 });
+    expect(r.json.convert).toEqual({ used: 50, limit: UNLIMITED, remaining: UNLIMITED - 50 });
   });
 
   test('rejects bad bodies', async () => {

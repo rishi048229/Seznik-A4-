@@ -2,10 +2,13 @@ package expo.modules.thermalprinter
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -18,6 +21,12 @@ import java.io.File
 
 /** Serves our own files to other apps (WhatsApp) when sharing a bill. */
 class A4ShareFileProvider : FileProvider()
+
+class SaveOutRecord : Record {
+  @Field val uri: String = ""
+  @Field val name: String = "document.pdf"
+  @Field val mimeType: String = "application/octet-stream"
+}
 
 class ShareOutRecord : Record {
   @Field val uri: String = ""
@@ -100,6 +109,35 @@ class ShareModule : Module() {
       "chooser"
     }
 
+    /**
+     * Puts a copy in the phone's own storage, Download/A4 Seznik, where every file manager shows it. Needs no
+     * permission on Android 10 and newer. Returns the folder and name, or null on older phones (the app then asks
+     * for a folder).
+     */
+    AsyncFunction("saveToPhone") { options: SaveOutRecord ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction null
+      val source = ownFile(File(Uri.parse(options.uri).path ?: options.uri))
+      val resolver = context.contentResolver
+      val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, options.name)
+        put(MediaStore.MediaColumns.MIME_TYPE, options.mimeType)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$SAVE_FOLDER")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+      }
+      val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: throw IllegalStateException("The phone did not allow saving the file.")
+      try {
+        val out = resolver.openOutputStream(target) ?: throw IllegalStateException("The phone did not allow saving the file.")
+        out.use { sink -> source.inputStream().use { it.copyTo(sink) } }
+        resolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+      } catch (error: Throwable) {
+        // Never leave half a file behind.
+        resolver.delete(target, null, null)
+        throw error
+      }
+      "${Environment.DIRECTORY_DOWNLOADS}/$SAVE_FOLDER"
+    }
+
     Function("isWhatsAppInstalled") {
       installed("com.whatsapp") || installed("com.whatsapp.w4b")
     }
@@ -119,14 +157,20 @@ class ShareModule : Module() {
    * there first. Only our own cache and documents can be shared, never the databases or preferences next to them.
    */
   private fun shareOutCopy(source: File): File {
-    val real = source.canonicalFile
-    val allowed = listOf(context.cacheDir, context.filesDir).any { real.path.startsWith(it.canonicalPath + File.separator) }
-    if (!allowed || !real.isFile) throw IllegalArgumentException("The file to share is missing.")
+    val real = ownFile(source)
     val root = File(context.cacheDir, "share-out")
     // The other app may still be reading an earlier one: only copies older than a day are dropped.
     root.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86_400_000L) it.deleteRecursively() }
     val folder = File(root, System.nanoTime().toString()).apply { mkdirs() }
     return real.copyTo(File(folder, source.name), overwrite = true)
+  }
+
+  /** Only our own cache and documents may leave the app. */
+  private fun ownFile(source: File): File {
+    val real = source.canonicalFile
+    val allowed = listOf(context.cacheDir, context.filesDir).any { real.path.startsWith(it.canonicalPath + File.separator) }
+    if (!allowed || !real.isFile) throw IllegalArgumentException("The file is missing. Make it again.")
+    return real
   }
 
   private fun installed(pkg: String): Boolean =
@@ -302,6 +346,8 @@ class ShareModule : Module() {
   }
 
   private companion object {
+    /** The folder in the phone's Download folder that holds everything saved from the app. */
+    const val SAVE_FOLDER = "A4 Seznik"
     /** Largest file copied in from a share (50 MB). */
     const val MAX_BYTES = 50L * 1024 * 1024
     /** Most files taken from one share. */

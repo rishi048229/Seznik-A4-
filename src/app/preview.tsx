@@ -6,7 +6,7 @@ import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 
-import { Alert, showError } from '@/lib/dialog';
+import { Alert, showError, toast } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
@@ -20,6 +20,7 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { useThermalNotice } from '@/components/thermal-notice';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
+import { saveFileToPhone } from '@/lib/extract/save';
 import { getPreview } from '@/lib/preview-session';
 import { printer } from '@/lib/printer';
 import { savePaperSetup, usePaperSetup } from '@/lib/printer/paper-store';
@@ -442,6 +443,19 @@ export default function PreviewScreen() {
     ];
   };
 
+  /** A copy in Download/A4 Seznik, where every file manager shows it. */
+  async function saveCopy() {
+    if (!fileUri) return;
+    const ext = fileUri.match(/\.(png|jpe?g|webp|gif|heic|bmp)$/i)?.[1]?.toLowerCase();
+    const name = `${payload?.title.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'A4 page'}.${ext ?? 'pdf'}`;
+    try {
+      const where = await saveFileToPhone(fileUri, name, ext ? `image/${ext === 'jpg' ? 'jpeg' : ext}` : 'application/pdf');
+      if (where) toast({ message: `Saved in ${where}`, tone: 'success' });
+    } catch (error) {
+      showError('Could not save', error, 'Try again.');
+    }
+  }
+
   const canStop = Boolean(printing && settings && (printing.total > 1 || settings.copies > 1 || printing.waiting));
   // One line and one row: the bar must leave the page to the settings above it.
   const footer = (
@@ -504,14 +518,21 @@ export default function PreviewScreen() {
       backdrop="flat"
       footer={footer}
       headerRight={
-        photo ? (
+        <View style={styles.headerButtons}>
+          {fileUri?.startsWith('file:') ? (
+            <AnimatedPressable accessibilityRole="button" accessibilityLabel="Save to this phone" disabled={isPrinting} onPress={() => void saveCopy()} style={[styles.save, isPrinting && styles.dim]}>
+              <AppIcon name="save" size={20} color={Colors.light.text} />
+            </AnimatedPressable>
+          ) : null}
+          {photo ? (
           <AnimatedPressable accessibilityRole="button" accessibilityLabel="Edit this photo" disabled={isPrinting} onPress={() => router.push('/photo-edit' as Href)} style={[styles.edit, isPrinting && styles.dim]}>
             <AppIcon name="create" size={18} color={Colors.light.onPrimary} />
             <ThemedText type="smallBold" style={styles.onInk}>
               Edit photo
             </ThemedText>
           </AnimatedPressable>
-        ) : undefined
+          ) : null}
+        </View>
       }>
       {notice.element}
       {status.connected && lowBattery ? (
@@ -653,6 +674,17 @@ const styles = themedStyles(() =>
     position: 'absolute',
     bottom: 8,
     left: 12,
+  },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  save: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.light.surface,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
   },
   edit: {
     minHeight: 44,

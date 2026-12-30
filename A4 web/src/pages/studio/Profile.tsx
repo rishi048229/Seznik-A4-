@@ -24,6 +24,7 @@ import { Link } from 'react-router';
 import { isPaid, PLAN_NAMES } from '@/lib/plan';
 import { PlusTag } from '~/components/PlusTag';
 import { Rise } from '~/components/studio/SectionCard';
+import { WhereKept } from '~/components/studio/WhereKept';
 import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { PageHead, Toggle } from '~/components/ui';
 import { useJobs } from '~/lib/jobs';
@@ -101,6 +102,9 @@ export function Profile() {
         </div>
       </Rise>
       <FreePlanNote />
+
+      <p className="me-section-label">Where your work is kept</p>
+      <WhereKept plus={plus} />
 
       <p className="me-section-label">Printer</p>
       <Row

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { CONVERT_TOOLS, TOOL_GROUPS, type ConvertTool } from '@/lib/convert/tools';
-import { FREE_LIMITS, PLUS_LIMITS } from '@/lib/convert/usage';
+import { FREE_LIMITS } from '@/lib/convert/usage';
 import { TEMPLATES } from '@/lib/canvas/templates';
 import { EASE, Reveal } from '~/components/motion';
 
@@ -219,7 +219,7 @@ const ALL_BENCH: Bench[] = [
     id: 'convert', icon: FileInput, tab: 'Convert', hint: `${CONVERT_TOOLS.length} tools`,
     title: <>Any file in. A clean PDF out.</>,
     text: 'Word, Excel, PowerPoint, photos and web pages become tidy A4 PDFs, on your own device.',
-    points: [`Free: ${FREE_LIMITS.convert} conversions a day`, `Plus: ${PLUS_LIMITS.convert} a day`, 'Merge, split, compress and number pages too'],
+    points: [`Free: ${FREE_LIMITS.convert} conversions a day`, 'Plus: no daily limit', 'Merge, split, compress and number pages too'],
     to: '/pdf', link: 'See all PDF tools',
     art: () => <ConvertDesk />,
   },

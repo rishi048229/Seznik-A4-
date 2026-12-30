@@ -2,11 +2,54 @@ import { Clock, ExternalLink, Printer, ScrollText, Trash2 } from '~/components/i
 import { Link } from 'react-router';
 
 import { FreePlanNote } from '~/components/studio/FreePlanNote';
-import { Rise } from '~/components/studio/SectionCard';
+import { columnsFor, DataTable } from '~/components/table/DataTable';
 import { PageHead } from '~/components/ui';
-import { clearJobs, removeJob, timeAgo, useJobs } from '~/lib/jobs';
+import { clearJobs, removeJob, timeAgo, useJobs, type Job } from '~/lib/jobs';
 import { openHtmlInTab, printHtml } from '~/lib/print';
 import { confirm } from '~/lib/dialog';
+
+const col = columnsFor<Job>();
+const COLUMNS = col.columns([
+  col.accessor('title', {
+    header: 'Name',
+    sortFn: 'text',
+    cell: ({ row: { original: job } }) => (
+      <span className="dt-main">
+        <span className="file-mark">
+          <ScrollText size={20} />
+        </span>
+        <span>
+          <b title={job.title}>{job.title}</b>
+          <small>
+            {job.kind} · {timeAgo(job.at)}
+          </small>
+        </span>
+      </span>
+    ),
+  }),
+  col.accessor('kind', { header: 'Type', sortFn: 'text' }),
+  col.accessor('at', { header: 'Printed', sortDescFirst: true, cell: ({ row }) => timeAgo(row.original.at) }),
+  col.display({
+    id: 'acts',
+    header: () => <span className="dt-sr">Actions</span>,
+    cell: ({ row: { original: job } }) => (
+      <span className="dt-btns">
+        <button className="icon-btn" title="Open" aria-label={`Open ${job.title}`} onClick={() => openHtmlInTab(job.html)}>
+          <ExternalLink size={17} />
+        </button>
+        <button className="icon-btn" title="Print again" aria-label={`Print ${job.title} again`} onClick={() => printHtml(job.html, job.title)}>
+          <Printer size={17} />
+        </button>
+        <button className="icon-btn" title="Remove" aria-label={`Remove ${job.title}`} onClick={() => removeJob(job.id)}>
+          <Trash2 size={17} />
+        </button>
+      </span>
+    ),
+  }),
+]);
+const NEWEST = [{ id: 'at', desc: true }];
+const SEARCH = ['title', 'kind'];
+const SMALL = ['kind', 'at'];
 
 /** The app's Jobs tab: everything printed here, newest first. Kept in this browser only. */
 export function Jobs() {
@@ -46,34 +89,7 @@ export function Jobs() {
           </Link>
         </div>
       ) : (
-        <div className="list">
-          {jobs.map((job, index) => (
-            <Rise key={job.id} delay={Math.min(index, 8) * 0.03}>
-              <div className="me-row">
-                <span className="file-mark">
-                  <ScrollText size={20} />
-                </span>
-                <span className="grow">
-                  <b className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {job.title}
-                  </b>
-                  <span className="caption">
-                    {job.kind} · {timeAgo(job.at)}
-                  </span>
-                </span>
-                <button className="icon-btn" title="Open" aria-label={`Open ${job.title}`} onClick={() => openHtmlInTab(job.html)}>
-                  <ExternalLink size={17} />
-                </button>
-                <button className="icon-btn" title="Print again" aria-label={`Print ${job.title} again`} onClick={() => printHtml(job.html, job.title)}>
-                  <Printer size={17} />
-                </button>
-                <button className="icon-btn" title="Remove" aria-label={`Remove ${job.title}`} onClick={() => removeJob(job.id)}>
-                  <Trash2 size={17} />
-                </button>
-              </div>
-            </Rise>
-          ))}
-        </div>
+        <DataTable label="Print history" data={jobs} columns={COLUMNS} sort={NEWEST} searchIn={SEARCH} placeholder="Search your prints" hideSmall={SMALL} />
       )}
     </div>
   );

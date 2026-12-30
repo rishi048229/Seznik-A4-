@@ -1,7 +1,7 @@
 /**
  * The business behind the app, as the legal pages and the contact page show it.
  *
- * FILL THESE IN BEFORE LAUNCH (Google Play, Razorpay and Indian law all need them). Anything left null shows on
+ * Taken from the public legal pages of pos.seznik.in (30 December 2026). Anything set back to null shows on
  * the pages as a yellow "to be added" marker and `npm run check:legal` fails.
  */
 export const LEGAL_DETAILS: {
@@ -13,17 +13,17 @@ export const LEGAL_DETAILS: {
   updated: string | null;
 } = {
   /** Registered name, for example "Example Private Limited". */
-  company: null,
+  company: 'Seznik Innovations',
   /** Full postal address with PIN code. */
-  address: null,
+  address: 'Office No 201, Connaught Place, Pune - 411001, Maharashtra, India',
   /** The city whose courts deal with a dispute. */
-  city: null,
+  city: 'Pune, Maharashtra',
   /** Support phone number with +91. */
-  phone: null,
+  phone: '+91 82378 69618',
   /** Name of the person who handles complaints. */
-  grievanceOfficer: null,
+  grievanceOfficer: 'Adesh Warade',
   /** Date these pages went live, for example "5 January 2027". */
-  updated: null,
+  updated: '30 December 2026',
 };
 
 /** The app's name as the legal pages write it. */
