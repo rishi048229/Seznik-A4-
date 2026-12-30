@@ -1,21 +1,21 @@
 import { Image } from 'expo-image';
 import * as Print from 'expo-print';
 import { type Href, router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 
 import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { EmptyState } from '@/components/empty-state';
-import { FarPrintButton } from '@/components/far-print-button';
+import { FarPrintRow } from '@/components/far-print-button';
 import { LevelPicker, Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PagePicker } from '@/components/page-picker';
 import { PaperPicker } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
-import { Screen } from '@/components/screen';
+import { Screen, useReveal } from '@/components/screen';
 import { StoryIcon } from '@/components/story-icon';
 import { ThemedText } from '@/components/themed-text';
 import { useThermalNotice } from '@/components/thermal-notice';
@@ -84,7 +84,6 @@ export default function PreviewScreen() {
   const [preview, setPreview] = useState<PreviewImage | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
-  const [more, setMore] = useState(false);
   const [printing, setPrinting] = useState<{ page: number; total: number; waiting?: boolean } | null>(null);
   const [stopping, setStopping] = useState(false);
   /** Set at once on tap, before the notice and before the button is redrawn: two taps must not print twice. */
@@ -302,7 +301,6 @@ export default function PreviewScreen() {
     ? [
         `${settings.copies} ${settings.copies === 1 ? 'copy' : 'copies'}`,
         `${selectedPages} ${selectedPages === 1 ? 'page' : 'pages'}`,
-        QUALITY_OPTIONS.find((option) => option.value === settings.quality)?.label,
         onSheets && sheetCount ? `${sheetCount} ${SHEET_SIZES[paper.size].label} ${sheetCount === 1 ? 'sheet' : 'sheets'}` : null,
         paperMm ? `about ${(paperMm / 10).toFixed(0)} cm of paper` : null,
       ]
@@ -310,63 +308,61 @@ export default function PreviewScreen() {
         .join(' · ')
     : '';
 
+  const canStop = Boolean(printing && settings && (printing.total > 1 || settings.copies > 1 || printing.waiting));
+  // One line and one row: the bar must leave the page to the settings above it.
   const footer = (
     <>
       {summary ? (
-        <ThemedText type="caption" themeColor="textSecondary" style={styles.center} accessibilityLiveRegion="polite">
+        <ThemedText type="caption" themeColor="textSecondary" style={styles.center} numberOfLines={1} accessibilityLiveRegion="polite">
           {summary}
         </ThemedText>
       ) : null}
-      <PrimaryButton
-        label={
-          printing
-            ? printing.waiting
-              ? `Put in sheet ${printing.page} of ${printing.total}`
-              : printing.page > 0
-              ? `Printing page ${printing.page} of ${printing.total}…`
-              : 'Getting ready…'
-            : status.connected
-              ? 'Print'
-              : 'Connect printer to print'
-        }
-        icon={printing ? 'print' : status.connected ? 'print' : 'bluetooth'}
-        live={Boolean(printing)}
-        disabled={!settings || Boolean(printing)}
-        onPress={() => (status.connected ? void printNow() : router.push('/connect' as Href))}
-      />
-      {settings && !printing && !settings.mirrored && settings.paper !== 'tattoo' ? (
-        <FarPrintButton
-          uri={fileUri}
-          title={payload.title}
-          copies={settings.copies}
-          pages={pageCount > 1 && selectedPages !== pageCount ? pagesInRange(pageCount, settings.pageRange) : null}
-          disabled={!selectedPages}
-          before={() => notice.ask(payload.official, payload.officialMeta).catch(() => false)}
-        />
-      ) : null}
-      {printing && settings && (printing.total > 1 || settings.copies > 1 || printing.waiting) ? (
+      <FarPrintRow
+        uri={fileUri}
+        title={payload.title}
+        copies={settings?.copies ?? 1}
+        pages={settings && pageCount > 1 && selectedPages !== pageCount ? pagesInRange(pageCount, settings.pageRange) : null}
+        disabled={!selectedPages}
+        offer={Boolean(settings && !printing && !settings.mirrored && settings.paper !== 'tattoo')}
+        before={() => notice.ask(payload.official, payload.officialMeta).catch(() => false)}>
         <PrimaryButton
-          label={printing.waiting ? 'Stop printing' : stopping ? 'Stopping after this page…' : 'Stop after this page'}
-          variant="secondary"
+          label={
+            printing
+              ? printing.waiting
+                ? `Put in sheet ${printing.page} of ${printing.total}`
+                : printing.page > 0
+                  ? `Page ${printing.page} of ${printing.total}…`
+                  : 'Getting ready…'
+              : status.connected
+                ? 'Print'
+                : 'Connect printer'
+          }
+          icon={printing || status.connected ? 'print' : 'bluetooth'}
+          live={Boolean(printing)}
           compact
-          disabled={stopping}
-          onPress={stopPrinting}
+          disabled={!settings || Boolean(printing)}
+          onPress={() => (status.connected ? void printNow() : router.push('/connect' as Href))}
+          style={styles.printButton}
         />
-      ) : null}
+        {canStop ? (
+          <PrimaryButton
+            label={printing?.waiting ? 'Stop' : stopping ? 'Stopping…' : 'Stop'}
+            accessibilityLabel={printing?.waiting ? 'Stop printing' : 'Stop after this page'}
+            variant="secondary"
+            compact
+            disabled={stopping}
+            onPress={stopPrinting}
+            style={styles.stopButton}
+          />
+        ) : null}
+      </FarPrintRow>
     </>
   );
 
   return (
     <Screen title={payload.title} eyebrow="Print preview" tabBar={false} backdrop="flat" footer={footer}>
       {notice.element}
-      {!status.connected ? (
-        <Banner
-          icon="bluetooth"
-          text="Your printer isn't connected yet."
-          action="Connect"
-          onAction={() => router.push('/connect' as Href)}
-        />
-      ) : lowBattery ? (
+      {status.connected && lowBattery ? (
         <Banner icon="battery-half" text={`Printer battery is low (${battery}). It may switch off while printing, so plug it in.`} />
       ) : null}
 
@@ -438,23 +434,9 @@ export default function PreviewScreen() {
               </View>
               <Stepper label="Copies" value={settings.copies} onChange={(copies) => update({ copies })} />
             </View>
-            <AnimatedPressable
-              accessibilityState={{ expanded: more }}
-              onPress={() => setMore((value) => !value)}
-              style={styles.moreToggle}>
-              <StoryIcon name="options" size={30} />
-              <View style={styles.flex}>
-                <ThemedText type="smallBold">More options</ThemedText>
-                <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
-                  {optionsLine(settings)}
-                </ThemedText>
-              </View>
-              <AppIcon name={more ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.light.textSecondary} />
-            </AnimatedPressable>
           </View>
 
-          {more ? (
-            <Animated.View entering={FadeInDown.duration(220)} layout={LinearTransition.duration(220)} style={controlStyles.card}>
+          <MoreOptions line={optionsLine(settings)}>
               <SettingGroup title="Print quality" note="Darker prints use more battery. Print speed is set by the printer.">
                 <Segmented options={QUALITY_OPTIONS} value={settings.quality} onChange={(quality) => update({ quality, heat: undefined })} />
               </SettingGroup>
@@ -464,7 +446,7 @@ export default function PreviewScreen() {
               <SettingGroup title="Contrast" note="Raise it if text looks faint, lower it if it looks blotchy.">
                 <LevelPicker value={settings.contrast} onChange={(contrast) => update({ contrast })} />
               </SettingGroup>
-              <SettingGroup title="Paper type">
+              <SettingGroup title="Special paper">
                 <Segmented options={PAPER_OPTIONS} value={settings.paper} onChange={(paper) => update({ paper })} columns={2} />
               </SettingGroup>
               <SettingGroup title="Orientation">
@@ -489,13 +471,44 @@ export default function PreviewScreen() {
                   <Segmented options={FEED_OPTIONS} value={settings.feed} onChange={(feed) => update({ feed })} />
                 </SettingGroup>
               ) : null}
-            </Animated.View>
-          ) : null}
+          </MoreOptions>
         </>
       ) : (
         <ActivityIndicator color={Colors.light.primaryInk} />
       )}
     </Screen>
+  );
+}
+
+/** Opens in place, and the page scrolls up so the options can be seen above the Print button. */
+function MoreOptions({ line, children }: { line: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { reveal, onLayout } = useReveal();
+  return (
+    <View onLayout={onLayout} style={controlStyles.card}>
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          if (!open) reveal();
+          setOpen(!open);
+        }}
+        style={styles.moreToggle}>
+        <StoryIcon name="options" size={30} />
+        <View style={styles.flex}>
+          <ThemedText type="smallBold">More options</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+            {line}
+          </ThemedText>
+        </View>
+        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.light.textSecondary} />
+      </AnimatedPressable>
+      {open ? (
+        <Animated.View entering={FadeIn.duration(180)} style={styles.moreBody}>
+          {children}
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
 
@@ -505,20 +518,13 @@ function isPhoto(uri?: string, mimeType?: string) {
   return (mimeType?.startsWith('image/') ?? false) || /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(uri);
 }
 
-function Banner({ icon, text, action, onAction }: { icon: 'bluetooth' | 'battery-half'; text: string; action?: string; onAction?: () => void }) {
+function Banner({ icon, text }: { icon: 'battery-half'; text: string }) {
   return (
     <Animated.View entering={FadeInDown.duration(220)} style={styles.banner} accessibilityLiveRegion="polite">
       <AppIcon name={icon} size={22} color={Colors.light.text} />
       <ThemedText type="smallBold" style={styles.flex}>
         {text}
       </ThemedText>
-      {action ? (
-        <AnimatedPressable onPress={() => onAction?.()} style={styles.bannerAction}>
-          <ThemedText type="smallBold" style={styles.onInk}>
-            {action}
-          </ThemedText>
-        </AnimatedPressable>
-      ) : null}
     </Animated.View>
   );
 }
@@ -657,9 +663,19 @@ const styles = themedStyles(() =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingTop: 12,
+  },
+  moreBody: {
+    gap: Spacing.three,
+    paddingTop: Spacing.three,
     borderTopWidth: 1,
     borderTopColor: Colors.light.border,
+  },
+  printButton: {
+    flex: 1,
+    minHeight: 48,
+  },
+  stopButton: {
+    minHeight: 48,
   },
   banner: {
     flexDirection: 'row',
@@ -670,14 +686,6 @@ const styles = themedStyles(() =>
     backgroundColor: Colors.light.accentSoft,
     borderWidth: 1,
     borderColor: 'rgba(217, 71, 47, 0.25)',
-  },
-  bannerAction: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    backgroundColor: Colors.light.primarySolid,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   onInk: {
     color: Colors.light.white,

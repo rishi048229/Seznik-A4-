@@ -47,7 +47,10 @@ export type ProtectOptions = {
 function randomOwner() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
   let out = '';
-  for (let i = 0; i < 24; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
+  const random = new Uint32Array(24);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') globalThis.crypto.getRandomValues(random);
+  else for (let i = 0; i < 24; i += 1) random[i] = Math.floor(Math.random() * 0xffffffff);
+  for (const n of random) out += chars[n % chars.length];
   return out;
 }
 

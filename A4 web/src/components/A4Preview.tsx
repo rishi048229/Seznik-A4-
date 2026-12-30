@@ -22,7 +22,7 @@ const UNTURN = '.page{width:auto!important;height:auto!important}.turn{position:
 function previewDoc(html: string, turned: boolean) {
   const m = pageMargins(html);
   const margins = turned ? { top: m.left, right: m.top, bottom: m.right, left: m.bottom } : m;
-  const css = `<style data-a4-preview>html{padding:${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm!important;box-sizing:border-box!important}${turned ? UNTURN : ''}</style>`;
+  const css = `<style data-a4-preview>:root{--hf:0pt!important;--flat:1}html{padding:${margins.top}mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm!important;box-sizing:border-box!important}${turned ? UNTURN : ''}</style>`;
   return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : css + html;
 }
 

@@ -67,6 +67,7 @@ export function VisitingCard() {
       fileName={`${card.name.trim() || card.business.trim() || 'Visiting'} cards`}
       kind="card"
       canPrint={Boolean(card.name.trim() || card.business.trim())}
+      whyNot="Type your name or your business name to print."
       fit={{ selector: '.card', message: 'Part of the card is cut off. Shorten the address or business name, or pick another design.' }}>
       <Group title="You & your business" icon={<User />} hint="Your name or your business name is enough." done={anyFilled(card.name, card.business)}>
         <FieldRow>
@@ -167,7 +168,8 @@ export function RentReceipt() {
       fileName={`Rent receipts ${form.tenant.trim()}`.trim()}
       kind="receipt"
       official="record"
-      canPrint={amount > 0}>
+      canPrint={amount > 0}
+      whyNot="Type the monthly rent to print.">
       <Group title="Tenant & landlord" icon={<Users />} hint="Names exactly as on your HRA claim." done={anyFilled(form.tenant) && anyFilled(form.landlord)}>
         <FieldRow>
           <Field label="Tenant name" kind="name" required value={form.tenant} onChange={(tenant) => set({ tenant })} placeholder="Amit Verma" />
@@ -275,7 +277,8 @@ export function SalarySlip() {
       fileName={`Salary slip ${person.employee.trim()} ${month}`.replace(/\s+/g, ' ').trim()}
       kind="payslip"
       official="office"
-      canPrint={Boolean(person.employee.trim()) && gross > 0 && net >= 0}>
+      canPrint={Boolean(person.employee.trim()) && gross > 0 && net >= 0}
+      whyNot={!person.employee.trim() ? 'Type the employee’s name to print.' : gross > 0 ? 'Deductions are more than the earnings. Fix them to print.' : 'Type at least one earning to print.'}>
       <Group title="Company & month" icon={<Building2 />} hint="Filled from your bill book business details." done={anyFilled(company.company)}>
         <DesignPicker kind="slip" value={template} onChange={setTemplate} options={SLIP_OPTIONS} />
         {template === 'twin' ? <p className="caption">Two half-page slips on one sheet: one for the employee, one for your file.</p> : null}

@@ -10,6 +10,11 @@ const DOCUMENT_TYPES = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.ms-excel',
+  'application/rtf',
+  'text/rtf',
+  'text/csv',
   'text/plain',
 ];
 

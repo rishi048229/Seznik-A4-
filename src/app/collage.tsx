@@ -8,7 +8,7 @@ import { showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { FormActionBar } from '@/components/form/form-actions';
 import { Screen } from '@/components/screen';
 import { SHEET_MARGIN_MM, SheetCanvas } from '@/components/sheet-canvas';
 import { ThemedText } from '@/components/themed-text';
@@ -92,14 +92,14 @@ export default function CollageScreen() {
   const shown = Math.min(photos.length, slots);
   const footer =
     photos.length > 0 ? (
-      <>
-        <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-          {photos.length > slots
-            ? `This layout shows the first ${slots} of your ${photos.length} photos`
-            : `${shown} ${shown === 1 ? 'photo' : 'photos'} on one A4`}
-        </ThemedText>
-        <PrimaryButton label={busy ? 'Preparing…' : 'Preview & print'} icon="print" live={busy} disabled={busy} onPress={() => void preview()} />
-      </>
+      <FormActionBar
+        summary={
+          photos.length > slots
+            ? { label: 'This layout fits', value: `${slots} of ${photos.length} photos` }
+            : { label: 'On one A4', value: `${shown} ${shown === 1 ? 'photo' : 'photos'}` }
+        }
+        primary={{ label: 'Preview & print', busy, onPress: () => void preview() }}
+      />
     ) : undefined;
 
   return (
@@ -137,7 +137,9 @@ export default function CollageScreen() {
                         {photo >= 0 ? (
                           <Image source={{ uri: photos[photo].uri }} contentFit="cover" style={StyleSheet.absoluteFill} />
                         ) : (
-                          <AppIcon name="add" size={18} color={Colors.light.muted} />
+                          <AnimatedPressable accessibilityLabel="Add photos to this empty space" onPress={() => void addPhotos(false)} style={[StyleSheet.absoluteFill, styles.cellAdd]}>
+                            <AppIcon name="add" size={18} color={Colors.light.muted} />
+                          </AnimatedPressable>
                         )}
                       </View>
                     );
@@ -292,6 +294,7 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
     backgroundColor: Colors.light.background,
   },
+  cellAdd: { alignItems: 'center', justifyContent: 'center' },
   cellEmpty: {
     borderWidth: 1,
     borderStyle: 'dashed',
@@ -360,9 +363,6 @@ const styles = themedStyles(() =>
     borderStyle: 'dashed',
     borderColor: Colors.light.primary,
     backgroundColor: Colors.light.backgroundElement,
-  },
-  center: {
-    textAlign: 'center',
   },
 })
 );

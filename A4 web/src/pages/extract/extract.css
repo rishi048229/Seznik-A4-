@@ -12,7 +12,7 @@
 .ocr-drop-head { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .ocr-drop-head .grow { flex: 1 1 220px; }
 @media (max-width: 560px) {
-  .ocr-drop-head .ocr-sources { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ocr-drop-head .ocr-sources { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ocr-drop-head .ocr-sources > .btn { padding-inline: 6px; justify-content: center; }
 }
 .ocr-drop-head h2 { font-size: 17px; font-weight: 700; margin: 0; }
@@ -44,6 +44,7 @@
 /* ---------- Workspace ---------- */
 .ocr-work { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
 @media (max-width: 980px) { .ocr-work { grid-template-columns: minmax(0, 1fr); } }
+#ocr-text { scroll-margin-top: calc(var(--header-h) + 12px); }
 .ocr-pane { display: grid; gap: 12px; padding: 16px; }
 .ocr-pane-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ocr-pane-head h3 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }

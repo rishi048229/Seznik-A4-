@@ -16,6 +16,8 @@ type Props = {
   live?: boolean;
   /** Tighter padding for buttons that share a row (two side by side on a 360 dp phone). */
   compact?: boolean;
+  /** Said by the screen reader when the words on the button are shortened. */
+  accessibilityLabel?: string;
 };
 
 export function PrimaryButton({
@@ -28,6 +30,7 @@ export function PrimaryButton({
   style,
   live,
   compact,
+  accessibilityLabel,
 }: Props) {
   const onPrimary = variant === 'primary';
   const foreground = onPrimary
@@ -37,6 +40,7 @@ export function PrimaryButton({
       : Colors.light.text;
   return (
     <AnimatedPressable
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       disabled={disabled}
       style={[

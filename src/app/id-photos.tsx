@@ -11,7 +11,7 @@ import { showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
-import { PrimaryButton } from '@/components/primary-button';
+import { FormActionBar } from '@/components/form/form-actions';
 import { Screen } from '@/components/screen';
 import { SHEET_MARGIN_MM, SheetCanvas } from '@/components/sheet-canvas';
 import { ThemedText } from '@/components/themed-text';
@@ -200,31 +200,15 @@ export default function IdPhotosScreen() {
 
   const footer =
     mode === 'passport' && photo ? (
-      <>
-        <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-          {placements.total} photos · {w} × {h} mm each · one A4
-        </ThemedText>
-        <PrimaryButton
-          label={busy ? 'Preparing…' : 'Preview & print'}
-          icon="print"
-          live={busy}
-          disabled={busy || removing}
-          onPress={() => void previewPassport()}
-        />
-      </>
+      <FormActionBar
+        summary={{ label: `${w} × ${h} mm`, value: `${placements.total} ${placements.total === 1 ? 'photo' : 'photos'}` }}
+        primary={{ label: removing ? 'Clearing background…' : 'Preview & print', busy, disabled: removing, onPress: () => void previewPassport() }}
+      />
     ) : mode === 'idcard' && sides.length > 0 ? (
-      <>
-        <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-          {sides.length * (twoSets ? 2 : 1)} card images at true size (85.6 × 54 mm) · one A4
-        </ThemedText>
-        <PrimaryButton
-          label={busy ? 'Preparing…' : 'Preview & print'}
-          icon="print"
-          live={busy}
-          disabled={busy}
-          onPress={() => void previewIdCard()}
-        />
-      </>
+      <FormActionBar
+        summary={{ label: 'Real card size', value: `${sides.length * (twoSets ? 2 : 1)} on one A4` }}
+        primary={{ label: 'Preview & print', busy, onPress: () => void previewIdCard() }}
+      />
     ) : undefined;
 
   return (
@@ -308,7 +292,7 @@ export default function IdPhotosScreen() {
                     ...(['4', '6', '8', '12'] as const).map((value) => ({
                       value: value as CountKey,
                       label: value,
-                      hint: Number(value) > grid.max ? `Only ${grid.max} fit` : 'photos',
+                      hint: Number(value) > grid.max ? `Only ${grid.max} fit` : `${value} photos`,
                     })),
                   ]}
                   value={count}
@@ -746,9 +730,6 @@ const styles = themedStyles(() =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-  },
-  center: {
-    textAlign: 'center',
   },
 })
 );

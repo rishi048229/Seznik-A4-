@@ -1,4 +1,4 @@
-import { Camera, Crop, ImagePlus, Info, RotateCcw, RotateCw, ScanLine, Trash2, X } from '~/components/icons/glyph';
+import { Camera, Crop, ImagePlus, Info, RotateCcw, RotateCw, ScanLine, Trash2 } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
@@ -95,6 +95,7 @@ export function Scan() {
   const [signAll, setSignAll] = useStoredState('scan.signAll', false);
   const [dated, setDated] = useStoredState('scan.dated', true);
   const [output, setOutput] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
   const [toast, showToast] = useToast();
   const files = useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
@@ -116,15 +117,17 @@ export function Scan() {
       showToast('Pick photos (JPG or PNG). For a PDF, use PDF & Docs.');
       return;
     }
+    setAdding(true);
     try {
       await addSources(urls);
     } catch {
       showToast('Could not open one of those photos');
     }
+    setAdding(false);
   }
 
   async function turn(by: number) {
-    const page = pages[selected];
+    const page = pages[Math.min(selected, pages.length - 1)];
     if (!page) return;
     const rotation = (page.rotation + by + 360) % 360;
     const rotated = await rotate(page.original, rotation);
@@ -212,8 +215,8 @@ export function Scan() {
             <button type="button" className="btn btn-primary" onClick={() => setCamera(true)}>
               <Camera size={18} /> Use the camera
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => files.current?.click()}>
-              <ImagePlus size={18} /> Pick photos
+            <button type="button" className="btn btn-ghost" disabled={adding} onClick={() => files.current?.click()}>
+              <ImagePlus size={18} /> {adding ? 'Adding photos…' : 'Pick photos'}
             </button>
           </div>
           <p className="honest-note" style={{ textAlign: 'left', marginTop: 10 }}>
@@ -254,8 +257,8 @@ export function Scan() {
           <button type="button" className="btn btn-ghost" onClick={() => setCamera(true)}>
             <Camera size={18} /> Camera
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => files.current?.click()}>
-            <ImagePlus size={18} /> Add photos
+          <button type="button" className="btn btn-ghost" disabled={adding} onClick={() => files.current?.click()}>
+            <ImagePlus size={18} /> {adding ? 'Adding…' : 'Add photos'}
           </button>
         </div>
       </Group>
@@ -264,13 +267,13 @@ export function Scan() {
         <Cropper key={`${page.id}:${page.rotation}`} src={page.rotated} crop={page.crop} onChange={(crop) => setPages((current) => current.map((item) => (item.id === page.id ? { ...item, crop } : item)))} />
         <div className="chip-row" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="chip-btn" onClick={() => void turn(-90)}>
-            <RotateCcw size={15} /> Left
+            <RotateCcw size={15} /> Turn left
           </button>
           <button type="button" className="chip-btn" onClick={() => void turn(90)}>
-            <RotateCw size={15} /> Right
+            <RotateCw size={15} /> Turn right
           </button>
           <button type="button" className="chip-btn" onClick={() => setPages((current) => current.map((item) => (item.id === page.id ? { ...item, crop: FULL } : item)))}>
-            Whole photo
+            Undo crop
           </button>
           <button
             type="button"
@@ -279,7 +282,7 @@ export function Scan() {
               setPages((current) => current.filter((item) => item.id !== page.id));
               setSelected((index) => Math.max(0, Math.min(index, pages.length - 1) - 1));
             }}>
-            <Trash2 size={15} /> Remove
+            <Trash2 size={15} /> Remove page
           </button>
         </div>
         <p className="caption">Drag the corners to the page edges, or drag the box to move it.</p>
@@ -295,7 +298,13 @@ export function Scan() {
             { value: 'original', label: 'Original' },
           ]}
         />
-        <p className="caption">Clean makes the paper white and the writing black, which prints best on thermal paper.</p>
+        <p className="caption">
+          {look === 'clean'
+            ? 'Makes the paper white and the writing black. Best for documents.'
+            : look === 'grey'
+              ? 'Keeps the shades, without colour. Best for photos and stamps.'
+              : 'Your photo as it was taken. Shadows and grey paper will print.'}
+        </p>
       </Group>
 
       <Group title="Sign it">
@@ -444,14 +453,9 @@ function CameraView({ count, onShot, onClose, onError }: { count: number; onShot
         </div>
       </div>
       <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-        <button type="button" className="btn btn-primary" onClick={onClose}>
+        <button type="button" className={`btn ${count ? 'btn-primary' : 'btn-ghost'}`} onClick={onClose}>
           {count ? `Done · ${count} ${count === 1 ? 'page' : 'pages'}` : 'Close camera'}
         </button>
-        {count ? null : (
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            <X size={16} /> Cancel
-          </button>
-        )}
       </div>
     </div>
   );

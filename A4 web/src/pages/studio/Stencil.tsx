@@ -25,7 +25,7 @@ const MODES: { value: StencilMode; label: string; hint: string }[] = [
   { value: 'lines', label: 'Linework', hint: 'Sketch lines from a photo, like a pencil drawing.' },
   { value: 'outline', label: 'Outline', hint: 'Edges only: the cleanest stencil for portraits and objects.' },
   { value: 'solid', label: 'Blackwork', hint: 'Solid black areas for blackwork and silhouettes.' },
-  { value: 'threshold', label: 'Threshold', hint: 'A straight cut at one grey level: best for drawings, scans and SVG line art.' },
+  { value: 'threshold', label: 'Drawing', hint: 'Every grey turns fully black or white: best for drawings, scans and line art.' },
 ];
 
 /** Draws a sanitized SVG on white paper, its long side MAX_SIDE px. */
@@ -245,14 +245,14 @@ export function Stencil() {
           <div className="ink-meter" style={{ ['--fill' as string]: `${Math.min(100, coverage * 2)}%` }}>
             <span>Ink {coverage}%</span>
             <i />
-            <span>{coverage > 35 ? 'Heavy: may smudge on skin. Try Outline or less detail.' : coverage < 2 ? 'Very light: raise detail or threshold.' : 'Clean transfer'}</span>
+            <span>{coverage > 35 ? 'Heavy: may smudge on skin. Try Outline or less detail.' : coverage < 2 ? mode === 'threshold' ? 'Very light: raise the ink level.' : 'Very light: raise the ink level or detail.' : 'Clean transfer'}</span>
           </div>
         ) : null}
       </div>
 
       <Group title="Lines" hint={MODES.find((item) => item.value === mode)?.hint}>
         <Segmented<StencilMode> value={mode} onChange={setMode} options={MODES.map(({ value, label }) => ({ value, label }))} />
-        <Range label={mode === 'threshold' ? 'Threshold' : 'Ink level'} value={threshold} min={0} max={100} onChange={setThreshold} note={mode === 'threshold' ? 'Higher turns more greys into ink.' : '50 is automatic. Higher keeps more lines.'} />
+        <Range label="Ink level" value={threshold} min={0} max={100} onChange={setThreshold} note={mode === 'threshold' ? 'Higher turns more greys into ink.' : '50 is automatic. Higher keeps more lines.'} />
         {mode !== 'threshold' ? <Range label="Detail" value={detail} min={1} max={5} onChange={setDetail} note="Lower keeps only the main lines; higher keeps hair and texture." /> : null}
         <Range label="Line thickness" value={thickness} min={1} max={5} onChange={setThickness} note="Thicker lines survive the transfer better on big pieces." />
         <Toggle label="Clean up specks (removes tiny dots and noise)" checked={clean} onChange={setClean} />

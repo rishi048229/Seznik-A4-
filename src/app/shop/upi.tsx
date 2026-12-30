@@ -78,7 +78,7 @@ export default function UpiStandeeScreen() {
     });
   }
 
-  const footer = <FormActionBar primary={{ label: 'Preview & print', icon: 'print', disabled: !valid, onPress: print }} />;
+  const footer = <FormActionBar summary={valid ? undefined : { label: 'Still needed', value: 'UPI ID' }} primary={{ label: 'Preview & print', icon: 'print', onPress: print }} />;
 
   return (
     <Screen

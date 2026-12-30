@@ -80,8 +80,8 @@ export function PrinterSetup() {
   const canConnect = via === 'ble' ? support.ble : support.serial;
 
   const checks = [
-    { label: 'Web Bluetooth (BLE printers)', ok: support.ble },
-    { label: 'Web Serial (paired Bluetooth and USB printers)', ok: support.serial },
+    { label: 'Finding printers nearby over Bluetooth', ok: support.ble },
+    { label: 'Printers paired with this computer, or on a USB cable', ok: support.serial },
     { label: 'Secure page (https)', ok: support.secureContext },
   ];
 
@@ -117,14 +117,15 @@ export function PrinterSetup() {
                 ))}
               </div>
             )}
-            <div className="list">
+            {/* Only when nothing works: one missing way is normal, and a red cross would look like a fault. */}
+            {support.any ? null : <div className="list">
               {checks.map((item) => (
                 <div key={item.label} className="list-row" style={{ padding: '4px 0' }}>
                   {item.ok ? <Check size={18} color="var(--green)" /> : <X size={18} color="var(--danger)" />}
                   <span className="small">{item.label}</span>
                 </div>
               ))}
-            </div>
+            </div>}
 
             {!support.any ? (
               <div className="notice">
@@ -136,11 +137,11 @@ export function PrinterSetup() {
 
             {support.ble && support.serial ? (
               <Segmented
-                label="Connect over"
+                label="How to connect"
                 value={via}
                 options={[
-                  { value: 'serial' as TransportKind, label: 'Bluetooth serial / USB' },
-                  { value: 'ble' as TransportKind, label: 'Bluetooth LE' },
+                  { value: 'serial' as TransportKind, label: 'Paired or USB cable' },
+                  { value: 'ble' as TransportKind, label: 'Search nearby' },
                 ]}
                 onChange={setVia}
               />
@@ -148,10 +149,10 @@ export function PrinterSetup() {
             {via === 'serial' && support.serial ? (
               <p className="small muted">
                 <Cable size={14} style={{ verticalAlign: '-2px' }} /> Pair the printer in this computer’s Bluetooth settings first. The browser
-                lists ports, not names, so press the button for your printer.
+                may show port numbers instead of names. If you are not sure which one, try each in turn.
               </p>
             ) : null}
-            {via === 'ble' && support.ble ? <Toggle label="Not listed? Show every Bluetooth LE device" checked={anyDevice} onChange={setAnyDevice} /> : null}
+            {via === 'ble' && support.ble ? <Toggle label="Not listed? Show every Bluetooth device nearby" checked={anyDevice} onChange={setAnyDevice} /> : null}
             {printer.status === 'connecting' ? <p className="small muted">Pick the printer in the browser’s list…</p> : null}
             {printer.error ? <div className="notice">{printer.error}</div> : null}
           </Group>
@@ -162,7 +163,7 @@ export function PrinterSetup() {
                 <div className="grow" style={{ flex: 1 }}>
                   <b>{printer.device.name}</b>
                   <p className="small muted">
-                    {printer.device.modelLabel} · {printer.device.transport === 'ble' ? 'Bluetooth LE' : 'Serial port'}
+                    {printer.device.modelLabel} · {printer.device.transport === 'ble' ? 'Bluetooth' : 'Paired or USB cable'}
                   </p>
                 </div>
                 <span className="pill">{STATUS_TEXT[printer.status]}</span>
@@ -247,9 +248,9 @@ export function PrinterSetup() {
             </p>
             <p className="small muted">Firefox has neither Web Bluetooth nor Web Serial. Only one phone or computer can be connected to the printer at a time.</p>
           </Group>
-          <Group title="From this computer" icon={<Monitor size={18} />}>
+          <Group title="Other printers" icon={<Monitor size={18} />}>
             <p className="small">
-              Every tool also has a <b>Print</b> button that opens the browser’s print dialog, for any printer this computer already uses.
+              Every tool also has an <b>Other printer</b> button. It opens the browser’s print window, for any printer this computer already uses.
             </p>
           </Group>
           <Group title="Save as PDF" icon={<FileDown size={18} />}>

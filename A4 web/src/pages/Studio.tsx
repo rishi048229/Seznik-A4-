@@ -13,7 +13,7 @@ import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { FEATURES } from '~/lib/features';
 import { timeAgo, useJobs } from '~/lib/jobs';
 import { printHtml } from '~/lib/print';
-import { printTestPage, usePrinter } from '~/lib/printer';
+import { printTestPage, usePrinter, usePrinterSettings } from '~/lib/printer';
 import { featuredTattoos, tattooSrc } from '~/lib/tattoos';
 import { ProductCard } from '~/pages/store/StoreUi';
 import { usePaperReminder } from '~/lib/paper-reminder';
@@ -238,7 +238,7 @@ function QuickStart() {
 }
 
 const COPY: Record<string, { title: string; body: string }> = {
-  '/print': { title: 'Print a PDF or document', body: 'PDF, Word, photos and text files' },
+  '/print': { title: 'Print a PDF or document', body: 'PDF, photos and text files' },
   '/canvas': { title: 'Design on the canvas', body: 'Notices, posters, your own layout' },
   '/pdf/edit': { title: 'Edit a PDF', body: 'Add text, sign, fill forms' },
   '/scan': { title: 'Scan & sign', body: 'Camera or photos, crop by hand' },
@@ -250,8 +250,9 @@ function PrinterPanel() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const on = printer.status === 'connected' || printer.status === 'printing';
-  const name = on ? printer.device?.modelLabel ?? printer.device?.name ?? 'Seznik printer' : 'Your Seznik printer';
-  const photo = /hd|y50|tej/i.test(`${printer.device?.modelLabel ?? ''} ${printer.device?.model ?? ''}`) ? '/printers/a4-hd.webp' : '/printers/a4-lite.webp';
+  const { last } = usePrinterSettings();
+  const name = on ? printer.device?.modelLabel ?? printer.device?.name ?? 'Seznik printer' : last?.label ?? 'Your Seznik printer';
+  const photo = (on ? printer.device?.family : last?.family) === 'a4-hd' ? '/printers/a4-hd.webp' : '/printers/a4-lite.webp';
   const status =
     printer.status === 'printing'
       ? 'Printing now'
@@ -261,7 +262,7 @@ function PrinterPanel() {
           ? 'Connecting…'
           : printer.status === 'unsupported'
             ? 'Open in Chrome or Edge to print directly'
-            : 'Not connected';
+            : last ? 'Used last · not connected' : 'Not connected';
   const test = async () => {
     setBusy(true);
     setNote(null);
@@ -342,7 +343,7 @@ function RecentPanel() {
                 <span className="grow">
                   <b>{job.title}</b>
                   <small>
-                    {job.kind} · {timeAgo(job.at)}
+                    {job.kind} · {timeAgo(job.at)} · print again
                   </small>
                 </span>
               </button>

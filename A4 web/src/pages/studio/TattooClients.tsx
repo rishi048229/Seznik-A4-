@@ -53,10 +53,34 @@ export function TattooClients() {
     showToast('Session saved');
   }
 
-  function startNew() {
+  /** Asks before another session takes the place of one being edited. */
+  async function mayLeave() {
+    if (!draft) return true;
+    const stored = data.items.find((item) => item.id === draft.id);
+    const changed = stored ? JSON.stringify(stored) !== JSON.stringify(draft) : Boolean(draft.client.trim() || draft.phone.trim() || draft.designName.trim() || draft.notes.trim());
+    if (!changed) return true;
+    return confirm({ title: 'Leave without saving?', message: 'What you changed in this session will be lost.', confirmLabel: 'Leave it', cancelLabel: 'Keep editing', tone: 'danger' });
+  }
+
+  /** On narrow screens the session sits under the whole list: bring it into view. */
+  function showSession() {
+    if (window.innerWidth > 900) return;
+    requestAnimationFrame(() => document.getElementById('ink-session-panel')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
+
+  async function pick(id: string) {
+    if (!(await mayLeave())) return;
+    setDraft(null);
+    setSelectedId(id);
+    showSession();
+  }
+
+  async function startNew() {
+    if (!(await mayLeave())) return;
     const fresh = newSession();
     setDraft(fresh);
     setSelectedId(fresh.id);
+    showSession();
   }
 
   function chooseDesign(name: string) {
@@ -74,7 +98,7 @@ export function TattooClients() {
         caption={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'} · saved in this browser, and on your phone with Plus`}
         back="/tattoos"
         right={
-          <button type="button" className="btn btn-primary" onClick={startNew}>
+          <button type="button" className="btn btn-primary" onClick={() => void startNew()}>
             <Plus size={18} /> New session
           </button>
         }
@@ -113,10 +137,7 @@ export function TattooClients() {
                   type="button"
                   className="ink-session"
                   aria-pressed={selected?.id === item.id}
-                  onClick={() => {
-                    setDraft(null);
-                    setSelectedId(item.id);
-                  }}
+                  onClick={() => void pick(item.id)}
                   initial={reduce || index > 12 ? false : { opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ duration: 0.25, ease: EASE, delay: Math.min(index, 12) * 0.03 }}>
@@ -136,7 +157,7 @@ export function TattooClients() {
         </div>
 
         {selected ? (
-          <div className="editor-form fade-in">
+          <div className="editor-form fade-in" id="ink-session-panel">
             <Group title={draft ? (data.items.some((item) => item.id === draft.id) ? 'Edit session' : 'New session') : selected.client || 'Session'} icon={<CalendarClock size={18} />}>
               {draft ? (
                 <>
@@ -259,7 +280,7 @@ export function TattooClients() {
             {history.length ? (
               <Group title={`Earlier sessions with ${selected.client}`}>
                 {history.map((item) => (
-                  <button key={item.id} type="button" className="ink-session" onClick={() => setSelectedId(item.id)}>
+                  <button key={item.id} type="button" className="ink-session" onClick={() => void pick(item.id)}>
                     <span className="ink-status">{formatDate(item.date)}</span>
                     <span className="who">
                       <b>{item.designName || 'Session'}</b>
@@ -276,7 +297,7 @@ export function TattooClients() {
             <CalendarClock size={32} />
             <b>Pick a session or start a new one</b>
             <span className="small">Every tattoo gets a record: design, placement, size, date, price and notes.</span>
-            <button type="button" className="btn btn-primary" onClick={startNew}>
+            <button type="button" className="btn btn-primary" onClick={() => void startNew()}>
               <Plus size={18} /> New session
             </button>
           </div>

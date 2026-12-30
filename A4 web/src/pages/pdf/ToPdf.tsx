@@ -1,8 +1,8 @@
 import { Morph, Bluetooth, ClipboardPaste, Download, FileText, LoaderCircle, Printer, RefreshCw, Type, Upload } from '~/components/icons/glyph';
 import { useEffect, useMemo, useState } from 'react';
 
-import { baseName, htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
-import { docxToHtml, isLegacyDoc, markdownToHtml, readSheetBook, sheetsToHtml, suggestSheetLayout, type SheetBook } from '@/lib/convert/documents';
+import { baseName, decodeText, htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
+import { docxToHtml, isLegacyDoc, markdownToHtml, readSheetBook, sheetBookLandscape, sheetsToHtml, type SheetBook } from '@/lib/convert/documents';
 import { expectKind, friendlyError, garbageRatio, type SniffedKind } from '@/lib/convert/sniff';
 import { toolById, type ConvertToolId } from '@/lib/convert/tools';
 import { A4Preview } from '~/components/A4Preview';
@@ -28,17 +28,20 @@ const COPY: Record<DocTool, { title: string; caption: string; types: string[]; p
     caption: 'Letters, affidavits, applications and notes from Word (.docx) on clean A4 pages.',
     types: ['DOCX'],
     honest:
-      'Word layouts are approximated: headings, lists, tables, bold and italic, links and pictures come across, but page size, columns, text boxes, headers and footers, and exact fonts and spacing do not. For a copy that matches Word exactly, use File → Save as PDF in Word.',
+      'Pictures, text boxes, tables, headers and footers keep their place. Lines can break a little differently when a font is not on this computer, and text in columns prints as one column. For an exact copy, use File → Save as PDF in Word.',
   },
   markdown: { title: 'Markdown to PDF', caption: 'Notes with headings, lists, tables, quotes and code, typeset for A4.', types: ['MD', 'MARKDOWN', 'TXT'], paste: 'Paste or type Markdown…' },
   text: { title: 'Text to PDF', caption: 'Plain text files, logs or anything you paste, line by line on A4.', types: ['TXT', 'LOG'], paste: 'Paste or type text…' },
-  sheet: { title: 'Excel / CSV to PDF', caption: 'Each sheet as a tidy table that fits across the page. Wide sheets turn sideways.', types: ['XLSX', 'XLS', 'CSV', 'ODS'], honest: 'Values are printed as the sheet shows them. Charts, pictures, merged-cell layouts and cell colours are not copied.' },
-  odt: { title: 'ODT to PDF', caption: 'LibreOffice and OpenOffice documents (.odt) on clean A4 pages.', types: ['ODT'], honest: 'Headings, lists, tables, bold and italic, and pictures come across. Frames, columns, headers and footers and exact fonts are simplified.' },
-  rtf: { title: 'RTF to PDF', caption: 'Rich Text files from WordPad, old office software and court or bank systems.', types: ['RTF'], honest: 'Text, bold, italic, underline, alignment and simple tables come across. Pictures inside RTF files are not shown.' },
+  sheet: { title: 'Excel / CSV to PDF', caption: 'Your sheets as they look in Excel, fitted to A4. Wide sheets turn sideways.', types: ['XLSX', 'XLS', 'CSV', 'ODS'], honest: 'Excel files (.xlsx) keep their colours, borders, merged cells and pictures. Charts are redrawn in a simpler form. Printed headers and footers are left out.' },
+  odt: { title: 'ODT to PDF', caption: 'LibreOffice and OpenOffice documents (.odt) on clean A4 pages.', types: ['ODT'], honest: 'Pictures, frames, tables, headers and footers keep their place. Lines can break a little differently when a font is not on this computer, and text in columns prints as one column.' },
+  rtf: { title: 'RTF to PDF', caption: 'Rich Text files from WordPad, old office software and court or bank systems.', types: ['RTF'], honest: 'Pictures, tables, lists, headers and footers keep their place. Lines can break a little differently when a font is not on this computer, and text in columns prints as one column.' },
   epub: { title: 'EPUB to PDF', caption: 'E-books and study material (.epub) as printable A4 pages, chapter by chapter.', types: ['EPUB'], honest: 'Works for e-books without copy protection (DRM). Long books make many pages; check the page count before printing.' },
-  svg: { title: 'SVG to PDF', caption: 'Logos, diagrams and drawings centred on an A4 page.', types: ['SVG'], honest: 'Download PDF saves the drawing as a sharp picture. For lines that stay sharp at any zoom, use Print… and choose Save as PDF.' },
+  svg: { title: 'SVG to PDF', caption: 'Logos, diagrams and drawings centred on an A4 page.', types: ['SVG'], honest: 'Download PDF saves the drawing as a sharp picture. For lines that stay sharp at any zoom, use Other printer and choose Save as PDF.' },
   html: { title: 'HTML to PDF', caption: 'An HTML file or pasted HTML, printed on A4. Scripts are removed.', types: ['HTML', 'HTM'], paste: 'Paste HTML…', honest: 'Pictures that point to the internet need a connection. Pages built by scripts show only what is in the file.' },
 };
+
+/** Files that carry their own margins, fonts and sizes: those are kept unless the person picks others. */
+const OWN_LAYOUT: ReadonlySet<DocTool> = new Set<DocTool>(['word', 'odt', 'rtf', 'sheet']);
 
 type Source = { n: number; kind: 'file'; file: File; bytes: Uint8Array; text?: string } | { n: number; kind: 'paste'; text: string };
 type Converted = { key: string; html: string | null; notes: string[]; error: string | null };
@@ -55,13 +58,6 @@ const ACCEPTS: Record<DocTool, { kinds: SniffedKind[]; what: string }> = {
   html: { kinds: ['text'], what: 'an HTML file' },
   svg: { kinds: ['text'], what: 'an SVG drawing' },
 };
-
-/** UTF-8, or UTF-16 when the file starts with a byte-order mark (Excel's "Unicode text"). */
-function decodeText(bytes: Uint8Array) {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
-  return new TextDecoder('utf-8').decode(bytes);
-}
 
 let sourceCount = 0;
 const nextSourceId = () => (sourceCount += 1);
@@ -87,7 +83,7 @@ async function readSource(id: DocTool, file: File): Promise<{ source: Source; bo
   return { source, book };
 }
 
-type ConvertInput = { id: DocTool; source: Source; options: DocOptions; mono: boolean; book: SheetBook | null; sheets: string[]; landscape: boolean | null; header: boolean; grid: boolean; fontPt: number };
+type ConvertInput = { id: DocTool; source: Source; options: DocOptions; mono: boolean; book: SheetBook | null; sheets: string[]; landscape: boolean | null; header: boolean; grid: boolean | null; fontPt: number };
 
 /** The A4 HTML for a source with the chosen options. */
 async function convertSource({ id, source, options, mono, book, sheets, landscape, header, grid, fontPt }: ConvertInput): Promise<{ html: string; notes: string[] } | null> {
@@ -97,12 +93,12 @@ async function convertSource({ id, source, options, mono, book, sheets, landscap
   if (id === 'html') return { html: htmlToPrintHtml(text, options), notes: [] };
   if (id === 'word' && source.kind === 'file') {
     const r = await docxToHtml(source.bytes, options);
-    return { html: r.html, notes: r.messages.length ? ['Some Word styles were simplified.'] : [] };
+    return { html: r.html, notes: r.messages };
   }
   if ((id === 'odt' || id === 'rtf' || id === 'epub' || id === 'svg') && source.kind === 'file') {
     const open = await import('@/lib/convert/open-docs');
     if (id === 'odt') return open.odtToHtml(source.bytes, options);
-    if (id === 'rtf') return { html: open.rtfToHtml(text, options), notes: [] };
+    if (id === 'rtf') return open.rtfToPages(text, options);
     if (id === 'epub') {
       const r = await open.epubToHtml(source.bytes, options);
       return { html: r.html, notes: [...r.notes, ...(r.chapters > 1 ? [`${r.chapters} chapters, each starting on a new page.`] : [])] };
@@ -111,8 +107,8 @@ async function convertSource({ id, source, options, mono, book, sheets, landscap
     return { html: open.svgToHtml(text, { ...options, landscape: false }).html, notes: [] };
   }
   if (id === 'sheet' && book) {
-    const r = sheetsToHtml(book, { ...options, fontPt: fontPt || undefined, landscape: landscape ?? undefined, sheets, header, gridlines: grid });
-    return { html: r.html, notes: r.rows > 2000 ? ['This is a long sheet: it may take a while to print.'] : [] };
+    const r = sheetsToHtml(book, { ...options, fontPt: fontPt || undefined, landscape: landscape ?? undefined, sheets, header, gridlines: grid ?? undefined });
+    return { html: r.html, notes: [...r.notes, ...(r.rows > 2000 ? ['This is a long sheet: it may take a while to print.'] : [])] };
   }
   return null;
 }
@@ -132,13 +128,14 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
   const [sheets, setSheets] = useState<string[]>([]);
 
   // Options
-  const [margin, setMargin] = useState<DocMargin>('normal');
-  const [fontPt, setFontPt] = useState(id === 'sheet' ? 0 : 11);
-  const [font, setFont] = useState<'sans' | 'serif'>(id === 'word' || id === 'odt' || id === 'rtf' || id === 'epub' ? 'serif' : 'sans');
+  const [margin, setMargin] = useState<DocMargin | 'file'>(OWN_LAYOUT.has(id) ? 'file' : 'normal');
+  const [fontPt, setFontPt] = useState(id === 'sheet' || OWN_LAYOUT.has(id) ? 0 : 11);
+  const [font, setFont] = useState<'sans' | 'serif' | 'file'>(OWN_LAYOUT.has(id) ? 'file' : id === 'epub' ? 'serif' : 'sans');
   const [mono, setMono] = useState(false);
   const [landscape, setLandscape] = useState<boolean | null>(null);
   const [header, setHeader] = useState(true);
-  const [grid, setGrid] = useState(true);
+  /** null: as the file has it. */
+  const [grid, setGrid] = useState<boolean | null>(null);
 
   const name = source?.kind === 'file' ? source.file.name : id === 'markdown' ? 'Notes.md' : id === 'html' ? 'Page.html' : 'Text.txt';
   function pick(files: File[]) {
@@ -157,7 +154,7 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
       .then(() => setReading(false));
   }
 
-  const options: DocOptions = useMemo(() => ({ margin, fontPt: fontPt || undefined, font }), [margin, fontPt, font]);
+  const options: DocOptions = useMemo(() => ({ margin: margin === 'file' ? undefined : margin, fontPt: fontPt || undefined, font: font === 'file' ? undefined : font }), [margin, fontPt, font]);
   // Everything the pages depend on; a result is shown only for the inputs it was made from.
   const inputKey = source ? `${source.n}|${margin}|${fontPt}|${font}|${mono}|${landscape}|${header}|${grid}|${sheets.join('\u0001')}` : '';
   const [converted, setConverted] = useState<Converted | null>(null);
@@ -179,7 +176,7 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
     };
   }, [id, source, options, mono, book, sheets, landscape, header, grid, fontPt, inputKey]);
 
-  const autoLandscape = useMemo(() => (book ? suggestSheetLayout(sheets.flatMap((s) => book.read(s))).landscape : false), [book, sheets]);
+  const autoLandscape = useMemo(() => (book ? sheetBookLandscape(book, { sheets, margin: options.margin }) : false), [book, sheets, options.margin]);
 
   function reset() {
     setSource(null);
@@ -243,21 +240,21 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
           {source ? (
             <div className="card pdf-card">
               <h3>Page</h3>
-              <Segmented label="Margins" value={margin} options={[{ value: 'narrow' as DocMargin, label: 'Narrow' }, { value: 'normal' as DocMargin, label: 'Normal' }, { value: 'wide' as DocMargin, label: 'Wide' }]} onChange={setMargin} />
+              <Segmented label="Margins" value={margin} options={[...(OWN_LAYOUT.has(id) ? [{ value: 'file' as const, label: 'As in file' }] : []), { value: 'narrow' as DocMargin, label: 'Narrow' }, { value: 'normal' as DocMargin, label: 'Normal' }, { value: 'wide' as DocMargin, label: 'Wide' }]} onChange={setMargin} />
               {id === 'svg' ? null : id === 'sheet' ? (
-                <Segmented label="Text size" value={fontPt} options={[{ value: 0, label: 'Auto' }, { value: 8, label: 'Small' }, { value: 10, label: 'Normal' }, { value: 12, label: 'Large' }]} onChange={setFontPt} />
+                <Segmented label="Text size" value={fontPt} options={[{ value: 0, label: 'As in file' }, { value: 8, label: 'Small' }, { value: 10, label: 'Normal' }, { value: 12, label: 'Large' }]} onChange={setFontPt} />
               ) : (
-                <Segmented label="Text size" value={fontPt} options={[{ value: 10, label: 'Small' }, { value: 11, label: 'Normal' }, { value: 13, label: 'Large' }, { value: 15, label: 'Bigger' }]} onChange={setFontPt} />
+                <Segmented label="Text size" value={fontPt} options={[...(OWN_LAYOUT.has(id) ? [{ value: 0, label: 'As in file' }] : []), { value: 10, label: 'Small' }, { value: 11, label: 'Normal' }, { value: 13, label: 'Large' }, { value: 15, label: 'Bigger' }]} onChange={setFontPt} />
               )}
               {id !== 'sheet' && id !== 'html' && id !== 'svg' ? (
-                <Segmented label="Font" value={font} options={[{ value: 'sans' as const, label: 'Clean' }, { value: 'serif' as const, label: 'Classic' }]} onChange={setFont} />
+                <Segmented label="Font" value={font} options={[...(OWN_LAYOUT.has(id) ? [{ value: 'file' as const, label: 'As in file' }] : []), { value: 'sans' as const, label: 'Clean' }, { value: 'serif' as const, label: 'Classic' }]} onChange={setFont} />
               ) : null}
               {id === 'text' ? <Toggle label="Typewriter font (keeps columns lined up)" checked={mono} onChange={setMono} /> : null}
               {id === 'sheet' ? (
                 <>
                   <Toggle label={`Sideways page${landscape === null ? ` (auto: ${autoLandscape ? 'on' : 'off'})` : ''}`} checked={landscape ?? autoLandscape} onChange={setLandscape} />
                   <Toggle label="First row is the header (repeats on every page)" checked={header} onChange={setHeader} />
-                  <Toggle label="Grid lines" checked={grid} onChange={setGrid} />
+                  <Segmented label="Grid lines" value={grid === null ? 'file' : grid ? 'on' : 'off'} options={[{ value: 'file' as const, label: 'As in file' }, { value: 'on' as const, label: 'On' }, { value: 'off' as const, label: 'Off' }]} onChange={(v) => setGrid(v === 'file' ? null : v === 'on')} />
                   {book && book.names.length > 1 ? (
                     <div className="pdf-field">
                       <span>Sheets</span>
@@ -290,7 +287,7 @@ export function ToPdf({ tool: id }: { tool: DocTool }) {
             <>
               <HtmlActions html={html} name={baseName(name)} charge={charge} say={say} onReset={reset} />
               <div className="card pdf-preview-a4">
-                <A4Preview html={withScreenMargins(html)} maxHeight={1200} />
+                <A4Preview html={html} maxHeight={1200} />
               </div>
             </>
           ) : working ? (
@@ -338,7 +335,7 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
     if (pdf) return pdf;
     setMaking({ done: 0, total: 1 });
     const r = await htmlToPdfBytes(html, (done, total) => setMaking({ done, total }), name).catch((e: unknown) => {
-      say(friendlyError(e, 'Could not make the PDF. Try a smaller file, or use Print… and Save as PDF.'), 'error');
+      say(friendlyError(e, 'Could not make the PDF. Try a smaller file, or use Other printer and choose Save as PDF.'), 'error');
       return null;
     });
     setMaking(null);
@@ -398,7 +395,7 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
           </button>
         ) : null}
         <button type="button" className="btn btn-ghost" disabled={blocked} onClick={() => void sharp()} title="The print dialog: pick Save as PDF, or any printer">
-          <Printer size={18} /> Print…
+          <Printer size={18} /> Other printer
         </button>
         {freePlan ? (
           <SendToPhoneLocked newTab />
@@ -426,13 +423,3 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
 }
 
 export const DOC_TOOLS: ConvertToolId[] = ['word', 'markdown', 'text', 'sheet', 'html', 'odt', 'rtf', 'epub', 'svg'];
-
-/**
- * The preview frame is a screen, where @page margins do not apply; pad the body by the same margins so the
- * preview shows the text where it will print. Only the preview gets this: printing and the PDF use @page.
- */
-function withScreenMargins(html: string) {
-  const m = /@page\s*\{[^}]*margin:\s*([\d.]+)mm/i.exec(html);
-  const mm = m ? Number(m[1]) : 10;
-  return html.replace('</head>', `<style>@media screen { body { box-sizing: border-box; padding: ${mm}mm !important; } }</style></head>`);
-}

@@ -1,4 +1,4 @@
-import { Building2, Calculator, Copy, FilePlus2, Package, Printer, Receipt, Save, Trash2, User, Wallet } from '~/components/icons/glyph';
+import { Building2, Calculator, Copy, FilePlus2, Package, Receipt, Save, Trash2, User, Wallet } from '~/components/icons/glyph';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -153,11 +153,30 @@ export function Bills() {
     showToast(`Saved ${record.number}`);
   }
 
-  function startNew() {
-    setBill(blankBill(profile.composition ? 'supply' : 'tax'));
+  /** Asks before another bill takes the place of one with unsaved work. */
+  async function mayLeave() {
+    const stored = saved.find((item) => item.id === bill.id);
+    const changed = stored ? JSON.stringify(stored) !== JSON.stringify(bill) : lines.length > 0 || anyFilled(bill.customer.name, bill.notes);
+    if (!changed) return true;
+    return confirm({
+      title: 'Leave this bill without saving?',
+      message: 'What you typed in it since the last save will be lost.',
+      confirmLabel: 'Leave it',
+      cancelLabel: 'Keep working on it',
+      tone: 'danger',
+    });
   }
 
-  function duplicate(source: Bill) {
+  async function startNew() {
+    if (await mayLeave()) setBill(blankBill(profile.composition ? 'supply' : 'tax'));
+  }
+
+  async function openSaved(item: Bill) {
+    if (item.id !== bill.id && (await mayLeave())) setBill(item);
+  }
+
+  async function duplicate(source: Bill) {
+    if (!(await mayLeave())) return;
     setBill({
       ...blankBill(source.type),
       customer: source.customer,
@@ -177,7 +196,8 @@ export function Bills() {
       html={html}
       fileName={fileName}
       kind="invoice"
-      canPrint={lines.length > 0}>
+      canPrint={lines.length > 0}
+      whyNot="Add an item with a name to print.">
       <Fold
         title="Your business"
         summary={profile.name ? `${profile.name}${profile.gstin ? ` · ${profile.gstin}` : ''}` : 'Printed at the top of every bill.'}
@@ -242,7 +262,7 @@ export function Bills() {
             value={bill.number}
             onChange={(number) => patch({ number: number.toUpperCase() })}
             placeholder={suggestedNumber}
-            hint={bill.number ? undefined : 'next number'}
+            hint={bill.number ? undefined : 'empty uses the next number'}
           />
           <TextField label="Date" type="date" value={bill.date} onChange={(date) => patch({ date })} />
         </div>
@@ -403,10 +423,10 @@ export function Bills() {
         <Field label="Note" kind="multiline" rows={2} value={bill.notes} onChange={(notes) => patch({ notes })} placeholder="Delivery, warranty, due date…" />
       </Group>
 
-      <Group title="Print & save" icon={<Printer />} done>
+      <Group title="GST copies & save" icon={<Save />} done>
         {bill.type !== 'estimate' ? (
           <Segmented<CopyChoice>
-            label="Copies"
+            label="GST copies"
             value={copies}
             onChange={setCopies}
             options={[
@@ -416,13 +436,14 @@ export function Bills() {
             ]}
           />
         ) : null}
+        {bill.type !== 'estimate' && copies !== '1' ? <p className="caption">Prints the bill {copies} times, each marked with its own name: original for the buyer, the others for transport and your file.</p> : null}
         <Toggle label="UPI QR on the bill" checked={withQr} onChange={setWithQr} />
         {withQr && !profile.upiId ? <p className="caption">Add your UPI ID under Your business to show the QR.</p> : null}
         <div className="biz-actions">
           <button type="button" className="btn btn-primary" onClick={save}>
             <Save size={18} /> {isNew ? 'Save bill' : 'Save changes'}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={startNew}>
+          <button type="button" className="btn btn-ghost" onClick={() => void startNew()}>
             <FilePlus2 size={18} /> New bill
           </button>
         </div>
@@ -435,7 +456,7 @@ export function Bills() {
               const total = billTotals(item, profile.state).total;
               return (
                 <div className="biz-saved-row" key={item.id}>
-                  <button type="button" className="grow" style={{ textAlign: 'left', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit' }} onClick={() => setBill(item)}>
+                  <button type="button" className="grow" style={{ textAlign: 'left', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit' }} onClick={() => void openSaved(item)}>
                     <b>
                       {item.number} · {item.customer.name || 'Cash customer'}
                     </b>
@@ -444,7 +465,7 @@ export function Bills() {
                       {item.id === bill.id ? ' · open' : ''}
                     </span>
                   </button>
-                  <button type="button" className="biz-remove" title="Copy into a new bill" aria-label="Copy into a new bill" onClick={() => duplicate(item)}>
+                  <button type="button" className="biz-remove" title="Copy into a new bill" aria-label="Copy into a new bill" onClick={() => void duplicate(item)}>
                     <Copy size={16} />
                   </button>
                   <button

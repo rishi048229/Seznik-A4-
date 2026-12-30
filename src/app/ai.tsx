@@ -230,7 +230,7 @@ export default function UseWithAiScreen() {
                 </View>
               </View>
               <View style={styles.row}>
-                <PrimaryButton label="Open" icon="create-outline" variant="secondary" compact onPress={() => openItem(item)} style={styles.flex} />
+                {item.type === 'bill' ? null : <PrimaryButton label="Open" icon="create-outline" variant="secondary" compact onPress={() => openItem(item)} style={styles.flex} />}
                 <PrimaryButton label={item.type === 'bill' ? 'Open to print' : 'Preview & print'} icon="print" compact onPress={() => void preview(item)} style={styles.flex} />
               </View>
             </GlassCard>

@@ -96,7 +96,15 @@ export function StateSelect({ label, value, onChange, empty = 'Choose a state' }
 export function Fold({ title, summary, open, children }: { title: string; summary?: string; open?: boolean; children: ReactNode }) {
   const [shown, setShown] = useState(Boolean(open));
   return (
-    <details className="card group biz-fold" open={shown} onToggle={(event) => setShown(event.currentTarget.open)}>
+    <details
+      className="card group biz-fold"
+      open={shown}
+      onToggle={(event) => {
+        const now = event.currentTarget.open;
+        // What was just opened must be seen without scrolling for it. (One that starts open fires this too: `shown` is already true.)
+        if (now && !shown) event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        setShown(now);
+      }}>
       <summary>
         <span className="group-title">{title}</span>
         {summary ? <span className="caption">{summary}</span> : null}

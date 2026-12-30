@@ -203,13 +203,15 @@
 .studio .paper-bar :is(.segmented button, .input, .btn) { min-height: 40px; height: 40px; }
 .studio .paper-bar .segmented button { padding-inline: 11px; }
 .studio .paper-bar :is(.input, .btn) { padding-inline: 11px; }
-/* A narrow preview: Print across the full width, then the other three in equal columns. */
+/* A narrow preview: Print across the full width, then the other three side by side. */
 .editor-preview { container: preview / inline-size; }
 @container preview (max-width: 520px) {
-  .studio .preview-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .studio .preview-bar { display: grid; grid-template-columns: repeat(3, auto); }
   .studio .preview-bar > * { grid-column: 1 / -1; }
   .studio .preview-bar > .spacer { display: none; }
   .studio .preview-bar > .btn-ghost { grid-column: auto; padding-inline: 8px; font-size: 14px; white-space: nowrap; }
+  /* The names need the room more than the icons do. */
+  .studio .preview-bar:not(.pdf-more-bar) > .btn-ghost:not(.send-phone) > svg { display: none; }
   .studio .preview-bar > .btn-ghost.send-phone { grid-column: 1 / -1; }
 }
 .studio .print-direct { position: relative; overflow: hidden; }
@@ -466,6 +468,7 @@
 .crop-shade { position: absolute; inset: 0; pointer-events: none; }
 .crop-box { position: absolute; border: 2px solid var(--green); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); cursor: move; }
 .crop-handle { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--green); transform: translate(-50%, -50%); }
+@media (pointer: coarse) { .crop-handle::after { content: ''; position: absolute; inset: -14px; } }
 .crop-handle.tl { left: 0; top: 0; cursor: nwse-resize; }
 .crop-handle.tr { left: 100%; top: 0; cursor: nesw-resize; }
 .crop-handle.bl { left: 0; top: 100%; cursor: nesw-resize; }
@@ -528,7 +531,7 @@ a.me-row:hover, button.me-row:hover { box-shadow: var(--shadow-strong); }
 .theme-switch button[aria-pressed='true'] { background: var(--green-solid); color: #fff; box-shadow: var(--shadow); }
 .range-row { display: grid; gap: 6px; }
 .range-row input { width: 100%; accent-color: var(--green); }
-.me-details { padding: 0; overflow: hidden; }
+.me-details { padding: 0; overflow: hidden; scroll-margin: calc(var(--header-h) + 12px) 0 96px; }
 .me-details summary { list-style: none; cursor: pointer; }
 .me-details summary::-webkit-details-marker { display: none; }
 .me-details[open] summary { border-bottom: 1px solid var(--border); }

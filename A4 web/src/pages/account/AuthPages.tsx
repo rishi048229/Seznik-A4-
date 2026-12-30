@@ -84,7 +84,7 @@ export function SignIn() {
           Sign in
         </SceneButton>
       </form>
-      <OrDivider />
+      {google || caps?.phone || sync.devUser ? <OrDivider /> : null}
       <GoogleButton action={action} google={google} finish={finish} />
       {caps?.phone ? (
         <GhostButton to="/auth/phone">

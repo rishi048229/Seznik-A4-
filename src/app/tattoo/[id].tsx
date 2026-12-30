@@ -31,7 +31,7 @@ type Lines = 'drawn' | 'bold' | 'outline';
 
 const STENCIL_STEPS = [
   'Load thermal stencil paper (purple carbon sheet). Take off the tissue layer.',
-  'Print with "Mirror for transfer" on. New paper? Print a test strip first (Stencil paper, below).',
+  'Print with "Mirror for transfer" on. New paper? Print a test strip first: Tattoos, then Stencil paper.',
   'Clean and shave the skin, then apply stencil solution.',
   'Press the purple side on the skin, smooth it, and peel off slowly. Let it dry before tattooing.',
 ];
@@ -168,7 +168,7 @@ export default function TattooDetailScreen() {
           />
         ) : null}
         <PrimaryButton
-          label="Book"
+          label="Book client"
           icon="calendar"
           variant="secondary"
           compact

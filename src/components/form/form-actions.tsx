@@ -21,7 +21,8 @@ export function FormActionBar({
   summary,
   extra,
 }: {
-  primary: Action & { busy?: boolean; busyLabel?: string };
+  /** `live`: the printer is working, so the icon moves. */
+  primary: Action & { busy?: boolean; busyLabel?: string; live?: boolean };
   secondary?: Action[];
   summary?: { label: string; value: string };
   extra?: ReactNode;
@@ -56,6 +57,7 @@ export function FormActionBar({
       <PrimaryButton
         label={primary.busy ? (primary.busyLabel ?? 'Preparing…') : primary.label}
         icon={primary.icon ?? 'print'}
+        live={primary.live}
         disabled={primary.disabled || primary.busy}
         onPress={primary.onPress}
         style={styles.primary}

@@ -195,7 +195,7 @@ export default function BillScreen() {
           {!estimate && current.status === 'paid' ? <Action icon="arrow-undo" label="Mark not paid" onPress={() => void setStatus('unpaid')} /> : null}
           {estimate ? <Action icon="swap-horizontal" label="Make it a bill" onPress={() => router.push(`/bills/edit?convert=${current.id}` as Href)} /> : null}
           <Action icon="create" label="Edit" onPress={() => router.push(`/bills/edit?id=${current.id}` as Href)} />
-          <Action icon="copy" label="Repeat bill" onPress={() => router.push(`/bills/edit?copy=${current.id}` as Href)} />
+          <Action icon="copy" label={estimate ? 'Copy as new estimate' : 'Copy as new bill'} onPress={() => router.push(`/bills/edit?copy=${current.id}` as Href)} />
         </View>
 
         <View style={controlStyles.card}>
@@ -209,9 +209,9 @@ export default function BillScreen() {
             <SettingGroup title="Copies to print" note="GST rules ask for an original for the buyer; duplicates are for transport and your records.">
               <Segmented
                 options={[
-                  { value: '1', label: 'Original' },
-                  { value: '2', label: '+ Duplicate' },
-                  { value: '3', label: '+ Triplicate' },
+                  { value: '1', label: 'Original', hint: 'One copy, for the buyer' },
+                  { value: '2', label: '+ Duplicate', hint: 'Two copies: original and duplicate' },
+                  { value: '3', label: '+ Triplicate', hint: 'Three copies: original, duplicate and triplicate' },
                 ]}
                 value={copies}
                 onChange={setCopies}

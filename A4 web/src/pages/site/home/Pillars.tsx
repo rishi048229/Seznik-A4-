@@ -126,7 +126,7 @@ export function NoInk() {
           <Checks
             items={[
               'No ink or toner to buy, dry out or spill',
-              '8 heat dots in every millimetre, about 200 dpi',
+              '203 dpi on the A4 Lite, 300 dpi on the A4 HD',
               'Battery powered: print where there is no plug point',
               'Quiet enough for a court corridor or a study table',
             ]}

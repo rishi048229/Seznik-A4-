@@ -2,7 +2,7 @@
   "expo": {
     "name": "A4 Print",
     "slug": "A4-app",
-    "version": "1.23.4",
+    "version": "1.25.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "a4app",
@@ -28,7 +28,7 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
-      "versionCode": 43,
+      "versionCode": 45,
       "intentFilters": [
         {
           "action": "SEND",

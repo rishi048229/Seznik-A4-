@@ -544,7 +544,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
           </button>
         ) : null}
         <button type="button" className="btn btn-ghost" disabled={blocked || pages.none} onClick={() => void printDialog()} title="Any printer, through the browser's print dialog">
-          <Printer size={18} /> Print…
+          <Printer size={18} /> Other printer
         </button>
         {freePlan ? (
           <SendToPhoneLocked newTab />

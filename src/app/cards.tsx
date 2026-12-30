@@ -6,7 +6,6 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
@@ -14,10 +13,10 @@ import { Chip } from '@/components/chip';
 import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections } from '@/components/form';
 import { Segmented, SettingGroup, ToggleRow } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { TemplatePicker } from '@/components/template-picker';
 import { greetingOptions } from '@/lib/printables/template-options';
-import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { openPreview } from '@/lib/open-preview';
 import {
@@ -60,9 +59,9 @@ const LANGUAGE_OPTIONS: { value: CardLanguage; label: string; hint: string }[] =
 
 const FORMAT_OPTIONS: { value: CardFormat; label: string; hint: string }[] = [
   { value: 'folded', label: 'Folded', hint: 'A5 card' },
-  { value: 'flat', label: 'Full', hint: 'One A4' },
-  { value: 'two', label: 'Two', hint: 'A5 each' },
-  { value: 'four', label: 'Four', hint: 'Small' },
+  { value: 'flat', label: 'One card', hint: 'Full A4' },
+  { value: 'two', label: 'Two cards', hint: 'A5 each' },
+  { value: 'four', label: 'Four cards', hint: 'Small' },
 ];
 
 const FORMAT_NOTES: Record<CardFormat, string> = {
@@ -231,7 +230,7 @@ export default function CardsScreen() {
         <FormSection id="invite" title="Invitation" hint="Names, date, time, venue and RSVP." icon="calendar-outline">
           <ToggleRow title="Add event details" hint="Turns the card into an invitation." icon="calendar" value={withInvite} onChange={setWithInvite} />
           {withInvite ? (
-            <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.fields}>
+            <RevealOnMount style={styles.fields}>
               <FormField
                 label={occasionId === 'wedding' ? 'Bride and groom' : 'Names'}
                 value={invite.names}
@@ -245,7 +244,7 @@ export default function CardsScreen() {
               </FieldRow>
               <FormField label="Venue" value={invite.venue} onChangeText={setField('venue')} kind="multiline" placeholder="Hall name, area, city" />
               <FormField label="RSVP / contact" value={invite.rsvp} onChangeText={setField('rsvp')} placeholder="98765 43210" />
-            </Animated.View>
+            </RevealOnMount>
           ) : null}
         </FormSection>
 

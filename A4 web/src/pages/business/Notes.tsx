@@ -4,8 +4,10 @@ import { ArrowDown, ArrowUp, Plus, X } from '~/components/icons/glyph';
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
 import { barcodeSvg, qrSvg } from '@/lib/printables/codes';
 import { EditorPage, Group, Segmented, TextField, useStoredState } from '~/components/ui';
+import { confirm } from '~/lib/dialog';
 
 import './business.css';
+import { FieldError } from './shared';
 
 type Tool = 'text' | 'sticker' | 'barcode' | 'qr' | 'date';
 type Item = { id: string; type: Tool; value: string };
@@ -50,17 +52,20 @@ export function Notes() {
   const [items, setItems] = useStoredState<Item[]>('notes.items', STARTER);
   const [tool, setTool] = useState<Tool>('text');
   const [draft, setDraft] = useState('');
+  const [missing, setMissing] = useState(false);
 
   function add(value: string, type: Tool = tool) {
     const next = value.trim();
     if (!next) return;
     setItems((current) => [...current, { id: `${Date.now()}`, type, value: next }]);
     setDraft('');
+    setMissing(false);
   }
 
   function addCurrent() {
     if (tool === 'date') return add(new Date().toLocaleString('en-IN'));
-    add(draft || (tool === 'qr' ? 'https://' : tool === 'barcode' ? 'A4PRINT' : 'Text'));
+    if (!draft.trim()) return setMissing(true);
+    add(draft);
   }
 
   function move(index: number, by: number) {
@@ -82,9 +87,10 @@ export function Notes() {
       html={html}
       fileName="Notes"
       kind="canvas"
-      canPrint={items.length > 0}>
+      canPrint={items.length > 0}
+      whyNot="Add something to the page to print.">
       <Group title="Add to the page">
-        <Segmented<Tool> value={tool} onChange={setTool} options={TOOLS} />
+        <Segmented<Tool> value={tool} onChange={(next) => { setTool(next); setMissing(false); }} options={TOOLS} />
         {tool === 'sticker' ? (
           <div className="biz-chips">
             {STICKERS.map((sticker) => (
@@ -107,6 +113,7 @@ export function Notes() {
               multiline={tool === 'text'}
               rows={3}
             />
+            <FieldError>{missing && !draft.trim() ? 'Type something in the box first.' : null}</FieldError>
             <button type="button" className="btn btn-primary" style={{ justifySelf: 'start' }} onClick={addCurrent}>
               <Plus size={18} /> Add {tool === 'qr' ? 'QR code' : tool === 'barcode' ? 'barcode' : 'text'}
             </button>
@@ -131,7 +138,7 @@ export function Notes() {
           </div>
         ))}
         {items.length ? (
-          <button type="button" className="btn btn-ghost btn-sm" style={{ justifySelf: 'start' }} onClick={() => setItems([])}>
+          <button type="button" className="btn btn-ghost btn-sm" style={{ justifySelf: 'start' }} onClick={() => void confirm({ title: 'Clear the page?', message: 'Everything on it is removed.', confirmLabel: 'Clear it', cancelLabel: 'Keep', tone: 'danger' }).then((yes) => yes && setItems([]))}>
             Clear the page
           </button>
         ) : null}

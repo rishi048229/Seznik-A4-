@@ -21,7 +21,7 @@ export type PrinterModel = {
 };
 
 export const MODELS: Record<ModelId, PrinterModel> = {
-  // A4 Lite / A80 / C80: (216 - 8) mm × 8 dots/mm. 200 dpi, as in the PrintSDK 70.1 vendor demo (YXSDK.dpi = 8). 12 dots/mm printed pages 1.5x too big.
+  // The A4 printers' command set, with the A4 Lite's head: (216 - 8) mm × 8 dots/mm. The A4 HD's 12 dots/mm are put in by headModel (session.ts).
   A80: { id: 'A80', label: 'A4 Lite', key: 'G0Z211', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },
   // TEJ / Y50. (216 - 8) mm × 8 dots/mm. The phone app uses the same rule; not checked on a printer.
   Y50: { id: 'Y50', label: 'TEJ', key: 'Z212', paperWidthMm: 216, dotsPerMm: 8, pageWidthDots: 1664, language: 'esc' },

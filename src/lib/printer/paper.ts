@@ -38,22 +38,17 @@ export type PaperSetup = {
   /** Used when `rollLength` is 'custom'. */
   rollMm: number;
   calibration: Record<PaperKind, Calibration>;
-  /** The print head, in dots per inch. The A4 printers are made with either, and nothing they report says which. */
-  headDpi: HeadDpi;
 };
 
-export type HeadDpi = 200 | 300;
-
-/** Dots per mm, and the widest page: the vendor's rule is 8 mm less than the 216 mm paper at 200 dpi, 4 mm less at 300. */
-export const HEADS: Record<HeadDpi, { dotsPerMm: number; widthDots: number }> = {
-  200: { dotsPerMm: 8, widthDots: 1664 },
-  300: { dotsPerMm: 12, widthDots: 2544 },
-};
-
-export const HEAD_OPTIONS: { value: HeadDpi; label: string; hint: string }[] = [
-  { value: 300, label: 'HD, 300 dpi', hint: 'If pages come out too big and cut off, choose Standard.' },
-  { value: 200, label: 'Standard, 200 dpi', hint: 'If pages come out small with wide empty sides, choose HD.' },
-];
+/**
+ * The print head of each Seznik A4 printer: dots per mm, and the widest page it takes (216 mm paper less 8 mm at
+ * 203 dpi, less 4 mm at 300 dpi). The A4 Lite has 203 dpi and the A4 HD 300 dpi. The printer does not report it, so it
+ * follows from the Bluetooth name. The phone's copy of this rule is A80Printer.isHd.
+ */
+export const HEADS = {
+  'a4-lite': { dotsPerMm: 8, widthDots: 1664 },
+  'a4-hd': { dotsPerMm: 12, widthDots: 2544 },
+} as const;
 
 const A4_SHEET_MM = SHEET_SIZES.a4.mm;
 /** Left empty at the end of a sheet: a page that reaches the edge makes the printer look for the edge one sheet later. */
@@ -78,8 +73,6 @@ export const DEFAULT_PAPER: PaperSetup = {
   rollLength: 'a4',
   rollMm: A4_SHEET_MM,
   calibration: { roll: NO_CALIBRATION, sheet: NO_CALIBRATION, mark: NO_CALIBRATION },
-  // Real prints at 200 came out at two thirds of the width (December 2026), so 300 is what these printers have.
-  headDpi: 300,
 };
 
 export const PAPER_KIND_OPTIONS: { value: PaperKind; label: string; hint: string }[] = [
@@ -129,7 +122,6 @@ export function readPaperSetup(value: unknown): PaperSetup {
     rollLength: ROLL_LENGTH_OPTIONS.find((option) => option.value === v.rollLength)?.value ?? 'a4',
     rollMm: within(v.rollMm, LIMITS.rollMm, A4_SHEET_MM, 1),
     calibration: { roll: readCalibration(cal.roll), sheet: readCalibration(cal.sheet), mark: readCalibration(cal.mark) },
-    headDpi: v.headDpi === 200 ? 200 : 300,
   };
 }
 

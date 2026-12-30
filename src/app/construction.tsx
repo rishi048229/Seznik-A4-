@@ -8,6 +8,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
+import { FormActionBar } from '@/components/form/form-actions';
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -242,35 +243,31 @@ export default function ConstructionScreen() {
   const loading = Boolean(specKey) && loadedKey !== specKey;
   const sheets = mode === 'fit' ? 1 : layout?.sheets ?? 0;
   const footer = source ? (
-    <>
-      <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-        {layout
-          ? mode === 'fit'
-            ? `1 A4 sheet · ${scaleSummary(layout, Number(scale))}`
-            : `${sheets} A4 sheets (${layout.cols} across × ${layout.rows} down) · about ${Math.round((sheets * 31) / 10) / 10} m of paper`
-          : 'Working out the sheets…'}
-      </ThemedText>
-      <PrimaryButton
-        label={
-          printing
-            ? printing.waiting
-              ? `Put in A4 sheet ${printing.page} of ${printing.total}`
-              : printing.page > 0
+    <FormActionBar
+      summary={
+        printing
+          ? undefined
+          : layout
+            ? { label: mode === 'fit' ? 'On 1 A4 sheet' : `${layout.cols} across × ${layout.rows} down`, value: mode === 'fit' ? scaleSummary(layout, Number(scale)) : `${sheets} A4 ${sheets === 1 ? 'sheet' : 'sheets'}` }
+            : { label: 'Please wait', value: 'Counting sheets…' }
+      }
+      extra={printing?.waiting ? <PrimaryButton label="Stop" variant="secondary" onPress={() => void thermalPrinter.cancelPrint()} /> : null}
+      primary={{
+        label: printing
+          ? printing.waiting
+            ? `Put in sheet ${printing.page} of ${printing.total}`
+            : printing.page > 0
               ? `Printing sheet ${printing.page} of ${printing.total}…`
               : 'Getting ready…'
-            : status.connected
-              ? mode === 'fit'
-                ? 'Print on one A4'
-                : `Print ${sheets || ''} ${sheets === 1 ? 'sheet' : 'sheets'}`.replace('  ', ' ')
-              : 'Connect printer to print'
-        }
-        icon={status.connected ? 'print' : 'bluetooth'}
-        live={Boolean(printing)}
-        disabled={!layout || Boolean(printing)}
-        onPress={() => void printPlan()}
-      />
-      {printing?.waiting ? <PrimaryButton label="Stop printing" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} /> : null}
-    </>
+          : status.connected
+            ? mode === 'fit' ? 'Print on one A4' : sheets === 1 ? 'Print plan' : 'Print all sheets'
+            : 'Connect printer',
+        icon: status.connected ? 'print' : 'bluetooth',
+        live: Boolean(printing),
+        disabled: !layout || Boolean(printing),
+        onPress: () => void printPlan(),
+      }}
+    />
   ) : undefined;
 
   return (

@@ -118,7 +118,7 @@ export function Profile() {
           <input id="density" type="range" min={0} max={15} value={settings.density} onChange={(event) => setPrinterSettings({ density: Number(event.target.value) })} />
           <span className="caption">For direct printing. The app uses 2 for draft, 7 standard and 12 best.</span>
         </div>
-        <Toggle label="Smooth photos (dither greys into dots)" checked={settings.dither} onChange={(dither) => setPrinterSettings({ dither })} />
+        <Toggle label="Smooth greys (for photos)" checked={settings.dither} onChange={(dither) => setPrinterSettings({ dither })} />
       </div>
 
       <p className="me-section-label">Your business</p>
@@ -167,7 +167,7 @@ export function Profile() {
       <Row icon={Download} title="Get the phone app" subtitle="Scanning, WhatsApp sharing and more" to="/download" />
       <Row icon={Globe} title="Seznik website" to="/" />
 
-      <details className="glass-card me-details">
+      <details className="glass-card me-details" onToggle={(event) => event.currentTarget.open && event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
         <summary className="me-row" style={{ boxShadow: 'none', border: 0, background: 'none' }}>
           <StoryBox className="me-row-icon">
             <Info size={21} />

@@ -1,5 +1,6 @@
 /* Business tools (bills, shop kit, office forms, labels, notes). */
 
+.biz-fold { scroll-margin: calc(var(--header-h) + 72px) 0 96px; }
 .biz-fold > summary { list-style: none; cursor: pointer; display: grid; gap: 2px; }
 .biz-fold > summary::-webkit-details-marker { display: none; }
 .biz-fold > summary .group-title::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform 0.2s; }

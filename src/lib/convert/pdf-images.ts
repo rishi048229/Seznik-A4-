@@ -30,7 +30,7 @@ function lookupBytes(o: PDFObject | undefined, doc: PDFDocument): Uint8Array | n
   return null;
 }
 
-function colorSpace(o: PDFObject | undefined, doc: PDFDocument): ColorSpace {
+export function colorSpace(o: PDFObject | undefined, doc: PDFDocument): ColorSpace {
   const v = o instanceof PDFRef ? doc.context.lookup(o) : o;
   const name = nameOf(v);
   if (name === 'DeviceGray' || name === 'CalGray' || name === 'G') return { kind: 'gray', channels: 1 };
@@ -161,8 +161,8 @@ function samples(stream: PDFRawStream, width: number, height: number, channels: 
   return data;
 }
 
-/** A Flate-compressed picture as a PNG file (null for formats that cannot be written). */
-export async function toPng(stream: PDFRawStream, doc: PDFDocument): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
+/** A Flate-compressed picture as a PNG file (null for formats that cannot be written). `opaque` leaves its soft mask out. */
+export async function toPng(stream: PDFRawStream, doc: PDFDocument, opaque = false): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
   const d = stream.dict;
   const width = numOf(d.lookup(PDFName.of('Width')));
   const height = numOf(d.lookup(PDFName.of('Height')));
@@ -176,7 +176,7 @@ export async function toPng(stream: PDFRawStream, doc: PDFDocument): Promise<{ b
   if (!rows) return null;
   // Optional transparency from a soft mask of the same size.
   let alpha: Uint8Array | null = null;
-  const smask = d.lookup(PDFName.of('SMask'));
+  const smask = opaque ? undefined : d.lookup(PDFName.of('SMask'));
   if (smask instanceof PDFRawStream && numOf(smask.dict.lookup(PDFName.of('Width'))) === width && numOf(smask.dict.lookup(PDFName.of('Height'))) === height && numOf(smask.dict.lookup(PDFName.of('BitsPerComponent')), 8) === 8 && filters(smask.dict).every((f) => f === 'FlateDecode')) {
     alpha = samples(smask, width, height, 1, 8);
   }
@@ -224,7 +224,44 @@ export async function toPng(stream: PDFRawStream, doc: PDFDocument): Promise<{ b
   return { bytes: await encodePng(out, width, height, 8, alpha ? 6 : 2), width, height };
 }
 
-/** Every picture in the PDF (each stored picture once, even if it is shown on many pages). */
+/** One stored picture as a file: a JPEG as it is, others as PNG. null for formats that cannot be saved. */
+export async function pictureFile(stream: PDFRawStream, doc: PDFDocument): Promise<{ bytes: Uint8Array; type: 'image/jpeg' | 'image/png' } | null> {
+  const f = filters(stream.dict);
+  const last = f[f.length - 1];
+  if (last === 'DCTDecode') return { bytes: f.length === 1 ? stream.contents : decodePDFRawStream(stream).decode(), type: 'image/jpeg' };
+  if (last === 'JPXDecode' || last === 'JBIG2Decode' || last === 'CCITTFaxDecode') return null;
+  const png = await toPng(stream, doc);
+  return png && { bytes: png.bytes, type: 'image/png' };
+}
+
+/** The pictures in the order they appear: page by page, those inside groups and stamps too. */
+function shownOrder(doc: PDFDocument): PDFRawStream[] {
+  const order = new Set<PDFRawStream>();
+  const seen = new Set<PDFDict>();
+  const visit = (resources: PDFObject | undefined, depth: number) => {
+    if (!(resources instanceof PDFDict) || seen.has(resources) || depth > 12) return;
+    seen.add(resources);
+    const list = resources.lookup(PDFName.of('XObject'));
+    if (!(list instanceof PDFDict)) return;
+    for (const [key] of list.entries()) {
+      const item = list.lookup(key);
+      if (!(item instanceof PDFRawStream)) continue;
+      const kind = nameOf(item.dict.lookup(PDFName.of('Subtype')));
+      if (kind === 'Image') order.add(item);
+      else if (kind === 'Form') visit(item.dict.lookup(PDFName.of('Resources')), depth + 1);
+    }
+  };
+  for (const page of doc.getPages()) {
+    try {
+      visit(page.node.Resources(), 0);
+    } catch {
+      // A page whose resources cannot be read: its pictures come last.
+    }
+  }
+  return [...order];
+}
+
+/** Every picture in the PDF, in page order (each stored picture once, even if it is shown on many pages). */
 export async function extractPdfImages(bytes: Uint8Array, options: { minSide?: number; baseName?: string; onProgress?: (done: number, total: number) => void } = {}): Promise<ExtractResult> {
   const doc = await loadPdf(bytes);
   const min = options.minSide ?? 24;
@@ -238,6 +275,8 @@ export async function extractPdfImages(bytes: Uint8Array, options: { minSide?: n
     if (sm) masks.add(sm instanceof PDFRef ? doc.context.lookup(sm) ?? sm : sm);
     streams.push(obj);
   }
+  const place = new Map(shownOrder(doc).map((s, i) => [s, i]));
+  streams.sort((a, b) => (place.get(a) ?? Infinity) - (place.get(b) ?? Infinity) || 0);
   const images: ExtractedImage[] = [];
   let skipped = 0;
   let tiny = 0;
@@ -252,21 +291,10 @@ export async function extractPdfImages(bytes: Uint8Array, options: { minSide?: n
       tiny += 1;
       continue;
     }
-    const f = filters(stream.dict);
     const n = String(images.length + 1).padStart(pad, '0');
-    const last = f[f.length - 1];
     try {
-      if (last === 'DCTDecode') {
-        const data = f.length === 1 ? stream.contents : decodePDFRawStream(stream).decode();
-        images.push({ name: `${base} ${n}.jpg`, bytes: data, type: 'image/jpeg', width: w, height: h });
-        continue;
-      }
-      if (last === 'JPXDecode' || last === 'JBIG2Decode' || last === 'CCITTFaxDecode') {
-        skipped += 1;
-        continue;
-      }
-      const png = await toPng(stream, doc);
-      if (png) images.push({ name: `${base} ${n}.png`, bytes: png.bytes, type: 'image/png', width: png.width, height: png.height });
+      const file = await pictureFile(stream, doc);
+      if (file) images.push({ name: `${base} ${n}.${file.type === 'image/png' ? 'png' : 'jpg'}`, ...file, width: w, height: h });
       else skipped += 1;
     } catch {
       skipped += 1;

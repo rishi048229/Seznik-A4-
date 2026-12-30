@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, ClipboardCopy, Download, FileText, FileUp, ImagePlus, Languages, RefreshCw, ScanText, Search, Table2, Trash2, Type } from '~/components/icons/glyph';
+import { AlertTriangle, Camera, ClipboardCopy, Download, FileText, ImagePlus, Languages, RefreshCw, ScanText, Search, Table2, Trash2, Type } from '~/components/icons/glyph';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 
 import {
@@ -197,6 +197,8 @@ export function Extract() {
       }
       setTextDraft(null);
       setShowRestored(false);
+      // On narrow screens the text sits under the photo: bring it into view.
+      if (empty < targets.length && window.innerWidth <= 980) requestAnimationFrame(() => document.getElementById('ocr-text')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
       if (empty) setToast(empty === targets.length ? 'No text found. Try a closer, sharper photo.' : `No text found on ${empty} page${empty > 1 ? 's' : ''}`);
       else if (poor) setToast('Some text was hard to read. Try Crop and “Black & white”, or a sharper photo.');
     } catch (error) {
@@ -342,7 +344,7 @@ export function Extract() {
           </div>
           <div className="ocr-sources">
             <label className="btn btn-ghost">
-              <ImagePlus size={18} /> Upload
+              <ImagePlus size={18} /> Photo or PDF
               <input
                 type="file"
                 accept="image/*,application/pdf"
@@ -375,19 +377,6 @@ export function Extract() {
                 <Camera size={18} /> Camera
               </button>
             ) : null}
-            <label className="btn btn-ghost">
-              <FileUp size={18} /> PDF
-              <input
-                type="file"
-                accept="application/pdf"
-                hidden
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  event.target.value = '';
-                  if (files.length) void addFiles(files);
-                }}
-              />
-            </label>
           </div>
         </div>
 
@@ -465,14 +454,14 @@ export function Extract() {
             </section>
           )}
 
-          <section className="card ocr-pane" aria-label="Text">
+          <section className="card ocr-pane" aria-label="Text" id="ocr-text">
             <div className="ocr-tabs" role="tablist">
               {(
                 [
                   { id: 'doc', label: 'Document', icon: <FileText size={16} />, count: doc?.blocks.length },
-                  { id: 'text', label: 'Text', icon: <Type size={16} /> },
+                  { id: 'text', label: 'Plain text', icon: <Type size={16} /> },
                   { id: 'tables', label: 'Tables', icon: <Table2 size={16} />, count: tables.length },
-                  { id: 'found', label: 'Found', icon: <Search size={16} />, count: entities.length },
+                  { id: 'found', label: 'Details', icon: <Search size={16} />, count: entities.length },
                 ] as const
               ).map((item) => (
                 <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}>
@@ -516,7 +505,7 @@ export function Extract() {
                   value={textDraft ?? plain}
                   onChange={(event) => setTextDraft(event.target.value)}
                 />
-                <p className="caption">Blank lines split blocks. “Use for the page” rebuilds the document from this text (box links to the photo are lost).</p>
+                <p className="caption">Leave an empty line between paragraphs. Press “Use for the page” to print your changes.</p>
               </div>
             ) : tab === 'tables' ? (
               <div style={{ display: 'grid', gap: 18 }}>
@@ -534,7 +523,7 @@ export function Extract() {
                         <ClipboardCopy size={15} /> Copy
                       </button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => download(`${fileSafe(title)}-table-${index + 1}.csv`, `﻿${rowsToCsv(table.rows)}`, 'text/csv')}>
-                        <Download size={15} /> CSV
+                        <Download size={15} /> For Excel
                       </button>
                     </div>
                     <TableEditor
@@ -576,7 +565,7 @@ export function Extract() {
                   : 'Each photo becomes one A4 page with the text where it was. Best when you only fix a few words.'}
               </p>
               <Segmented<number>
-                label={prefs.mode === 'reflow' ? 'Text size' : 'Text size (relative)'}
+                label="Text size"
                 value={prefs.fontSize}
                 onChange={(fontSize) => setPrefs((current) => ({ ...current, fontSize }))}
                 options={[
@@ -605,14 +594,14 @@ export function Extract() {
                   <ClipboardCopy size={15} /> Copy all text
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={!hasText} onClick={() => download(`${fileSafe(title)}.txt`, plain, 'text/plain')}>
-                  <Download size={15} /> .txt
+                  <Download size={15} /> Text file
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={!hasText} onClick={() => download(`${fileSafe(title)}.md`, docToMarkdown(doc), 'text/markdown')}>
-                  <Download size={15} /> .md
+                  <Download size={15} /> Markdown file
                 </button>
                 {docTablesCsv(doc).map((table, index) => (
                   <button key={table.id} type="button" className="btn btn-ghost btn-sm" onClick={() => download(table.name, `﻿${table.csv}`, 'text/csv')}>
-                    <Download size={15} /> {tables.length > 1 ? `Table ${index + 1} .csv` : '.csv'}
+                    <Download size={15} /> {tables.length > 1 ? `Table ${index + 1} for Excel` : 'Table for Excel'}
                   </button>
                 ))}
               </div>

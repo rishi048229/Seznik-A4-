@@ -22,9 +22,9 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { attempt } from '@/lib/attempt';
-import { htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
+import { decodeText, htmlToPrintHtml, textToHtml, type DocMargin, type DocOptions } from '@/lib/convert/doc-html';
 import { docxToHtml, isLegacyDoc, markdownToHtml, readSheetBook, sheetsToHtml } from '@/lib/convert/documents';
-import { htmlToPdfFile, photoForPdf, readBytes, readText, safeName, shareFileAny, sharePdf, skiaTextRaster, writeFile } from '@/lib/convert/phone-files';
+import { htmlToPdfFile, photoForPdf, readBytes, safeName, shareFileAny, sharePdf, skiaTextRaster, writeFile } from '@/lib/convert/phone-files';
 import {
   A4_PT,
   addPageNumbers,
@@ -58,6 +58,8 @@ type FilesResult = Extract<MoreResult, { kind: 'files' }>;
 type OrgPage = { key: string; index: number | null; rotate: number };
 
 const HTML_TOOLS = new Set(['word', 'markdown', 'text', 'sheet', 'html', 'pptx', 'odt', 'rtf', 'epub', 'svg']);
+/** Files that carry their own margins and fonts: those are kept unless the person picks others. */
+const OWN_LAYOUT = new Set(['word', 'odt', 'rtf', 'sheet']);
 const PASTE_TOOLS = new Set(['markdown', 'text', 'html']);
 
 const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -96,8 +98,8 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   const more = useMoreTool(tool.id, files);
   const [notes, setNotes] = useState<string[]>([]);
   // options
-  const [margin, setMargin] = useState<DocMargin>('normal');
-  const [font, setFont] = useState<'sans' | 'serif'>('sans');
+  const [margin, setMargin] = useState<DocMargin | 'file'>(OWN_LAYOUT.has(tool.id) ? 'file' : 'normal');
+  const [font, setFont] = useState<'sans' | 'serif' | 'file'>(OWN_LAYOUT.has(tool.id) ? 'file' : 'sans');
   const [mono, setMono] = useState(false);
   const [header, setHeader] = useState(true);
   const [perPage, setPerPage] = useState<'1' | '2' | '4' | '6'>('1');
@@ -116,7 +118,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
 
   const isImages = tool.id === 'images';
   const isPdfIn = ['merge', 'split', 'organize', 'numbers', 'watermark'].includes(tool.id);
-  const docOptions: DocOptions = { margin, font };
+  const docOptions: DocOptions = { margin: margin === 'file' ? undefined : margin, font: font === 'file' ? undefined : font };
 
   function clearResult() {
     setResult(null);
@@ -171,11 +173,11 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   async function htmlFor(): Promise<{ html: string; landscape?: boolean; name: string }> {
     const file = files[0];
     const name = file?.name ?? (tool.id === 'markdown' ? 'Notes.md' : tool.id === 'html' ? 'Page.html' : 'Text.txt');
-    const text = async () => (file ? readText(file.uri) : pasted);
+    const text = async () => (file ? decodeText(await readBytes(file.uri)) : pasted);
     if (tool.id === 'word') {
       const out = await docxToHtml(await readBytes(file.uri), docOptions);
-      setNotes(out.messages.length ? ['Some Word styles were simplified.'] : []);
-      return { html: out.html, name };
+      setNotes(out.messages);
+      return { html: out.html, landscape: out.landscape, name };
     }
     if (tool.id === 'markdown') return { html: await markdownToHtml(await text(), docOptions), name };
     if (tool.id === 'text') return { html: textToHtml(await text(), { ...docOptions, mono, title: file?.name }), name };
@@ -184,29 +186,34 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
       const { pptxToHtml } = await import('@/lib/convert/pptx');
       const out = await pptxToHtml(await readBytes(file.uri));
       setNotes(out.notes);
-      return { html: out.html, landscape: true, name };
+      return { html: out.html, landscape: out.landscape, name };
     }
     if (tool.id === 'odt' || tool.id === 'rtf' || tool.id === 'epub' || tool.id === 'svg') {
       const open = await import('@/lib/convert/open-docs');
       if (tool.id === 'odt') {
         const out = await open.odtToHtml(await readBytes(file.uri), docOptions);
         setNotes(out.notes);
-        return { html: out.html, name };
+        return { html: out.html, landscape: out.landscape, name };
       }
-      if (tool.id === 'rtf') return { html: open.rtfToHtml(open.rtfText(await readBytes(file.uri)), docOptions), name };
+      if (tool.id === 'rtf') {
+        const out = await open.rtfToPages(open.rtfText(await readBytes(file.uri)), docOptions);
+        setNotes(out.notes);
+        return { html: out.html, landscape: out.landscape, name };
+      }
       if (tool.id === 'epub') {
         const out = await open.epubToHtml(await readBytes(file.uri), docOptions);
         setNotes(out.notes);
         return { html: out.html, name };
       }
-      const out = open.svgToHtml(await readText(file.uri), docOptions);
+      const out = open.svgToHtml(await text(), docOptions);
       return { html: out.html, landscape: out.landscape, name };
     }
     // sheet
     const isCsv = /\.(csv|txt)$/i.test(file.name) || /csv|text\/plain/.test(file.mimeType ?? '');
-    const book = await readSheetBook(isCsv ? { text: await readText(file.uri) } : { bytes: await readBytes(file.uri) });
-    const out = sheetsToHtml(book, { header, margin: 'narrow' });
-    return { html: out.html, landscape: /size:\s*A4 landscape/.test(out.html), name };
+    const book = await readSheetBook(isCsv ? { text: await text() } : { bytes: await readBytes(file.uri) });
+    const out = sheetsToHtml(book, { header, margin: docOptions.margin });
+    setNotes(out.notes);
+    return { html: out.html, landscape: out.landscape, name };
   }
 
   async function produce(): Promise<Result | Result[]> {
@@ -495,11 +502,11 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
           {HTML_TOOLS.has(tool.id) && tool.id !== 'sheet' && tool.id !== 'pptx' ? (
             <FormSection id="page" title="Page" icon="document-outline">
               <SettingGroup title="Margins">
-                <Segmented options={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} value={margin} onChange={setMargin} />
+                <Segmented options={[...(OWN_LAYOUT.has(tool.id) ? [{ value: 'file' as const, label: 'As in file' }] : []), { value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} value={margin} onChange={setMargin} />
               </SettingGroup>
               {tool.id === 'svg' ? null : (
               <SettingGroup title="Font" note={tool.id === 'html' ? 'A whole web page keeps its own font and margins.' : undefined}>
-                <Segmented options={[{ value: 'sans', label: 'Clean' }, { value: 'serif', label: 'Classic' }]} value={font} onChange={setFont} />
+                <Segmented options={[...(OWN_LAYOUT.has(tool.id) ? [{ value: 'file' as const, label: 'As in file' }] : []), { value: 'sans', label: 'Clean' }, { value: 'serif', label: 'Classic' }]} value={font} onChange={setFont} />
               </SettingGroup>
               )}
               {tool.id === 'text' ? <ToggleRow title="Typewriter font" hint="Keeps columns lined up" value={mono} onChange={setMono} /> : null}

@@ -1,5 +1,5 @@
 /* Paper roll or A4 sheets, and the Calibrate dialog (components/PaperSetup.tsx). Uses the dialog base classes from styles.css. */
-.print-panel { flex: 1 1 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.print-panel { scroll-margin: 84px 0 96px; flex: 1 1 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .print-panel-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 12px; border: 0; border-radius: inherit; background: none; text-align: left; cursor: pointer; }
 .print-panel-head:hover .print-panel-more { background: var(--surface-2); }
 .print-panel-art { width: 36px; height: 36px; }

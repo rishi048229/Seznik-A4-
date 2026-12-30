@@ -14,6 +14,8 @@ import {
   type RGB,
 } from 'pdf-lib';
 
+import { PageCopier } from './pdf-copy';
+
 /**
  * PDF page tools on pdf-lib (MIT, pure JavaScript: runs in Hermes on the phone and in every browser).
  * Everything here takes and returns bytes, so the phone and the website share it unchanged.
@@ -39,7 +41,7 @@ export async function loadPdf(bytes: Uint8Array, name = 'This PDF'): Promise<PDF
     doc = await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (error) {
     const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-    if (/encrypt/i.test(text)) throw new PdfToolError(`${name} is password-protected. Use Unlock PDF first (you need its password), then try again.`, 'encrypted');
+    if (/encrypt/i.test(text)) throw new PdfToolError(`${name} is password-protected or locked against changes. Use Unlock PDF first (with its password; if it opens without one, leave the password empty), then try again.`, 'encrypted');
     throw new PdfToolError(`${name} could not be read. It may be damaged or not a PDF.`, 'invalid');
   }
   if (doc.getPageCount() === 0) throw new PdfToolError(`${name} has no pages.`, 'empty');
@@ -52,24 +54,23 @@ export type PageInfo = { width: number; height: number; rotation: number };
 export async function pdfInfo(bytes: Uint8Array): Promise<{ pageCount: number; pages: PageInfo[]; title?: string }> {
   const doc = await loadPdf(bytes);
   const pages = doc.getPages().map((page) => {
-    const { width, height } = page.getSize();
-    const rotation = norm(page.getRotation().angle);
-    return rotation % 180 ? { width: height, height: width, rotation } : { width, height, rotation };
+    const { rotation, view } = viewTransform(page);
+    return { ...view, rotation };
   });
   return { pageCount: pages.length, pages, title: doc.getTitle() || undefined };
 }
 
 export const norm = (angle: number) => (((Math.round(angle / 90) * 90) % 360) + 360) % 360;
 
-/** Saves with the Seznik producer line and object streams (smaller files). */
-export async function savePdf(doc: PDFDocument) {
-  return save(doc);
+/** Saves with the Seznik producer line and object streams (smaller files). `drawFields: false` when the form is already drawn. */
+export async function savePdf(doc: PDFDocument, options: { drawFields?: boolean } = {}) {
+  return save(doc, options.drawFields !== false);
 }
 
-async function save(doc: PDFDocument) {
+async function save(doc: PDFDocument, updateFieldAppearances = true) {
   doc.setProducer('Seznik A4');
   doc.setCreator('Seznik A4');
-  return doc.save({ useObjectStreams: true });
+  return doc.save({ useObjectStreams: true, updateFieldAppearances });
 }
 
 /* ------------------------------------------------------------------ page ranges */
@@ -105,19 +106,26 @@ export async function assemblePdf(sources: Uint8Array[], picks: PagePick[], titl
   const out = await PDFDocument.create();
   // One file in: its own title and author stay with it.
   const own = title ?? (docs.length === 1 ? docs[0].getTitle() : undefined);
-  const author = docs.length === 1 ? docs[0].getAuthor() : undefined;
+  const one = docs.length === 1 ? docs[0] : null;
+  const author = one?.getAuthor();
   if (own) out.setTitle(own);
   if (author) out.setAuthor(author);
+  if (one?.getSubject()) out.setSubject(one.getSubject()!);
+  if (one?.getKeywords()) out.setKeywords([one.getKeywords()!]);
+  const copier = new PageCopier(out);
+  const from = docs.map((doc, src) => copier.open(doc, picks.flatMap((p) => (p.src === src && p.index !== null ? [p.index] : []))));
   for (const pick of picks) {
     if (pick.index === null) {
       const size = pick.blankSize ?? A4_PT;
       out.addPage([size.width, size.height]);
       continue;
     }
-    const [page] = await out.copyPages(docs[pick.src], [pick.index]);
+    const page = from[pick.src].page(pick.index);
     if (pick.rotate) page.setRotation(degrees(norm(page.getRotation().angle + pick.rotate)));
     out.addPage(page);
   }
+  for (const f of from) f.done();
+  copier.finish();
   return save(out);
 }
 
@@ -144,13 +152,40 @@ export function groupsOf(pageCount: number, size: number) {
 
 /* ------------------------------------------------------------------ drawing in "what you see" coordinates */
 
+type Rect = { x: number; y: number; width: number; height: number };
+
+/** Boxes may be written from any corner. */
+const upright = (b: Rect): Rect => ({ x: Math.min(b.x, b.x + b.width), y: Math.min(b.y, b.y + b.height), width: Math.abs(b.width), height: Math.abs(b.height) });
+
+/** The part of the page a viewer shows, before turning: the crop box, kept inside the page itself. */
+export function shownBox(page: PDFPage): Rect {
+  let media: Rect;
+  try {
+    media = upright(page.getMediaBox());
+  } catch {
+    // Damaged files without a page size: viewers take US Letter.
+    media = { x: 0, y: 0, width: 612, height: 792 };
+  }
+  let crop: Rect;
+  try {
+    crop = upright(page.getCropBox());
+  } catch {
+    return media;
+  }
+  const x = Math.max(media.x, crop.x);
+  const y = Math.max(media.y, crop.y);
+  const width = Math.min(media.x + media.width, crop.x + crop.width) - x;
+  const height = Math.min(media.y + media.height, crop.y + crop.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : media;
+}
+
 /**
  * Maps a point given in the page as it is SHOWN (rotation applied, origin bottom-left, points) to the page's
  * own user space, and gives the rotation text must have to look upright.
  */
 export function viewTransform(page: PDFPage) {
   const r = norm(page.getRotation().angle);
-  const box = page.getCropBox();
+  const box = shownBox(page);
   const W = box.width;
   const H = box.height;
   const view = r % 180 ? { width: H, height: W } : { width: W, height: H };
@@ -244,6 +279,12 @@ export function textWidth(font: PDFFont, text: string, sizePt: number) {
   return canEncode(font, text) ? font.widthOfTextAtSize(text, sizePt) : Array.from(text).length * sizePt * 0.62;
 }
 
+/** The width the line really takes, drawing it first when the built-in fonts cannot write it. */
+export async function drawnWidth(doc: PDFDocument, text: string, style: { font: PDFFont; sizePt: number; color: string; bold?: boolean }, raster?: TextRaster) {
+  if (!raster || canEncode(style.font, text)) return textWidth(style.font, text, style.sizePt);
+  return (await rasterOnce(doc, text, { sizePt: style.sizePt, color: style.color, bold: style.bold }, raster))?.widthPt ?? textWidth(style.font, text, style.sizePt);
+}
+
 /* ------------------------------------------------------------------ page numbers */
 
 export type NumberPosition = 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-center' | 'top-right' | 'top-left';
@@ -314,17 +355,26 @@ export async function addWatermark(bytes: Uint8Array, options: WatermarkOptions,
   const style = { font, color: options.color ?? '#888888', opacity: options.opacity ?? 0.18, angle, bold: options.bold !== false };
   for (const page of doc.getPages()) {
     const { view } = viewTransform(page);
-    const size = options.sizePt ?? Math.max(18, Math.min(96, (Math.hypot(view.width, view.height) * 0.7) / Math.max(4, text.length * 0.6)));
-    const w = textWidth(font, text, size);
-    const h = size * 0.7;
+    const per = (await drawnWidth(doc, text, { ...style, sizePt: 48 }, raster)) / 48;
+    // As big as fits: the turned words keep inside the page on both sides.
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    const room = Math.min((view.width * 0.94) / (per * cos + 0.7 * sin), (view.height * 0.94) / (per * sin + 0.7 * cos));
+    const size = Math.round((options.sizePt ?? Math.max(6, Math.min(96, room, (Math.hypot(view.width, view.height) * 0.7) / Math.max(2, per)))) * 2) / 2;
+    let w = per * size;
+    let h = size * 0.7;
     // Start point that puts the middle of the text at (cx, cy).
     const at = (cx: number, cy: number) => ({ x: cx - (w / 2) * Math.cos(rad) + (h / 2) * Math.sin(rad), y: cy - (w / 2) * Math.sin(rad) - (h / 2) * Math.cos(rad) });
     if (options.layout === 'tiled') {
-      const stepX = Math.max(w * 0.8, 160);
-      const stepY = Math.max(size * 4, 120);
-      for (let cy = stepY / 2; cy < view.height + stepY; cy += stepY) {
-        for (let cx = ((cy / stepY) % 2 ? stepX / 2 : 0) + stepX / 4; cx < view.width + stepX; cx += stepX) {
-          await drawViewText(doc, page, text, at(cx, cy), { ...style, sizePt: size * 0.6 }, raster);
+      const small = Math.max(6, Math.round(size * 0.9) / 2);
+      w = per * small;
+      h = small * 0.7;
+      // Every other row starts half a step in; steps keep the turned words apart.
+      const stepX = w * cos + small * 3;
+      const stepY = Math.max(w * sin * 0.7, small * 1.5) + small * 2;
+      for (let row = 0; row * stepY < view.height + stepY; row += 1) {
+        for (let cx = row % 2 ? 0 : stepX / 2; cx < view.width + stepX / 2; cx += stepX) {
+          await drawViewText(doc, page, text, at(cx, view.height - (row + 0.5) * stepY), { ...style, sizePt: small }, raster);
         }
       }
     } else {

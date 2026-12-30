@@ -15,6 +15,7 @@ import {
   StandardFonts,
 } from 'pdf-lib';
 
+import { pictureFile } from './pdf-images';
 import { canEncode, hexColor, loadPdf, savePdf, type TextRaster, viewTransform } from './pdf-tools';
 
 /**
@@ -486,7 +487,9 @@ const rgbHex = (r: number, g: number, b: number) => `#${hex2(r)}${hex2(g)}${hex2
 const cmykHex = (c: number, m: number, y: number, k: number) => rgbHex((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k));
 
 type Streams = Map<string, Bytes>;
-type Walked = { runs: Run[]; streams: Streams };
+/** A picture drawn on the page: its file and the square it fills, before the page's own turn. */
+type Drawn = { stream: PDFRawStream; ctm: M };
+type Walked = { runs: Run[]; streams: Streams; drawn: Drawn[] };
 
 function pageBytes(page: PDFPage): Bytes {
   const c = page.node.Contents();
@@ -511,6 +514,7 @@ const child = (d: PDFDict | undefined, key: string) => {
 function walkPage(page: PDFPage, fonts: Map<PDFObject, FontInfo>): Walked {
   const runs: Run[] = [];
   const streams: Streams = new Map();
+  const drawn: Drawn[] = [];
 
   const fontOf = (res: PDFDict | undefined, name: string): FontInfo | null => {
     const list = child(res, 'Font');
@@ -681,6 +685,10 @@ function walkPage(page: PDFPage, fonts: Map<PDFObject, FontInfo>): Walked {
         case 'Do': {
           const name = a[0] && typeof a[0] === 'object' && 'name' in a[0] ? a[0].name : '';
           const x = child(res, 'XObject')?.lookup(PDFName.of(name));
+          if (x instanceof PDFRawStream && nameOf(x.dict.lookup(PDFName.of('Subtype'))) === 'Image') {
+            drawn.push({ stream: x, ctm: s.ctm });
+            break;
+          }
           if (!(x instanceof PDFStream) || depth > 6 || nameOf(x.dict.lookup(PDFName.of('Subtype'))) !== 'Form') break;
           const inner = streamBytes(x);
           const path = key ? `${key}/${name}` : name;
@@ -696,7 +704,7 @@ function walkPage(page: PDFPage, fonts: Map<PDFObject, FontInfo>): Walked {
     }
   };
   walk('', pageBytes(page), page.node.Resources(), { ctm: ID, font: null, fontName: '', size: 1, tc: 0, tw: 0, tz: 1, tl: 0, ts: 0, tr: 0, color: '#000000' }, 0);
-  return { runs, streams };
+  return { runs, streams, drawn };
 }
 
 /* ------------------------------------------------------------------ lines */
@@ -823,6 +831,34 @@ export async function readPdfText(source: Uint8Array | PDFDocument, index: numbe
   const page = doc.getPages()[index];
   if (!page) return [];
   return linesOf(page, index, walkPage(page, new Map()).runs).map(({ runs: _runs, twins: _twins, ...line }) => line);
+}
+
+/** A picture of a page with its place in points from the top-left, and the size of that page. */
+export type PdfPicture = { x: number; y: number; w: number; h: number; pageW: number; pageH: number; bytes: Uint8Array; type: 'image/jpeg' | 'image/png' };
+
+/**
+ * The upright photos and logos of one page, for PDF to Word on the phone. Whole-page pictures (scans,
+ * backgrounds), specks, turned pictures and formats that cannot be saved are left out.
+ */
+export async function readPdfPictures(doc: PDFDocument, index: number): Promise<PdfPicture[]> {
+  const page = doc.getPages()[index];
+  if (!page) return [];
+  const view = viewPoint(page);
+  const { width: pageW, height: pageH } = viewTransform(page).view;
+  const out: PdfPicture[] = [];
+  for (const { stream, ctm } of walkPage(page, new Map()).drawn) {
+    if (out.length >= 40) break;
+    const [x, y] = view(...at(ctm, 0, 1));
+    const [x2, y2] = view(...at(ctm, 1, 1));
+    const [x3, y3] = view(...at(ctm, 0, 0));
+    const w = x2 - x;
+    const h = y3 - y;
+    if (w < 18 || h < 18 || Math.abs(y2 - y) > 2 || Math.abs(x3 - x) > 2) continue;
+    if (w * h > pageW * pageH * 0.85 || x >= pageW || y >= pageH || x + w <= 0 || y + h <= 0) continue;
+    const file = await pictureFile(stream, doc).catch(() => null);
+    if (file) out.push({ x, y, w, h, pageW, pageH, ...file });
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ writing */

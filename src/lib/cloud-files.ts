@@ -1,4 +1,3 @@
-import type { FolderTag } from '@/components/icons/story';
 import { fileGlyph, type FileGlyph } from '@/lib/convert/file-glyph';
 import type { CollectionAdapter } from '@/lib/sync/core/engine';
 import type { KeyValue } from '@/lib/sync/core/ports';
@@ -21,6 +20,8 @@ export type CloudFile = {
   ref: string;
   /** Photos: a tiny JPEG as plain base64 (not a data: URL, which sync would upload as a picture of its own). */
   thumb?: string;
+  /** The person's own folder it was moved into (lib/cloud-folders.ts). Without one it is in the folder of its kind. */
+  folder?: string;
 };
 
 /** Kept in step with MAX_FILE in backend/server/routes/blobs.ts. */
@@ -29,15 +30,6 @@ export const FILES_KEY = 'a4.files.v1';
 const PREFIX = 'file:';
 
 export type FileKind = 'photo' | 'pdf' | 'word' | 'excel' | 'slides' | 'other';
-/** The folders. Every file goes into the one for its kind by itself; `tag` picks the sign on the folder. */
-export const FOLDERS: { id: FileKind; label: string; tag: FolderTag }[] = [
-  { id: 'photo', label: 'Photos', tag: 'PHOTO' },
-  { id: 'pdf', label: 'PDF', tag: 'PDF' },
-  { id: 'word', label: 'Word', tag: 'WORD' },
-  { id: 'excel', label: 'Excel', tag: 'EXCEL' },
-  { id: 'slides', label: 'PowerPoint', tag: 'PPT' },
-  { id: 'other', label: 'Other files', tag: 'OTHER' },
-];
 const KIND_OF: Record<FileGlyph, FileKind> = {
   filePdf: 'pdf', fileWord: 'word', filePpt: 'slides', fileTxt: 'other', fileHtml: 'other', fileExcel: 'excel', fileCsv: 'excel', fileJpg: 'photo', fileZip: 'other', doc: 'other',
 };
@@ -71,21 +63,11 @@ export function sizeText(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** How many files are in each folder and how big they are together. */
-export function folderTotals(files: CloudFile[]): Record<FileKind, { count: number; bytes: number }> {
-  const out = Object.fromEntries(FOLDERS.map((f) => [f.id, { count: 0, bytes: 0 }])) as Record<FileKind, { count: number; bytes: number }>;
-  for (const file of files) {
-    const total = out[kindOfFile(file)];
-    total.count += 1;
-    total.bytes += file.size;
-  }
-  return out;
-}
-
 export type FileSort = 'new' | 'name' | 'size';
-export function pickFiles(files: CloudFile[], kind: FileKind | 'all', words: string, sort: FileSort): CloudFile[] {
+/** The files whose name has all the words. */
+export function pickFiles(files: CloudFile[], words: string, sort: FileSort): CloudFile[] {
   const parts = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const out = files.filter((file) => (kind === 'all' || kindOfFile(file) === kind) && parts.every((part) => file.name.toLowerCase().includes(part)));
+  const out = files.filter((file) => parts.every((part) => file.name.toLowerCase().includes(part)));
   return out.sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'size' ? b.size - a.size : b.addedAt - a.addedAt));
 }
 
@@ -170,6 +152,11 @@ export function createFileStore(kv: KeyValue, tell: { changed(id: string): void;
     },
     async rename(id: string, typed: string) {
       await change((now) => now.map((file) => (file.id === id ? { ...file, name: renamed(file.name, typed), updatedAt: Date.now() } : file)));
+      tell.changed(PREFIX + id);
+    },
+    /** Into one of the person's own folders, or back to the folder of its kind (undefined). */
+    async move(id: string, folder: string | undefined) {
+      await change((now) => now.map((file) => (file.id === id ? { ...file, folder, updatedAt: Date.now() } : file)));
       tell.changed(PREFIX + id);
     },
     async remove(id: string) {

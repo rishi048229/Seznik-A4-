@@ -65,7 +65,7 @@ export function PrintFile() {
     const skipped = files.filter((file) => !isPdf(file) && !isImageFile(file) && !isText(file));
     const notes: string[] = [];
     if (skipped.length) {
-      notes.push(`Skipped ${skipped.map((file) => file.name).join(', ')}. For Word or Excel files, open them and save as PDF first.`);
+      notes.push(`Skipped ${skipped.map((file) => file.name).join(', ')}. For Word or Excel files, use Word to PDF or Excel to PDF in PDF & Convert.`);
     }
 
     if (pdfs.length) {
@@ -169,7 +169,7 @@ export function PrintFile() {
   return (
     <EditorPage
       title={title}
-      caption={photoFirst ? 'Put your photos on A4, one or a few per page.' : 'Photos are laid out on A4 here. PDFs print through your browser.'}
+      caption={photoFirst ? 'Put your photos on A4, one or a few per page.' : 'Pick a PDF, a photo or a text file and print it on A4.'}
       html={html}
       fileName={images.length === 1 ? images[0].name.replace(/\.[^.]+$/, '') : `${images.length} photos`}
       kind="image"
@@ -338,17 +338,21 @@ function PdfView({ pdf, notice, onFiles, onClear }: { pdf: Pdf; notice: string |
           <ClearButton label="Remove file" question="Remove this PDF?" onClear={onClear} />
         </div>
         <div className="editor-preview fade-in">
-          {ready?.html ? <PrintBar key={pdf.url} html={ready.html} name={pdf.name} kind="document" /> : ready ? null : <p className="small muted" role="status">Getting the pages ready to print…</p>}
-          <div className="preview-bar pdf-more-bar">
-            <button className={`btn ${ready && !ready.html ? 'btn-primary' : 'btn-ghost'}`} disabled={!loaded} onClick={print}>
-              <Printer size={18} /> Other printer
-            </button>
-            <span className="spacer" />
-            <button className="btn btn-ghost btn-sm" onClick={openTab} title="Open in a new tab">
-              <ExternalLink size={16} /> Open in new tab
-            </button>
-            {toast}
-          </div>
+          {ready?.html ? <PrintBar key={pdf.url} html={ready.html} name={pdf.name} kind="document" onOtherPrinter={loaded ? print : undefined} onOpen={openTab} /> : ready ? null : <p className="small muted" role="status">Getting the pages ready to print…</p>}
+          {/* The same two buttons are in the print bar above once the pages are ready. */}
+          {ready?.html ? null : (
+            <div className="preview-bar pdf-more-bar">
+              <button className={`btn ${ready ? 'btn-primary' : 'btn-ghost'}`} disabled={!loaded} onClick={print}>
+                <Printer size={18} /> Other printer
+              </button>
+              <span className="spacer" />
+              <button className="btn btn-ghost btn-sm" onClick={openTab} title="Open in a new tab">
+                <ExternalLink size={16} /> Open in tab
+              </button>
+            </div>
+          )}
+          {ready && !ready.html ? <p className="small muted" role="status">This PDF is locked or damaged, so it can’t go straight to the Seznik printer. Try “Other printer”, or unlock it in PDF & Convert.</p> : null}
+          {toast}
           <iframe ref={frame} key={pdf.url} className="ps-pdf" src={pdf.url} title={pdf.name} onLoad={() => setLoaded(true)} />
         </div>
       </div>

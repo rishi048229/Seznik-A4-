@@ -1,17 +1,19 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
-import { FOLDERS, folderTotals, kindOfFile, pickFiles, sizeText, type CloudFile, type FileKind, type FileSort } from '@/lib/cloud-files';
+import { kindOfFile, pickFiles, sizeText, type CloudFile, type FileSort } from '@/lib/cloud-files';
+import { filesByFolder, foldersOf, type Folder } from '@/lib/cloud-folders';
 import { fileGlyph } from '@/lib/convert/file-glyph';
 import { planAllows } from '@/lib/plan';
 import { FileIcon } from '~/components/FileIcon';
-import { StoryIcon } from '~/components/icons/story/StoryIcon';
-import { ArrowLeft, Check, Cloud, Download, ExternalLink, FilePenLine, LoaderCircle, Pencil, Plus, Printer, Search, Trash2, X } from '~/components/icons/glyph';
+import { ArrowLeft, Check, Cloud, Download, ExternalLink, FilePenLine, FolderInput, FolderPlus, LoaderCircle, Pencil, Plus, Printer, Search, Trash2, X } from '~/components/icons/glyph';
 import { PageHead } from '~/components/ui';
-import { cloudFiles, cloudSpace, openFromCloud, saveToCloud, useCloudFiles } from '~/lib/cloud-files';
-import { confirm, prompt, showError, toast } from '~/lib/dialog';
+import { cloudFiles, cloudSpace, openFromCloud, saveToCloud, useCloudFiles, useFolderRecords } from '~/lib/cloud-files';
+import { choose, confirm, prompt, showError, toast } from '~/lib/dialog';
 import { handFile } from '~/lib/hand-file';
 import { useAccountUser } from '~/lib/sync/status';
+import { CloudFolder } from './CloudFolder';
+import { FolderEditor } from './FolderEditor';
 import './files.css';
 
 /** The tool that prints each kind here. Kinds without one can still be downloaded. */
@@ -25,7 +27,9 @@ function printPath(file: CloudFile): string | undefined {
   if (/\.(doc|dotx?|ppt|odp|heic|heif)$/i.test(file.name)) return undefined;
   return PRINT_WITH[fileGlyph(file.name, file.type)];
 }
-const countText = ({ count, bytes }: { count: number; bytes: number }) => (count ? `${count} ${count === 1 ? 'file' : 'files'} · ${sizeText(bytes)}` : 'Empty');
+const countText = (files: CloudFile[]) => (files.length ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${sizeText(files.reduce((sum, file) => sum + file.size, 0))}` : 'Empty');
+/** How long a clicked folder is seen opening before its files show. */
+const OPENING_MS = 420;
 const day = (at: number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** /files: the person's own files in their Plus account. The list syncs; a file downloads when it is opened. */
@@ -66,11 +70,26 @@ function Files() {
   const files = useCloudFiles();
   // The open folder is in the address, so Back leaves it and it can be linked to.
   const [params, setParams] = useSearchParams();
-  const folder = FOLDERS.find((f) => f.id === params.get('folder'));
-  const go = (id: FileKind | null) => {
+  const folders = foldersOf(useFolderRecords());
+  const folder = folders.find((f) => f.id === params.get('folder'));
+  const go = (id: string | null) => {
     setWords('');
+    setOpening(null);
     setParams(id ? { folder: id } : {});
   };
+  const [opening, setOpening] = useState<string | null>(null);
+  /** The folder being made ('new') or changed. */
+  const [editing, setEditing] = useState<string | null>(null);
+  useEffect(() => {
+    if (!opening) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(() => {
+      setWords('');
+      setOpening(null);
+      setParams({ folder: opening });
+    }, calm ? 0 : OPENING_MS);
+    return () => clearTimeout(timer);
+  }, [opening, setParams]);
   const [sort, setSort] = useState<FileSort>('new');
   const [words, setWords] = useState('');
   const typed = useDeferredValue(words);
@@ -92,16 +111,16 @@ function Files() {
     };
   }, [count]);
 
+  const into = folder?.own ? folder.id : undefined;
   const add = useCallback(async (list: File[]) => {
     if (!list.length) return;
     if (busy.current) return void toast({ message: 'Wait for the files being added now to finish.' });
     busy.current = true;
     let saved = 0;
-    const into = new Set<FileKind>();
     for (const [index, file] of list.entries()) {
       setSending({ name: file.name, done: index, total: list.length });
       try {
-        into.add(kindOfFile(await saveToCloud(file)));
+        await saveToCloud(file, into);
         saved += 1;
       } catch (error) {
         showError(`Could not add ${file.name}`, error, 'Check the internet and try again.');
@@ -110,13 +129,12 @@ function Files() {
     setSending(null);
     busy.current = false;
     if (!saved) return;
-    const where = into.size === 1 ? FOLDERS.find((f) => into.has(f.id)) : undefined;
-    toast({ message: `${saved === 1 ? 'File' : `${saved} files`} added${where ? ` to ${where.label}` : ' to your folders'}`, tone: 'success' });
-  }, []);
+    toast({ message: `${saved === 1 ? 'File' : `${saved} files`} added`, tone: 'success' });
+  }, [into]);
 
-  const totals = folderTotals(files);
+  const inside = filesByFolder(files, folders, kindOfFile);
   const searching = typed.trim() !== '';
-  const found = pickFiles(files, folder?.id ?? 'all', typed, folder || searching ? sort : 'new');
+  const found = pickFiles(folder ? inside[folder.id] : files, typed, folder || searching ? sort : 'new');
   const shown = folder || searching ? found : found.slice(0, 10);
   const open = files.find((file) => file.id === openId);
 
@@ -151,6 +169,9 @@ function Files() {
         <button type="button" className="btn btn-primary" disabled={!!sending} onClick={() => input.current?.click()}>
           <Plus size={18} /> Add files
         </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setEditing('new')}>
+          <FolderPlus size={18} /> New folder
+        </button>
         {files.length ? (
           <label className="fl-search">
             <Search size={17} />
@@ -170,22 +191,21 @@ function Files() {
         </div>
       ) : null}
 
-      {files.length ? (
-        <>
+      <>
+          {folder && !searching ? (
+            <FolderHead key={folder.id} folder={folder} files={inside[folder.id]} lifted={openId} onBack={() => go(null)} onEdit={() => setEditing(folder.id)} onPaper={(file) => setOpenId(file.id)} />
+          ) : null}
           {folder || searching ? (
             <div className="fl-tools">
-              {folder ? (
+              {folder && searching ? (
                 <>
                   <button type="button" className="fl-back" onClick={() => go(null)}>
                     <ArrowLeft size={18} /> All folders
                   </button>
-                  <StoryIcon name={`folder-${folder.tag}`} size={44} />
-                  <h2>
-                    {folder.label} <small>{countText(totals[folder.id])}</small>
-                  </h2>
+                  <h2>Found in {folder.label}</h2>
                 </>
               ) : (
-                <h2>Found in all folders</h2>
+                <h2>{folder ? 'Files' : 'Found in all folders'}</h2>
               )}
               <select value={sort} onChange={(e) => setSort(e.target.value as FileSort)} aria-label="Sort by">
                 <option value="new">Newest first</option>
@@ -196,19 +216,25 @@ function Files() {
           ) : (
             <>
               <ul className="fl-folders">
-                {FOLDERS.map((f) => (
+                {folders.map((f) => (
                   <li key={f.id}>
-                    <button type="button" className="fl-folder" onClick={() => go(f.id)}>
-                      <StoryIcon name={`folder-${f.tag}`} size={72} />
-                      <span>
-                        <b>{f.label}</b>
-                        <small>{countText(totals[f.id])}</small>
-                      </span>
+                    <button type="button" className="fl-folder fd-host" aria-label={`Open ${f.label}, ${countText(inside[f.id])}`} onClick={() => setOpening(f.id)}>
+                      <CloudFolder folder={f} files={inside[f.id]} count={inside[f.id].length} open={opening === f.id} />
+                    </button>
+                    <button type="button" className="fl-edit" aria-label={`Change the name or colour of ${f.label}`} title="Name and colour" onClick={() => setEditing(f.id)}>
+                      <Pencil size={16} />
                     </button>
                   </li>
                 ))}
+                <li>
+                  <button type="button" className="fl-new" onClick={() => setEditing('new')}>
+                    <FolderPlus size={28} />
+                    <b>New folder</b>
+                    <small>Your own name and colour</small>
+                  </button>
+                </li>
               </ul>
-              <h2 className="fl-lately">Added lately</h2>
+              {files.length ? <h2 className="fl-lately">Added lately</h2> : null}
             </>
           )}
           {shown.length ? (
@@ -225,18 +251,59 @@ function Files() {
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="fl-none">{searching ? `No file called “${typed}”.` : `Nothing here yet. ${folder?.id === 'other' ? 'Text, ZIP and other files' : folder?.id === 'photo' ? 'Photos' : `${folder?.label} files`} you add are kept in this folder.`}</p>
-          )}
-        </>
-      ) : sending ? null : (
-        <button type="button" className="fl-empty is-drop" onClick={() => input.current?.click()}>
+          ) : searching || folder ? (
+            <p className="fl-none">{searching ? `No file called “${typed}”.` : folder?.own ? 'Nothing here yet. Add files, or open a file and choose Move to folder.' : 'Nothing here yet. Files of this kind come here by themselves.'}</p>
+          ) : null}
+      </>
+      {files.length || folder || sending ? null : (
+        <button type="button" className="fl-empty is-drop fl-first" onClick={() => input.current?.click()}>
           <Samples />
           <h2>Add your first file</h2>
           <p>Drop files here or click to choose. PDF, Word, Excel, PowerPoint, photos and more, up to 16 MB each.</p>
         </button>
       )}
-      {open ? <Details key={open.id} file={open} onClose={() => setOpenId(null)} /> : null}
+      {open ? <Details key={open.id} file={open} folders={folders} onClose={() => setOpenId(null)} /> : null}
+      {editing ? (
+        <FolderEditor
+          key={editing}
+          folder={folders.find((f) => f.id === editing)}
+          folders={folders}
+          files={inside[editing] ?? []}
+          onClose={(saved) => {
+            setEditing(null);
+            if (saved && editing === 'new') toast({ message: 'Folder made. Open it to add files.', tone: 'success' });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** An open folder: its three newest files stick out of it and can be picked right there. */
+function FolderHead({ folder, files, lifted, onBack, onEdit, onPaper }: { folder: Folder; files: CloudFile[]; lifted: string | null; onBack: () => void; onEdit: () => void; onPaper: (file: CloudFile) => void }) {
+  // It goes on opening from where the click left it.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <div className="fl-head">
+      <div className="fl-head-art">
+        <CloudFolder folder={folder} files={files} open={open} lifted={lifted} onPaper={onPaper} />
+      </div>
+      <div className="fl-head-words">
+        <h2>{folder.label}</h2>
+        <p>{countText(files)}</p>
+        <div>
+          <button type="button" className="fl-back" onClick={onBack}>
+            <ArrowLeft size={18} /> All folders
+          </button>
+          <button type="button" className="fl-back" onClick={onEdit}>
+            <Pencil size={16} /> Name and colour
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -257,7 +324,7 @@ function Space({ used, quota }: { used: number; quota: number }) {
 }
 
 /** One file: a large look at it and everything that can be done with it. */
-function Details({ file, onClose }: { file: CloudFile; onClose: () => void }) {
+function Details({ file, folders, onClose }: { file: CloudFile; folders: Folder[]; onClose: () => void }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -317,6 +384,17 @@ function Details({ file, onClose }: { file: CloudFile; onClose: () => void }) {
     const typed = await prompt({ title: 'Rename file', initialValue: file.name.replace(/\.[a-z0-9]{1,5}$/i, ''), maxLength: 120, confirmLabel: 'Rename' });
     if (typed?.trim()) await cloudFiles.rename(file.id, typed);
   }
+  async function move() {
+    const kind = kindOfFile(file);
+    const now = folders.some((f) => f.own && f.id === file.folder) ? file.folder : kind;
+    const targets = folders.filter((f) => (f.own || f.id === kind) && f.id !== now);
+    if (!targets.length) return void toast({ message: 'Make a folder first with New folder.' });
+    onClose();
+    const to = await choose<string>({ title: 'Move to folder', message: file.name, options: targets.map((f) => ({ label: f.label, value: f.id })) });
+    if (!to) return;
+    await cloudFiles.move(file.id, to === kind ? undefined : to);
+    toast({ message: `Moved to ${folders.find((f) => f.id === to)?.label}`, tone: 'success' });
+  }
   async function remove() {
     onClose();
     if (!(await confirm({ title: `Delete ${file.name}?`, message: 'It is removed from your account and all your devices. This cannot be undone.', confirmLabel: 'Delete', tone: 'danger' }))) return;
@@ -359,6 +437,9 @@ function Details({ file, onClose }: { file: CloudFile; onClose: () => void }) {
           ) : null}
           <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => void rename()}>
             <Pencil size={18} /> Rename
+          </button>
+          <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => void move()}>
+            <FolderInput size={18} /> Move to folder
           </button>
           <button type="button" className="btn btn-ghost fl-danger" disabled={!!busy} onClick={() => void remove()}>
             <Trash2 size={18} /> Delete

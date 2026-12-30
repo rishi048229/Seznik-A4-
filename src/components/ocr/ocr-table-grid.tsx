@@ -45,10 +45,10 @@ export function OcrTableGrid({
         </View>
       </ScrollView>
       <View style={styles.actions}>
-        <Chip label="Row" icon="add" onPress={() => onChange(addRow(grid))} />
-        <Chip label="Column" icon="add" onPress={() => onChange(addColumn(grid))} />
-        {columns > 1 ? <Chip label="Column" icon="remove" onPress={() => onChange(removeColumn(grid, columns - 1))} /> : null}
-        {onHeader ? <Chip label="Titles row" icon="checkmark-circle" selected={header} onPress={() => onHeader(!header)} /> : null}
+        <Chip label="Add row" icon="add" onPress={() => onChange(addRow(grid))} />
+        <Chip label="Add column" icon="add" onPress={() => onChange(addColumn(grid))} />
+        {columns > 1 ? <Chip label="Remove last column" icon="remove" onPress={() => onChange(removeColumn(grid, columns - 1))} /> : null}
+        {onHeader ? <Chip label="First row is titles" icon="checkmark-circle" selected={header} onPress={() => onHeader(!header)} /> : null}
       </View>
     </View>
   );

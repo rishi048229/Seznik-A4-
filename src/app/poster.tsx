@@ -8,6 +8,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { FormActionBar } from '@/components/form/form-actions';
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -212,31 +213,31 @@ export default function PosterScreen() {
   const loading = Boolean(specKey) && loadedKey !== specKey;
   const sheets = layout?.sheets ?? 0;
   const footer = source ? (
-    <>
-      <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-        {layout
-          ? `${sheets} A4 ${sheets === 1 ? 'sheet' : 'sheets'} (${layout.cols} across × ${layout.rows} down) · poster about ${formatCm(layout.planWidthMm)} × ${formatCm(layout.planHeightMm)}`
-          : 'Working out the sheets…'}
-      </ThemedText>
-      <PrimaryButton
-        label={
-          printing
-            ? printing.waiting
-              ? `Put in A4 sheet ${printing.page} of ${printing.total}`
-              : printing.page > 0
+    <FormActionBar
+      summary={
+        printing
+          ? undefined
+          : layout
+            ? { label: `${layout.cols} across × ${layout.rows} down`, value: `${sheets} A4 ${sheets === 1 ? 'sheet' : 'sheets'}` }
+            : { label: 'Please wait', value: 'Counting sheets…' }
+      }
+      extra={printing?.waiting ? <PrimaryButton label="Stop" variant="secondary" onPress={() => void thermalPrinter.cancelPrint()} /> : null}
+      primary={{
+        label: printing
+          ? printing.waiting
+            ? `Put in sheet ${printing.page} of ${printing.total}`
+            : printing.page > 0
               ? `Printing sheet ${printing.page} of ${printing.total}…`
               : 'Getting ready…'
-            : status.connected
-              ? `Print ${sheets || ''} ${sheets === 1 ? 'sheet' : 'sheets'}`.replace('  ', ' ')
-              : 'Connect printer to print'
-        }
-        icon={status.connected ? 'print' : 'bluetooth'}
-        live={Boolean(printing)}
-        disabled={!layout || loading || Boolean(printing)}
-        onPress={() => void printPoster()}
-      />
-      {printing?.waiting ? <PrimaryButton label="Stop printing" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} /> : null}
-    </>
+          : status.connected
+            ? `Print ${sheets === 1 ? 'poster' : 'all sheets'}`
+            : 'Connect printer',
+        icon: status.connected ? 'print' : 'bluetooth',
+        live: Boolean(printing),
+        disabled: !layout || loading || Boolean(printing),
+        onPress: () => void printPoster(),
+      }}
+    />
   ) : undefined;
 
   return (

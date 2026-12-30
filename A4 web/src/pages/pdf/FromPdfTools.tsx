@@ -9,6 +9,7 @@ import { A4Preview } from '~/components/A4Preview';
 import { PaperBar } from '~/components/PaperSetup';
 import { Segmented, Toggle, useDirectPrint } from '~/components/ui';
 import type { OcrLangCode } from '~/lib/ocr/tesseract';
+import { prepareImage } from '~/lib/pdf/images';
 import { canvasBytes, downloadBytes, fileBytes, openPdfjs, renderPdfPage, sizeLabel } from '~/lib/pdf/render';
 import { useChargeStatus, useToolUsage } from '~/lib/tools-usage';
 
@@ -28,16 +29,17 @@ type Step = (w: Working) => void;
 
 async function pdfToDoc(pdf: LoadedPdf, ocr: boolean, lang: 'eng' | 'eng+hin', word: boolean, step: Step) {
   const { pdfTextPages } = await import('~/lib/pdf/text');
-  const read = await pdfTextPages(pdf.bytes, { ocr: ocr ? 'auto' : 'never', langs: langCodes(lang), onProgress: (label, done, total) => step({ label, done, total }) });
+  const read = await pdfTextPages(pdf.bytes, { ocr: ocr ? 'auto' : 'never', langs: langCodes(lang), pictures: word, onProgress: (label, done, total) => step({ label, done, total }) });
   const base = pdf.name.replace(/\.pdf$/i, '');
   const d = toEditableDoc(read.pages, base);
-  const text = docToText(d);
-  if (!text.trim()) throw new Error(ocr ? 'No text was found in this PDF.' : 'This PDF has no text layer (it looks like a scan). Turn on “Read scanned pages” and try again.');
+  // In plain text a table row stays on one line.
+  const text = docToText({ ...d, blocks: d.blocks.map((b) => (b.kind === 'table' ? { ...b, rows: b.rows.map((row) => row.map((cell) => cell.replace(/\s*\n\s*/g, ' '))) } : b)) });
+  if (!text.trim()) throw new Error(ocr ? 'No text was found in this PDF.' : 'This PDF has no text layer (it looks like a scan). Turn on “Read scans and Hindi with OCR” and try again.');
   let file: OutFile;
   if (word) {
     step({ label: 'Writing the Word file…' });
     const { docToDocx, DOCX_TYPE } = await import('@/lib/convert/docx-write');
-    file = { name: `${base}.docx`, bytes: await docToDocx(d, { pageBreaks: true }), type: DOCX_TYPE };
+    file = { name: `${base}.docx`, bytes: await docToDocx(d, { pageBreaks: true, pictures: read.pictures }), type: DOCX_TYPE };
   } else {
     file = { name: `${base}.txt`, bytes: new TextEncoder().encode(text.replace(/\n/g, '\r\n')), type: 'text/plain;charset=utf-8' };
   }
@@ -92,9 +94,9 @@ async function findImages(pdf: LoadedPdf, skipSmall: boolean, step: Step) {
 async function imagesOnA4(files: OutFile[], name: string): Promise<ResultFile> {
   const images = [];
   for (const f of files) {
-    const bitmap = await createImageBitmap(new Blob([f.bytes as BlobPart], { type: f.type }));
-    images.push({ bytes: f.bytes, format: f.type === 'image/png' ? ('png' as const) : ('jpg' as const), width: bitmap.width, height: bitmap.height });
-    bitmap.close();
+    const image = await prepareImage(new File([f.bytes as BlobPart], f.name, { type: f.type }));
+    URL.revokeObjectURL(image.url);
+    images.push(image);
   }
   const bytes = await imagesToPdf(images, { perPage: 1, fit: 'fit', marginMm: 10, orientation: 'auto', title: name.replace(/\.pdf$/i, '') });
   return { bytes, name: outName(name, ' pictures'), pageCount: images.length };
@@ -105,7 +107,7 @@ async function pptxToPdf(f: { name: string; bytes: Uint8Array }, step: Step) {
   const { pptxToHtml } = await import('@/lib/convert/pptx');
   const deck = await pptxToHtml(f.bytes);
   const { slidesToPdf } = await import('~/lib/pdf/slides');
-  const pdf = await slidesToPdf(deck.html, deck.title || f.name.replace(/\.pptx$/i, ''), (done, total) => step({ label: 'Drawing the slides…', done, total }));
+  const pdf = await slidesToPdf(deck.html, deck.title || f.name.replace(/\.pptx$/i, ''), deck.landscape, (done, total) => step({ label: 'Drawing the slides…', done, total }));
   return { bytes: pdf.bytes, name: f.name.replace(/\.pptx$/i, '.pdf'), pageCount: pdf.pageCount, notes: deck.notes };
 }
 
@@ -218,7 +220,7 @@ export function PdfToDocTool({ mode }: { mode: 'word' | 'text' }) {
           {pdf ? (
             <div className="card pdf-card">
               <h3><Morph when={word} on={FileText} off={ScanText} size={17} /> Reading</h3>
-              <Toggle label="Read scanned pages (OCR)" checked={ocr} onChange={(v) => (setOcr(v), setResult(null))} />
+              <Toggle label="Read scans and Hindi with OCR" checked={ocr} onChange={(v) => (setOcr(v), setResult(null))} />
               {ocr ? <Segmented label="Language on scans" value={lang} options={LANGS} onChange={(v) => (setLang(v), setResult(null))} /> : null}
               <button type="button" className="btn btn-primary pdf-convert-btn" disabled={!!working} onClick={() => void make()}>
                 <Morph when={word} on={FileText} off={ScanText} size={19} /> {working ? 'Converting…' : word ? 'Convert to Word' : 'Get the text'}
@@ -228,9 +230,9 @@ export function PdfToDocTool({ mode }: { mode: 'word' | 'text' }) {
           {working ? <Progress label={working.label} done={working.done} total={working.total} /> : null}
           <Honest>
             {word
-              ? 'The words, headings, lists and tables come across and can be edited. Pictures, colours, exact fonts and positions do not: it is a clean document, not a copy of the page.'
+              ? 'The words, headings, lists, tables and pictures come across and can be edited. Colours, exact fonts and positions do not: it is a clean document, not a copy of the page.'
               : 'Text is read in reading order, column by column.'}{' '}
-            Scanned pages are read on this device the first time they appear (a one-time download of the reading model).
+            Scanned pages, and Hindi that the PDF does not store as proper text, are read with OCR on this device (a one-time download of the reading model).
           </Honest>
         </div>
         <div className="pdf-main">
@@ -242,7 +244,7 @@ export function PdfToDocTool({ mode }: { mode: 'word' | 'text' }) {
               onReset={() => setResult(null)}
               copyText={doc.text}
               printHtml={html}
-              note={doc.ocrPages ? <Honest>{`${doc.ocrPages} scanned ${doc.ocrPages === 1 ? 'page was' : 'pages were'} read with OCR: check names and numbers.`}</Honest> : undefined}
+              note={doc.ocrPages ? <Honest>{`${doc.ocrPages} ${doc.ocrPages === 1 ? 'page was' : 'pages were'} read with OCR: check names and numbers.`}</Honest> : undefined}
               preview={
                 word ? (
                   <div className="card pdf-preview-a4">
@@ -503,7 +505,7 @@ export function PptxToPdfTool() {
   }
 
   return (
-    <ToolFrame title="PowerPoint to PDF" caption="Slides on landscape A4 pages, one slide per page, to print or share." kind="convert" tool={tool}>
+    <ToolFrame title="PowerPoint to PDF" caption="Your slides on A4, one slide per page, to print or share." kind="convert" tool={tool}>
       <div className="pdf-work">
         <div className="pdf-side">
           {file ? (

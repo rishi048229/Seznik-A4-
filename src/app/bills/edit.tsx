@@ -8,6 +8,7 @@ import { AppIcon } from '@/components/app-icon';
 import { ChipRow, StatePicker } from '@/components/bill-fields';
 import { FieldRow, FormActionBar, FormField, FormJumpBar, FormSection, FormSections, NumberField, NumberInput, RepeatRows } from '@/components/form';
 import { Segmented, controlStyles } from '@/components/print-controls';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
@@ -286,7 +287,7 @@ export default function EditBillScreen() {
               placeholder="Cash customer"
             />
             {customerMatches.length > 0 ? (
-              <View style={styles.suggestions}>
+              <RevealOnMount style={styles.suggestions}>
                 {customerMatches.map((customer) => (
                   <AnimatedPressable
                     key={customer.id}
@@ -306,7 +307,7 @@ export default function EditBillScreen() {
                     </View>
                   </AnimatedPressable>
                 ))}
-              </View>
+              </RevealOnMount>
             ) : null}
           </View>
           <FormField label="WhatsApp / phone" value={bill.customer.phone} onChangeText={(phone) => patchCustomer({ phone })} kind="phone" hint="For sending the bill." />
@@ -367,7 +368,7 @@ export default function EditBillScreen() {
                     style={controlStyles.input}
                   />
                   {suggestions.length > 0 ? (
-                    <View style={styles.suggestions}>
+                    <RevealOnMount style={styles.suggestions}>
                       {suggestions.map((product) => (
                         <AnimatedPressable key={product.id} accessibilityLabel={`Use saved product ${product.name}`} onPress={() => applyProduct(index, product)} style={styles.suggestion}>
                           <AppIcon name="cube" size={20} color={Colors.light.primaryInk} />
@@ -377,7 +378,7 @@ export default function EditBillScreen() {
                           <ThemedText type="smallBold">{rupees(product.price)}</ThemedText>
                         </AnimatedPressable>
                       ))}
-                    </View>
+                    </RevealOnMount>
                   ) : null}
                   <View style={styles.row}>
                     <Mini label="Qty" value={line.qty} onChange={(qty) => update({ qty })} />
@@ -590,7 +591,7 @@ const styles = themedStyles(() =>
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 12,
     borderRadius: 18,
     borderWidth: 1,

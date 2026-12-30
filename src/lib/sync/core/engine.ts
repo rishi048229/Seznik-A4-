@@ -59,6 +59,9 @@ type Quarantined = {
   nextAt: number;
 };
 
+/** Raise this when an adapter for a new kind of record is added. 2: folders of Cloud files. */
+const RECORD_KINDS = 2;
+
 type State = {
   v: 1;
   deviceId: string;
@@ -78,6 +81,8 @@ type State = {
    * bad item cannot stop this device's sync (and its unsent edits) forever; they are retried with backoff.
    */
   quarantine: Record<string, Quarantined>;
+  /** RECORD_KINDS when this was saved: records of a kind this device did not know then were passed over. */
+  kinds?: number;
   /** The account this position belongs to (absent in states saved before 2026-12). */
   account?: string;
   /** The account that was signed in here before signing out: its data may still be on this device. */
@@ -171,6 +176,9 @@ export class SyncEngine {
           if (!this.state.quarantine || typeof this.state.quarantine !== 'object') this.state.quarantine = {};
           // Earlier versions used whole data: URLs as cache keys, which made the saved state too big to save.
           for (const name of Object.keys(this.state.blobKeys ?? {})) if (name.length > MAX_CACHE_KEY) delete this.state.blobKeys[name];
+          // The app learned a new kind of record: read everything once more to get the ones passed over.
+          if (parsed.kinds !== RECORD_KINDS && this.state.cursor) this.state.resync = true;
+          this.state.kinds = RECORD_KINDS;
         }
       }
     } catch {
@@ -902,6 +910,7 @@ export class SyncEngine {
       nextRetryAt: null,
       lastSeq: 0,
       quarantine: {},
+      kinds: RECORD_KINDS,
     };
   }
 

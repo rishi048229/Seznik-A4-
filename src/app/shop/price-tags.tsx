@@ -9,6 +9,7 @@ import { AppIcon } from '@/components/app-icon';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
 import { FieldRow, FormActionBar, FormField, FormSection, RepeatRows } from '@/components/form';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
@@ -122,7 +123,8 @@ export default function PriceTagsScreen() {
     });
   }
 
-  const footer = (
+  // Picking from the saved list has its own Add and Cancel, so the print bar steps aside.
+  const footer = picker ? undefined : (
     <FormActionBar
       summary={{ label: `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`, value: `${tagCount} tags` }}
       primary={{ label: 'Preview & print', icon: 'print', onPress: print }}
@@ -132,7 +134,7 @@ export default function PriceTagsScreen() {
   return (
     <Screen title="Price tags" eyebrow="Shop kit" subtitle="Big, clear prices for your shelves." tabBar={false} backdrop="quiet" footer={footer}>
       {picker ? (
-        <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
+        <RevealOnMount top style={controlStyles.card}>
           <ThemedText type="subheading">Pick your items</ThemedText>
           <View style={styles.list}>
             {picker.map((product) => {
@@ -164,7 +166,7 @@ export default function PriceTagsScreen() {
               style={styles.flex}
             />
           </View>
-        </Animated.View>
+        </RevealOnMount>
       ) : (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
           <FormSection id="items" title="Items" hint="Name, your price, and MRP if you want the % off shown." icon="pricetags-outline" badge={`${rows.length} item${rows.length === 1 ? '' : 's'}`}>
@@ -200,7 +202,7 @@ export default function PriceTagsScreen() {
                 );
               }}
             />
-            <PrimaryButton label="Add saved items" icon="list" variant="ghost" disabled={loading} onPress={() => void openPicker()} />
+            <PrimaryButton label="Pick from saved items" icon="list" variant="ghost" disabled={loading} onPress={() => void openPicker()} />
             {loading ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
           </FormSection>
 

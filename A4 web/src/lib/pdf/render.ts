@@ -89,8 +89,8 @@ export const canvasTextRaster: TextRaster = async (text, style) => {
   return { png, widthPt: width / k, heightPt: height / k };
 };
 
-/** Pictures in a converted PDF: 8 dots per mm (203 dpi, the Seznik print head's own resolution). */
-const SHEET_DOTS_PER_MM = 8;
+/** Pictures in a converted PDF: 12 dots per mm (300 dpi, the finest Seznik print head), 8 (203 dpi) for long documents, to keep the file small enough to send. */
+const sheetDotsPerMm = (pages: number) => (pages > 24 ? 8 : 12);
 const PT_PER_MM = 72 / 25.4;
 
 /** Whether a page picture has any ink at all (a page of only text needs no picture). */
@@ -104,6 +104,39 @@ function hasInk(canvas: HTMLCanvasElement) {
     for (let i = 0; i < data.length; i += 4) if (data[i] < 250 || data[i + 1] < 250 || data[i + 2] < 250) return true;
   }
   return false;
+}
+
+/**
+ * A page of text and lines in greys only, packed at 4 bits a dot: a third of the size of the browser's colour PNG,
+ * and sixteen greys are plenty for the soft edge of a letter. null for colour, photos, or a browser without
+ * CompressionStream.
+ */
+async function greyPage(canvas: HTMLCanvasElement): Promise<Uint8Array | null> {
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof CompressionStream === 'undefined') return null;
+  const { width, height } = canvas;
+  const row = Math.ceil(width / 2);
+  const packed = new Uint8Array(row * height);
+  const band = 256;
+  let middle = 0;
+  for (let y0 = 0; y0 < height; y0 += band) {
+    const rows = Math.min(band, height - y0);
+    const { data } = ctx.getImageData(0, y0, width, rows);
+    for (let y = 0, i = 0; y < rows; y += 1) {
+      const at = (y0 + y) * row;
+      for (let x = 0; x < width; x += 1, i += 4) {
+        const g = data[i + 1];
+        if (Math.abs(data[i] - g) > 6 || Math.abs(data[i + 2] - g) > 6) return null;
+        const v = Math.round(g / 17);
+        if (v > 1 && v < 14) middle += 1;
+        packed[at + (x >> 1)] |= x & 1 ? v : v << 4;
+      }
+    }
+  }
+  // Many in-between greys: a photo, which needs all of its shades.
+  if (middle > width * height * 0.06) return null;
+  const stream = new Blob([packed]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /**
@@ -153,13 +186,14 @@ export function pngParts(png: Uint8Array): { width: number; height: number; colo
 /**
  * HTML → a PDF file, laid out exactly like Print on Seznik (same page breaks, sideways pages for documents
  * that ask for them, wide content scaled to fit). The words are real PDF text (selectable, searchable, sharp
- * at any zoom) set in the standard PDF fonts at the browser's positions; what those fonts cannot write
- * (Hindi and other scripts), lines, shading and pictures are a 203 dpi picture behind the text, left out
+ * at any zoom) set in the standard PDF fonts where the document uses them; words in other fonts keep their own
+ * look in the picture, with invisible text over them. What cannot be written at all
+ * (Hindi and other scripts), lines, shading and pictures are a 300 dpi picture behind the text, left out
  * where a page has none.
  */
 export async function htmlToPdfBytes(html: string, onPage?: (done: number, total: number) => void, title?: string) {
   const [{ htmlPages }, lib] = await Promise.all([import('~/lib/printer/render'), import('pdf-lib')]);
-  const { PDFDocument, StandardFonts, pushGraphicsState, popGraphicsState, beginText, endText, setFontAndSize, setTextMatrix, setFillingRgbColor, showText, concatTransformationMatrix, drawObject } = lib;
+  const { PDFDocument, StandardFonts, pushGraphicsState, popGraphicsState, beginText, endText, setFontAndSize, setTextMatrix, setFillingRgbColor, setTextRenderingMode, TextRenderingMode, showText, concatTransformationMatrix, drawObject } = lib;
   const doc = await PDFDocument.create();
   doc.setProducer('Seznik A4');
   doc.setCreator('Seznik A4');
@@ -193,13 +227,21 @@ export async function htmlToPdfBytes(html: string, onPage?: (done: number, total
     const heightPt = pages.paper.height * PT_PER_MM;
     for (let i = 0; i < pages.count; i += 1) {
       const page = doc.addPage([widthPt, heightPt]);
-      const canvas = await pages.renderSheet(i, SHEET_DOTS_PER_MM);
+      const canvas = await pages.renderSheet(i, sheetDotsPerMm(pages.count));
       if (hasInk(canvas)) {
         // Lines and flat shading are smaller as PNG; a page with photos is tried as JPEG too, keeping the smaller.
-        const png = await canvasBytes(canvas, 'image/png');
-        const jpeg = png.length > 160_000 ? await canvasBytes(canvas, 'image/jpeg', 0.85) : null;
-        const parts = !jpeg || png.length <= jpeg.length * 1.1 ? pngParts(png) : null;
-        if (parts) {
+        const grey = await greyPage(canvas);
+        if (grey) {
+          const ref = doc.context.register(doc.context.stream(grey, { Type: 'XObject', Subtype: 'Image', Width: canvas.width, Height: canvas.height, ColorSpace: 'DeviceGray', BitsPerComponent: 4, Filter: 'FlateDecode' }));
+          const name = page.node.newXObject('Im', ref);
+          page.pushOperators(pushGraphicsState(), concatTransformationMatrix(widthPt, 0, 0, heightPt, 0, 0), drawObject(name), popGraphicsState());
+        }
+        const png = grey ? new Uint8Array() : await canvasBytes(canvas, 'image/png');
+        const jpeg = png.length > 160_000 ? await canvasBytes(canvas, 'image/jpeg', 0.92) : null;
+        const parts = !jpeg || png.length <= jpeg.length * 1.5 ? pngParts(png) : null;
+        if (grey) {
+          // Already on the page.
+        } else if (parts) {
           const ref = doc.context.register(
             doc.context.stream(parts.data, {
               Type: 'XObject',
@@ -215,7 +257,7 @@ export async function htmlToPdfBytes(html: string, onPage?: (done: number, total
           const name = page.node.newXObject('Im', ref);
           page.pushOperators(pushGraphicsState(), concatTransformationMatrix(widthPt, 0, 0, heightPt, 0, 0), drawObject(name), popGraphicsState());
         } else {
-          const image = jpeg && (png.length > jpeg.length * 1.1) ? await doc.embedJpg(jpeg) : await doc.embedPng(png);
+          const image = jpeg && png.length > jpeg.length * 1.5 ? await doc.embedJpg(jpeg) : await doc.embedPng(png);
           page.drawImage(image, { x: 0, y: 0, width: widthPt, height: heightPt });
         }
       }
@@ -238,6 +280,7 @@ export async function htmlToPdfBytes(html: string, onPage?: (done: number, total
           const next = runs[r + 1];
           const spaced = !!next && Math.abs(next.baseline - run.baseline) < run.size * 0.2 && next.x - (run.x + run.width) > run.size * 0.08;
           ops.push(
+            setTextRenderingMode(run.unseen ? TextRenderingMode.Invisible : TextRenderingMode.Fill),
             setFillingRgbColor(run.color[0] / 255, run.color[1] / 255, run.color[2] / 255),
             setFontAndSize(name, size),
             setTextMatrix(k, 0, 0, 1, run.x * PT_PER_MM, heightPt - run.baseline * PT_PER_MM),

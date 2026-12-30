@@ -8,6 +8,7 @@ import { NumberField } from '@/components/form/number-field';
 import { Segmented, SettingGroup, Stepper, controlStyles } from '@/components/print-controls';
 import { PAPER_KINDS } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, themedStyles } from '@/constants/theme';
@@ -141,10 +142,10 @@ export default function CalibrateScreen() {
         </View>
       ) : null}
       {waiting ? (
-        <View style={[controlStyles.card, styles.waiting]} accessibilityLiveRegion="polite">
+        <RevealOnMount top style={[controlStyles.card, styles.waiting]} accessibilityLiveRegion="polite">
           <ThemedText type="smallBold">Put in the next sheet</ThemedText>
           <PrimaryButton label="Stop" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} />
-        </View>
+        </RevealOnMount>
       ) : null}
 
       <View style={controlStyles.card}>

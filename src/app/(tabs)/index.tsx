@@ -264,7 +264,7 @@ export default function HomeScreen() {
                 ))}
               </ScrollView>
 
-              <SectionHeader title="Explore by space" action="Search" onAction={go('/search')} />
+              <SectionHeader title="Explore by space" />
               <View style={styles.spaces}>
                 {SPACES.map((space) => (
                   <AnimatedPressable key={space.key} accessibilityLabel={`${space.label}: ${space.blurb}`} onPress={go(space.href)} style={[styles.space, { backgroundColor: space.tint }]}>

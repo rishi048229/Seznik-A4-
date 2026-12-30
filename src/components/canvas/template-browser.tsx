@@ -98,7 +98,7 @@ export function TemplateBrowser({ provider, premiumOk, onPreview, onUse }: Brows
 
 function Chip({ label, on, onPress, icon, premium }: { label: string; on: boolean; onPress: () => void; icon?: 'star'; premium?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, premium && styles.chipPremium, on && (premium ? styles.chipPremiumOn : styles.chipOn)]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} hitSlop={{ top: 5, bottom: 5 }} style={[styles.chip, premium && styles.chipPremium, on && (premium ? styles.chipPremiumOn : styles.chipOn)]}>
       {icon ? <AppIcon name={icon} size={13} color={on ? '#FFFFFF' : goldChip().ink} /> : null}
       <Text style={[styles.chipText, premium && styles.chipPremiumText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
@@ -134,11 +134,11 @@ export function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }:
         {tpl.blurb}
       </Text>
       <View style={styles.cardActions}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Preview ${tpl.label}`} onPress={() => onPreview(tpl)} style={styles.ghostBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Preview ${tpl.label}`} onPress={() => onPreview(tpl)} hitSlop={{ top: 4, bottom: 4 }} style={styles.ghostBtn}>
           <AppIcon name="eye" size={15} color={Colors.light.text} />
           <Text style={styles.ghostText}>Preview</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Use ${tpl.label}`} onPress={() => onUse(tpl)} style={styles.useBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Use ${tpl.label}`} onPress={() => onUse(tpl)} hitSlop={{ top: 4, bottom: 4 }} style={styles.useBtn}>
           {locked ? <AppIcon name="lock-closed" size={13} color={Colors.light.onPrimary} /> : null}
           <Text style={styles.useText}>Use</Text>
         </Pressable>

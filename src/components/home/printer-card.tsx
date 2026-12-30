@@ -9,20 +9,23 @@ import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { StoryIcon } from '@/components/story-icon';
 import { BrandFonts, Colors, themedStyles } from '@/constants/theme';
 import { PHOTO_ASPECT, familyLabel, printerFamily, printerPhoto } from '@/lib/printer/models';
+import { useLastPrinter } from '@/lib/printer/last-printer';
 import { batteryLabel, type PrinterStatus } from '@/lib/printer/use-printer';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 const PHOTO_W = 92;
 
 export function PrinterCard({ printer }: { printer: PrinterStatus }) {
-  const known = printer.connected ? printerFamily(printer.model as never, printer.name) : null;
+  const last = useLastPrinter();
+  // Not connected: the printer used last, not always the A4 Lite.
+  const known = printer.connected ? printerFamily(printer.model as never, printer.name) : (last?.family ?? null);
   const family = known === 'a4-hd' ? 'a4-hd' : 'a4-lite';
   const battery = batteryLabel(printer.info);
   const percent = battery?.endsWith('%') ? Math.max(0, Math.min(100, Number.parseFloat(battery))) : null;
   const paper = printer.info?.paper?.trim();
-  const name = printer.connected ? (familyLabel(known) ?? printer.name ?? 'Your printer') : 'Connect printer';
-  const line = printer.connected ? [battery ? null : 'Ready to print', paper].filter(Boolean).join(' · ') : 'A4 Lite or A4 HD';
-  const label = printer.connected ? `${name} connected${battery ? `, battery ${battery}` : ''}. Open printer` : 'Connect your Seznik printer';
+  const name = printer.connected ? (familyLabel(known) ?? printer.name ?? 'Your printer') : (familyLabel(known) ?? last?.name ?? 'Connect printer');
+  const line = printer.connected ? [battery ? null : 'Ready to print', paper].filter(Boolean).join(' · ') : last ? 'Used last. Tap to connect' : 'A4 Lite or A4 HD';
+  const label = printer.connected ? `${name} connected${battery ? `, battery ${battery}` : ''}. Open printer` : last ? `${name}, used last, not connected. Connect` : 'Connect your Seznik printer';
   return (
     <AnimatedPressable accessibilityLabel={label} onPress={() => router.push('/connect' as Href)} style={styles.card}>
       <View style={styles.plate}>

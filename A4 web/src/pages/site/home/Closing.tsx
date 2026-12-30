@@ -12,14 +12,14 @@ import type { DocKind } from './docs';
 
 const SPECS = [
   { icon: Ruler, k: '216 mm', v: 'Full A4 width' },
-  { icon: ScanLine, k: '≈ 200 dpi', v: '8 dots in every mm' },
+  { icon: ScanLine, k: '203 or 300 dpi', v: 'A4 Lite or A4 HD' },
   { icon: NoInk, k: '0 ink', v: 'Nothing to refill, ever' },
   { icon: Battery, k: 'Battery', v: 'Prints where there is no plug' },
 ];
 
 const MODELS: { model: PrinterPhotoModel; doc: DocKind; line: string }[] = [
   { model: 'a4-lite', doc: 'notice', line: 'Bag-sized A4 for notices, drafts, worksheets and bills.' },
-  { model: 'a4-hd', doc: 'certificate', line: 'The HD model, with the same full-width A4 pages.' },
+  { model: 'a4-hd', doc: 'certificate', line: 'The HD model: finer 300 dpi text and photos.' },
 ];
 
 function PrinterCard({ model, doc, line, delay }: { model: PrinterPhotoModel; doc: DocKind; line: string; delay: number }) {
@@ -35,7 +35,7 @@ function PrinterCard({ model, doc, line, delay }: { model: PrinterPhotoModel; do
       <h3>{info.name}</h3>
       <p>{line}</p>
       <ul>
-        {['Full A4 width, 216 mm paper', 'About 200 dpi', 'Phone app or Chrome on a computer'].map((x) => (
+        {['Full A4 width, 216 mm paper', model === 'a4-hd' ? '300 dpi print head' : '203 dpi print head', 'Phone app or Chrome on a computer'].map((x) => (
           <li key={x}>
             <Check size={15} aria-hidden /> {x}
           </li>

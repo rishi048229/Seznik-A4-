@@ -192,11 +192,11 @@ export default function TattoosScreen() {
           <AnimatedPressable
             accessibilityLabel={prefs.mirror ? 'Mirror is on for transfer. Change in stencil paper settings' : 'Mirror is off. Change in stencil paper settings'}
             onPress={go('/tattoo/paper')}
-            style={[styles.heroChip, !prefs.mirror && styles.heroChipWarn]}>
+            hitSlop={{ top: 5, bottom: 5 }} style={[styles.heroChip, !prefs.mirror && styles.heroChipWarn]}>
             <AppIcon name="swap-horizontal" size={15} color={prefs.mirror ? '#C9B8FF' : '#FF9C85'} />
             <ThemedText style={styles.heroChipText}>{prefs.mirror ? 'Mirror on' : 'Mirror off'}</ThemedText>
           </AnimatedPressable>
-          <AnimatedPressable accessibilityLabel={`${heat} heat. Change in stencil paper settings`} onPress={go('/tattoo/paper')} style={styles.heroChip}>
+          <AnimatedPressable accessibilityLabel={`${heat} heat. Change in stencil paper settings`} onPress={go('/tattoo/paper')} hitSlop={{ top: 5, bottom: 5 }} style={styles.heroChip}>
             <AppIcon name="flame" size={15} color="#C9B8FF" />
             <ThemedText style={styles.heroChipText}>{heat} heat</ThemedText>
           </AnimatedPressable>
@@ -252,7 +252,7 @@ export default function TattoosScreen() {
               accessibilityLabel={item}
               accessibilityState={{ selected }}
               onPress={() => setCategory(item)}
-              style={[styles.chip, selected && styles.chipOn]}>
+              hitSlop={{ top: 3, bottom: 3 }} style={[styles.chip, selected && styles.chipOn]}>
               <AppIcon name={CATEGORY_ICONS[item]} size={15} color={selected ? Colors.light.surface : Colors.light.textSecondary} />
               <ThemedText style={[styles.chipText, selected && styles.chipTextOn]}>{item}</ThemedText>
             </AnimatedPressable>
@@ -276,7 +276,7 @@ export default function TattoosScreen() {
                 accessibilityLabel={`${cm} centimetres`}
                 accessibilityState={{ selected }}
                 onPress={() => setQuickCm(cm)}
-                style={[styles.segmentItem, selected && styles.segmentItemOn]}>
+                hitSlop={{ top: 4, bottom: 4 }} style={[styles.segmentItem, selected && styles.segmentItemOn]}>
                 <ThemedText style={[styles.segmentText, selected && styles.segmentTextOn]}>{cm} cm</ThemedText>
               </AnimatedPressable>
             );

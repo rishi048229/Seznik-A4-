@@ -90,7 +90,7 @@ function BlockCard({
   return (
     <View style={[styles.card, low && styles.cardLow]}>
       <View style={styles.bar}>
-        <AnimatedPressable accessibilityLabel={`${kind.label} block. Change type`} onPress={() => setMenu((value) => !value)} style={styles.kind}>
+        <AnimatedPressable accessibilityLabel={`${kind.label}. Change what this part is`} onPress={() => setMenu((value) => !value)} hitSlop={{ top: 4, bottom: 4 }} style={styles.kind}>
           <AppIcon name={kind.icon} size={16} color={Colors.light.primaryInk} />
           <ThemedText type="caption" style={styles.kindText}>
             {kind.label}
@@ -101,14 +101,14 @@ function BlockCard({
           <AnimatedPressable
             accessibilityLabel={`Heading size ${LEVELS[block.level]}. Change`}
             onPress={() => onPatch({ level: (block.level % 3) + 1 } as Partial<DocBlock>)}
-            style={styles.kind}>
+            hitSlop={{ top: 4, bottom: 4 }} style={styles.kind}>
             <ThemedText type="caption" style={styles.kindText}>
               {LEVELS[block.level]}
             </ThemedText>
           </AnimatedPressable>
         ) : null}
         {block.kind === 'list' ? (
-          <AnimatedPressable accessibilityLabel={block.ordered ? 'Numbered list. Switch to bullets' : 'Bulleted list. Switch to numbers'} onPress={() => onPatch({ ordered: !block.ordered } as Partial<DocBlock>)} style={styles.kind}>
+          <AnimatedPressable accessibilityLabel={block.ordered ? 'Numbered list. Switch to bullets' : 'Bulleted list. Switch to numbers'} onPress={() => onPatch({ ordered: !block.ordered } as Partial<DocBlock>)} hitSlop={{ top: 4, bottom: 4 }} style={styles.kind}>
             <ThemedText type="caption" style={styles.kindText}>
               {block.ordered ? '1. Numbers' : '• Bullets'}
             </ThemedText>
@@ -122,7 +122,7 @@ function BlockCard({
         <View style={styles.flex} />
         <IconButton icon="arrow-up" label="Move up" disabled={first} onPress={() => onMove(-1)} />
         <IconButton icon="arrow-down" label="Move down" disabled={last} onPress={() => onMove(1)} />
-        <IconButton icon="trash" label="Delete block" onPress={onRemove} />
+        <IconButton icon="trash" label="Delete this part" onPress={onRemove} />
       </View>
 
       {menu ? (
@@ -254,8 +254,8 @@ const styles = themedStyles(() =>
       overflow: 'hidden',
     },
     iconButton: {
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',

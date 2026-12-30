@@ -42,6 +42,10 @@
 }
 .ps-thumbs-item .ps-remove:hover { background: var(--danger); }
 .ps-thumbs-item .ps-edit { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 5px; height: 30px; border: 0; border-radius: 9px; background: var(--green-solid); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+@media (pointer: coarse) {
+  .ps-thumbs-item .ps-remove::after { content: ''; position: absolute; inset: -5px -5px -10px -10px; }
+  .ps-thumbs-item .ps-edit { height: 34px; }
+}
 .ps-thumbs-add {
   aspect-ratio: 1; border-radius: 12px; border: 1.5px dashed var(--border-strong); background: var(--surface-2);
   display: grid; place-items: center; align-content: center; gap: 2px; color: var(--primary-text); font-size: 12.5px; font-weight: 600; cursor: pointer;

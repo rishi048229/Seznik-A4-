@@ -387,20 +387,21 @@ public class A80Printer {
   public int pageWidthDots() {
     Model model = model();
     // 300 dpi heads take pages 4 mm narrower than the paper, 200 dpi ones 8 mm (vendor demo).
-    return hdHead && model != Model.TSPL ? (model.paperWidthMm - 4) * 12 : model.pageWidthDots;
+    return isHd(connectedName()) ? (model.paperWidthMm - 4) * 12 : model.pageWidthDots;
   }
 
   /** Dots per mm of the connected printer's head. */
   public int dotsPerMm() {
     Model model = model();
-    return hdHead && model != Model.TSPL ? 12 : model.dotsPerMm;
+    return isHd(connectedName()) ? 12 : model.dotsPerMm;
   }
 
-  /** Whether the A4 printer has a 300 dpi head. The user says so: the printer does not. */
-  private volatile boolean hdHead = true;
-
-  public void setHdHead(boolean hd) {
-    hdHead = hd;
+  /**
+   * The A4 HD ("A80…", "A80H…") has a 300 dpi head; the A4 Lite ("Seznik_A4lite_…", "C80…") and all others 203 dpi.
+   * The printer does not report it, so the Bluetooth name decides. Same rule as HEADS in src/lib/printer/paper.ts.
+   */
+  static boolean isHd(String btName) {
+    return btName != null && btName.trim().toUpperCase(Locale.ROOT).startsWith("A80");
   }
 
   // ---------------------------------------------------------------------------

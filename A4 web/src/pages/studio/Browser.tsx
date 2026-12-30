@@ -185,7 +185,7 @@ export function Browser() {
             { value: 'large', label: 'Large' },
           ]}
         />
-        <Toggle label="Pictures" checked={images} onChange={setImages} />
+        <Toggle label="Print the pictures" checked={images} onChange={setImages} />
         <Toggle label="Address and date under the title" checked={source} onChange={setSource} />
       </Group>
     </EditorPage>

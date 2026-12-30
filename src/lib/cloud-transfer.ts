@@ -29,7 +29,7 @@ function thumbOf(bytes: Uint8Array): string | undefined {
   }
 }
 
-export async function saveToCloud(file: { uri: string; name: string; type?: string | null }): Promise<CloudFile> {
+export async function saveToCloud(file: { uri: string; name: string; type?: string | null }, folder?: string): Promise<CloudFile> {
   const bytes = await readBytes(file.uri);
   if (!bytes.length) throw new Error(`${file.name} is empty.`);
   if (bytes.length > MAX_FILE_BYTES) throw new Error(`${file.name} is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB.`);
@@ -43,7 +43,7 @@ export async function saveToCloud(file: { uri: string; name: string; type?: stri
     throw error;
   }
   const kind = file.type || type;
-  return cloudFiles.add({ name: file.name, type: kind, size: bytes.length, ref: CLOUD_FILE_PREFIX + key, thumb: kind.startsWith('image/') ? thumbOf(bytes) : undefined });
+  return cloudFiles.add({ name: file.name, type: kind, size: bytes.length, ref: CLOUD_FILE_PREFIX + key, thumb: kind.startsWith('image/') ? thumbOf(bytes) : undefined, folder });
 }
 
 /** Downloads the file to the phone's cache and returns where it is. */

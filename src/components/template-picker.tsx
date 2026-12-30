@@ -230,7 +230,7 @@ function DesignPreview<T extends string>({
     <Modal visible={!!option} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <SafeAreaView style={styles.previewRoot} edges={['top', 'bottom']}>
         <View style={styles.previewTop}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={onClose} style={styles.closeBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={onClose} hitSlop={8} style={styles.closeBtn}>
             <AppIcon name="close" size={22} color="#FFFFFF" />
           </Pressable>
           <View style={styles.flex}>

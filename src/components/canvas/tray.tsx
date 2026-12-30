@@ -31,7 +31,7 @@ const TABS: { key: TrayTab; label: string; icon: IconName }[] = [
   { key: 'shapes', label: 'Shapes', icon: 'shapes' },
   { key: 'stickers', label: 'Stickers', icon: 'happy' },
   { key: 'photos', label: 'Photos', icon: 'image' },
-  { key: 'flash', label: 'Flash', icon: 'sparkles' },
+  { key: 'flash', label: 'Tattoos', icon: 'sparkles' },
   { key: 'codes', label: 'Codes', icon: 'qr-code' },
   { key: 'draw', label: 'Draw', icon: 'brush' },
   { key: 'page', label: 'Page', icon: 'document' },
@@ -406,7 +406,7 @@ function PagePanel({ page, onPage, onSize, doc, onFurniture, onMyDetails, onAddP
 function summary(el: El) {
   if (el.type === 'text') return el.text.replace(/\s+/g, ' ').slice(0, 28) || 'Text';
   if (el.type === 'shape') return el.kind === 'rect' ? 'Rectangle' : el.kind === 'round' ? 'Rounded box' : el.kind === 'ellipse' ? 'Circle' : el.kind === 'line' ? 'Line' : (ICONS.find((i) => i.key === el.kind)?.label ?? 'Shape');
-  if (el.type === 'image') return el.tattooId ? 'Flash design' : 'Photo';
+  if (el.type === 'image') return el.tattooId ? 'Tattoo design' : 'Photo';
   if (el.type === 'code') return el.kind === 'qr' ? 'QR code' : 'Barcode';
   if (el.type === 'svg') return el.name ? `SVG · ${el.name.slice(0, 22)}` : 'SVG';
   return 'Drawing';

@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/primary-button';
@@ -23,6 +23,10 @@ type Props = {
   disabled?: boolean;
   /** Runs before anything is sent (the thermal-paper notice). */
   before: () => Promise<boolean>;
+  /** False while this phone prints: only the state of a page already sent stays. */
+  offer: boolean;
+  /** The Print button, on the same row. */
+  children: ReactNode;
 };
 
 async function pdfOf(uri: string, pages: number[] | null, title: string): Promise<Uint8Array> {
@@ -36,13 +40,13 @@ async function pdfOf(uri: string, pages: number[] | null, title: string): Promis
 }
 
 /** Far print from the phone: the page prints on the printer connected to another phone or browser of this account. */
-export function FarPrintButton({ uri, title, copies, pages, disabled, before }: Props) {
+export function FarPrintRow({ uri, title, copies, pages, disabled, before, offer, children }: Props) {
   const sync = useSync();
   const [sent, setSent] = useState<{ job: PrintJob; to: string } | null>(null);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
-  if (!sync.user) return null;
+  if (!sync.user) return <View style={styles.row}>{children}</View>;
   const allowed = planAllows(sync.user.plan, 'print_anywhere');
 
   function follow(job: PrintJob, to: string) {
@@ -81,26 +85,45 @@ export function FarPrintButton({ uri, title, copies, pages, disabled, before }: 
     else showError('That did not work', r.error, 'Check the internet and try again.');
   }
 
-  if (sent) {
-    const { job, to } = sent;
-    return (
-      <View style={styles.card} accessibilityLiveRegion="polite">
-        <StoryIcon name="print" size={36} />
-        <View style={styles.text}>
-          <ThemedText type="smallBold">{words(job, to)}</ThemedText>
-          {job.status === 'failed' && job.error ? (
-            <ThemedText type="caption" themeColor="textSecondary">
-              {job.error}
-            </ThemedText>
-          ) : null}
-        </View>
-        {job.status === 'queued' ? <PrimaryButton label="Cancel" compact variant="secondary" onPress={() => void change('cancelled')} /> : null}
-        {job.status === 'failed' ? <PrimaryButton label="Send again" compact variant="secondary" onPress={() => void change('queued')} /> : null}
-        {job.status !== 'failed' && jobEnded(job) ? <PrimaryButton label="OK" compact variant="secondary" onPress={() => setSent(null)} /> : null}
+  return (
+    <>
+      {sent ? <SentCard job={sent.job} to={sent.to} onChange={(status) => void change(status)} onClose={() => setSent(null)} /> : null}
+      <View style={styles.row}>
+        {children}
+        {offer && !sent ? (
+          <PrimaryButton
+            label={allowed ? 'Other device' : 'Other device · Plus'}
+            accessibilityLabel="Print on another device"
+            icon="phone-portrait"
+            variant="secondary"
+            compact
+            disabled={disabled || !uri}
+            onPress={() => void send()}
+            style={styles.other}
+          />
+        ) : null}
       </View>
-    );
-  }
-  return <PrimaryButton label={allowed ? 'Print on another device' : 'Print on another device · Plus'} icon="phone-portrait" variant="secondary" disabled={disabled || !uri} onPress={() => void send()} />;
+    </>
+  );
+}
+
+function SentCard({ job, to, onChange, onClose }: { job: PrintJob; to: string; onChange: (status: 'queued' | 'cancelled') => void; onClose: () => void }) {
+  return (
+    <View style={styles.card} accessibilityLiveRegion="polite">
+      <StoryIcon name="print" size={28} />
+      <View style={styles.text}>
+        <ThemedText type="smallBold">{words(job, to)}</ThemedText>
+        {job.status === 'failed' && job.error ? (
+          <ThemedText type="caption" themeColor="textSecondary">
+            {job.error}
+          </ThemedText>
+        ) : null}
+      </View>
+      {job.status === 'queued' ? <PrimaryButton label="Cancel" compact variant="secondary" onPress={() => onChange('cancelled')} /> : null}
+      {job.status === 'failed' ? <PrimaryButton label="Send again" compact variant="secondary" onPress={() => onChange('queued')} /> : null}
+      {jobEnded(job) ? <PrimaryButton label="OK" compact variant="secondary" onPress={onClose} /> : null}
+    </View>
+  );
 }
 
 function words(job: PrintJob, to: string): string {
@@ -114,7 +137,9 @@ function words(job: PrintJob, to: string): string {
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    card: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: Glass.border, backgroundColor: Colors.light.surface },
+    card: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: 8, borderRadius: 18, borderWidth: 1, borderColor: Glass.border, backgroundColor: Colors.light.surface },
+    row: { flexDirection: 'row', gap: 8 },
+    other: { minHeight: 48, flexShrink: 1 },
     text: { flex: 1, gap: 2 },
   }),
 );

@@ -86,7 +86,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
       ) : null}
       <TopBar onMenu={() => setDrawer(true)} />
       <Drawer open={drawer} onClose={() => setDrawer(false)}>
-        <SideNav pathname={pathname} rail={false} drawer onToggle={() => setDrawer(false)} onCreate={toggleCreate} createOpen={createOpen} />
+        <SideNav pathname={pathname} rail={false} drawer onToggle={() => setDrawer(false)} onCreate={() => { setDrawer(false); toggleCreate(); }} createOpen={createOpen} />
       </Drawer>
       <motion.main
         key={pathname}

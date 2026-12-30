@@ -314,11 +314,11 @@ export function Labels() {
         {source === 'serial' ? (
           <div className="lbl-row3">
             <TextField label="Start at" type="number" value={serial.start} onChange={(start) => set({ serial: { ...serial, start } })} />
-            <TextField label="Step" type="number" value={serial.step} onChange={(step) => set({ serial: { ...serial, step } })} />
-            <TextField label="Digits" hint="zeros" type="number" value={serial.pad} onChange={(pad) => set({ serial: { ...serial, pad } })} />
-            <TextField label="How many" type="number" value={serial.count} onChange={(count) => set({ serial: { ...serial, count } })} />
-            <TextField label="Before" value={serial.prefix} placeholder="SZ-" onChange={(prefix) => set({ serial: { ...serial, prefix } })} />
-            <TextField label="After" value={serial.suffix} onChange={(suffix) => set({ serial: { ...serial, suffix } })} />
+            <TextField label="Count up by" type="number" value={serial.step} onChange={(step) => set({ serial: { ...serial, step } })} />
+            <TextField label="Digits" hint="3 gives 001" type="number" value={serial.pad} onChange={(pad) => set({ serial: { ...serial, pad } })} />
+            <TextField label="How many numbers" type="number" value={serial.count} onChange={(count) => set({ serial: { ...serial, count } })} />
+            <TextField label="Text before" value={serial.prefix} placeholder="SZ-" onChange={(prefix) => set({ serial: { ...serial, prefix } })} />
+            <TextField label="Text after" value={serial.suffix} onChange={(suffix) => set({ serial: { ...serial, suffix } })} />
           </div>
         ) : (
           <Stepper label={source === 'list' ? 'Copies of each' : 'Number of labels'} value={form.copies} min={1} max={source === 'list' ? 50 : 500} onChange={(copies) => set({ copies })} />

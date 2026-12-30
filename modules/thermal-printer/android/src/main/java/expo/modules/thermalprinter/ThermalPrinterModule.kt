@@ -238,10 +238,6 @@ class ThermalPrinterModule : Module() {
     }
 
     /** Stops the running job once the page being printed is out (a page is never cut in half). */
-    Function("setHead") { dotsPerMm: Int ->
-      session.setHdHead(dotsPerMm == 12)
-    }
-
     Function("cancelPrint") {
       val running = jobRunning
       if (running) {

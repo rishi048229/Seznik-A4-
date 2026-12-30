@@ -227,6 +227,7 @@ export function EditorPage({
   children,
   canPrint = true,
   emptyHint,
+  whyNot,
   eyebrow,
   official,
   officialMeta,
@@ -247,6 +248,8 @@ export function EditorPage({
   canPrint?: boolean;
   /** Shown instead of the preview while there is nothing to print yet. */
   emptyHint?: string;
+  /** Said under the print buttons while they are off, on pages that keep showing the empty document. */
+  whyNot?: string;
   /** Official papers get the "thermal prints fade" notice before printing on Seznik. Agreements and certificates are official by default. */
   official?: OfficialHint;
   officialMeta?: OfficialMeta | null;
@@ -274,6 +277,11 @@ export function EditorPage({
             <span className="caption">What prints is what you see</span>
           </div>
           <PrintBar html={html} name={name} kind={kind} disabled={!canPrint} official={officialHint} officialMeta={officialMeta} printOptions={printOptions} />
+          {whyNot && !canPrint ? (
+            <p className="small muted" role="status">
+              {whyNot}
+            </p>
+          ) : null}
           {emptyHint && !canPrint ? (
             <div className="card empty">
               <Printer size={34} />
@@ -323,7 +331,7 @@ export function useDirectPrint() {
   /** Prints `html`; `say` gets the words to show (Printed, or why not). */
   async function printDirect(html: string, name: string, kind: string, say: (message: string) => void, onPrint?: () => void, options?: PrintOptions) {
     if (!support.any) {
-      say(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Print or Save PDF.' : 'Open this site in Chrome or Edge to print directly');
+      say(support.platform === 'ios' ? 'This browser can’t reach the printer. Use Other printer or Save PDF.' : 'Open this site in Chrome or Edge to print directly');
       return;
     }
     try {
@@ -350,6 +358,8 @@ export function PrintBar({
   official,
   officialMeta,
   printOptions,
+  onOtherPrinter,
+  onOpen,
 }: {
   html: string;
   name: string;
@@ -360,6 +370,9 @@ export function PrintBar({
   official?: OfficialHint;
   officialMeta?: OfficialMeta | null;
   printOptions?: PrintOptions;
+  /** The original file's own print and open, used while every page is chosen (a PDF is sharper than pictures of it). */
+  onOtherPrinter?: () => void;
+  onOpen?: () => void;
 }) {
   const [toast, setToast] = useToast();
   const [copies, setCopies] = useState(1);
@@ -409,9 +422,10 @@ export function PrintBar({
         onClick={() => {
           addJob({ title: name, kind, html });
           onPrint?.();
-          printHtml(html, name);
+          if (onOtherPrinter && html === whole) onOtherPrinter();
+          else printHtml(html, name);
         }}>
-        <Printer size={18} /> Print…
+        <Printer size={18} /> Other printer
       </button>
       <button
         className="btn btn-ghost"
@@ -427,8 +441,8 @@ export function PrintBar({
       </button>
       <SendToPhone html={html} name={name} disabled={disabled} before={askFirst} />
       <span className="spacer" />
-      <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => openHtmlInTab(html)} title="Open in a new tab">
-        <ExternalLink size={16} /> Open
+      <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => (onOpen && html === whole ? onOpen() : openHtmlInTab(html))} title="Open in a new tab">
+        <ExternalLink size={16} /> Open in tab
       </button>
       <PagePicker count={pages.count} range={pages.range} onChange={pages.setRange} />
       <PaperBar options={printOptions} copies={printOptions?.copies === undefined ? copies : undefined} onCopies={setCopies} />
@@ -442,7 +456,7 @@ export function useToast(): [ReactNode, (message: string) => void] {
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 2600);
+    const timer = setTimeout(() => setMessage(null), Math.max(2600, message.length * 70));
     return () => clearTimeout(timer);
   }, [message]);
   return [message ? <div className="toast" role="status">{message}</div> : null, setMessage];

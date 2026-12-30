@@ -10,6 +10,7 @@ import { AppIcon } from '@/components/app-icon';
 import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
 import { PaperPicker } from '@/components/paper-picker';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThermalPaperCard } from '@/components/thermal-notice';
@@ -274,7 +275,7 @@ export default function ConnectScreen() {
     setBusy('check');
     try {
       await thermalPrinter.printTestPage();
-      Alert.alert('Printer check page', 'The printer is printing its own check page.');
+      Alert.alert('Printer info page', 'The printer is printing a page about itself, with its own settings.');
     } catch (error) {
       showPrinterError('Could not print', error);
     }
@@ -361,10 +362,10 @@ export default function ConnectScreen() {
             disabled={Boolean(busy)}
           />
           {waiting ? (
-            <View style={controlStyles.card} accessibilityLiveRegion="polite">
+            <RevealOnMount style={controlStyles.card} accessibilityLiveRegion="polite">
               <ThemedText type="smallBold">Put in a sheet of paper</ThemedText>
               <PrimaryButton label="Stop" variant="secondary" compact onPress={() => void thermalPrinter.cancelPrint()} />
-            </View>
+            </RevealOnMount>
           ) : null}
           <SettingGroup title="Switch off when idle for" note="Saves battery between prints.">
             <Segmented<AutoOff | ''>
@@ -379,7 +380,7 @@ export default function ConnectScreen() {
           </SettingGroup>
           <View style={styles.row}>
             <PrimaryButton
-              label={busy === 'check' ? 'Sending…' : 'Printer check page'}
+              label={busy === 'check' ? 'Sending…' : 'Printer info page'}
               variant="secondary"
               compact
               onPress={() => void printerCheck()}

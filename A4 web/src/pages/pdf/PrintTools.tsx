@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { bookletOrder, bookletPdf, cropPdf, deletePages, fitToA4, isA4Size, marginRect, nUpPdf, pageSizeName, rotatePdf, type Margins, type ViewRect } from '@/lib/convert/pdf-pages';
 import { parsePageRanges, rasterPagesToPdf } from '@/lib/convert/pdf-tools';
 import { Segmented, Toggle } from '~/components/ui';
-import { canvasBytes, openPdfjs, renderPdfPage } from '~/lib/pdf/render';
+import { canvasBytes, canvasTextRaster, openPdfjs, renderPdfPage } from '~/lib/pdf/render';
 
 import { OnePdfPage, useOnePdfTool } from './one-pdf';
 import { message, usePageImages, type LoadedPdf } from './PageTools';
@@ -91,6 +91,7 @@ export function RotatePdfTool() {
   return (
     <OnePdfPage
       state={s}
+      onLoaded={() => setPicked(new Set())}
       title="Rotate PDF"
       caption="Turn every page, only the sideways ones, or the pages you pick."
       icon={<RotateCw size={17} />}
@@ -161,6 +162,7 @@ export function DeletePagesTool() {
   return (
     <OnePdfPage
       state={s}
+      onLoaded={() => (setPicked(new Set()), setText(''))}
       title="Delete pages"
       caption="Remove blank, repeated or unwanted pages from a PDF."
       icon={<Trash2 size={17} />}
@@ -248,6 +250,7 @@ export function CropPdfTool() {
   return (
     <OnePdfPage
       state={s}
+      onLoaded={() => setAuto(null)}
       title="Crop PDF"
       caption="Trim margins and white borders. Cut the same from every page, or let each page trim its own white edges."
       icon={<Crop size={17} />}
@@ -367,11 +370,11 @@ export function FitA4Tool() {
         onClick: () =>
           void s.run('Resizing pages…', async () => {
             if (!pdf) return null;
-            const bytes = await fitToA4(pdf.bytes, { orientation, marginMm: margin, scaleUp });
+            const bytes = await fitToA4(pdf.bytes, { orientation, marginMm: margin, scaleUp }, canvasTextRaster);
             return { bytes, name: outName(pdf.name, ' A4'), pageCount: pdf.pageCount };
           }),
       }}
-      honest="Text stays sharp and selectable. Links and comments are not carried over; filled form fields are printed in."
+      honest="Text stays sharp and selectable. Filled forms, stamps and comments become part of the page; links do not work any more."
       resultTitle="Every page is A4"
       preview={pdf ? <PagePicker pdf={pdf} picked={new Set()} /> : null}
     />
@@ -413,7 +416,7 @@ export function NUpTool() {
         onClick: () =>
           void s.run('Arranging pages…', async () => {
             if (!pdf) return null;
-            const bytes = await nUpPdf(pdf.bytes, { perSheet: per, order, border });
+            const bytes = await nUpPdf(pdf.bytes, { perSheet: per, order, border }, canvasTextRaster);
             return { bytes, name: outName(pdf.name, ` ${per}-up`), pageCount: sheets, title: `${per} pages per sheet` };
           }),
       }}
@@ -452,7 +455,7 @@ export function BookletTool() {
         onClick: () =>
           void s.run('Putting pages in booklet order…', async () => {
             if (!pdf) return null;
-            const bytes = await bookletPdf(pdf.bytes, { gutterMm: gutter });
+            const bytes = await bookletPdf(pdf.bytes, { gutterMm: gutter }, canvasTextRaster);
             return { bytes, name: outName(pdf.name, ' booklet'), pageCount: sides };
           }),
       }}

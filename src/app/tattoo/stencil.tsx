@@ -71,6 +71,8 @@ export default function StencilScreen() {
   const [overlap, setOverlap] = useState(12);
   const [showOriginal, setShowOriginal] = useState(false);
   const [working, setWorking] = useState(false);
+  // A design from the library takes a moment to open.
+  const [opening, setOpening] = useState(Boolean(params.design && getTattooById(params.design)));
   /** The stencil file already kept in "Yours": pressing Save again must not add a second copy. */
   const [savedUri, setSavedUri] = useState<string | null>(null);
   const run = useRef(0);
@@ -89,7 +91,8 @@ export default function StencilScreen() {
         setMode('threshold');
         setPixels(px);
       })
-      .catch((error: unknown) => showError('Could not open this design', error, 'Try again.'));
+      .catch((error: unknown) => showError('Could not open this design', error, 'Try again.'))
+      .then(() => alive && setOpening(false));
     return () => {
       alive = false;
     };
@@ -272,7 +275,7 @@ export default function StencilScreen() {
           <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
             Everything runs on your phone. Nothing is uploaded.
           </ThemedText>
-          {working ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
+          {working || opening ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
         </Animated.View>
       ) : (
         <>
@@ -306,7 +309,7 @@ export default function StencilScreen() {
               {source.uri ? (
                 <StageButton icon={showOriginal ? 'brush' : 'image'} label={showOriginal ? 'Stencil' : 'Original'} onPress={() => setShowOriginal((value) => !value)} />
               ) : null}
-              <StageButton icon="swap-horizontal" label="Change" onPress={() => void chooseFile()} />
+              <StageButton icon="swap-horizontal" label="Other file" onPress={() => void chooseFile()} />
               <StageButton icon="camera" label="Camera" onPress={() => void choosePhoto(true)} />
             </View>
             {result ? (
@@ -331,9 +334,9 @@ export default function StencilScreen() {
               />
             </SettingGroup>
             <SettingGroup
-              title={mode === 'threshold' ? 'Threshold' : 'Ink level'}
+              title="Ink level"
               note={mode === 'threshold' ? 'Higher turns more greys into ink. 50 suits clean line art.' : '50 is automatic. Higher keeps more ink, lower only the strongest lines.'}>
-              <Stepper label="Threshold" value={threshold} min={0} max={100} step={5} onChange={setThreshold} />
+              <Stepper label="Ink level" value={threshold} min={0} max={100} step={5} onChange={setThreshold} />
             </SettingGroup>
             {mode !== 'threshold' ? (
               <SettingGroup title="Detail" note="Lower keeps only the main lines. Higher keeps hair, texture and shading lines.">
@@ -344,10 +347,10 @@ export default function StencilScreen() {
               <Stepper label="Thickness" value={thickness} min={1} max={5} onChange={setThickness} />
             </SettingGroup>
             {source.kind === 'photo' ? (
-              <ToggleRow title="Remove background" hint="Keeps only the person or object (on-device model)" icon="cut" value={removeBg} onChange={toggleRemoveBg} />
+              <ToggleRow title="Remove background" hint="Keeps only the person or object" icon="cut" value={removeBg} onChange={toggleRemoveBg} />
             ) : null}
             <ToggleRow title="Clean up specks" hint="Removes tiny dots and noise" icon="sparkles" value={clean} onChange={setClean} />
-            <ToggleRow title="Invert" hint="Swap ink and paper, for designs drawn as negatives" icon="contrast" value={invert} onChange={setInvert} />
+            <ToggleRow title="Swap black and white" hint="For designs drawn white on black" icon="contrast" value={invert} onChange={setInvert} />
           </View>
 
           <View style={controlStyles.card}>

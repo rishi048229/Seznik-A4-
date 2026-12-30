@@ -270,7 +270,7 @@ const styles = themedStyles(() =>
     yesNo: { flexDirection: 'row', gap: 6 },
     yn: {
       minWidth: 52,
-      minHeight: 40,
+      minHeight: 44,
       borderRadius: 12,
       borderWidth: 1,
       borderColor: Colors.light.borderStrong,

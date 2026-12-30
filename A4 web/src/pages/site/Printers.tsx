@@ -17,8 +17,8 @@ const PRINTERS = STORE_PRODUCTS.filter((item) => item.id === 'a4-lite');
 
 /** The printer families the app supports. These are the only specs the site states. */
 const FAMILIES = [
-  { name: 'A4 Lite (A80)', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
-  { name: 'A4 HD (TEJ / Y50)', paper: '216 mm wide', dots: 8, resolution: '8 dots/mm ≈ 200 dpi', link: 'Bluetooth' },
+  { name: 'A4 Lite', paper: '216 mm wide', dots: 8, resolution: '203 dpi (8 dots/mm)', link: 'Bluetooth' },
+  { name: 'A4 HD', paper: '216 mm wide', dots: 12, resolution: '300 dpi (12 dots/mm)', link: 'Bluetooth' },
 ];
 
 function PrinterCard({ product, index }: { product: StoreProduct; index: number }) {
@@ -151,7 +151,7 @@ export function Printers() {
                       <Check size={16} aria-hidden /> 216 mm thermal paper, full A4 pages
                     </li>
                     <li>
-                      <Check size={16} aria-hidden /> 8 dots per mm (about 200 dpi)
+                      <Check size={16} aria-hidden /> {model === 'a4-hd' ? '300 dpi: 12 dots per mm' : '203 dpi: 8 dots per mm'}
                     </li>
                     <li>
                       <Check size={16} aria-hidden /> Bluetooth: phone app and Chrome or Edge on a computer
@@ -188,7 +188,8 @@ export function Printers() {
           </Reveal>
           <Stagger className="pr-dots-row-wrap" gap={0.15}>
             <StaggerItem>
-              <DotSquare dots={8} label="8 dots in every mm ≈ 200 dpi" />
+              <DotSquare dots={8} label="A4 Lite, 203 dpi" />
+              <DotSquare dots={12} label="A4 HD, 300 dpi" />
             </StaggerItem>
           </Stagger>
           <Reveal>

@@ -42,6 +42,7 @@
   font: inherit;
 }
 .send-phone-status .linkish:last-child { margin-left: auto; text-decoration: none; }
+@media (pointer: coarse) { .send-phone-status :is(a, .linkish) { padding: 10px 6px; margin-block: -10px; } }
 @keyframes send-phone-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .send-phone-status .dot { animation: none !important; }

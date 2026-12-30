@@ -5,13 +5,11 @@ import { TextInput, View } from 'react-native';
 import { ActionRow, Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
 import { ThemedText } from '@/components/themed-text';
 import { Colors } from '@/constants/theme';
-import { HEAD_OPTIONS, LIMITS, PAPER_KIND_OPTIONS, ROLL_LENGTH_OPTIONS, SHEET_SIZE_OPTIONS, isCalibrated } from '@/lib/printer/paper';
+import { LIMITS, PAPER_KIND_OPTIONS, ROLL_LENGTH_OPTIONS, SHEET_SIZE_OPTIONS, isCalibrated } from '@/lib/printer/paper';
 import { savePaperSetup, usePaperSetup } from '@/lib/printer/paper-store';
 
 const KIND_ART = { roll: 'paperRoll', sheet: 'sheetA4', mark: 'blackMark' } as const;
 export const PAPER_KINDS = PAPER_KIND_OPTIONS.map((option) => ({ ...option, art: KIND_ART[option.value] }));
-
-const HEADS_SHOWN = HEAD_OPTIONS.map((option) => ({ ...option, value: String(option.value) }));
 
 /** Which paper is in the printer (roll, sheets or black mark), its length, and the Calibrate button. */
 export function PaperPicker({ showLength = true }: { showLength?: boolean }) {
@@ -33,9 +31,6 @@ export function PaperPicker({ showLength = true }: { showLength?: boolean }) {
           <Segmented options={SHEET_SIZE_OPTIONS} value={setup.size} onChange={(size) => void savePaperSetup({ size })} />
         </SettingGroup>
       ) : null}
-      <SettingGroup title="Print head">
-        <Segmented options={HEADS_SHOWN} value={String(setup.headDpi)} onChange={(head) => void savePaperSetup({ headDpi: head === '200' ? 200 : 300 })} />
-      </SettingGroup>
       <ActionRow
         art="ruler"
         title="Calibrate paper"

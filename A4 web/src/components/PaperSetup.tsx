@@ -4,7 +4,6 @@ import { BlackMark, Calibrate, ChevronDown, Minus, PaperRoll, Plus, Printer, Sca
 
 import {
   CAL_MARKS,
-  HEAD_OPTIONS,
   LIMITS,
   NO_CALIBRATION,
   PAPER_KIND_OPTIONS,
@@ -74,6 +73,11 @@ export function PaperBar({ options, copies, onCopies }: { options?: PrintOptions
   const settings = usePrinterSettings();
   const printer = usePrinter();
   const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  // What just opened must be seen without hunting for it.
+  useEffect(() => {
+    if (open) panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [open]);
   if (!printerSupport().any || printer.device?.model === 'TSPL' || options?.paper) return null;
   const special = settings.paper !== 'continuous';
   const length = ROLL_LENGTH_OPTIONS.find((option) => option.value === setup.rollLength);
@@ -84,7 +88,7 @@ export function PaperBar({ options, copies, onCopies }: { options?: PrintOptions
     copies === undefined ? null : `${copies} ${copies === 1 ? 'copy' : 'copies'}`,
   ].filter(Boolean);
   return (
-    <div className="print-panel">
+    <div ref={panel} className="print-panel">
       <button type="button" className="print-panel-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <StoryBox className="print-panel-art">{special ? <Printer /> : KIND_ART[setup.kind]}</StoryBox>
         <span className="print-panel-text">
@@ -164,7 +168,6 @@ export function PaperFields({ keepScale }: { keepScale?: boolean }) {
         </>
       ) : null}
       {!special && setup.kind !== 'roll' ? <Choices label="Paper size" value={setup.size} options={SHEET_SIZE_OPTIONS} onChange={(size) => setPaperSetup({ size })} /> : null}
-      <Choices label="Print head" value={setup.headDpi} options={HEAD_OPTIONS} onChange={(headDpi) => setPaperSetup({ headDpi })} />
       {special ? null : (
         <div className="cal-row">
           <StoryBox className="print-panel-art">

@@ -1,6 +1,4 @@
 import { File, Paths } from 'expo-file-system';
-import JSZip from 'jszip';
-import * as XLSX from 'xlsx';
 
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
 import type { PreviewPayload } from '@/lib/preview-session';
@@ -10,19 +8,15 @@ function extensionOf(name: string) {
   return parts.length > 1 ? parts.pop() ?? '' : '';
 }
 
-function xmlTagTexts(xml: string, tag: string) {
-  const matches = xml.matchAll(new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`, 'g'));
-  return [...matches].map((match) => match[1]).filter(Boolean);
-}
-
 async function readBytes(uri: string) {
   const file = new File(uri);
   return file.bytes();
 }
 
 async function readText(uri: string) {
-  const file = new File(uri);
-  return file.text();
+  // Notepad and Excel also save text in older encodings (UTF-16, Windows): plain .text() would garble those.
+  const { decodeText } = await import('@/lib/convert/doc-html');
+  return decodeText(await readBytes(uri));
 }
 
 function formatSize(bytes?: number) {
@@ -63,46 +57,47 @@ async function convertPdf(uri: string, name: string): Promise<PreviewPayload> {
   };
 }
 
-async function convertDocx(uri: string) {
-  const zip = await JSZip.loadAsync(await readBytes(uri));
-  const xml = await zip.file('word/document.xml')?.async('string');
-  if (!xml) throw new Error('Could not read Word document');
-  const paragraphs = xml.split(/<w:p[\s>]/).map((block) => xmlTagTexts(block, 'w:t').join(''));
-  const body = paragraphs
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
-    .join('');
-  return wrapPrintHtml(body || '<p>Empty document</p>');
-}
+/** Files the PDF tools can lay out as A4 pages with their pictures, by their ending. */
+const OFFICE = new Set(['docx', 'xlsx', 'xls', 'ods', 'csv', 'pptx', 'odt', 'rtf', 'epub', 'md', 'markdown', 'html', 'htm', 'svg']);
+const MIME_EXT: [string, string][] = [
+  ['wordprocessingml', 'docx'],
+  ['spreadsheetml', 'xlsx'],
+  ['presentationml', 'pptx'],
+  ['opendocument.text', 'odt'],
+  ['opendocument.spreadsheet', 'ods'],
+  ['rtf', 'rtf'],
+  ['epub', 'epub'],
+  ['text/csv', 'csv'],
+  ['text/html', 'html'],
+  ['svg', 'svg'],
+];
 
-async function convertXlsx(uri: string) {
-  const workbook = XLSX.read(await readBytes(uri), { type: 'array' });
-  const sheets = workbook.SheetNames.map((sheetName) => {
-    const html = XLSX.utils.sheet_to_html(workbook.Sheets[sheetName]);
-    return `<h2>${escapeHtml(sheetName)}</h2>${html}`;
-  });
-  return wrapPrintHtml(sheets.join('') || '<p>Empty spreadsheet</p>');
-}
-
-async function convertPptx(uri: string) {
-  const zip = await JSZip.loadAsync(await readBytes(uri));
-  const slides = Object.keys(zip.files)
-    .filter((path) => /ppt\/slides\/slide\d+\.xml$/.test(path))
-    .sort();
-  const pages = [];
-  for (const [index, path] of slides.entries()) {
-    const xml = await zip.file(path)?.async('string');
-    const texts = xml ? xmlTagTexts(xml, 'a:t') : [];
-    pages.push(
-      `<section><h2>Slide ${index + 1}</h2>${
-        texts.length
-          ? texts.map((line) => `<p>${escapeHtml(line)}</p>`).join('')
-          : '<p>No text on this slide</p>'
-      }</section>`
-    );
+/** The same converters as PDF & Convert, loaded only when such a file is opened. */
+async function officeHtml(uri: string, ext: string): Promise<{ html: string; landscape?: boolean }> {
+  if (ext === 'pptx') return (await import('@/lib/convert/pptx')).pptxToHtml(await readBytes(uri));
+  if (ext === 'odt' || ext === 'rtf' || ext === 'epub' || ext === 'svg') {
+    const open = await import('@/lib/convert/open-docs');
+    if (ext === 'odt') return open.odtToHtml(await readBytes(uri));
+    if (ext === 'epub') return open.epubToHtml(await readBytes(uri));
+    if (ext === 'rtf') return open.rtfToPages(open.rtfText(await readBytes(uri)));
+    return open.svgToHtml(await readText(uri));
   }
-  return wrapPrintHtml(pages.join('') || '<p>Empty presentation</p>');
+  const docs = await import('@/lib/convert/documents');
+  if (ext === 'docx') return docs.docxToHtml(await readBytes(uri));
+  if (ext === 'md' || ext === 'markdown') return { html: await docs.markdownToHtml(await readText(uri)) };
+  if (ext === 'html' || ext === 'htm') return { html: (await import('@/lib/convert/doc-html')).htmlToPrintHtml(await readText(uri)) };
+  const book = await docs.readSheetBook(ext === 'csv' ? { text: await readText(uri) } : { bytes: await readBytes(uri) });
+  return docs.sheetsToHtml(book, { header: true });
+}
+
+/** The file as a PDF, so the preview shows the real pages and lets the person choose which to print. */
+async function convertOffice(uri: string, name: string, ext: string): Promise<PreviewPayload> {
+  const { html, landscape } = await officeHtml(uri, ext);
+  const { htmlToPdfFile, safeName } = await import('@/lib/convert/phone-files');
+  const pdf = await htmlToPdfFile(html, safeName(name), landscape ?? /size:\s*A4 landscape/.test(html));
+  const { pdfInfo } = await import('@/lib/convert/pdf-tools');
+  const pageCount = (await pdfInfo(await readBytes(pdf))).pageCount;
+  return { title: name, kind: 'document', uri: pdf, mimeType: 'application/pdf', pageCount };
 }
 
 /** Its message is written for the person who picked the file. */
@@ -134,20 +129,10 @@ export async function fileToPreview(params: {
       const text = await readText(params.uri);
       return { ...base, html: wrapPrintHtml(`<pre>${escapeHtml(text)}</pre>`) };
     }
-    if (ext === 'docx' || mime.includes('wordprocessingml')) {
-      return { ...base, html: await convertDocx(params.uri) };
-    }
-    if (ext === 'xlsx' || mime.includes('spreadsheetml')) {
-      return { ...base, html: await convertXlsx(params.uri) };
-    }
-    if (ext === 'pptx' || mime.includes('presentationml')) {
-      return { ...base, html: await convertPptx(params.uri) };
-    }
-    if (['doc', 'xls', 'ppt'].includes(ext)) {
-      throw new UnreadableFileError(`This is an old Office file (.${ext}). Open it in Word, Excel or PowerPoint, save it as .${ext}x or PDF, then try again.`);
-    }
-    if (ext === 'pdf') {
-      return convertPdf(params.uri, params.name);
+    const type = OFFICE.has(ext) ? ext : MIME_EXT.find(([part]) => mime.includes(part))?.[1];
+    if (type) return await convertOffice(params.uri, params.name, type);
+    if (['doc', 'ppt'].includes(ext)) {
+      throw new UnreadableFileError(`This is an old Office file (.${ext}). Open it in Word or PowerPoint, save it as .${ext}x or PDF, then try again.`);
     }
     const text = await readText(params.uri);
     return { ...base, html: wrapPrintHtml(`<pre>${escapeHtml(text)}</pre>`) };

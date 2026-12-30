@@ -35,6 +35,8 @@ export type TextRun = {
   italic: boolean;
   /** sRGB, 0–255. */
   color: [number, number, number];
+  /** In a font the PDF does not have: the picture shows the word, this only makes it selectable and searchable. */
+  unseen: boolean;
 };
 
 /** htmlPages for a PDF: each sheet upright in its own orientation, with its words as text. */
@@ -207,6 +209,9 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
     /** One page of content, in layout px. */
     const pageHeight = pageHeightPaper / fit;
 
+    // Word files place pictures by page: here the pages lie under each other without their headers and footers.
+    doc.documentElement.style.setProperty('--hf', '0pt');
+    doc.documentElement.style.setProperty('--flat', '1');
     const body = doc.body;
     liftBottomMargins(view, body);
     const bodyBox = body.getBoundingClientRect();
@@ -282,7 +287,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
         const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
         const range = doc.createRange();
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (!node.nodeValue || !node.nodeValue.trim()) continue;
+          if (!node.nodeValue || !node.nodeValue.trim() || (node.parentElement && view.getComputedStyle(node.parentElement).visibility === 'hidden')) continue;
           range.selectNodeContents(node);
           for (const rect of Array.from(range.getClientRects())) if (rect.height > 0) rects.push({ top: rect.top + scrollY, bottom: rect.bottom + scrollY });
         }
@@ -321,7 +326,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
     /** Footers of the tables a page ending at y leaves unfinished (innermost first). */
     const feetAt = (y: number) =>
       repeating
-        .filter((r) => r.foot && r.table.top < y - 0.5 && r.foot.top > y + 0.5)
+        .filter((r) => r.foot && r.table.top < y - 0.5 && r.foot.bottom > y + 0.5)
         .map((r) => r.foot as Band)
         .reverse();
     const height = (bands: Band[]) => bands.reduce((sum, band) => sum + band.bottom - band.top, 0);
@@ -371,19 +376,22 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
     const bottomLimit = pageHeight + 0.5;
 
     // Words drawn as real text (PDF output): measured here, left out of the pictures below.
-    type Word = { text: string; left: number; width: number; top: number; bottom: number; baseline: number; size: number; family: TextRun['family']; bold: boolean; italic: boolean; color: [number, number, number] };
+    type Word = { text: string; left: number; width: number; top: number; bottom: number; baseline: number; size: number; family: TextRun['family']; bold: boolean; italic: boolean; color: [number, number, number]; unseen: boolean };
     const words: Word[] = [];
     /** Element id → its text children (by position among text nodes) → the [start, end) of the hidden words. */
     const hidden = new Map<string, Map<number, [number, number][]>>();
     if (options.vector) await collectWords(doc, view, body, scrollY, options.vector, pages, layoutOf, bottomLimit, words, hidden);
+
+    // Long documents: what lies outside a page is left out of the snapshot it is drawn from (see pruned).
+    const parts = pages.length > LONG_PAGES ? markParts(view, body, scrollY, pageHeight) : null;
 
     // Two snapshots of the laid-out document: everything except fixed elements, and the fixed
     // elements alone (drawn on every page).
     const hide = doc.createElement('style');
     (doc.head ?? doc.documentElement).appendChild(hide);
     const onCloneEachNode = hidden.size ? (cloned: Node) => hideWords(cloned, hidden) : undefined;
-    const snapshot = async (width: number, height: number, backgroundColor?: string) => {
-      const svg = await domToForeignObjectSvg(body, { width, height, backgroundColor, onCloneEachNode });
+    const snapshot = async (width: number, height: number, backgroundColor?: string, filter?: (node: Node) => boolean) => {
+      const svg = await domToForeignObjectSvg(body, { width, height, backgroundColor, onCloneEachNode, ...(filter ? { filter } : {}) });
       // modern-screenshot sizes the foreignObject at 100%, which would follow each page's viewBox
       // and clip everything below the first page. Pin it to the whole document.
       const foreign = svg.querySelector('foreignObject');
@@ -403,18 +411,51 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
           root.insertBefore(rule, root.firstChild);
         }
       }
-      return serialize(svg);
+      return svg;
     };
     const fullWidth = Math.ceil(bodyBox.width);
     const fullHeight = Math.ceil(Math.max(bodyBox.height, total - bodyTop));
-    hide.textContent = `[${FIXED_ATTR}] { visibility: hidden !important; }`;
-    const main = await snapshot(fullWidth, fullHeight, '#ffffff');
+    const withoutFixed = `[${FIXED_ATTR}] { visibility: hidden !important; }`;
+    hide.textContent = withoutFixed;
+    const main = parts ? '' : serialize(await snapshot(fullWidth, fullHeight, '#ffffff'));
+    /**
+     * A long document is copied a few pages at a time and only the last copy is kept: one copy of thousands of
+     * rows, each with all its styles, takes more memory than a browser tab has.
+     */
+    let block: { index: number; svg: SVGElement } | null = null;
+    const blockFor = async (pageIndex: number, marked: Part[]) => {
+      const index = Math.floor(pageIndex / BLOCK_PAGES);
+      if (block?.index === index) return block.svg;
+      block = null;
+      const bands = pages.slice(index * BLOCK_PAGES, (index + 1) * BLOCK_PAGES).flatMap((page) => [...page.heads, { top: page.top, bottom: page.bottom }, ...page.feet]);
+      const needed = marked.map((part) => bands.some((band) => reaches(part, band)));
+      const svg = await snapshot(fullWidth, fullHeight, '#ffffff', (node) => {
+        const mark = node.parentElement?.getAttribute(PART_ATTR);
+        return mark === null || mark === undefined || needed[+mark];
+      });
+      block = { index, svg };
+      return svg;
+    };
+    /** Repeated headers and footers are drawn on many pages: each is cut out once. */
+    const repeatedXml = new Map<Band, string>();
+    const xmlFor = async (band: Band, page: Slice, pageIndex: number) => {
+      if (!parts) return main;
+      const own = band.top === page.top && band.bottom === page.bottom;
+      let xml = own ? undefined : repeatedXml.get(band);
+      if (!xml) {
+        xml = serialize(pruned(await blockFor(pageIndex, parts), parts, band) as SVGElement);
+        if (!own) repeatedXml.set(band, xml);
+      }
+      return xml;
+    };
     let fixedLayer: string | null = null;
     if (fixed.length) {
       hide.textContent = `html, body { background: transparent !important; } body * { visibility: hidden !important; } [${FIXED_ATTR}], [${FIXED_ATTR}] * { visibility: visible !important; }`;
-      fixedLayer = await snapshot(fullWidth, Math.ceil(pageHeight));
+      fixedLayer = serialize(await snapshot(fullWidth, Math.ceil(pageHeight)));
     }
-    hide.remove();
+    // Later copies of a long document need the fixed elements hidden too.
+    if (parts) hide.textContent = withoutFixed;
+    else hide.remove();
 
     /** The page upright on its own sheet (paper.width × paper.height mm) at dotsPerMm. */
     const renderSheet = async (index: number, dotsPerMm: number) => {
@@ -431,7 +472,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
       for (const { band, at } of layoutOf(page)) {
         const y = Math.round(top + at * scale);
         const bottom = Math.min(maxBottom, Math.round(top + (at + band.bottom - band.top) * scale));
-        await drawSlice(context, main, { top: band.top - bodyTop, bottom: band.top - bodyTop + (bottom - y) / scale }, left, y, fullWidth, scale, bottom);
+        await drawSlice(context, await xmlFor(band, page, index), { top: band.top - bodyTop, bottom: band.top - bodyTop + (bottom - y) / scale }, left, y, fullWidth, scale, bottom);
       }
       // Fixed elements sit where the viewport (one page) puts them, on every page.
       if (fixedLayer) await drawSlice(context, fixedLayer, { top: -bodyTop, bottom: pageHeight - bodyTop }, left, Math.round(top), fullWidth, scale, maxBottom);
@@ -466,8 +507,10 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
         const k = fit / PX_PER_MM;
         const out: TextRun[] = [];
         for (const { band, at } of layoutOf(page)) {
+          // A repeated header's words count by their middle: a tall line box may stick out of its row.
+          const repeated = band.top !== page.top || band.bottom !== page.bottom;
           for (const w of words) {
-            if (w.top < band.top - 0.5 || w.bottom > band.bottom + 0.5) continue;
+            if (repeated ? (w.top + w.bottom) / 2 < band.top || (w.top + w.bottom) / 2 > band.bottom : w.top < band.top - 0.5 || w.bottom > band.bottom + 0.5) continue;
             if (at + w.bottom - band.top > bottomLimit) continue;
             out.push({
               text: w.text,
@@ -479,6 +522,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
               bold: w.bold,
               italic: w.italic,
               color: w.color,
+              unseen: w.unseen,
             });
           }
         }
@@ -574,12 +618,22 @@ async function collectWords(
     bold: boolean;
     italic: boolean;
     color: [number, number, number];
+    unseen: boolean;
   }[],
   hidden: Map<string, Map<number, [number, number][]>>
 ) {
   const scrollX = view.scrollX;
   const ctx = doc.createElement('canvas').getContext('2d');
-  const metrics = new Map<string, { ascent: number; descent: number }>();
+  const metrics = new Map<string, { ascent: number; descent: number; standard: boolean }>();
+  /** Whether the font is one a PDF viewer always has (Arial, Times, Courier or a copy with the same widths). */
+  const isStandard = (fontKey: string, style: CSSStyleDeclaration) => {
+    if (!ctx) return true;
+    const sample = 'Hamburgefonstiv RQWM 0123456789 &%';
+    ctx.font = fontKey;
+    const width = ctx.measureText(sample).width;
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${{ sans: 'Arial', serif: '"Times New Roman"', mono: '"Courier New"' }[familyOf(style.fontFamily)]}`;
+    return Math.abs(ctx.measureText(sample).width - width) < width * 0.004;
+  };
   const okElement = new Map<Element, boolean>();
   const clipOf = new Map<Element, DOMRect | null>();
   /** Whether text in this element is drawn plainly (no transform, fade, filter or vertical writing). */
@@ -648,11 +702,12 @@ async function collectWords(
     const fontKey = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     let metric = metrics.get(fontKey);
     if (!metric) {
-      metric = { ascent: size * 0.8, descent: size * 0.2 };
+      const standard = isStandard(fontKey, style);
+      metric = { ascent: size * 0.8, descent: size * 0.2, standard };
       if (ctx) {
         ctx.font = fontKey;
         const m = ctx.measureText('Hxg');
-        if (m.fontBoundingBoxAscent > 0) metric = { ascent: m.fontBoundingBoxAscent, descent: m.fontBoundingBoxDescent };
+        if (m.fontBoundingBoxAscent > 0) metric = { ascent: m.fontBoundingBoxAscent, descent: m.fontBoundingBoxDescent, standard };
       }
       metrics.set(fontKey, metric);
     }
@@ -714,7 +769,9 @@ async function collectWords(
         bold: weight >= 600,
         italic,
         color: [color[0], color[1], color[2]],
+        unseen: !metric.standard,
       });
+      if (!metric.standard) continue;
       // Neighbouring words (only spaces between them) are hidden as one run: far fewer spans in the snapshot.
       const last = ranges[ranges.length - 1];
       if (last && !data.slice(last[1], start).trim()) last[1] = end;
@@ -764,6 +821,112 @@ function hideWords(cloned: Node, hidden: Map<string, Map<number, [number, number
     if (at < data.length) fragment.appendChild(doc.createTextNode(data.slice(at)));
     node.replaceWith(fragment);
   }
+}
+
+/** Documents longer than this are drawn page by page from only what is on the page. */
+const LONG_PAGES = 6;
+/** How many pages of a long document are copied at once. */
+const BLOCK_PAGES = 6;
+const PART_ATTR = 'data-a4-part';
+/** A block or table row, how far it and everything in it reaches, and whether neighbours like it can be joined. */
+type Part = Band & { row: Band | null };
+
+/**
+ * Marks the blocks and table rows that can be emptied when a page elsewhere is drawn. Each keeps its measured
+ * height in the snapshot, so nothing on the page moves. Without this, every page would parse the whole document
+ * again, and a sheet of thousands of rows would never finish.
+ */
+function markParts(view: Window, body: HTMLElement, scrollY: number, pageHeight: number): Part[] {
+  const elements = Array.from(body.querySelectorAll<HTMLElement>('*'));
+  const boxes = new Map<Element, Band>();
+  const reach = new Map<Element, Band>();
+  for (const element of elements) {
+    const box = element.getBoundingClientRect();
+    boxes.set(element, { top: box.top + scrollY, bottom: box.bottom + scrollY });
+  }
+  // Innermost first: a block reaches as far as anything in it does (a picture hanging out of its paragraph).
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const element = elements[i];
+    const own = boxes.get(element)!;
+    const all = reach.get(element);
+    const full = all ? { top: Math.min(all.top, own.top), bottom: Math.max(all.bottom, own.bottom) } : { ...own };
+    reach.set(element, full);
+    const parent = element.parentElement;
+    if (!parent) continue;
+    const up = reach.get(parent);
+    if (!up) reach.set(parent, { ...full });
+    else {
+      up.top = Math.min(up.top, full.top);
+      up.bottom = Math.max(up.bottom, full.bottom);
+    }
+  }
+  const parts: Part[] = [];
+  const marks: [Element, number][] = [];
+  /** Inside something small that is marked already: nothing more to gain. */
+  const closed = new Set<Element>();
+  const joinable = new Map<Element, boolean>();
+  for (const element of elements) {
+    if (element.parentElement && closed.has(element.parentElement)) {
+      closed.add(element);
+      continue;
+    }
+    const own = boxes.get(element)!;
+    if (own.bottom - own.top <= 0) continue;
+    const style = view.getComputedStyle(element);
+    let row: Band | null = null;
+    if (element.tagName === 'TR' && style.display === 'table-row') {
+      const group = element.parentElement;
+      const table = element.closest('table');
+      if (!table || group?.tagName !== 'TBODY') continue;
+      // The columns take their widths from the first row that is there.
+      if (!table.tHead && element === table.rows[0]) continue;
+      let plain = joinable.get(table);
+      if (plain === undefined) joinable.set(table, (plain = !table.querySelector('[rowspan]')));
+      if (plain) row = own;
+    } else if (!(style.display === 'block' || style.display === 'list-item') || style.float !== 'none' || !(style.position === 'static' || style.position === 'relative') || element.closest('svg')) continue;
+    marks.push([element, parts.length]);
+    parts.push({ ...reach.get(element)!, row });
+    if (own.bottom - own.top <= pageHeight) closed.add(element);
+  }
+  for (const [element, index] of marks) element.setAttribute(PART_ATTR, String(index));
+  return parts;
+}
+
+/** Whether any of a part shows between the edges of `band` (with a little to spare). */
+const reaches = (part: Part, band: Band) => part.bottom >= band.top - 4 && part.top <= band.bottom + 4;
+
+/** A copy of the snapshot in which the marked parts outside `band` are empty boxes of the same size. */
+function pruned(root: Node, parts: Part[], band: Band): Node {
+  const outside = (part: Part) => !reaches(part, band);
+  const copy = (node: Node): Node => {
+    const out = node.cloneNode(false);
+    if (node.nodeType !== 1) return out;
+    const mark = (node as Element).getAttribute(PART_ATTR);
+    if (mark !== null) {
+      (out as Element).removeAttribute(PART_ATTR);
+      if (outside(parts[+mark])) return out;
+    }
+    /** Rows off the page, one after the other, become one tall row. */
+    let run: { row: HTMLElement; top: number } | null = null;
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      const at = child.nodeType === 1 ? (child as Element).getAttribute(PART_ATTR) : null;
+      const part = at === null ? null : parts[+at];
+      if (part?.row && outside(part)) {
+        if (run) {
+          run.row.style.setProperty('height', `${part.row.bottom - run.top}px`, 'important');
+          continue;
+        }
+        const row = copy(child) as HTMLElement;
+        run = { row, top: part.row.top };
+        out.appendChild(row);
+        continue;
+      }
+      if (child.nodeType === 1) run = null;
+      out.appendChild(copy(child));
+    }
+    return out;
+  };
+  return copy(root);
 }
 
 /** The snapshot as text, with the root's viewBox and size left as placeholders for each draw. */

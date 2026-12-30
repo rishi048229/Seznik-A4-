@@ -10,6 +10,7 @@ import { cropPage, findPage, inset, type Corners } from '~/lib/pdf/scan-page';
 import { useToolUsage } from '~/lib/tools-usage';
 
 import { CropDialog } from './CropDialog';
+import { dropClass, dropLine, moved, MoveButtons, type Drag } from './PageTools';
 import { DropArea, FileChip, Honest, PdfResult, Progress, ToolFrame, useCharge, useToastLine, type ResultFile } from './parts';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
@@ -49,6 +50,9 @@ async function scanLook(img: PreparedImage): Promise<PreparedImage> {
   canvas.width = Math.round(bitmap.width * k);
   canvas.height = Math.round(bitmap.height * k);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  // See-through parts of a PNG are paper, not black.
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -61,8 +65,9 @@ async function scanLook(img: PreparedImage): Promise<PreparedImage> {
     for (let v = 0; v < 256; v += 1) if ((sum += hist[v]) >= total * q) return v;
     return 255;
   };
-  const lo = at(0.02);
-  const hi = Math.max(lo + 40, at(0.7));
+  // Paper goes to white, never to black: a page with little ink has paper even at the 2nd percentile.
+  const hi = Math.max(90, at(0.7));
+  const lo = Math.min(at(0.02), hi - 90);
   const lut = new Uint8Array(256);
   for (let v = 0; v < 256; v += 1) {
     const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
@@ -117,7 +122,7 @@ export function ImagesToPdf({ scan = false }: { scan?: boolean }) {
   const [original, setOriginal] = useState(false);
   const [cropping, setCropping] = useState<Item | null>(null);
   const urls = useRef(new Set<string>());
-  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const [drag, setDrag] = useState<Drag>(null);
   const charge = useCharge(tool, 'convert', String(result?.bytes.length ?? 0) + (result?.name ?? ''), say);
 
   useEffect(() => {
@@ -193,12 +198,7 @@ export function ImagesToPdf({ scan = false }: { scan?: boolean }) {
   }
 
   function move(from: number, to: number) {
-    setItems((cur) => {
-      const next = [...cur];
-      const [x] = next.splice(from, 1);
-      next.splice(to > from ? to - 1 : to, 0, x);
-      return next;
-    });
+    setItems((cur) => moved(cur, from, to));
     setResult(null);
   }
 
@@ -226,7 +226,8 @@ export function ImagesToPdf({ scan = false }: { scan?: boolean }) {
                   thumb={item.url}
                   grip={<GripVertical size={16} />}
                   draggable
-                  className={`pdf-file${drag?.from === index ? ' dragging' : ''}${drag && drag.over === index && drag.from !== index ? ' drop-before' : ''}`}
+                  className={`pdf-file${drag?.from === index ? ' dragging' : ''}${dropClass(drag, index)}`}
+                  style={dropLine(drag, index)}
                   onDragStart={() => setDrag({ from: index, over: index })}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -239,6 +240,7 @@ export function ImagesToPdf({ scan = false }: { scan?: boolean }) {
                   }}
                   actions={
                     <>
+                      <MoveButtons name={item.name} index={index} count={items.length} move={move} />
                       <button type="button" className={`icon-btn${item.corners ? ' on' : ''}`} aria-label={`Crop ${item.name}`} title={item.corners ? 'Cropped to the page. Change it' : 'Crop to the page'} onClick={() => setCropping(item)}>
                         <Crop size={16} />
                       </button>
@@ -262,7 +264,7 @@ export function ImagesToPdf({ scan = false }: { scan?: boolean }) {
                   }}
                 />
               ))}
-              <span className="caption">Drag to change the order.</span>
+              <span className="caption">Drag, or use the arrows, to change the order.</span>
             </div>
           ) : null}
 

@@ -26,7 +26,7 @@ export function CameraCapture({ onShot, onClose }: { onShot: (blob: Blob) => voi
           void video.current.play();
         }
       })
-      .catch(() => setError('Could not open the camera. Allow camera access, or use “Upload” instead.'));
+      .catch(() => setError('Could not open the camera. Allow camera access, or use “Photo or PDF” instead.'));
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close.current();
     window.addEventListener('keydown', onKey);
     return () => {

@@ -134,7 +134,7 @@ export default function ProfileScreen() {
               </FadeIn>
 
               <FadeIn delay={80}>
-                <SectionHeader title="Your printer" action={printer.connected ? 'Manage' : undefined} onAction={go('/connect')} />
+                <SectionHeader title="Your printer" />
               </FadeIn>
               <FadeIn delay={100}>
                 <PrinterBlock printer={printer} />

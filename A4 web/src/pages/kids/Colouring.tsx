@@ -79,6 +79,7 @@ export function Colouring() {
           <>
             <Segmented<number> label="Detail" value={detail} onChange={setDetail} options={[1, 2, 3, 4, 5]} />
             <Segmented<number> label="Line thickness" value={thickness} onChange={setThickness} options={[1, 2, 3, 4, 5]} />
+            <p className="caption">More detail keeps the small lines. Thicker lines are easier for little hands to colour.</p>
           </>
         )}
       </Group>

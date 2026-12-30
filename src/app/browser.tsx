@@ -75,7 +75,7 @@ function parseMessage(data: string): PrintMessage | null {
 
 export default function BrowserScreen() {
   const webRef = useRef<WebViewHandle>(null);
-  const [input, setInput] = useState('https://');
+  const [input, setInput] = useState('');
   const [loadedUrl, setLoadedUrl] = useState('');
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -125,7 +125,7 @@ export default function BrowserScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
-          placeholder="URL"
+          placeholder="Website address, e.g. seznik.in"
           placeholderTextColor={Colors.light.muted}
           style={styles.input}
         />
@@ -193,7 +193,7 @@ export default function BrowserScreen() {
       </View>
 
       <PrimaryButton
-        label="Print this page"
+        label={loadedUrl ? 'Print this page' : 'Open a page to print it'}
         icon="print"
         onPress={() =>
           webRef.current?.injectJavaScript(`

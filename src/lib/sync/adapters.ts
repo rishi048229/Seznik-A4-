@@ -20,6 +20,7 @@ import {
 import { loadRecents, putRecentFromSync, removeRecentFromSync, type RecentItem } from '@/lib/storage/recents';
 
 import { cloudFiles } from '@/lib/storage/cloud-files';
+import { cloudFolders } from '@/lib/storage/cloud-folders';
 
 import type { CollectionAdapter } from './core/engine';
 import { itemIdToKvKey, kvKeyToItem, SHOP_PROFILE_ID } from './core/keymap';
@@ -250,6 +251,7 @@ export function createAdapters(): CollectionAdapter[] {
     billsAdapter,
     tattoosAdapter,
     cloudFiles.adapter,
+    cloudFolders.adapter,
     kvAdapter('documents'),
     kvAdapter('settings', shopProfile),
     designsAdapter,

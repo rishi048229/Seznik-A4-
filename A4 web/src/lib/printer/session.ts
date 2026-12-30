@@ -15,6 +15,7 @@ import {
   canPrintIn,
   classifyReply,
   FAMILY_LABEL,
+  PRINTER_FAMILIES,
   concat,
   familyFor,
   modelFor,
@@ -68,6 +69,8 @@ export type PrinterSettings = {
   model: ModelId;
   /** A4 Lite or A4 HD: the last printer button pressed. Used when the browser gives no Bluetooth name (Web Serial). */
   family: PrinterFamily;
+  /** The printer connected last, shown while none is connected. */
+  last?: { name: string; label: string; family?: PrinterFamily };
   /** Label printers: the label paper. A4 printers: 'continuous' follows `paperSetup`, anything else is special paper. */
   paper: PaperType;
   /** A4 printers: roll or A4 sheets, the roll's page length, and the calibration. Read it with getPaperSetup. */
@@ -107,7 +110,9 @@ export function setPrinterSettings(patch: Partial<PrinterSettings>) {
   }
   if (patch.family && link && link.transport.kind === 'serial') {
     link.family = patch.family;
-    update({ device: deviceOf(link) });
+    const device = deviceOf(link);
+    settingsStore.set((previous) => ({ ...previous, last: { name: device.name, label: device.modelLabel, family: patch.family } }));
+    update({ device });
   }
 }
 
@@ -243,7 +248,19 @@ export async function ensureConnected(): Promise<void> {
   if (link) return;
   const support = printerSupport();
   // Computers reach the printer as a paired Bluetooth serial port; Android Chrome only has Web Bluetooth.
-  await connectPrinter(support.platform === 'desktop' && support.serial ? 'serial' : undefined);
+  if (!(support.platform === 'desktop' && support.serial)) return void (await connectPrinter());
+  // A serial port has no name, and the two printers need different page widths: ask which one it is.
+  const { choose } = await import('~/lib/dialog');
+  const used = settingsStore.get().last?.family;
+  const family = await choose<PrinterFamily>({
+    title: 'Which printer is it?',
+    message: 'The page is made for the printer you choose. The name is on the printer.',
+    options: [...PRINTER_FAMILIES]
+      .sort((a, b) => Number(b === used) - Number(a === used))
+      .map((value) => ({ value, label: FAMILY_LABEL[value], hint: value === used ? 'Used last' : undefined })),
+  });
+  if (!family) throw new PrinterError('No printer was chosen.', 'cancelled');
+  await connectPrinter('serial', { family });
 }
 
 async function openPrinter(chosen: TransportKind, options: ConnectOptions): Promise<PrinterDevice> {
@@ -273,6 +290,7 @@ async function openPrinter(chosen: TransportKind, options: ConnectOptions): Prom
     );
     link = next;
     const device = deviceOf(next);
+    settingsStore.set((previous) => ({ ...previous, family: family ?? previous.family, last: { name: device.name, label: device.modelLabel, family } }));
     update({ status: 'connected', device, error: undefined });
     return device;
   } catch (error) {
@@ -325,10 +343,10 @@ export type PrintOptions = {
   signal?: AbortSignal;
 };
 
-/** The model with the print head chosen in the paper setup: pages are drawn for 200 or 300 dpi. */
-function withHead(model: PrinterModel): PrinterModel {
-  const head = HEADS[getPaperSetup().headDpi];
-  return model.language === 'tspl' ? model : { ...model, dotsPerMm: head.dotsPerMm, pageWidthDots: head.widthDots };
+/** The connected printer's model with its own print head: 203 dpi on the A4 Lite, 300 dpi on the A4 HD. */
+function headModel({ model, family }: Link): PrinterModel {
+  if (family !== 'a4-hd' || model.language === 'tspl') return model;
+  return { ...model, dotsPerMm: HEADS['a4-hd'].dotsPerMm, pageWidthDots: HEADS['a4-hd'].widthDots };
 }
 
 function requireLink(): Link {
@@ -340,13 +358,13 @@ function requireLink(): Link {
 /** Renders the HTML on A4 (honouring its @page margins and page breaks) and prints every page. */
 export async function printHtmlToPrinter(html: string, options: PrintOptions = {}): Promise<void> {
   const active = requireLink();
-  return runJob(active, options, async () => (await import('./render')).htmlPages(html, withHead(active.model)));
+  return runJob(active, options, async () => (await import('./render')).htmlPages(html, headModel(active)));
 }
 
 /** Prints an image or canvas scaled to the paper width (A4-high pages on the A80 and Y50). */
 export async function printImageToPrinter(image: ImageInput, options: PrintOptions = {}): Promise<void> {
   const active = requireLink();
-  return runJob(active, options, async () => (await import('./render')).imagePages(image, withHead(active.model), { labelLengthMm: options.labelLengthMm }));
+  return runJob(active, options, async () => (await import('./render')).imagePages(image, headModel(active), { labelLengthMm: options.labelLengthMm }));
 }
 
 /** The printer's own built-in self-test page. */
@@ -383,7 +401,7 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
   if (outer?.aborted) controller.abort();
   outer?.addEventListener('abort', onOuterAbort, { once: true });
   const signal = controller.signal;
-  const model = withHead(active.model);
+  const model = headModel(active);
 
   const saved = settingsStore.get();
   const { paper, place, sheets } = paperFor(model, options, saved.paper);
@@ -616,7 +634,7 @@ export async function findSheetEdge(): Promise<boolean> {
     const { compressRaster, escPageJob } = await import('./encode');
     const state = await askStatus(active, controller.signal);
     if (state !== null && !canPrintIn(state)) throw new PrinterError(stateMessage(state));
-    const rowBytes = Math.ceil(withHead(active.model).pageWidthDots / 8);
+    const rowBytes = Math.ceil(headModel(active).pageWidthDots / 8);
     const blank = { width: rowBytes * 8, height: 64, rowBytes, bits: new Uint8Array(rowBytes * 64) };
     const bytes = escPageJob(active.model, blank, compressRaster(active.model, blank), { paper: mark ? 'blackmark' : 'gap', density: null, feedDots: 0, copyIndex: 1, copies: 1, search: true });
     const done = listen(active, (chunk, all) => (isPageDone(all, 'gap') ? true : undefined), true, !mark);

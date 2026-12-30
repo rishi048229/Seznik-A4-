@@ -45,6 +45,13 @@ export function parseXml(xml: string): XmlElement {
       i = end < 0 ? n : end + 3;
       continue;
     }
+    if (xml.startsWith('<!DOCTYPE', lt)) {
+      // It may carry its own declarations in [ … ], with tags of their own.
+      const end = /^<!DOCTYPE(?:[^[>"']|"[^"]*"|'[^']*')*(?:\[[\s\S]*?\]\s*)?>/.exec(xml.slice(lt, lt + 65536))?.[0].length;
+      const gt = xml.indexOf('>', lt + 2);
+      i = end ? lt + end : gt < 0 ? n : gt + 1;
+      continue;
+    }
     if (xml[lt + 1] === '?' || xml[lt + 1] === '!') {
       const end = xml.indexOf('>', lt + 2);
       i = end < 0 ? n : end + 1;

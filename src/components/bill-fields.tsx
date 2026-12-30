@@ -1,9 +1,10 @@
-import { type ComponentProps, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { type ComponentProps, useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent, type ViewInstance } from 'react-native';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { controlStyles } from '@/components/print-controls';
+import { useScreenScroll } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, themedStyles, byScheme } from '@/constants/theme';
 import { FormField } from '@/components/form/form-field';
@@ -70,15 +71,28 @@ export function StatePicker({ label, value, onChange, placeholder }: { label: st
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const matches = STATES.filter((state) => !q || state.name.toLowerCase().includes(q) || state.code.startsWith(q)).slice(0, 8);
+  const matches = STATES.filter((state) => !q || state.name.toLowerCase().includes(q) || state.code.startsWith(q));
+  const shown = matches.slice(0, 8);
+
+  // The list opens under the box, where the keyboard would cover it: bring the whole picker to the top.
+  const { scrollToView } = useScreenScroll();
+  const opening = useRef(false);
+  function onLayout(event: LayoutChangeEvent) {
+    if (!opening.current) return;
+    opening.current = false;
+    scrollToView(event.currentTarget as unknown as ViewInstance);
+  }
 
   return (
-    <View style={styles.field}>
+    <View onLayout={onLayout} style={styles.field}>
       <ThemedText type="smallBold">{label}</ThemedText>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${stateName(value) || 'not set'}`}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          opening.current = !open;
+          setOpen(!open);
+        }}
         style={[controlStyles.input, styles.pickerRow]}>
         <ThemedText type="default" style={styles.flex} themeColor={value ? 'text' : 'muted'}>
           {value ? `${stateName(value)} (${value})` : placeholder ?? 'Choose a state'}
@@ -95,7 +109,7 @@ export function StatePicker({ label, value, onChange, placeholder }: { label: st
             placeholderTextColor={Colors.light.muted}
             style={controlStyles.input}
           />
-          {matches.map((state) => (
+          {shown.map((state) => (
             <AnimatedPressable
               key={state.code}
               accessibilityRole="button"
@@ -111,6 +125,11 @@ export function StatePicker({ label, value, onChange, placeholder }: { label: st
               </ThemedText>
             </AnimatedPressable>
           ))}
+          {shown.length < matches.length || shown.length === 0 ? (
+            <ThemedText type="caption" themeColor="textSecondary">
+              {shown.length === 0 ? 'No state has that name. Check the spelling.' : `${matches.length - shown.length} more. Type a few letters to find yours.`}
+            </ThemedText>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -203,7 +222,7 @@ const styles = themedStyles(() =>
     gap: 8,
   },
   chip: {
-    minHeight: 40,
+    minHeight: 44,
     minWidth: 52,
     paddingHorizontal: 14,
     borderRadius: 20,

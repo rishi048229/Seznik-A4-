@@ -1,5 +1,5 @@
 import { type ReactNode, createContext, use, useEffect, useRef, useState } from 'react';
-import { Dimensions, Keyboard, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance, type ViewInstance, type ViewProps } from 'react-native';
+import { Dimensions, Keyboard, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent, type ScrollViewInstance, type ViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -16,12 +16,33 @@ import { BottomTabInset, Colors, Glass, MaxContentWidth, Spacing, themedStyles }
 /** Lets a part of the page (the form section jump bar) bring another part into view. */
 type ScreenScroll = {
   scrollToView: (view: ViewInstance | null) => void;
+  /** Scroll only as far as needed to show all of the view, or its top when it is taller than the page. */
+  showView: (view: ViewInstance | null) => void;
   /** Hold the page still while a finger draws on it (signature pad, PDF pen). */
   holdScroll: (hold: boolean) => void;
 };
-const ScreenScrollContext = createContext<ScreenScroll>({ scrollToView: () => undefined, holdScroll: () => undefined });
+const ScreenScrollContext = createContext<ScreenScroll>({ scrollToView: () => undefined, showView: () => undefined, holdScroll: () => undefined });
 export function useScreenScroll() {
   return use(ScreenScrollContext);
+}
+
+/**
+ * For a section that opens: call `reveal()` when it is tapped open and give `onLayout` to the section.
+ * Once it has its new height, the page scrolls so what just opened can be seen above the pinned buttons.
+ */
+export function useReveal() {
+  const { showView } = useScreenScroll();
+  const wanted = useRef(false);
+  return {
+    reveal: () => {
+      wanted.current = true;
+    },
+    onLayout: (event: LayoutChangeEvent) => {
+      if (!wanted.current) return;
+      wanted.current = false;
+      showView(event.currentTarget as unknown as ViewInstance);
+    },
+  };
 }
 
 type ScreenProps = ViewProps & {
@@ -94,6 +115,17 @@ export function Screen({
     });
   }
 
+  function showView(view: ViewInstance | null) {
+    if (!view || !scrollRef.current) return;
+    view.measureInWindow((_x, y, _w, h) => {
+      const bottom = Dimensions.get('window').height - keyboard - footerHeight.current - Spacing.three;
+      const overlap = y + h - bottom;
+      if (overlap <= 0) return;
+      const by = Math.min(overlap, y - insets.top - Spacing.three);
+      if (by > 0) scrollRef.current?.scrollTo({ y: scrollY.current + by, animated: true });
+    });
+  }
+
   // A pushed page slides in complete; a second entrance on top of the slide made opening look rough.
   const Body = tabBar ? FadeIn : View;
   const content = (
@@ -130,7 +162,7 @@ export function Screen({
         </View>
       ) : null}
       <ScreenErrorBoundary>
-        <ScreenScrollContext value={{ scrollToView, holdScroll: setHeld }}>{children}</ScreenScrollContext>
+        <ScreenScrollContext value={{ scrollToView, showView, holdScroll: setHeld }}>{children}</ScreenScrollContext>
       </ScreenErrorBoundary>
     </Body>
   );

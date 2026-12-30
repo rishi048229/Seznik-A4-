@@ -63,7 +63,7 @@ export function SvgSizePanel({ el, patch }: { el: SvgEl; patch: Patch }) {
           accessibilityRole="button"
           accessibilityLabel={el.lockAspect === false ? 'Keep proportions: off' : 'Keep proportions: on'}
           onPress={() => patch(svgLockAspect(el, el.lockAspect === false))}
-          style={[styles.lock, el.lockAspect !== false && styles.lockOn]}>
+          hitSlop={{ top: 4, bottom: 4 }} style={[styles.lock, el.lockAspect !== false && styles.lockOn]}>
           <Text style={[styles.lockText, el.lockAspect !== false && styles.lockTextOn]}>{el.lockAspect === false ? 'Free' : 'Locked'}</Text>
         </Pressable>
         <NumberField label="H" value={toUnit(el.h, unit)} suffix={unit} onCommit={(v) => set('h', v)} />

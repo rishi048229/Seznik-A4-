@@ -441,7 +441,7 @@ function findGutter(items: Placed[], width: number, lineHeight: number): number 
   const texty = items.filter((item) => isTexty(item, width));
   if (texty.length < 6) return null;
   let best: { x: number; score: number } | null = null;
-  const step = Math.max(1, width / 200);
+  const step = Math.max(0.5, width / 600);
   const sorted = [...items].sort((a, b) => a.bbox.y - b.bbox.y);
   for (let x = width * 0.28; x <= width * 0.72; x += step) {
     // Must be a real gap: nothing texty may sit within half a line of it on either side.

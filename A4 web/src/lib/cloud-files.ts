@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { blobKeyOf, createFileStore, FILES_KEY, MAX_FILE_BYTES, storedType, type CloudFile } from '@/lib/cloud-files';
+import { createFolderStore, FOLDERS_KEY, type FolderRecord } from '@/lib/cloud-folders';
 import { ApiError } from '@/lib/sync/core/errors';
 import { notifyLocalChange, notifyLocalDelete } from '@/lib/sync/hooks';
 import { CLOUD_FILE_PREFIX } from '@/lib/sync/core/types';
@@ -12,20 +13,31 @@ export const cloudFiles = createFileStore(webKv, {
   changed: (id) => notifyLocalChange('documents', id),
   deleted: (id) => notifyLocalDelete('documents', id),
 });
+export const cloudFolders = createFolderStore(webKv, {
+  changed: (id) => notifyLocalChange('documents', id),
+  deleted: (id) => notifyLocalDelete('documents', id),
+});
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key === null || event.key === FILES_KEY) void cloudFiles.reload();
+    if (event.key === null || event.key === FOLDERS_KEY) void cloudFolders.reload();
   });
   // Another account signed in here: its own list takes this one's place.
   onExternalWrite((key) => {
     if (key === FILES_KEY) void cloudFiles.reload();
+    if (key === FOLDERS_KEY) void cloudFolders.reload();
   });
 }
 
 export function useCloudFiles(): CloudFile[] {
   useEffect(() => void cloudFiles.load(), []);
   return useSyncExternalStore(cloudFiles.subscribe, cloudFiles.get, cloudFiles.get);
+}
+
+export function useFolderRecords(): FolderRecord[] {
+  useEffect(() => void cloudFolders.load(), []);
+  return useSyncExternalStore(cloudFolders.subscribe, cloudFolders.get, cloudFolders.get);
 }
 
 /** The sync code is large: it loads when a file really moves. */
@@ -55,7 +67,7 @@ async function thumbOf(file: File): Promise<string | undefined> {
   }
 }
 
-export async function saveToCloud(file: File): Promise<CloudFile> {
+export async function saveToCloud(file: File, folder?: string): Promise<CloudFile> {
   if (!file.size) throw new Error(`${file.name} is empty.`);
   if (file.size > MAX_FILE_BYTES) throw new Error(`${file.name} is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB.`);
   const type = storedType(file.name, file.size);
@@ -65,7 +77,7 @@ export async function saveToCloud(file: File): Promise<CloudFile> {
     if (error instanceof ApiError && error.status === 400 && !/pdf|image/.test(type)) throw new Error('Cloud files cannot keep this kind of file yet. PDFs and photos work.');
     throw error;
   });
-  return cloudFiles.add({ name: file.name, type: file.type || type, size: file.size, ref: CLOUD_FILE_PREFIX + key, thumb: await thumbOf(file) });
+  return cloudFiles.add({ name: file.name, type: file.type || type, size: file.size, ref: CLOUD_FILE_PREFIX + key, thumb: await thumbOf(file), folder });
 }
 
 const recent = new Map<string, File>();

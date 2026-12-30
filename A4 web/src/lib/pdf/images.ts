@@ -12,30 +12,45 @@ const MAX_SIDE = 4000;
 
 export type PreparedImage = PdfImage & { name: string; url: string };
 
-/** EXIF orientation of a JPEG (1 = upright), read from the first 64 KB. */
-export function jpegOrientation(bytes: Uint8Array): number {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 65536));
-  let offset = 2;
-  while (offset + 4 < view.byteLength) {
-    const marker = view.getUint16(offset);
-    const size = view.getUint16(offset + 2);
-    if (marker === 0xffe1 && view.getUint32(offset + 4) === 0x45786966) {
-      const tiff = offset + 10;
-      const little = view.getUint16(tiff) === 0x4949;
-      const ifd = tiff + view.getUint32(tiff + 4, little);
-      const entries = view.getUint16(ifd, little);
-      for (let i = 0; i < entries; i += 1) {
-        const entry = ifd + 2 + i * 12;
-        if (entry + 10 > view.byteLength) break;
-        if (view.getUint16(entry, little) === 0x0112) return view.getUint16(entry + 8, little);
+/** Where a JPEG keeps its EXIF orientation (byte offset of the value), or null. */
+function orientationSpot(bytes: Uint8Array): { at: number; little: boolean; value: number } | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 262144));
+  try {
+    let offset = 2;
+    while (offset + 4 < view.byteLength) {
+      const marker = view.getUint16(offset);
+      const size = view.getUint16(offset + 2);
+      if (marker === 0xffe1 && view.getUint32(offset + 4) === 0x45786966) {
+        const tiff = offset + 10;
+        const little = view.getUint16(tiff) === 0x4949;
+        const ifd = tiff + view.getUint32(tiff + 4, little);
+        const entries = view.getUint16(ifd, little);
+        for (let i = 0; i < entries; i += 1) {
+          const entry = ifd + 2 + i * 12;
+          if (view.getUint16(entry, little) === 0x0112) return { at: entry + 8, little, value: view.getUint16(entry + 8, little) };
+        }
+        return null;
       }
-      return 1;
+      if ((marker & 0xff00) !== 0xff00) break;
+      offset += 2 + size;
     }
-    if ((marker & 0xff00) !== 0xff00) break;
-    offset += 2 + size;
+  } catch {
+    // A damaged EXIF block: the photo is used as it is stored.
   }
-  return 1;
+  return null;
+}
+
+/** EXIF orientation of a JPEG (1 = upright). */
+export const jpegOrientation = (bytes: Uint8Array) => orientationSpot(bytes)?.value || 1;
+
+/** The JPEG with its turn note taken out: a PDF shows the stored pixels and ignores that note. */
+function asStored(bytes: Uint8Array): Uint8Array {
+  const spot = orientationSpot(bytes);
+  if (!spot || spot.value <= 1) return bytes;
+  const out = bytes.slice();
+  new DataView(out.buffer).setUint16(spot.at, 1, spot.little);
+  return out;
 }
 
 function pngSize(bytes: Uint8Array) {
@@ -99,6 +114,12 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   if ('close' in bitmap) bitmap.close();
   const alpha = !isJpeg && hasAlpha(ctx, canvas.width, canvas.height);
+  if (!alpha) {
+    // A few see-through dots would turn black in a JPEG.
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   const type = alpha ? 'image/png' : 'image/jpeg';
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
   if (!blob) throw new Error(`Could not read ${file.name}.`);
@@ -109,7 +130,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
 
 /** Compress PDF's picture re-encoder (src/lib/convert/pdf-compress.ts): scaled to `maxSide`, saved as JPEG. */
 export const recodeImage: Recode = async (input, target) => {
-  const bitmap = await createImageBitmap(new Blob([input.bytes as BlobPart], { type: input.type }));
+  const bitmap = await createImageBitmap(new Blob([(input.type === 'image/jpeg' ? asStored(input.bytes) : input.bytes) as BlobPart], { type: input.type }));
   const scale = Math.min(1, target.maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));

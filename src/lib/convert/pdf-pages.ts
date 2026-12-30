@@ -7,15 +7,18 @@ import {
   PDFArray,
   PDFDict,
   PDFDocument,
+  PDFDropdown,
   type PDFEmbeddedPage,
   type PDFFont,
   PDFHexString,
   PDFName,
   PDFNumber,
+  PDFOptionList,
   type PDFPage,
   PDFPageTree,
   PDFRef,
   PDFStream,
+  PDFTextField,
   popGraphicsState,
   pushGraphicsState,
   rgb,
@@ -27,7 +30,8 @@ import {
   TextRenderingMode,
 } from 'pdf-lib';
 
-import { A4_PT, assemblePdf, canEncode, drawViewText, loadPdf, MM_TO_PT, norm, PdfToolError, savePdf, textWidth, viewTransform, type TextRaster } from './pdf-tools';
+import { PageCopier } from './pdf-copy';
+import { A4_PT, assemblePdf, canEncode, drawnWidth, drawViewText, loadPdf, MM_TO_PT, norm, PdfToolError, savePdf, shownBox, textWidth, viewTransform, type TextRaster } from './pdf-tools';
 
 /**
  * More page tools on pdf-lib, shared by the phone and the website: rotate, delete, crop, resize to A4,
@@ -143,28 +147,30 @@ export async function cropPdf(bytes: Uint8Array, rect: (index: number, view: { w
 
 /* ------------------------------------------------------------------ placing whole pages (A4, N-up, booklet) */
 
-/** Form fields are not part of a page's drawing; flatten them so they come along when pages are placed. */
-async function loadFlat(bytes: Uint8Array) {
+/** Form fields and comments are not part of a page's drawing; flatten them so they come along when pages are placed. */
+async function loadFlat(bytes: Uint8Array, raster?: TextRaster) {
   const doc = await loadPdf(bytes);
-  try {
-    const form = doc.getForm();
-    if (form.getFields().length) form.flatten();
-  } catch {
-    // A broken form only loses its fields.
-  }
+  await flattenDoc(doc, raster).catch(() => undefined);
+  // Fonts used for the fields are written when the file is saved; the pages are copied before that.
+  await doc.flush();
   return doc;
 }
 
-type Placed = { embedded: PDFEmbeddedPage; rotation: number; view: { width: number; height: number } };
+/** `embedded` is null for a page with nothing drawn on it. */
+type Placed = { embedded: PDFEmbeddedPage | null; rotation: number; view: { width: number; height: number } };
 
 async function embedAll(out: PDFDocument, src: PDFDocument): Promise<Placed[]> {
   const pages = src.getPages();
-  const boxes = pages.map((p) => {
-    const b = p.getCropBox();
-    return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height };
-  });
-  const embedded = await out.embedPages(pages, boxes);
-  return pages.map((p, i) => ({ embedded: embedded[i], rotation: norm(p.getRotation().angle), view: viewTransform(p).view }));
+  const drawn = pages.filter((p) => !!p.node.Contents());
+  const embedded = await out.embedPages(
+    drawn,
+    drawn.map((p) => {
+      const b = shownBox(p);
+      return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height };
+    })
+  );
+  const of = new Map(drawn.map((p, i) => [p, embedded[i]]));
+  return pages.map((p) => ({ embedded: of.get(p) ?? null, rotation: norm(p.getRotation().angle), view: viewTransform(p).view }));
 }
 
 /** Draws a page upright inside a box (points), scaled to fit and centred. Returns the scale used. */
@@ -172,6 +178,7 @@ function drawFitted(target: PDFPage, placed: Placed, box: { x: number; y: number
   const { embedded, rotation, view } = placed;
   let s = Math.min(box.w / view.width, box.h / view.height);
   if (opts.scaleUp === false) s = Math.min(1, s);
+  if (!embedded) return s;
   const w = view.width * s;
   const h = view.height * s;
   const X = box.x + (box.w - w) / 2;
@@ -196,8 +203,8 @@ export type FitA4Options = {
 };
 
 /** Every page fitted onto an A4 sheet: Letter, Legal, A3 and odd sizes print without cut-off edges. */
-export async function fitToA4(bytes: Uint8Array, options: FitA4Options = {}): Promise<Uint8Array> {
-  const src = await loadFlat(bytes);
+export async function fitToA4(bytes: Uint8Array, options: FitA4Options = {}, raster?: TextRaster): Promise<Uint8Array> {
+  const src = await loadFlat(bytes, raster);
   const out = await PDFDocument.create();
   out.setTitle(src.getTitle() ?? '');
   const margin = (options.marginMm ?? 0) * MM_TO_PT;
@@ -241,8 +248,8 @@ export function nUpLayout(n: number, page: { width: number; height: number }, ma
 }
 
 /** Several pages on each A4 sheet (handouts, notes, saving paper). */
-export async function nUpPdf(bytes: Uint8Array, options: NUpOptions): Promise<Uint8Array> {
-  const src = await loadFlat(bytes);
+export async function nUpPdf(bytes: Uint8Array, options: NUpOptions, raster?: TextRaster): Promise<Uint8Array> {
+  const src = await loadFlat(bytes, raster);
   const out = await PDFDocument.create();
   out.setTitle(src.getTitle() ?? '');
   const placed = await embedAll(out, src);
@@ -288,8 +295,8 @@ export function bookletOrder(n: number): [number | null, number | null][] {
 }
 
 /** A5 booklet on A4 landscape sheets: print both sides (flip on the short edge), fold, staple. */
-export async function bookletPdf(bytes: Uint8Array, options: { gutterMm?: number; marginMm?: number } = {}): Promise<Uint8Array> {
-  const src = await loadFlat(bytes);
+export async function bookletPdf(bytes: Uint8Array, options: { gutterMm?: number; marginMm?: number } = {}, raster?: TextRaster): Promise<Uint8Array> {
+  const src = await loadFlat(bytes, raster);
   const out = await PDFDocument.create();
   out.setTitle(src.getTitle() ?? '');
   const placed = await embedAll(out, src);
@@ -379,7 +386,7 @@ export async function addHeaderFooter(bytes: Uint8Array, options: HeaderFooterOp
         const raw = slot[where]?.trim();
         if (!raw) continue;
         const text = fitText(font, fillTokens(raw, { ...values, page: i + 1 }), size, room);
-        const w = textWidth(font, text, size);
+        const w = await drawnWidth(doc, text, { font, sizePt: size, color: options.color ?? '#333333' }, raster);
         const x = where === 'left' ? margin : where === 'right' ? view.width - margin - w : (view.width - w) / 2;
         await drawViewText(doc, page, text, { x, y }, { font, sizePt: size, color: options.color ?? '#333333' }, raster);
       }
@@ -479,20 +486,64 @@ function appearanceMatrix(stream: PDFStream, rect: number[]): number[] | null {
   return [a[0] * m[0] + a[2] * m[1], a[1] * m[0] + a[3] * m[1], a[0] * m[2] + a[2] * m[3], a[1] * m[2] + a[3] * m[3], a[0] * m[4] + a[2] * m[5] + a[4], a[1] * m[4] + a[3] * m[5] + a[5]];
 }
 
-/**
- * Makes forms and comments part of the page: filled fields, ticks, stamps, drawings and typed notes print
- * exactly as shown and can no longer be changed. Links stay clickable.
- */
-export async function flattenPdf(bytes: Uint8Array): Promise<{ bytes: Uint8Array; fields: number; annotations: number }> {
-  const doc = await loadPdf(bytes);
-  let fields = 0;
-  try {
-    const form = doc.getForm();
-    fields = form.getFields().length;
-    if (fields) form.flatten({ updateFieldAppearances: true });
-  } catch {
-    fields = 0;
+/** Typed answers the built-in font cannot write (Hindi): drawn as a picture of the words in the field's box. */
+async function drawAnswer(doc: PDFDocument, field: PDFTextField | PDFDropdown | PDFOptionList, raster: TextRaster): Promise<boolean> {
+  const value = field instanceof PDFTextField ? (field.getText() ?? '') : field.getSelected().join(', ');
+  const lines = value.split(/\r\n?|\n/);
+  const boxes = field.acroField.getWidgets().map((w) => {
+    const box = w.getRectangle();
+    const page = doc.getPages().find((p) => (p.node.Annots()?.asArray() ?? []).some((a) => (a instanceof PDFRef ? doc.context.lookup(a) : a) === w.dict));
+    return { box, page, dict: w.dict };
+  });
+  if (!boxes.length || boxes.some((b) => !b.page)) return false;
+  const typed = Number(/([\d.]+)\s+Tf/.exec(field.acroField.getDefaultAppearance() ?? '')?.[1] ?? 0);
+  for (const { box, page, dict } of boxes) {
+    const size = typed || Math.max(6, Math.min(12, (box.height / lines.length) * 0.7));
+    const step = size * 1.3;
+    let top = lines.length > 1 ? box.y + box.height - 1 : box.y + (box.height + step) / 2;
+    for (const line of lines) {
+      const image = line.trim() ? await raster(line, { sizePt: size, color: '#000000' }) : null;
+      if (image) {
+        const k = Math.min(1, (box.width - 4) / image.widthPt);
+        page!.drawImage(await doc.embedPng(image.png), { x: box.x + 2, y: top - image.heightPt, width: image.widthPt * k, height: image.heightPt * k });
+      }
+      top -= step;
+    }
+    dict.set(PDFName.of('F'), PDFNumber.of(2));
   }
+  return true;
+}
+
+/** Gives every field the look of its answer. Files filled by other programs often leave that to the viewer. */
+async function drawFields(doc: PDFDocument, raster?: TextRaster): Promise<number> {
+  const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
+  if (!(acro instanceof PDFDict)) return 0;
+  const stale = acro.lookup(PDFName.of('NeedAppearances'))?.toString() === 'true';
+  const form = doc.getForm();
+  // Not every answer can be typed again in the built-in font, so one field never stops the others.
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const fields = form.getFields();
+  for (const field of fields) {
+    try {
+      const words = field instanceof PDFTextField || field instanceof PDFDropdown || field instanceof PDFOptionList;
+      if (!field.needsAppearancesUpdate() && !(stale && words)) continue;
+      try {
+        if (words) field.updateAppearances(font);
+        else field.defaultUpdateAppearances(font);
+      } catch (error) {
+        if (!words || !raster || !(await drawAnswer(doc, field, raster))) throw error;
+      }
+    } catch {
+      // Keeps the look it had.
+    }
+  }
+  return fields.length;
+}
+
+/** Draws every field and comment into its page and takes the form away. Links stay. */
+async function flattenDoc(doc: PDFDocument, raster?: TextRaster): Promise<{ fields: number; annotations: number }> {
+  const fields = await drawFields(doc, raster).catch(() => 0);
+  let answers = 0;
   let annotations = 0;
   for (const page of doc.getPages()) {
     const annots = page.node.Annots();
@@ -521,7 +572,8 @@ export async function flattenPdf(bytes: Uint8Array): Promise<{ bytes: Uint8Array
           const ref = appearance instanceof PDFRef ? appearance : doc.context.register(appearance);
           const xName = page.node.newXObject('Flat', ref);
           page.pushOperators(pushGraphicsState(), concatTransformationMatrix(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]), drawObject(xName), popGraphicsState());
-          annotations += 1;
+          if (name === 'Widget') answers += 1;
+          else annotations += 1;
           continue;
         }
       }
@@ -533,9 +585,20 @@ export async function flattenPdf(bytes: Uint8Array): Promise<{ bytes: Uint8Array
     else page.node.delete(PDFName.of('Annots'));
   }
   // The form is gone from the pages; drop it from the catalog too.
-  if (fields || annotations) doc.catalog.delete(PDFName.of('AcroForm'));
+  doc.catalog.delete(PDFName.of('AcroForm'));
+  return { fields: Math.max(fields, answers), annotations };
+}
+
+/**
+ * Makes forms and comments part of the page: filled fields, ticks, stamps, drawings and typed notes print
+ * exactly as shown and can no longer be changed. Links stay clickable. `raster` writes answers in Hindi and
+ * other scripts that were never drawn by the program that filled them.
+ */
+export async function flattenPdf(bytes: Uint8Array, raster?: TextRaster): Promise<{ bytes: Uint8Array; fields: number; annotations: number }> {
+  const doc = await loadPdf(bytes);
+  const { fields, annotations } = await flattenDoc(doc, raster);
   if (!fields && !annotations) throw new PdfToolError('This PDF has no form fields or comments to flatten. It already prints as it looks.', 'empty');
-  return { bytes: await savePdf(doc), fields, annotations };
+  return { bytes: await savePdf(doc, { drawFields: false }), fields, annotations };
 }
 
 /* ------------------------------------------------------------------ repair */
@@ -676,14 +739,20 @@ export async function repairPdf(bytes: Uint8Array): Promise<{ bytes: Uint8Array;
     // Unreadable title.
   }
   let skipped = tree.missing;
+  const copier = new PageCopier(out);
+  const from = copier.open(
+    src,
+    Array.from({ length: count }, (_, i) => i)
+  );
   for (let i = 0; i < count; i += 1) {
     try {
-      const [page] = await out.copyPages(src, [i]);
-      out.addPage(page);
+      out.addPage(from.page(i));
     } catch {
       skipped += 1;
     }
   }
+  from.done();
+  copier.finish();
   if (!out.getPageCount()) throw new PdfToolError('None of the pages could be read.', 'invalid');
   return { bytes: await savePdf(out), pages: out.getPageCount(), skipped };
 }
@@ -767,14 +836,15 @@ export async function addTextLayer(bytes: Uint8Array, pages: (LayerWord[] | null
     for (const word of list) {
       const text = word.text.trim();
       if (!text) continue;
-      const coded = canEncode(font, text) ? null : other.encode(text);
+      // The space after each word is written too: readers do not always see the gap as one.
+      const coded = canEncode(font, text) ? null : other.encode(`${text} `);
       if (!coded && !canEncode(font, text)) {
         skipped += 1;
         continue;
       }
       const h = word.h * t.view.height;
       const size = Math.max(1, h * 0.85);
-      const natural = coded ? coded.length * size : font.widthOfTextAtSize(text, size);
+      const natural = coded ? (coded.length - 1) * size : font.widthOfTextAtSize(text, size);
       const k = natural > 0 ? (word.w * t.view.width) / natural : 1;
       // Baseline-left of the word, shown coordinates (origin bottom-left).
       const vx = word.x * t.view.width;
@@ -788,7 +858,7 @@ export async function addTextLayer(bytes: Uint8Array, pages: (LayerWord[] | null
         name = otherNames.get(coded.ref) ?? page.node.newFontDictionary('OcrU', coded.ref);
         otherNames.set(coded.ref, name);
       }
-      ops.push(setFontAndSize(name, size), setTextMatrix(k * cos, k * sin, -sin, cos, p.x, p.y), showText(coded ? coded.hex : font.encodeText(text)));
+      ops.push(setFontAndSize(name, size), setTextMatrix(k * cos, k * sin, -sin, cos, p.x, p.y), showText(coded ? coded.hex : font.encodeText(`${text} `)));
       words += 1;
     }
     ops.push(endText(), popGraphicsState());

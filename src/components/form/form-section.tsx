@@ -5,7 +5,7 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanim
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { controlStyles } from '@/components/print-controls';
-import { useScreenScroll } from '@/components/screen';
+import { useReveal, useScreenScroll } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
@@ -85,6 +85,7 @@ export function FormSection({ id, title, hint, icon, badge, optional, children }
   const registry = use(SectionRegistry);
   // null = follow `filled`; once the person opens or closes it, their choice wins.
   const [chosen, setChosen] = useState<boolean | null>(null);
+  const { reveal, onLayout } = useReveal();
   const open = optional ? (chosen ?? optional.filled) : true;
 
   function register(view: ViewInstance | null) {
@@ -94,7 +95,10 @@ export function FormSection({ id, title, hint, icon, badge, optional, children }
   if (optional && !open) {
     return (
       <Animated.View ref={register} layout={LinearTransition.duration(Motion.change.duration)} entering={FadeIn.duration(Motion.enterMs)}>
-        <AnimatedPressable accessibilityRole="button" accessibilityLabel={optional.addLabel} accessibilityHint={hint} onPress={() => setChosen(true)} style={styles.add}>
+        <AnimatedPressable accessibilityRole="button" accessibilityLabel={optional.addLabel} accessibilityHint={hint} onPress={() => {
+            reveal();
+            setChosen(true);
+          }} style={styles.add}>
           <View style={styles.addIcon}>
             <AppIcon name="add" size={20} color={Colors.light.primaryDark} />
           </View>
@@ -114,6 +118,7 @@ export function FormSection({ id, title, hint, icon, badge, optional, children }
   return (
     <Animated.View
       ref={register}
+      onLayout={onLayout}
       layout={LinearTransition.duration(Motion.change.duration)}
       entering={FadeIn.duration(Motion.enterMs)}
       exiting={FadeOut.duration(Motion.exitMs)}

@@ -69,7 +69,8 @@ export function Cards() {
     setOccasionId(id);
     setHeading(next.en);
     setHeadingHi(next.hi);
-    setMessage(defaultCardMessage(next, language));
+    // A message typed by hand stays; only the ready-made one changes with the occasion.
+    if (!message.trim() || message === defaultCardMessage(occasion, language)) setMessage(defaultCardMessage(next, language));
     setWithInvite(next.invitation);
   }
 

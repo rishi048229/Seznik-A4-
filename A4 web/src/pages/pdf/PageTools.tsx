@@ -1,5 +1,9 @@
 import {
+  ArrowDown,
   ArrowDownUp,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Download,
   FileArchive,
   FilePlus2,
@@ -243,9 +247,40 @@ export function MultiResult({ files, zipName, charge, onReset, title }: { files:
   );
 }
 
+/* ------------------------------------------------------------------ order of a list */
+
+/** The list with one item taken out and put at `to`: dragged down it lands after the item under it, dragged up before. */
+export function moved<T>(list: T[], from: number, to: number) {
+  const next = [...list];
+  const [x] = next.splice(from, 1);
+  next.splice(to, 0, x);
+  return next;
+}
+
+export type Drag = { from: number; over: number } | null;
+/** The green line where the dragged row will land. */
+export const dropLine = (drag: Drag, index: number) => (drag && drag.over === index && drag.from < index ? { boxShadow: '0 3px 0 var(--green)' } : undefined);
+export const dropClass = (drag: Drag, index: number) => (drag && drag.over === index && drag.from > index ? ' drop-before' : '');
+
+/** Up and down buttons: dragging does not work on a touch screen. */
+export function MoveButtons({ name, index, count, move }: { name: string; index: number; count: number; move: (from: number, to: number) => void }) {
+  if (count < 2) return null;
+  const small = { width: 34, height: 28, borderRadius: 9 };
+  return (
+    <span style={{ display: 'grid', gap: 2 }}>
+      <button type="button" className="icon-btn" style={small} aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => move(index, index - 1)}>
+        <ArrowUp size={16} />
+      </button>
+      <button type="button" className="icon-btn" style={small} aria-label={`Move ${name} down`} disabled={index === count - 1} onClick={() => move(index, index + 1)}>
+        <ArrowDown size={16} />
+      </button>
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------------ merge */
 
-function MergeRow({ pdf, index, drag, setDrag, move, remove }: { pdf: LoadedPdf; index: number; drag: { from: number; over: number } | null; setDrag: (d: { from: number; over: number } | null) => void; move: (from: number, to: number) => void; remove: () => void }) {
+function MergeRow({ pdf, index, count, drag, setDrag, move, remove }: { pdf: LoadedPdf; index: number; count: number; drag: Drag; setDrag: (d: Drag) => void; move: (from: number, to: number) => void; remove: () => void }) {
   const first = usePageImages(pdf.bytes, 1, 96);
   return (
     <FileChip
@@ -254,7 +289,9 @@ function MergeRow({ pdf, index, drag, setDrag, move, remove }: { pdf: LoadedPdf;
       thumb={first[0]}
       grip={<GripVertical size={16} />}
       draggable
-      className={`pdf-file${drag?.from === index ? ' dragging' : ''}${drag && drag.over === index && drag.from !== index ? ' drop-before' : ''}`}
+      className={`pdf-file${drag?.from === index ? ' dragging' : ''}${dropClass(drag, index)}`}
+      style={dropLine(drag, index)}
+      actions={<MoveButtons name={pdf.name} index={index} count={count} move={move} />}
       onDragStart={() => setDrag({ from: index, over: index })}
       onDragOver={(e) => {
         e.preventDefault();
@@ -278,7 +315,7 @@ export function MergePdfs() {
   const [files, setFiles] = useState<LoadedPdf[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const [drag, setDrag] = useState<Drag>(null);
   const [making, setMaking] = useState(false);
   const [result, setResult] = useResult<ResultFile>();
   const charge = useCharge(tool, 'convert', result?.id ?? '', say);
@@ -303,12 +340,7 @@ export function MergePdfs() {
   }
 
   function move(from: number, to: number) {
-    setFiles((cur) => {
-      const next = [...cur];
-      const [x] = next.splice(from, 1);
-      next.splice(to > from ? to - 1 : to, 0, x);
-      return next;
-    });
+    setFiles((cur) => moved(cur, from, to));
     setResult(null);
   }
 
@@ -329,7 +361,7 @@ export function MergePdfs() {
     <ToolFrame title="Merge PDFs" caption="Join several PDFs into one file, in the order you choose." kind="convert" tool={tool}>
       <div className="pdf-work">
         <div className="pdf-side">
-          <DropArea accept=".pdf,application/pdf" multiple title={files.length ? 'Add more PDFs' : 'Drop your PDFs here'} hint="Two or more files; drag the list to set the order" types={['PDF']} icon={<MergePdf size={28} />} compact={files.length > 0} onFiles={(f) => void add(f)} />
+          <DropArea accept=".pdf,application/pdf" multiple title={files.length ? 'Add more PDFs' : 'Drop your PDFs here'} hint="Two or more files; put the list in order" types={['PDF']} icon={<MergePdf size={28} />} compact={files.length > 0} onFiles={(f) => void add(f)} />
           {loading ? <Progress label="Opening files…" /> : null}
           {errors.map((e) => (
             <div key={e} className="notice">
@@ -343,6 +375,7 @@ export function MergePdfs() {
                   key={f.key}
                   pdf={f}
                   index={i}
+                  count={files.length}
                   drag={drag}
                   setDrag={setDrag}
                   move={move}
@@ -353,7 +386,7 @@ export function MergePdfs() {
                 />
               ))}
               <div className="pdf-row">
-                <span className="caption grow">Drag to change the order.</span>
+                <span className="caption grow">Drag, or use the arrows, to change the order.</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -577,7 +610,7 @@ export function OrganizePdf() {
   const [pdf, setPdf] = useState<LoadedPdf | null>(null);
   const [pages, setPages] = useState<OrgPage[]>([]);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const [drag, setDrag] = useState<Drag>(null);
   const [making, setMaking] = useState(false);
   const [result, setResult] = useResult<ResultFile>();
   const charge = useCharge(tool, 'convert', result?.id ?? '', say);
@@ -607,12 +640,7 @@ export function OrganizePdf() {
     });
   }
   function move(from: number, to: number) {
-    update((cur) => {
-      const next = [...cur];
-      const [x] = next.splice(from, 1);
-      next.splice(to > from ? to - 1 : to, 0, x);
-      return next;
-    });
+    update((cur) => moved(cur, from, to));
   }
   const changed = !!pdf && (pages.length !== pdf.pageCount || pages.some((p, i) => p.index !== i || p.rotate));
 
@@ -634,7 +662,7 @@ export function OrganizePdf() {
   }
 
   return (
-    <ToolFrame title="Organise pages" caption="Drag to reorder. Turn, delete or add blank pages, then save." kind="convert" tool={tool} wide>
+    <ToolFrame title="Organise pages" caption="Drag pages, or use the arrows, to reorder. Turn, delete or add blank pages, then save." kind="convert" tool={tool} wide>
       {!pdf ? (
         <div style={{ maxWidth: 560, margin: '0 auto', display: 'grid', gap: 12 }}>
           <OnePdf loaded={null} onLoad={load} onClear={() => undefined} />
@@ -678,7 +706,7 @@ export function OrganizePdf() {
               return (
                 <div
                   key={p.id}
-                  className={`pdf-thumb${sel.has(p.id) ? ' sel' : ''}${drag && drag.over === i && drag.from !== i ? ' drop-before' : ''}`}
+                  className={`pdf-thumb${sel.has(p.id) ? ' sel' : ''}${dropClass(drag, i)}`}
                   draggable
                   onDragStart={() => setDrag({ from: i, over: i })}
                   onDragOver={(e) => {
@@ -692,7 +720,7 @@ export function OrganizePdf() {
                   }}>
                   <div
                     className={`paper${p.index === null ? ' blank' : ''}`}
-                    style={{ aspectRatio: ratio, cursor: 'pointer' }}
+                    style={{ aspectRatio: ratio, cursor: 'pointer', ...(dropLine(drag, i) && { boxShadow: '4px 0 0 var(--green)' }) }}
                     role="checkbox"
                     aria-checked={sel.has(p.id)}
                     tabIndex={0}
@@ -713,7 +741,15 @@ export function OrganizePdf() {
                       />
                     ) : null}
                   </div>
-                  <span className="num">{p.index === null ? 'Blank' : `Page ${p.index + 1}`}</span>
+                  <span className="tools" style={{ alignItems: 'center' }}>
+                    <button type="button" className="icon-btn" aria-label="Move earlier" disabled={i === 0} onClick={() => move(i, i - 1)}>
+                      <ArrowLeft size={15} />
+                    </button>
+                    <span className="num" style={{ minWidth: 48, textAlign: 'center' }}>{p.index === null ? 'Blank' : `Page ${p.index + 1}`}</span>
+                    <button type="button" className="icon-btn" aria-label="Move later" disabled={i === pages.length - 1} onClick={() => move(i, i + 1)}>
+                      <ArrowRight size={15} />
+                    </button>
+                  </span>
                   <span className="tools">
                     <button type="button" className="icon-btn" aria-label="Turn left" onClick={() => turn(new Set([p.id]), -90)}>
                       <RotateCcw size={15} />

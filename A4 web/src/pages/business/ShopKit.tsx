@@ -31,7 +31,7 @@ type Tool = 'tags' | 'signs' | 'upi';
 const SHOP_TOOLS: { value: Tool; label: string; to: string }[] = [
   { value: 'tags', label: 'Price tags', to: '/shop/price-tags' },
   { value: 'signs', label: 'Shop signs', to: '/shop/signs' },
-  { value: 'upi', label: 'UPI QR standee', to: '/shop/upi' },
+  { value: 'upi', label: 'UPI pay standee', to: '/shop/upi' },
 ];
 
 /** Switches between the three shop tools (each has its own page, like the app). */
@@ -116,7 +116,7 @@ function PriceTags({ switcher, shop }: { switcher: ReactNode; shop: string }) {
                   <X size={18} />
                 </button>
               </div>
-              <input className="input" value={row.name} placeholder="Item name, e.g. Basmati rice" onChange={(event) => update(row.key, { name: event.target.value })} />
+              <TextField label="Item name" value={row.name} placeholder="Basmati rice" onChange={(name) => update(row.key, { name })} />
               <div className="row-3">
                 <TextField label="Price ₹" type="number" value={row.price} onChange={(price) => update(row.key, { price })} placeholder="120" />
                 <TextField label="MRP ₹" type="number" value={row.mrp} onChange={(mrp) => update(row.key, { mrp })} placeholder="Optional" />
@@ -272,7 +272,7 @@ function Signs({ switcher, shop, startOffer }: { switcher: ReactNode; shop: stri
           value={orientation}
           onChange={setOrientation}
           options={[
-            { value: 'portrait', label: 'Standing' },
+            { value: 'portrait', label: 'Upright' },
             { value: 'landscape', label: 'Sideways' },
           ]}
         />

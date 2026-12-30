@@ -196,7 +196,7 @@ export function FlattenTool() {
         onClick: () =>
           void s.run('Flattening…', async () => {
             if (!pdf) return null;
-            const out = await flattenPdf(pdf.bytes);
+            const out = await flattenPdf(pdf.bytes, canvasTextRaster);
             const parts = [out.fields ? `${out.fields} form ${out.fields === 1 ? 'field' : 'fields'}` : '', out.annotations ? `${out.annotations} ${out.annotations === 1 ? 'comment or stamp' : 'comments and stamps'}` : ''].filter(Boolean).join(' and ');
             return { bytes: out.bytes, name: outName(pdf.name, ' flat'), pageCount: pdf.pageCount, title: `Flattened ${parts}` };
           }),
@@ -360,6 +360,8 @@ export function UnlockTool() {
   const t = useRawTool();
   const [info, setInfo] = useState<EncryptionInfo | null>(null);
   const [password, setPassword] = useState('');
+  /** Opens for anyone, but is locked against changes (an owner password): nothing to type. */
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function pick(f: RawPdf | null) {
@@ -367,9 +369,20 @@ export function UnlockTool() {
     setInfo(null);
     setError(null);
     setPassword('');
+    setOpen(false);
     if (f) {
       void pdfEncryption(f.bytes)
-        .then(setInfo)
+        .then(async (found) => {
+          if (found.encrypted) {
+            setOpen(
+              await unlockPdf(f.bytes, '').then(
+                () => true,
+                () => false
+              )
+            );
+          }
+          setInfo(found);
+        })
         .catch((e: unknown) => setError(message(e, 'This file could not be read.')));
     }
   }
@@ -396,7 +409,8 @@ export function UnlockTool() {
                 <h3>
                   <KeyRound size={17} /> Password ({info.algorithm})
                 </h3>
-                <label className="pdf-field">
+                {open ? <p className="caption">This PDF opens without a password, but it is locked against changes. No password is needed to remove the lock. Do this only with files you have the right to change.</p> : null}
+                {open ? null : <label className="pdf-field">
                   The PDF’s password
                   <input
                     type="password"
@@ -408,10 +422,10 @@ export function UnlockTool() {
                       if (e.key === 'Enter' && password) void unlock();
                     }}
                   />
-                </label>
-                <span className="caption">Bank statements often use your date of birth (DDMMYYYY) or the first letters of your name with it.</span>
+                </label>}
+                {open ? null : <span className="caption">Bank statements often use your date of birth (DDMMYYYY) or the first letters of your name with it.</span>}
                 {error ? <div className="notice">{error}</div> : null}
-                <button type="button" className="btn btn-primary pdf-convert-btn" disabled={!password || !!t.working} onClick={() => void unlock()}>
+                <button type="button" className="btn btn-primary pdf-convert-btn" disabled={(!password && !open) || !!t.working} onClick={() => void unlock()}>
                   <LockOpen size={19} /> {t.working ? 'Unlocking…' : 'Unlock'}
                 </button>
               </div>

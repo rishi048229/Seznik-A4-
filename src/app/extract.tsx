@@ -4,7 +4,6 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Share, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { vision, type OcrResult, type OcrScript, type SavedImage } from 'thermal-printer';
 
 import { attempt } from '@/lib/attempt';
@@ -17,9 +16,9 @@ import { OcrEntityChips } from '@/components/ocr/ocr-entity-chips';
 import { OcrTableGrid } from '@/components/ocr/ocr-table-grid';
 import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Motion } from '@/constants/motion';
 import { BrandFonts, Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { pickPhoto } from '@/lib/documents/pick';
 import { readSheetRows, rowsToXlsx, safeFileName, saveToPhone } from '@/lib/extract/save';
@@ -367,7 +366,7 @@ export default function ExtractScreen() {
           message="Text, tables, phone numbers and more come out ready to edit and print as a clean A4 page. Best on clear, flat, well-lit printed pages; handwriting is often misread. Everything stays on your phone."
         />
       ) : (
-        <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.results}>
+        <RevealOnMount style={styles.results}>
           <View style={styles.fileRow}>
             {preview ? <Image source={{ uri: preview }} style={styles.thumb} contentFit="cover" /> : null}
             <View style={styles.flex}>
@@ -377,7 +376,7 @@ export default function ExtractScreen() {
               <ThemedText type="caption" themeColor="textSecondary">
                 {progress ??
                   (doc
-                    ? `${doc.blocks.length} blocks · ${tables.length} ${tables.length === 1 ? 'table' : 'tables'} · ${entities.length} found`
+                    ? `${doc.blocks.length} ${doc.blocks.length === 1 ? 'piece' : 'pieces'} of text · ${tables.length} ${tables.length === 1 ? 'table' : 'tables'} · ${entities.length} ${entities.length === 1 ? 'detail' : 'details'}`
                     : 'Nothing read yet')}
               </ThemedText>
             </View>
@@ -388,17 +387,18 @@ export default function ExtractScreen() {
             <View style={styles.notice}>
               <AppIcon name="warning" size={18} color="#8A5A00" />
               <ThemedText type="caption" style={styles.noticeText}>
-                Some text was hard to read. Check the blocks marked “Check this”, or scan again flat and in good light.
+                Some text was hard to read. Check the parts marked “Check this”, or scan again flat and in good light.
               </ThemedText>
             </View>
           ) : null}
 
           <Segmented
+            columns={3}
             options={[
-              { value: 'doc', label: 'Edit' },
-              { value: 'text', label: 'Text' },
+              { value: 'doc', label: 'Edit page', hint: 'Fix, move or remove each part, then print' },
+              { value: 'text', label: 'All text', hint: 'Every word in one box' },
               { value: 'tables', label: 'Tables' },
-              { value: 'found', label: 'Found' },
+              { value: 'found', label: 'Details', hint: 'Phone numbers, dates, amounts and links' },
               { value: 'images', label: 'Pictures' },
             ]}
             value={tab}
@@ -455,8 +455,8 @@ export default function ExtractScreen() {
                   ) : null}
                 </View>
                 <View style={styles.inlineRow}>
-                  <InlineButton icon="download" label="Save .txt" disabled={!hasText} onPress={() => void save('txt')} />
-                  <InlineButton icon="download" label="Save .md" disabled={!hasText} onPress={() => void save('md')} />
+                  <InlineButton icon="download" label="Save as text" disabled={!hasText} onPress={() => void save('txt')} />
+                  <InlineButton icon="download" label="Save with headings (.md)" disabled={!hasText} onPress={() => void save('md')} />
                 </View>
               </>
             ) : (
@@ -495,9 +495,9 @@ export default function ExtractScreen() {
                 textAlignVertical="top"
               />
               <ThemedText type="caption" themeColor="textSecondary">
-                Blank lines split blocks. “Use for the page” rebuilds the Edit tab from this text.
+                A blank line starts a new part. “Use for the page” rebuilds Edit page from this text.
               </ThemedText>
-              {plain ? <InlineButton icon="download" label="Save .txt" onPress={() => void save('txt')} /> : null}
+              {plain ? <InlineButton icon="download" label="Save as text" onPress={() => void save('txt')} /> : null}
             </View>
           ) : null}
 
@@ -516,7 +516,7 @@ export default function ExtractScreen() {
                       onHeader={(header) => editTables(doc && updateBlock(doc, table.id, { header }))}
                     />
                     <View style={styles.inlineRow}>
-                      <InlineButton icon="download" label="Save .csv" onPress={() => void save('csv', table.rows)} />
+                      <InlineButton icon="download" label="Save for Excel" onPress={() => void save('csv', table.rows)} />
                       <InlineButton icon="download" label="Excel" onPress={() => void save('xlsx', table.rows)} />
                     </View>
                   </View>
@@ -561,7 +561,7 @@ export default function ExtractScreen() {
               )}
             </View>
           ) : null}
-        </Animated.View>
+        </RevealOnMount>
       )}
     </Screen>
   );

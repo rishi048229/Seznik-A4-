@@ -51,7 +51,11 @@ export default function CreateScreen() {
       });
       return;
     }
-    add(draft || (tool === 'qr' ? 'https://' : tool === 'barcode' ? 'A4PRINT' : 'Text'));
+    if (!draft.trim()) {
+      Alert.alert('Type something first', tool === 'qr' ? 'Type the link or words the QR code should hold, then tap Add.' : tool === 'barcode' ? 'Type the number or code, then tap Add.' : 'Type your text, then tap Add.');
+      return;
+    }
+    add(draft);
   }
 
   function printCanvas() {
@@ -111,7 +115,7 @@ export default function CreateScreen() {
           autoCapitalize={tool === 'text' ? 'sentences' : tool === 'barcode' ? 'characters' : 'none'}
           autoCorrect={tool === 'text'}
           accessibilityLabel={tool === 'qr' ? 'QR code text' : tool === 'barcode' ? 'Barcode text' : 'Text'}
-          placeholder={tool === 'qr' ? 'URL or text' : tool === 'barcode' ? 'Code text' : 'Type here'}
+          placeholder={tool === 'qr' ? 'Link or text' : tool === 'barcode' ? 'Number or code' : 'Type here'}
           placeholderTextColor={Colors.light.muted}
           style={styles.input}
         />
@@ -122,7 +126,7 @@ export default function CreateScreen() {
         <PrimaryButton label="Undo" icon="arrow-undo" disabled={!items.length} onPress={() => setItems((current) => current.slice(0, -1))} variant="ghost" compact style={styles.flex} />
         <PrimaryButton label="Clear" icon="close-circle" disabled={!items.length} onPress={() => setItems([])} variant="ghost" compact style={styles.flex} />
       </View>
-      <PrimaryButton label="Print" icon="print" disabled={!items.length} onPress={printCanvas} />
+      <PrimaryButton label="Preview & print" icon="print" disabled={!items.length} onPress={printCanvas} />
     </Screen>
   );
 }

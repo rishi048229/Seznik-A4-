@@ -220,14 +220,13 @@ export default function LabelsScreen() {
             options={LABEL_STARTERS.map((item) => ({ value: item.id, label: item.name, hint: item.hint, thumb: { landscape: true, layout: 'grid', header: 'none' } }))}
           />
         </SettingGroup>
-        <View style={styles.wrap}>
-          {KINDS.map((item) => (
-            <Chip key={item} label={KIND_INFO[item].label} selected={item === kind} onPress={() => pickKind(item)} />
-          ))}
-        </View>
-        <ThemedText type="caption" themeColor="textSecondary">
-          {info.hint}
-        </ThemedText>
+        <SettingGroup title="Or choose what goes on the label" note={info.hint}>
+          <View style={styles.wrap}>
+            {KINDS.map((item) => (
+              <Chip key={item} label={KIND_INFO[item].label} selected={item === kind} onPress={() => pickKind(item)} />
+            ))}
+          </View>
+        </SettingGroup>
       </FormSection>
 
       <FormSection id="size" title="Label size" hint="Pick a sticker sheet size, or your own." icon="resize-outline">
@@ -328,11 +327,11 @@ export default function LabelsScreen() {
         {effectiveSource === 'serial' ? (
           <View style={styles.grid}>
             <NumField label="Start at" value={serial.start} onChange={(start) => setSerial({ ...serial, start })} />
-            <NumField label="Step" value={serial.step} onChange={(step) => setSerial({ ...serial, step })} />
-            <NumField label="Digits (zeros)" value={serial.pad} onChange={(pad) => setSerial({ ...serial, pad })} />
+            <NumField label="Count up by" value={serial.step} onChange={(step) => setSerial({ ...serial, step })} />
+            <NumField label="Digits, e.g. 3 = 001" value={serial.pad} onChange={(pad) => setSerial({ ...serial, pad })} />
             <NumField label="How many" value={serial.count} onChange={(count) => setSerial({ ...serial, count })} />
-            <TextField label="Before" value={serial.prefix} onChange={(prefix) => setSerial({ ...serial, prefix })} placeholder="SZ-" />
-            <TextField label="After" value={serial.suffix} onChange={(suffix) => setSerial({ ...serial, suffix })} placeholder="" />
+            <TextField label="Text before" value={serial.prefix} onChange={(prefix) => setSerial({ ...serial, prefix })} placeholder="SZ-" />
+            <TextField label="Text after" value={serial.suffix} onChange={(suffix) => setSerial({ ...serial, suffix })} placeholder="" />
           </View>
         ) : null}
         {effectiveSource !== 'serial' ? (
@@ -382,33 +381,39 @@ export default function LabelsScreen() {
       </FormSection>
 
       <FormSection id="look" title="Look" icon="color-palette-outline">
-        <Segmented<LabelStyle['border']>
-          value={style.border}
-          onChange={(border) => setStyle({ ...style, border })}
-          options={[
-            { value: 'none', label: 'No border' },
-            { value: 'dashed', label: 'Cut guide' },
-            { value: 'solid', label: 'Solid' },
-          ]}
-        />
-        <Segmented<LabelStyle['align']>
-          value={style.align}
-          onChange={(align) => setStyle({ ...style, align })}
-          options={[
-            { value: 'left', label: 'Left' },
-            { value: 'center', label: 'Centre' },
-            { value: 'right', label: 'Right' },
-          ]}
-        />
-        {usesCode ? (
-          <Segmented<LabelStyle['codeType']>
-            value={style.codeType}
-            onChange={(codeType) => setStyle({ ...style, codeType })}
+        <SettingGroup title="Border">
+          <Segmented<LabelStyle['border']>
+            value={style.border}
+            onChange={(border) => setStyle({ ...style, border })}
             options={[
-              { value: 'barcode', label: 'Barcode' },
-              { value: 'qr', label: 'QR code' },
+              { value: 'none', label: 'No border' },
+              { value: 'dashed', label: 'Cut guide', hint: 'A dashed line to cut along' },
+              { value: 'solid', label: 'Solid' },
             ]}
           />
+        </SettingGroup>
+        <SettingGroup title="Text position">
+          <Segmented<LabelStyle['align']>
+            value={style.align}
+            onChange={(align) => setStyle({ ...style, align })}
+            options={[
+              { value: 'left', label: 'Left' },
+              { value: 'center', label: 'Centre' },
+              { value: 'right', label: 'Right' },
+            ]}
+          />
+        </SettingGroup>
+        {usesCode ? (
+          <SettingGroup title="Kind of code">
+            <Segmented<LabelStyle['codeType']>
+              value={style.codeType}
+              onChange={(codeType) => setStyle({ ...style, codeType })}
+              options={[
+                { value: 'barcode', label: 'Barcode' },
+                { value: 'qr', label: 'QR code' },
+              ]}
+            />
+          </SettingGroup>
         ) : null}
         {kind === 'code' ? null : <ToggleRow title="Bold text" value={style.bold} onChange={(bold) => setStyle({ ...style, bold })} />}
         {!layout.round ? (

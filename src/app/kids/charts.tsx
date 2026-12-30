@@ -4,6 +4,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { Motion } from '@/constants/motion';
 import { Spacing, themedStyles } from '@/constants/theme';
@@ -51,7 +52,7 @@ export default function ChartsScreen() {
       subtitle="Big, bold charts for the wall or the study table. Hollow letters are ready to colour in."
       tabBar={false}
       backdrop="quiet"
-      footer={<PrimaryButton label={pages > 1 ? `Print ${pages} pages` : 'Print chart'} icon="print" onPress={print} />}>
+      footer={<PrimaryButton label={pages > 1 ? `Preview & print ${pages} pages` : 'Preview & print'} icon="print" onPress={print} />}>
       <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
         <View style={controlStyles.card}>
           <SettingGroup title="Chart">
@@ -72,7 +73,7 @@ export default function ChartsScreen() {
         </View>
 
         {kind === 'tables' ? (
-          <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={controlStyles.card}>
+          <RevealOnMount style={controlStyles.card}>
             <SettingGroup title="From table">
               <Stepper
                 label="From"
@@ -88,7 +89,7 @@ export default function ChartsScreen() {
             <SettingGroup title="To table" note="Nine tables fit on a page.">
               <Stepper label="To" value={to} min={from} max={20} onChange={setTo} />
             </SettingGroup>
-          </Animated.View>
+          </RevealOnMount>
         ) : null}
       </Animated.View>
     </Screen>

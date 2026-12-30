@@ -12,6 +12,7 @@ import { vision, type ScanResult } from 'thermal-printer';
 
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
+import { RevealOnMount } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { SignaturePad, signatureSvg } from '@/components/signature-pad';
 import { ThemedText } from '@/components/themed-text';
@@ -247,7 +248,7 @@ export default function ScanScreen() {
           <View style={controlStyles.card}>
             <ToggleRow title="Sign it" hint="Your signature, printed on the page" icon="create" value={sign} onChange={setSign} />
             {sign ? (
-              <>
+              <RevealOnMount style={styles.signOptions}>
                 {strokes.length === 0 || editing ? (
                   <View style={styles.padWrap}>
                     <SignaturePad strokes={strokes} onChange={(next) => {
@@ -294,7 +295,7 @@ export default function ScanScreen() {
                   />
                 </SettingGroup>
                 <ToggleRow title="Date under signature" icon="calendar" value={dated} onChange={setDated} />
-              </>
+              </RevealOnMount>
             ) : null}
           </View>
         </>
@@ -351,6 +352,7 @@ const styles = themedStyles(() =>
   flex: {
     flex: 1,
   },
+  signOptions: { gap: 18 },
   padWrap: {
     gap: Spacing.two,
   },

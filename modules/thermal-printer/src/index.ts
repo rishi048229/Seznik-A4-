@@ -134,7 +134,6 @@ type NativeThermalPrinter = {
   /** Missing in builds before this was added. */
   learnSheets?(blackMark: boolean): Promise<string | null>;
   /** Missing in builds before this was added. */
-  setHead?(dotsPerMm: number): void;
   getDocumentInfo(uri: string, page: number): Promise<DocumentInfo>;
   renderPreview(uri: string, page: number, options: NativePrintOptions): Promise<PreviewImage>;
   printFile(uri: string, options: NativePrintOptions): Promise<void>;
@@ -229,10 +228,6 @@ export const thermalPrinter = {
   /** Stops the running job after the page that is printing. False when nothing was printing (or an old build). */
   cancelPrint() {
     return native?.cancelPrint?.() ?? false;
-  },
-  /** Print head of the A4 printers: 8 dots per mm (200 dpi) or 12 (300 dpi). Pages are drawn for it. */
-  setHead(dotsPerMm: number) {
-    native?.setHead?.(dotsPerMm);
   },
   /** Moves the paper to its next gap or black mark. "found" when the printer confirmed it, "unsure" when it said nothing. */
   async learnSheets(blackMark = false) {

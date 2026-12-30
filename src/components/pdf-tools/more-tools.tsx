@@ -25,8 +25,9 @@ import {
   type LayerWord,
   type PdfDetails,
 } from '@/lib/convert/pdf-pages';
+import type { DocxPicture } from '@/lib/convert/docx-write';
 import { protectPdf, unlockPdf } from '@/lib/convert/pdf-security';
-import { imagesToPdf, parsePageRanges, pdfInfo, PdfToolError, type PdfImage } from '@/lib/convert/pdf-tools';
+import { imagesToPdf, loadPdf, parsePageRanges, pdfInfo, PdfToolError, type PdfImage } from '@/lib/convert/pdf-tools';
 import type { ConvertToolId } from '@/lib/convert/tools';
 import { toast } from '@/lib/dialog';
 import { docToText, fromMlKit, ocrDocHtml, toEditableDoc } from '@/lib/ocr';
@@ -69,7 +70,7 @@ const NOTES: Partial<Record<ConvertToolId, string>> = {
   repair: 'Rebuilds the file from everything that can still be read.',
   protect: 'Standard 128-bit PDF password. Keep the original: a forgotten password cannot be recovered.',
   unlock: 'You need the password: this removes it, it does not guess it. Works for most bank and Aadhaar PDFs; some newer AES-locked files need the website.',
-  'pdf-word': 'Each page is read with on-device text recognition. Headings, lists and tables come across; pictures and exact layout do not.',
+  'pdf-word': 'Each page is read with on-device text recognition. Headings, lists, tables and most pictures come across; colours, exact fonts and positions do not.',
   'pdf-text': 'Each page is read with on-device text recognition, so scans work too.',
   ocr: 'The pages look the same; the words become searchable and copyable in any PDF reader.',
   'extract-images': 'Photos come out exactly as stored in the PDF.',
@@ -176,7 +177,7 @@ export function useMoreTool(id: ConvertToolId, files: Picked[]) {
         let out: FileOut;
         if (id === 'pdf-word') {
           const { docToDocx } = await import('@/lib/convert/docx-write');
-          const docx = await docToDocx(doc, { pageBreaks: true });
+          const docx = await docToDocx(doc, { pageBreaks: true, pictures: await pagePictures(bytes, read) });
           const name = safeName(base, 'docx');
           out = { uri: writeFile(docx, name), name, type: DOCX, bytes: docx.length };
         } else {
@@ -222,7 +223,7 @@ export function useMoreTool(id: ConvertToolId, files: Picked[]) {
       case 'rotate':
         options = (
           <FormSection id="rotate" title="Turn" icon="refresh">
-            <SettingGroup title="By">
+            <SettingGroup title="Turn by">
               <Segmented options={[{ value: '90', label: '90° right' }, { value: '180', label: 'Upside down' }, { value: '270', label: '90° left' }]} value={angle} onChange={setAngle} />
             </SettingGroup>
             <SettingGroup title="Which pages">
@@ -382,6 +383,25 @@ async function readPages(uri: string, script: OcrScript, progress?: ReadProgress
     });
   }
   return results;
+}
+
+/** The photos and logos of the pages that were read, placed where the reader saw them. A PDF that hides them still gives its words. */
+async function pagePictures(bytes: Uint8Array, read: { width: number; height: number }[]): Promise<DocxPicture[]> {
+  const out: DocxPicture[] = [];
+  try {
+    const { readPdfPictures } = await import('@/lib/convert/pdf-text');
+    const doc = await loadPdf(bytes);
+    for (const [page, size] of read.entries()) {
+      for (const p of await readPdfPictures(doc, page)) {
+        const kx = size.width / p.pageW;
+        const ky = size.height / p.pageH;
+        out.push({ page, bbox: { x: p.x * kx, y: p.y * ky, w: p.w * kx, h: p.h * ky }, pt: { w: p.w, h: p.h }, bytes: p.bytes, type: p.type });
+      }
+    }
+  } catch {
+    // Locked or damaged inside: the words alone.
+  }
+  return out;
 }
 
 /** Pictures on A4 pages (Extract images → print). */

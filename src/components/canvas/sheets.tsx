@@ -248,11 +248,11 @@ export function QrSheet({ visible, initial, onDone, onClose }: { visible: boolea
   const type = qrType(kind);
   const problem = qrProblem(kind, values);
   return (
-    <Sheet visible={visible} onClose={onClose} title={initial ? 'QR wizard' : 'Add a QR code'} keyboard>
+    <Sheet visible={visible} onClose={onClose} title={initial ? 'What the QR code does' : 'Add a QR code'} keyboard>
       <ScrollView style={styles.formScroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         <View style={styles.chips}>
           {QR_TYPES.map((t) => (
-            <Pressable key={t.kind} accessibilityRole="radio" accessibilityState={{ selected: t.kind === kind }} onPress={() => setKind(t.kind)} style={[styles.chip, t.kind === kind && styles.chipOn]}>
+            <Pressable key={t.kind} accessibilityRole="radio" accessibilityState={{ selected: t.kind === kind }} onPress={() => setKind(t.kind)} hitSlop={{ top: 4, bottom: 4 }} style={[styles.chip, t.kind === kind && styles.chipOn]}>
               <Text style={[styles.chipText, t.kind === kind && styles.chipTextOn]}>{t.label}</Text>
             </Pressable>
           ))}
@@ -351,7 +351,7 @@ export function MyDetailsSheet({ visible, initial, onFill, onSave, onClose }: { 
     <Sheet visible={visible} onClose={onClose} title="My details" keyboard>
       <ScrollView style={styles.formScroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         <ThemedText type="caption" themeColor="textSecondary">
-          Type these once. “Fill” writes them into this design’s blanks (Name: ____, Designation: ____, Office, Phone, Date…). They stay on this phone.
+          Type these once. “Fill in page” writes them into this design’s blanks (Name: ____, Designation: ____, Office, Phone, Date…). They stay on this phone.
         </ThemedText>
         {DETAIL_FIELDS.map((field) => (
           <View key={field.key} style={styles.fieldBox}>
@@ -371,10 +371,10 @@ export function MyDetailsSheet({ visible, initial, onFill, onSave, onClose }: { 
       </ScrollView>
       <View style={styles.buttonRow}>
         <View style={styles.flex}>
-          <PrimaryButton label="Just save" variant="secondary" onPress={() => onSave(details)} />
+          <PrimaryButton label="Save only" variant="secondary" onPress={() => onSave(details)} />
         </View>
         <View style={styles.flex}>
-          <PrimaryButton label="Fill" icon="checkmark" disabled={!hasDetails(details)} onPress={() => onFill(details)} />
+          <PrimaryButton label="Fill in page" icon="checkmark" disabled={!hasDetails(details)} onPress={() => onFill(details)} />
         </View>
       </View>
     </Sheet>

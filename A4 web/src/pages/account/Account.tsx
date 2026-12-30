@@ -311,7 +311,8 @@ export function Account() {
           </Rise>
           </>
           ) : null}
-          <ErrorText message={action.error} />
+          {/* With a form open, the error shows in that form, next to the button that was pressed. */}
+          {showPassword || confirmDelete ? null : <ErrorText message={action.error} />}
 
           <Rise delay={0.08}>
             <DevicesCard plus={!free} />
@@ -356,6 +357,7 @@ export function Account() {
                       codeStep
                     )}
                     <TextField label="New password" type="password" value={newPassword} onChange={setNewPassword} hint={newProblem ?? 'at least 8 characters'} autoComplete="new-password" />
+                    <ErrorText message={action.error} />
                     <div className="account-actions">
                       <button type="submit" className="btn btn-primary btn-sm" disabled={action.busy || !newPassword || !!newProblem || (hasPassword ? !currentPassword : !codeReady)}>
                         {action.busy ? 'Saving…' : hasPassword ? 'Change password' : 'Set password'}
@@ -425,6 +427,7 @@ export function Account() {
                       <TextField label="Your password" type="password" value={proofPassword} onChange={setProofPassword} autoComplete="current-password" />
                     ) : null}
                     {codeStep}
+                    <ErrorText message={action.error} />
                     <div className="account-actions">
                       <button
                         type="button"

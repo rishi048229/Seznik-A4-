@@ -94,7 +94,7 @@ export default function ColouringScreen() {
   }
 
   const footer = source ? (
-    <PrimaryButton label="Print colouring page" icon="print" disabled={!result || working || printing} onPress={() => void print()} />
+    <PrimaryButton label={working ? 'Drawing the outlines…' : printing ? 'Preparing…' : 'Preview & print'} icon="print" disabled={!result || working || printing} onPress={() => void print()} />
   ) : null;
 
   return (
