@@ -6,18 +6,20 @@ import { Link, NavLink, Outlet, useLocation, useMatches } from 'react-router';
 
 import { planAllows } from '@/lib/plan';
 import { AccountGate } from '~/components/AccountGate';
+import { FooterMark } from '~/components/FooterMark';
 import { DialogHost } from '~/components/dialog/DialogHost';
 import { EASE, Magnetic, ScrollProgress } from '~/components/motion';
 import { StudioShell } from '~/components/studio/StudioShell';
 import { usePrinter } from '~/lib/printer';
 import { useAccountUser, useStudioAccess } from '~/lib/sync/status';
 import { toggleTheme, useScheme } from '~/lib/theme';
+import { LOW_POWER } from '~/pages/site/home/engine';
 import { FOOTER_COLUMNS, MARKETING_PATHS, SITE_NAV } from '~/site';
 
 function useSmoothScroll(enabled: boolean) {
   const lenis = useRef<Lenis | null>(null);
   useEffect(() => {
-    if (!enabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!enabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches || LOW_POWER) return;
     const instance = new Lenis({ duration: 1.1, smoothWheel: true });
     lenis.current = instance;
     let frame = 0;
@@ -266,9 +268,7 @@ function SiteFooter() {
           </div>
         ))}
       </div>
-      <div className="footer-giant" aria-hidden>
-        seznik
-      </div>
+      <FooterMark />
       <div className="footer-base">
         <span>© {new Date().getFullYear()} Seznik</span>
         <span>Thermal A4 printing, no ink</span>

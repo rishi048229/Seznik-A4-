@@ -2,7 +2,7 @@
  * Small A4 pages drawn in HTML (black only, like a real thermal print). Authored at 420 × 594 px and scaled
  * to any size with <Fit>, so the same page can sit in a phone preview, a laptop editor or a printer's slot.
  */
-import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import { useFitScale } from './engine';
 
@@ -99,7 +99,7 @@ function Mandala() {
   );
 }
 
-export function Doc({ kind, fill = {} }: { kind: DocKind; fill?: Record<string, string> }) {
+export const Doc = memo(function Doc({ kind, fill = {} }: { kind: DocKind; fill?: Record<string, string> }) {
   switch (kind) {
     case 'certificate':
       return (
@@ -385,4 +385,4 @@ export function Doc({ kind, fill = {} }: { kind: DocKind; fill?: Record<string, 
         </div>
       );
   }
-}
+});

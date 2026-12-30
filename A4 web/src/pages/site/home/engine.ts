@@ -32,6 +32,18 @@ export function useOnScreen(ref: RefObject<Element | null>, margin = '80px') {
   return on;
 }
 
+/** A computer with little memory or few cores (4 GB laptops, cheap phones). */
+export const LOW_POWER = typeof navigator !== 'undefined' && (((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4);
+/** Each tick redraws a scene in React, so scenes run at 30 pictures a second, 20 on a small computer. */
+const FRAME_MS = LOW_POWER ? 50 : 33;
+
+if (LOW_POWER) document.documentElement.classList.add('lite');
+
+let scrolledAt = 0;
+if (typeof window !== 'undefined') window.addEventListener('scroll', () => (scrolledAt = performance.now()), { passive: true });
+/** A frame longer than this while scrolling means the computer is busy: the small scenes wait until the scroll ends. */
+const BUSY_MS = 22;
+
 /** A looping clock in 0..1 over `seconds`, running only while `active`. Reduced motion holds a still frame. */
 export function useLoop(seconds: number, active: boolean, still = 0.62) {
   const reduce = useReducedMotion();
@@ -41,13 +53,23 @@ export function useLoop(seconds: number, active: boolean, still = 0.62) {
     if (reduce || !active) return;
     let raf = 0;
     let last = performance.now();
+    let frame = last;
+    let held = 0;
     const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const took = now - frame;
+      frame = now;
+      if (now - scrolledAt < 140 && (LOW_POWER || took > BUSY_MS)) held = now + 200;
+      if (now < held) {
+        last = now;
+        return;
+      }
+      if (now - last < FRAME_MS - 4) return;
       // rAF's timestamp can be a little older than the performance.now() read above: never step backwards.
       const dt = clamp((now - last) / 1000, 0, 0.1);
       last = now;
       tRef.current = (tRef.current + dt / seconds) % 1;
       setT(tRef.current);
-      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);

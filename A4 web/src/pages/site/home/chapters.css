@@ -1,0 +1,81 @@
+/* Page structure: wide container, one headline style, the chapter menu, the tools stage and the work panels. */
+.hm .container { max-width: 1360px; }
+.hm .hm-sec { scroll-margin-top: 40px; }
+
+/* Headline on the left, its one line of help on the right, on the same baseline. */
+.hm .hm-head.is-center { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); column-gap: clamp(24px, 6vw, 100px); align-items: end; justify-items: start; max-width: none; text-align: left; }
+.hm .hm-head.is-center .eyebrow { grid-column: 1 / -1; }
+.hm .hm-head.is-center .hm-h2 { font-size: clamp(32px, 4.9vw, 68px); }
+.hm .hm-head.is-center .hm-lead { padding-bottom: 0.4em; max-width: 44ch; }
+
+/* ---------- where you are ---------- */
+.hm .chap { position: sticky; z-index: 30; top: 76px; height: 0; display: flex; justify-content: center; pointer-events: none; }
+.hm .chap-row { display: flex; gap: 2px; height: 44px; max-width: calc(100vw - 28px); padding: 4px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 12px 26px -16px rgba(0, 0, 0, 0.5); overflow-x: auto; scrollbar-width: none; opacity: 0; transform: translateY(-14px); transition: opacity 0.3s, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hm .chap.is-in .chap-row { opacity: 1; transform: none; pointer-events: auto; }
+.hm .chap:not(.is-in) .chap-row { visibility: hidden; }
+.hm .chap a { display: grid; place-items: center; flex: none; padding: 0 15px; border-radius: 99px; color: var(--text-2); font-size: 14px; font-weight: 650; transition: background 0.3s, color 0.3s; }
+.hm .chap a:hover { color: var(--text); }
+.hm .chap a.on { background: var(--green); color: var(--on-green); }
+
+/* ---------- tools ---------- */
+.hm .wb-box { border-radius: 32px; border: 1px solid var(--border); background: var(--surface); overflow: hidden; }
+.hm .wb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border); }
+.hm .wb-tabs button { position: relative; display: flex; align-items: center; gap: 13px; padding: 20px clamp(14px, 2vw, 28px); color: var(--text-2); text-align: left; cursor: pointer; transition: color 0.3s, background 0.3s; }
+.hm .wb-tabs button + button { border-left: 1px solid var(--border); }
+.hm .wb-tabs button:hover { color: var(--text); }
+.hm .wb-tabs button.on { color: var(--text); background: var(--surface-2); }
+.hm .wb-tabs svg { flex: none; }
+.hm .wb-tabs .on svg { color: var(--primary-text); }
+.hm .wb-tabs b { display: block; font-size: 17px; letter-spacing: -0.01em; line-height: 1.25; }
+.hm .wb-tabs small { font-size: 13px; color: var(--text-2); }
+.hm .wb-panel { display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.5fr); gap: clamp(24px, 4vw, 64px); align-items: center; min-height: 620px; padding: clamp(24px, 4vw, 56px); animation: wb-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes wb-in { from { opacity: 0; transform: translateY(16px); } }
+.hm .wb-copy { display: grid; gap: 18px; justify-items: start; }
+.hm .wb-copy h3 { font-size: clamp(25px, 2.5vw, 36px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; text-wrap: balance; }
+.hm .wb-copy p { color: var(--text-2); font-size: 17px; line-height: 1.55; }
+.hm .wb-copy ul { display: grid; gap: 11px; margin-bottom: 8px; }
+.hm .wb-copy li { display: grid; grid-template-columns: 19px 1fr; gap: 10px; font-weight: 600; font-size: 15.5px; line-height: 1.4; }
+.hm .wb-copy li svg { margin-top: 2px; color: var(--primary-text); }
+.hm .wb-art { min-width: 0; }
+
+/* ---------- work panels ---------- */
+.hm .wk-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
+.hm .wk-cell { grid-column: span 2; min-width: 0; }
+.hm .wk-cell.is-wide { grid-column: span 4; }
+.hm .wk-tile { position: relative; display: flex; flex-direction: column; height: 500px; border-radius: 30px; background: var(--bg); border: 1px solid var(--border); color: var(--text); overflow: hidden; transition: border-color 0.3s; }
+.hm .is-third .wk-tile { height: 420px; }
+.hm .wk-tile:hover { border-color: var(--green); }
+.hm .wk-copy { display: grid; gap: 8px; padding: 28px 30px 24px; }
+.hm .wk-copy b { font-size: 29px; font-weight: 750; line-height: 1.15; letter-spacing: -0.02em; }
+.hm .wk-copy > span { max-width: 52ch; color: var(--text-2); font-size: 16px; line-height: 1.5; }
+.hm .is-kids b { font: 400 27px/1.5 'PlaywriteIN-Regular', var(--font); letter-spacing: 0; }
+.hm .is-study b { font-family: Outfit, var(--font); }
+.hm .is-legal b { font-family: 'Source Serif 4', var(--font); font-size: 34px; }
+.hm .is-shop b { font-family: 'Barlow Condensed', var(--font); font-size: 34px; letter-spacing: 0.01em; line-height: 1; text-transform: uppercase; }
+.hm .is-tattoo b { font-family: 'Grenze Gotisch', var(--font); font-size: 37px; letter-spacing: 0; line-height: 0.95; }
+.hm .wk-art { display: block; flex: 1; min-height: 0; padding: 0 30px; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hm .wk-tile:hover .wk-art { transform: translateY(-8px); }
+.hm .wk-art.is-laptop { padding: 0 9%; }
+.hm .wk-art.is-phone .rp { width: 250px; }
+
+@media (max-width: 1080px) {
+  .hm .wb-tabs { grid-template-columns: repeat(3, minmax(150px, 1fr)); overflow-x: auto; scrollbar-width: none; }
+  .hm .wb-panel { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .hm .wk-cell, .hm .wk-cell.is-wide { grid-column: span 3; }
+  .hm .wk-cell.is-wide { grid-column: 1 / -1; }
+  .hm .wk-cell:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .hm .hm-head.is-center { grid-template-columns: minmax(0, 1fr); }
+  .hm .chap { top: 70px; }
+  .hm .hm-sec { scroll-margin-top: 64px; }
+  .hm .wk-cell, .hm .wk-cell.is-wide { grid-column: 1 / -1; }
+  .hm .wk-tile, .hm .is-third .wk-tile { height: 400px; }
+  .hm .is-legal.wk-tile { height: auto; }
+  .hm .wk-copy { padding: 22px 22px 20px; }
+  .hm .wk-art { padding: 0 22px; }
+  .hm .wb-box { border-radius: 24px; }
+  .hm .wb-panel { padding: 22px 18px 26px; }
+  .hm .wb-tabs button { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .hm .wb-panel { animation: none; } }

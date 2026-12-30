@@ -1,5 +1,6 @@
 /** Last part of the home page: the printers, plans, FAQ and the final call to action. */
 import { ArrowRight, Battery, Bluetooth, Check, Ruler, ScanLine, Smartphone, NoInk } from '~/components/icons/glyph';
+import { useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Reveal, Stagger, StaggerItem } from '~/components/motion';
@@ -7,6 +8,7 @@ import { PRINTER_PHOTO_INFO, type PrinterPhotoModel } from '~/components/Printer
 
 import { ph, useSceneClock } from './engine';
 import { Faq, FadeNote, Head, Plans } from './kit';
+import { useOpenLetters, useScene } from './scene';
 import { PrinterFeed } from './screens';
 import type { DocKind } from './docs';
 
@@ -46,8 +48,15 @@ function PrinterCard({ model, doc, line, delay }: { model: PrinterPhotoModel; do
 }
 
 export function PrintersSection() {
+  const ref = useRef<HTMLElement>(null);
+  // The two printers slide in from both sides and meet.
+  useScene(ref, ({ gsap }, el, wide) => {
+    gsap.utils.toArray<HTMLElement>('.pr-card', el).forEach((card, i) => {
+      gsap.from(card, { x: wide ? (i ? 160 : -160) : 0, y: wide ? 40 : 60, rotation: wide ? (i ? 5 : -5) : 0, ease: 'none', scrollTrigger: { trigger: card.parentElement, start: 'top bottom', end: 'top 45%', scrub: 0.5 } });
+    });
+  });
   return (
-    <section className="band hm-sec hm-printers" id="printers">
+    <section ref={ref} className="band hm-sec hm-printers" id="printers">
       <div className="container">
         <Head
           align="center"
@@ -129,13 +138,20 @@ export function FaqSection() {
 }
 
 export function FinalCta() {
+  const ref = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useOpenLetters(title);
+  // The card grows from small to full as it arrives.
+  useScene(ref, ({ gsap }, el) => {
+    gsap.from(el.querySelector('.hm-cta'), { scale: 0.8, rotation: -2.5, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'top 40%', scrub: 0.5 } });
+  });
   return (
-    <section className="band-tight hm-sec">
+    <section ref={ref} id="start" className="band-tight hm-sec">
       <div className="container">
         <Reveal>
           <div className="hm-cta">
             <div>
-              <h2>
+              <h2 ref={title}>
                 Your desk, <em>with a printer in the bag.</em>
               </h2>
               <p>Open the Studio in your browser, or get the app on your phone. Both are free to start, with one account.</p>

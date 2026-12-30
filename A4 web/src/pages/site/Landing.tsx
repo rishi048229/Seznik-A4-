@@ -6,25 +6,25 @@ import { Suspense } from 'react';
 
 import { page } from '~/lazy';
 
+import { ChapterBar } from './home/ChapterBar';
 import { Hero } from './home/Hero';
 import './home/home.css';
 import './home/screens.css';
+import './home/chapters.css';
+import './home/motion.css';
 
+const RealApp = page(() => import('./home/Real'), 'RealApp');
+const Workbench = page(() => import('./home/FeaturesA'), 'Workbench');
+const Branches = page(() => import('./home/Branches'), 'Branches');
+const BigWords = page(() => import('./home/Branches'), 'BigWords');
+const WorkPanels = page(() => import('./home/Work'), 'WorkPanels');
 const NoInk = page(() => import('./home/Pillars'), 'NoInk');
 const Anywhere = page(() => import('./home/Pillars'), 'Anywhere');
-const CloudSync = page(() => import('./home/Pillars'), 'CloudSync');
 
-const CanvasFeature = page(() => import('./home/FeaturesA'), 'CanvasFeature');
-const PdfFeature = page(() => import('./home/FeaturesA'), 'PdfFeature');
-const ConvertersFeature = page(() => import('./home/FeaturesA'), 'ConvertersFeature');
-const OcrFeature = page(() => import('./home/FeaturesA'), 'OcrFeature');
-
-const TemplatesFeature = page(() => import('./home/FeaturesB'), 'TemplatesFeature');
-const StudyKidsFeature = page(() => import('./home/FeaturesB'), 'StudyKidsFeature');
-const LegalFeature = page(() => import('./home/FeaturesB'), 'LegalFeature');
-const TattooFeature = page(() => import('./home/FeaturesB'), 'TattooFeature');
-
-const PrintersSection = page(() => import('./home/Closing'), 'PrintersSection');
+const ConvertSection = page(() => import('./home/Showcase'), 'ConvertSection');
+const TemplateWall = page(() => import('./home/Showcase'), 'TemplateWall');
+const SafePhone = page(() => import('./home/Showcase'), 'SafePhone');
+const PrinterRows = page(() => import('./home/Showcase'), 'PrinterRows');
 const PlansSection = page(() => import('./home/Closing'), 'PlansSection');
 const FaqSection = page(() => import('./home/Closing'), 'FaqSection');
 const FinalCta = page(() => import('./home/Closing'), 'FinalCta');
@@ -35,25 +35,23 @@ export function Landing() {
   return (
     <div className="hm">
       <Hero />
+      <ChapterBar />
       <Suspense fallback={<Wait h="240vh" />}>
-        <NoInk />
+        <RealApp />
+        <Workbench />
+        <ConvertSection />
+        <Branches />
+        <WorkPanels />
+      </Suspense>
+      <Suspense fallback={<Wait h="300vh" />}>
+        <TemplateWall />
+        <BigWords />
         <Anywhere />
-        <CloudSync />
+        <SafePhone />
       </Suspense>
-      <Suspense fallback={<Wait h="400vh" />}>
-        <CanvasFeature />
-        <PdfFeature />
-        <ConvertersFeature />
-        <OcrFeature />
-      </Suspense>
-      <Suspense fallback={<Wait h="500vh" />}>
-        <TemplatesFeature />
-        <StudyKidsFeature />
-        <LegalFeature />
-        <TattooFeature />
-      </Suspense>
-      <Suspense fallback={<Wait h="200vh" />}>
-        <PrintersSection />
+      <Suspense fallback={<Wait h="300vh" />}>
+        <NoInk />
+        <PrinterRows />
         <PlansSection />
         <FaqSection />
         <FinalCta />

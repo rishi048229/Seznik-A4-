@@ -1,21 +1,26 @@
 /** Home page building blocks: section heads, the thermal-paper note, plans, FAQ and small chips. */
 import { Check, ChevronDown, Crown, Info } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { FREE_LIMITS, PLUS_LIMITS } from '@/lib/convert/usage';
 import { EASE, Reveal, Stagger, StaggerItem } from '~/components/motion';
 
 import { FAQ, FREE, PLUS } from './content';
+import { useOpenLetters } from './scene';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** Eyebrow + title + lead. Wrap accent words of the title in <em> (brand green). */
 export function Head({ eyebrow, title, lead, align = 'left', className }: { eyebrow: string; title: ReactNode; lead?: ReactNode; align?: 'left' | 'center'; className?: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useOpenLetters(heading);
   return (
     <Reveal className={`hm-head ${align === 'center' ? 'is-center' : ''} ${className ?? ''}`} y={18}>
       <span className="eyebrow">{eyebrow}</span>
-      <h2 className="hm-h2">{title}</h2>
+      <h2 ref={heading} className="hm-h2">
+        {title}
+      </h2>
       {lead ? <p className="hm-lead">{lead}</p> : null}
     </Reveal>
   );

@@ -1,8 +1,5 @@
-/**
- * Feature sections, part 1: Canvas designer, PDF editor, Converters and Extract text (OCR).
- * The converter list and count come from CONVERT_TOOLS at runtime, so new converters show up by themselves.
- */
-import { Morph, Check, Copy, Download, FileInput, Images, Layers, Monitor, PenLine, Printer, ScanText, Smartphone, Sparkles, type LucideIcon } from '~/components/icons/glyph';
+/** The tools section: Canvas, PDF editor, converters and reading text from a photo, on one wide stage. */
+import { Morph, Check, Copy, Download, FileInput, Images, Layers, Monitor, PenLine, Printer, ScanText, Smartphone, type LucideIcon } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -12,87 +9,15 @@ import { FREE_LIMITS, PLUS_LIMITS } from '@/lib/convert/usage';
 import { TEMPLATES } from '@/lib/canvas/templates';
 import { EASE, Reveal } from '~/components/motion';
 
-import { CanvasDemo, PdfDemo } from './demos';
+import { Duo } from './Devices';
 import { Fit, Sheet } from './docs';
-import { lerp, ph, seg, typed, useNarrow, useSceneClock, win } from './engine';
+import { ph, seg, typed, useSceneClock, win } from './engine';
 import { Checks, Head, MoreLink } from './kit';
 import { FileIcon } from './screens';
+import { useAutoSteps } from './steps';
+import './real.css';
 
 const PREMIUM_COUNT = TEMPLATES.filter((tpl) => tpl.premium).length;
-
-function DemoFrame({ Demo, seconds = 11 }: { Demo: (props: { t: number }) => ReactNode; seconds?: number }) {
-  const { ref, t } = useSceneClock(seconds, 0.9);
-  return (
-    <div ref={ref} className="hm-demo" aria-hidden>
-      <Fit w={940} h={560}>
-        <Demo t={t} />
-      </Fit>
-    </div>
-  );
-}
-
-/* ================================================================ Canvas */
-
-export function CanvasFeature() {
-  return (
-    <section className="band hm-sec hm-canvas" id="canvas">
-      <div className="container hm-split is-wide-art">
-        <div>
-          <Head
-            eyebrow="Canvas designer"
-            title={
-              <>
-                Design anything on A4. <em>Then print it.</em>
-              </>
-            }
-            lead={`Start from one of ${TEMPLATES.length} templates, type your text, drag in a photo, a QR code, a stamp or Hindi text, and print. Make it on the website, print it from the phone.`}
-          />
-          <Checks
-            items={[
-              'Notices, certificates, letterheads, worksheets and posters',
-              'Drag, resize, snap and undo, true to size on A4',
-              `${PREMIUM_COUNT} premium templates with Plus`,
-              'With Plus, saved designs open on the phone and the website',
-            ]}
-          />
-          <MoreLink to="/canvas">Open Canvas</MoreLink>
-        </div>
-        <Reveal y={30} delay={0.08}>
-          <DemoFrame Demo={CanvasDemo} />
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-/* ================================================================ PDF editor */
-
-export function PdfFeature() {
-  return (
-    <section className="band band-dark hm-sec hm-pdf" id="pdf-editor">
-      <div className="container hm-split is-flip is-wide-art">
-        <Reveal y={30}>
-          <DemoFrame Demo={PdfDemo} />
-        </Reveal>
-        <div>
-          <Head
-            eyebrow="PDF editor"
-            title={
-              <>
-                Fix the PDF. <em>Sign it. Print it.</em>
-              </>
-            }
-            lead="Open any PDF, add a line of text, highlight, sign with your finger or mouse, and reorder or rotate pages. Print it from the browser, or with Plus send it to your phone."
-          />
-          <Checks items={['Add text, highlight, draw and white-out', 'Sign with a finger or a mouse', 'Reorder, rotate, delete and add pages', 'Fill PDF forms']} />
-          <MoreLink to="/pdf/edit">Edit a PDF</MoreLink>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ================================================================ Converters */
 
 const EXT_BY_ID: Record<string, string> = { images: 'JPG', word: 'DOCX', markdown: 'MD', text: 'TXT', sheet: 'XLSX', html: 'HTML', 'pdf-images': 'PDF' };
 
@@ -105,144 +30,66 @@ function extOf(tool: ConvertTool) {
   return 'PDF';
 }
 
-const GROUP_ICON: Record<string, LucideIcon> = { edit: PenLine, 'to-pdf': FileInput, pages: Layers, 'from-pdf': Images };
-
-function groups() {
-  const known = TOOL_GROUPS.map((g) => ({ ...g, tools: CONVERT_TOOLS.filter((tool) => tool.group === g.id) }));
-  const extra = [...new Set(CONVERT_TOOLS.map((tool) => tool.group as string))].filter((id) => !TOOL_GROUPS.some((g) => g.id === id));
-  return [
-    ...known,
-    ...extra.map((id) => ({ id, title: id.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase()), caption: '', tools: CONVERT_TOOLS.filter((tool) => tool.group === id) })),
-  ].filter((g) => g.tools.length > 0);
-}
-
 const INPUTS = CONVERT_TOOLS.filter((tool) => tool.group === 'to-pdf');
 
-function ConveyorScene() {
-  const narrow = useNarrow(700);
-  const list = INPUTS.length ? INPUTS : CONVERT_TOOLS.slice(0, 4);
-  const n = list.length;
-  const { ref, t } = useSceneClock(n * 2.2, 0.5);
-  const k = t * n;
-  const i = Math.min(n - 1, Math.floor(k));
-  const f = k - i;
-  const tool = list[i] ?? list[0];
-  const W = narrow ? { w: 420, h: 520 } : { w: 1120, h: 300 };
-  // Points: file enters, machine, page leaves.
-  const A = narrow ? { x: 210, y: -40 } : { x: -40, y: 150 };
-  const M = narrow ? { x: 210, y: 230 } : { x: 560, y: 150 };
-  const B = narrow ? { x: 210, y: 470 } : { x: 960, y: 150 };
-  const inK = ph(f, 0, 0.38);
-  const outK = ph(f, 0.6, 0.95);
-  const fileX = lerp(A.x, M.x, inK);
-  const fileY = lerp(A.y, M.y, inK);
-  const pageX = lerp(M.x, B.x, outK);
-  const pageY = lerp(M.y, B.y, outK);
-  const busy = f > 0.32 && f < 0.66;
-  const done = list.slice(Math.max(0, i - 3), i);
-  return (
-    <div ref={ref} className={`cv-stage ${narrow ? 'is-narrow' : ''}`} aria-hidden>
-      <Fit w={W.w} h={W.h}>
-        <div className="cvx" style={{ width: W.w, height: W.h }}>
-          <span className="cvx-belt a" />
-          <span className="cvx-belt b" />
-          <div className="cvx-file" style={{ left: fileX, top: fileY, opacity: 1 - seg(f, 0.34, 0.4), transform: `translate(-50%, -50%) rotate(${lerp(-8, 0, inK)}deg)` }}>
-            <FileIcon ext={extOf(tool)} size={46} />
-            <span>{tool.title.replace(/ to PDF$/i, '')}</span>
-          </div>
-          <div className={`cvx-machine ${busy ? 'is-busy' : ''}`} style={{ left: M.x, top: M.y }}>
-            <span className="cvx-machine-glow" />
-            <span className="cvx-machine-face">
-              <Sparkles size={18} />
-              <b>{tool.title}</b>
-              <small>{busy ? 'Converting…' : 'Ready'}</small>
-              <span className="cvx-machine-bar">
-                <i style={{ width: `${ph(f, 0.34, 0.64) * 100}%` }} />
-              </span>
-            </span>
-          </div>
-          <div className="cvx-stack" style={{ left: B.x, top: B.y }}>
-            {done.map((d, j) => (
-              <span key={d.id} className="cvx-done" style={{ transform: `translate(-50%, -50%) translate(${(j - done.length) * (narrow ? 0 : 14)}px, ${(j - done.length) * (narrow ? 10 : -4)}px) rotate(${(j - done.length) * 3}deg)` }}>
-                <Sheet kind={(['notes', 'affidavit', 'notice', 'certificate'] as const)[j % 4]} />
-              </span>
-            ))}
-          </div>
-          <div className="cvx-page" style={{ left: pageX, top: pageY, opacity: win(f, 0.6, 1.2, 0.04) }}>
-            <Sheet kind={(['notes', 'affidavit', 'notice', 'certificate'] as const)[i % 4]} />
-            <span className="cvx-page-tag">
-              <FileIcon ext="PDF" size={16} /> A4 PDF
-            </span>
-          </div>
-        </div>
-      </Fit>
-    </div>
-  );
-}
+const DESK_SECONDS = 4;
+const DESK_PAGES = ['notes', 'affidavit', 'notice', 'certificate', 'resume'] as const;
 
-export function ConvertersFeature() {
-  const reduce = useReducedMotion();
-  const all = groups();
+/** The converter as it looks on a laptop: files on the left, the finished A4 page on the right. Plays by itself. */
+function ConvertDesk() {
+  const list = (INPUTS.length ? INPUTS : CONVERT_TOOLS).slice(0, 5);
+  const { ref, step, pick } = useAutoSteps(list.length, DESK_SECONDS);
+  const tool = list[step] ?? list[0];
   return (
-    <section className="band hm-sec hm-convert" id="converters">
-      <div className="container">
-        <Head
-          align="center"
-          eyebrow={`${CONVERT_TOOLS.length} PDF & convert tools`}
-          title={
-            <>
-              Any file in. <em>A clean A4 PDF out.</em>
-            </>
-          }
-          lead={`Word, Excel, images, Markdown, text and web pages become tidy A4 PDFs. Then merge, split, compress, number or stamp them. Free for ${FREE_LIMITS.convert} conversions a day, ${PLUS_LIMITS.convert} a day with Plus.`}
-        />
-        <Reveal y={30}>
-          <ConveyorScene />
-        </Reveal>
-        <div className="cvg">
-          {all.map((g) => {
-            const Icon = GROUP_ICON[g.id] ?? Layers;
-            return (
-              <div key={g.id} className="cvg-group">
-                <div className="cvg-head">
-                  <Icon size={16} aria-hidden />
-                  <b>{g.title}</b>
-                  {g.caption ? <small>{g.caption}</small> : null}
-                </div>
-                <div className="cvg-grid">
-                  {g.tools.map((tool, j) => (
-                    <motion.div
-                      key={tool.id}
-                      initial={reduce ? false : { opacity: 0, y: 16 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.3 }}
-                      transition={{ duration: 0.5, delay: (j % 6) * 0.05, ease: EASE }}>
-                      <Link to={tool.id === 'edit' ? '/pdf/edit' : `/pdf/${tool.id}`} className="cvg-tool">
-                      <FileIcon ext={extOf(tool)} size={26} />
-                      <span className="cvg-tool-text">
-                        <b>
-                          {tool.title}
-                          {tool.tag ? <i>{tool.tag}</i> : null}
-                        </b>
-                        <small>{tool.caption}</small>
-                      </span>
-                      <span className="cvg-where" title={[tool.web ? 'Website' : '', tool.app ? 'Phone app' : ''].filter(Boolean).join(' and ')}>
-                        {tool.web ? <Monitor size={13} aria-label="Website" /> : null}
-                        {tool.app ? <Smartphone size={13} aria-label="Phone app" /> : null}
-                      </span>
-                      </Link>
-                    </motion.div>
-                  ))}
-                </div>
+    <div ref={ref} className="cd">
+      <div className="lap">
+        <div className="lap-lid">
+          <div className="lap-screen">
+            <div className="cd-bar">
+              <FileInput size={18} aria-hidden /> Convert to PDF
+              <span>
+                <Monitor size={14} aria-hidden /> Runs on your computer
+              </span>
+            </div>
+            <div className="cd-body">
+              <div className="cd-files">
+                {list.map((item, i) => (
+                  <button key={item.id} type="button" className={`cd-file ${i === step ? 'on' : ''}`} aria-pressed={i === step} onClick={() => pick(i)}>
+                    <FileIcon ext={extOf(item)} size={28} />
+                    <span>
+                      {item.title.replace(/ to PDF$/i, '')}
+                      <small>{extOf(item)} file</small>
+                    </span>
+                  </button>
+                ))}
               </div>
-            );
-          })}
+              <div key={`mid-${tool.id}`} className="cd-mid" aria-hidden>
+                <div>
+                  <FileIcon ext={extOf(tool)} size={44} />
+                  <span className="cd-dots">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <FileIcon ext="PDF" size={44} />
+                </div>
+                <b>{tool.title}</b>
+                <span className="cd-track">
+                  <i />
+                </span>
+              </div>
+              <div key={`out-${tool.id}`} className="cd-out" aria-hidden>
+                <Sheet kind={DESK_PAGES[step % DESK_PAGES.length]} />
+                <span className="cd-done">
+                  <Check size={14} /> A4 PDF ready
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
-        <Reveal className="hm-center" y={12}>
-          <MoreLink to="/pdf">See all PDF tools</MoreLink>
-        </Reveal>
+        <div className="lap-base" aria-hidden />
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -347,26 +194,96 @@ function OcrScene() {
   );
 }
 
-export function OcrFeature() {
+/* ================================================================ The workbench */
+
+type Bench = { id: string; icon: LucideIcon; tab: string; hint: string; title: ReactNode; text: string; points: string[]; to: string; link: string; art: () => ReactNode };
+
+const ALL_BENCH: Bench[] = [
+  {
+    id: 'canvas', icon: PenLine, tab: 'Design', hint: `${TEMPLATES.length} templates`,
+    title: <>Design anything on A4.</>,
+    text: 'Start from a template or a blank page. Type, drag in a photo, a QR code or a stamp, and print.',
+    points: ['Notices, certificates, letterheads, posters', 'Hindi and English on the same page', `${PREMIUM_COUNT} premium templates with Plus`],
+    to: '/canvas', link: 'Open Canvas',
+    art: () => <Duo web={['canvas', 'studio']} app={['canvas', 'preview']} webAlt="The canvas designer in the Studio" appAlt="The app: canvas, then print preview" />,
+  },
+  {
+    id: 'pdf', icon: Layers, tab: 'Edit PDF', hint: 'Change, sign, reorder',
+    title: <>Fix the PDF. Sign it. Print it.</>,
+    text: 'Open any PDF and change its words, highlight, white-out, sign or move pages around.',
+    points: ['Sign with a finger or a mouse', 'Add, rotate, delete and reorder pages', 'Fill forms'],
+    to: '/pdf/edit', link: 'Edit a PDF',
+    art: () => <Duo web={['pdf', 'pdfs']} app={['pdf', 'preview']} webAlt="The PDF editor in the Studio" appAlt="The app: PDF tools, then print preview" />,
+  },
+  {
+    id: 'convert', icon: FileInput, tab: 'Convert', hint: `${CONVERT_TOOLS.length} tools`,
+    title: <>Any file in. A clean PDF out.</>,
+    text: 'Word, Excel, PowerPoint, photos and web pages become tidy A4 PDFs, on your own device.',
+    points: [`Free: ${FREE_LIMITS.convert} conversions a day`, `Plus: ${PLUS_LIMITS.convert} a day`, 'Merge, split, compress and number pages too'],
+    to: '/pdf', link: 'See all PDF tools',
+    art: () => <ConvertDesk />,
+  },
+  {
+    id: 'read', icon: ScanText, tab: 'Read a photo', hint: 'Hindi and English',
+    title: <>Photo of a page in. Text out.</>,
+    text: 'Snap a notice, a form or an old letter. Fix a word and print a clean copy.',
+    points: ['Keeps headings, fields and tables', 'Finds dates and phone numbers', 'The photo is not uploaded'],
+    to: '/extract', link: 'Extract text',
+    art: () => <OcrScene />,
+  },
+];
+/** Converting files has its own section right below (Showcase.tsx, Convert). */
+const BENCH = ALL_BENCH.filter((b) => b.id !== 'convert');
+const BENCH_SECONDS = 9;
+
+/** Three tools, one wide stage. It moves on by itself; a tap on a tab stops it there. */
+export function Workbench() {
+  const { ref, step, pick, playing } = useAutoSteps(BENCH.length, BENCH_SECONDS);
+  const now = BENCH[step];
   return (
-    <section className="band band-alt hm-sec hm-ocr" id="extract-text">
-      <div className="container hm-split">
-        <div>
-          <Head
-            eyebrow="Extract text"
-            title={
-              <>
-                Photo of a page in. <em>Editable text out.</em>
-              </>
-            }
-            lead="Snap a notice, a form or an old letter. Seznik reads the English and Hindi text, keeps headings, fields and tables, and lets you fix a word and print a clean copy."
-          />
-          <Checks items={['Photos, scans and PDFs', 'English and Hindi', 'Finds dates and phone numbers', 'Read in your browser: the photo is not uploaded']} />
-          <MoreLink to="/extract">Extract text</MoreLink>
+    <section className="band hm-sec wb" id="tools">
+      <div className="container">
+        <Head
+          align="center"
+          eyebrow="Tools"
+          title={
+            <>
+              Make it, fix it, read it. <em>All on one desk.</em>
+            </>
+          }
+          lead="The same tools in the phone app and on the website, with one account."
+        />
+        <div ref={ref} className="wb-box">
+          <div className="wb-tabs" role="tablist" aria-label="Tools">
+            {BENCH.map((b, i) => (
+              <button key={b.id} type="button" role="tab" id={`wb-${b.id}`} aria-selected={i === step} aria-controls="wb-panel" className={i === step ? 'on' : ''} onClick={() => pick(i)}>
+                <b.icon size={22} aria-hidden />
+                <span>
+                  <b>{b.tab}</b>
+                  <small>{b.hint}</small>
+                </span>
+                {i === step && playing ? <i className="st-time" style={{ animationDuration: `${BENCH_SECONDS}s` }} aria-hidden /> : null}
+              </button>
+            ))}
+          </div>
+          <div key={now.id} className="wb-panel" id="wb-panel" role="tabpanel" aria-labelledby={`wb-${now.id}`}>
+            <div className="wb-copy">
+              <h3>{now.title}</h3>
+              <p>{now.text}</p>
+              <ul>
+                {now.points.map((x) => (
+                  <li key={x}>
+                    <Check size={17} aria-hidden /> {x}
+                  </li>
+                ))}
+              </ul>
+              <Link to={now.to} className="btn btn-primary">
+                {now.link}
+              </Link>
+            </div>
+            <div className="wb-art">{now.art()}</div>
+          </div>
         </div>
-        <Reveal y={30} delay={0.08}>
-          <OcrScene />
-        </Reveal>
       </div>
     </section>
   );

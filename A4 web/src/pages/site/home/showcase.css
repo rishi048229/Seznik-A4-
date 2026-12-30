@@ -1,0 +1,87 @@
+/* Convert, Templates, Safety and Printers (Showcase.tsx). Heads, bands, tabs and the container are the page's own. */
+
+/* ---------- convert: pinned under the header and the chapter menu ---------- */
+.hm .cv { height: 280vh; }
+.hm .cv-pin { position: sticky; top: 0; height: 100vh; height: 100svh; min-height: 560px; padding-top: 116px; padding-bottom: 28px; display: grid; align-items: center; }
+.hm .cv-grid { width: 100%; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.hm .cv .hm-head { margin-bottom: 14px; }
+.hm .cv-free { font-weight: 600; }
+.hm .cv-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: end; gap: clamp(28px, 6vw, 100px); }
+.hm .cv-stage ul { position: relative; z-index: 2; display: grid; gap: clamp(10px, 2.2vh, 22px); }
+.hm .cv-file { display: flex; align-items: center; gap: 18px; font-size: 18px; font-weight: 650; }
+.hm .cv-seat { width: 52px; height: 65px; }
+.hm .cv-file .s-file { will-change: transform; }
+.hm .cv-pile { position: relative; width: min(100%, 46vh); aspect-ratio: 210 / 297; border-radius: 4px; border: 1.5px dashed var(--border-strong); }
+.hm .cv-page { position: absolute; inset: 0; background: #fff; border-radius: 3px; overflow: hidden; box-shadow: 0 24px 44px -20px rgba(0, 0, 0, 0.45); }
+
+/* ---------- templates ---------- */
+.hm .tw { height: min(76vh, 720px); min-height: 520px; overflow: hidden; perspective: 1500px; -webkit-mask-image: linear-gradient(transparent, #000 11%, #000 87%, transparent); mask-image: linear-gradient(transparent, #000 11%, #000 87%, transparent); }
+.hm .tw-plane { height: 100%; transform-origin: 50% 30%; }
+.hm .tw-cols { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 22px; }
+.hm .tw-col { min-width: 0; }
+.hm .tw-run { animation: tw-down linear infinite; animation-play-state: paused; will-change: transform; }
+.hm .tw.is-on .tw-run { animation-play-state: running; }
+.hm .tw-run.is-up { animation-name: tw-up; }
+.hm .tw-col:hover .tw-run, .hm .tw-col:focus-within .tw-run { animation-play-state: paused; }
+@keyframes tw-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+@keyframes tw-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+.hm .tw-page { position: relative; display: grid; justify-items: center; margin-bottom: 22px; border-radius: 8px; border: 1px solid var(--border); background: #fff; overflow: hidden; transition: border-color 0.25s; }
+.hm .tw-page:hover, .hm .tw-page:focus-visible { border-color: var(--green); }
+.hm .tw-name { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; gap: 10px; padding: 11px 14px; background: #0d0f0e; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.35; transform: translateY(101%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hm .tw-name small { font-size: 13px; font-weight: 600; color: #7fe0a8; }
+.hm .tw-page:hover .tw-name, .hm .tw-page:focus-visible .tw-name { transform: none; }
+
+/* ---------- safety ---------- */
+.hm .sp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 76px); }
+.hm .sp-phone { position: sticky; top: 110px; height: calc(100vh - 130px); align-self: start; }
+.hm .sp-phone canvas { display: block; width: 100%; height: 100%; }
+.hm .sp-phone img { height: 100%; width: auto; margin: 0 auto; border-radius: 34px; }
+.hm .sp-copy { padding-block: 12vh 4vh; }
+.hm .sp-copy .hm-head { margin-bottom: 0; }
+.hm .sp-list li { min-height: 56vh; display: grid; align-content: center; gap: 12px; }
+.hm .sp-list li:last-child { min-height: 48vh; }
+.hm .sp-list svg { color: var(--primary-text); }
+.hm .sp-list h3 { font-size: clamp(25px, 2.8vw, 38px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.hm .sp-list p { max-width: 42ch; font-size: 17px; line-height: 1.55; color: var(--text-2); }
+
+/* ---------- printers ---------- */
+.hm .pn-rows { display: grid; gap: clamp(36px, 5vw, 72px); margin-bottom: 36px; }
+.hm .pn-row { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
+.hm .pn-row.is-a4-hd { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.65fr); }
+.hm .pn-row.is-a4-hd .pn-art { order: 2; }
+.hm .pn-art { height: clamp(330px, 37vw, 520px); overflow: hidden; padding-top: 12px; -webkit-mask-image: linear-gradient(#000 74%, transparent); mask-image: linear-gradient(#000 74%, transparent); }
+:root[data-theme='dark'] .hm .is-a4-lite .pn-art img { filter: brightness(1.35); }
+.hm .pn-copy { display: grid; gap: 10px; justify-items: start; }
+.hm .pn-copy h3 { font-size: clamp(28px, 2.9vw, 40px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.hm .pn-copy > p { font-size: 17px; line-height: 1.55; color: var(--text-2); }
+.hm .pn-copy dl { width: 100%; margin: 12px 0 0; }
+.hm .pn-copy dl div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); font-size: 16px; }
+.hm .pn-copy dt { color: var(--text-2); }
+.hm .pn-copy dd { margin: 0; font-weight: 650; }
+
+@media (max-width: 900px) {
+  .hm .cv-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .hm .cv .hm-lead { display: none; }
+  .hm .cv .hm-more { margin-top: 10px; }
+  .hm .cv-stage { gap: 26px; justify-items: center; }
+  .hm .cv-stage ul { gap: 8px; }
+  .hm .cv-file { font-size: 15px; gap: 10px; }
+  .hm .cv-pile { width: min(100%, 31vh); }
+  .hm .pn-row, .hm .pn-row.is-a4-hd { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .hm .pn-row.is-a4-hd .pn-art { order: 0; }
+  .hm .pn-art { height: 72vw; }
+}
+@media (max-width: 760px) { .hm .tw { height: 560px; } .hm .tw-cols { gap: 12px; } .hm .tw-page { margin-bottom: 12px; } }
+/* Side by side needs about 600px; under that the phone sits on top. */
+@media (max-width: 599px) {
+  .hm .sp-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hm .sp-phone { top: 64px; z-index: 2; height: 46vh; padding-top: 52px; background: var(--surface); }
+  .hm .sp-copy { padding-block: 22px 4vh; }
+  .hm .sp-list li, .hm .sp-list li:last-child { min-height: 40vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm .cv { height: auto; }
+  .hm .cv-pin { position: relative; height: auto; padding-block: clamp(72px, 10vw, 130px); }
+  .hm .tw-run { animation: none; }
+  .hm .sp-list li, .hm .sp-list li:last-child { min-height: 0; padding-block: 24px; }
+}

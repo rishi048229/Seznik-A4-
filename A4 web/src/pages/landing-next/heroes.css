@@ -1,0 +1,120 @@
+/* Hero designs 2 to 8 (review). */
+.lh { position: relative; height: 210vh; }
+.lh-pin { position: sticky; top: 0; height: 100vh; height: 100svh; min-height: 580px; overflow: clip; }
+.lh-copy { position: relative; z-index: 2; display: grid; gap: 24px; justify-items: start; }
+.lh-copy > p { max-width: 42ch; font-size: clamp(17px, 1.5vw, 20px); }
+.lh canvas { position: absolute; }
+
+/* 2. Laptop opens */
+.lh-laptop .lh-pin { width: 100%; display: flex; align-items: center; padding-inline: max(var(--edge), calc((100vw - 1320px) / 2 + var(--edge))); }
+.lh-laptop .lh-copy { width: min(38%, 520px); }
+.lh-laptop h1 { font-size: clamp(44px, 6.6vw, 104px); }
+.lh-laptop canvas { inset: 0 0 0 34%; width: 66%; height: 100%; }
+.lh-laptop .lh-flat { position: absolute; right: var(--edge); width: 52%; height: auto; border-radius: 14px; }
+
+/* 3. Phone in the middle */
+.lh-phone .lh-pin { width: 100%; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 46vh, 480px) minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; row-gap: 26px; }
+.lh-phone h1 { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: subgrid; font-size: clamp(44px, 6.3vw, 112px); }
+.lh-phone h1 span:first-child { grid-column: 1; text-align: right; }
+.lh-phone h1 span:last-child { grid-column: 3; }
+.lh-phone-left { grid-column: 1; grid-row: 3; justify-self: end; max-width: 30ch; text-align: right; font-size: clamp(17px, 1.4vw, 20px); }
+.lh-phone-right { grid-column: 3; grid-row: 3; position: relative; z-index: 2; }
+.lh-phone canvas { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lh-phone .lh-flat { grid-column: 2; grid-row: 1 / -1; align-self: center; justify-self: center; height: 78vh; width: auto; border-radius: 34px; }
+
+/* 4. Printed headline */
+.lh-printed { height: 230vh; }
+.lh-printed .lh-pin { display: grid; justify-items: center; align-items: start; padding-top: 84px; background: var(--stage); }
+.lh-printed-printer { position: relative; width: min(1240px, 96vw, 128vh); }
+.lh-printed-printer > img { position: relative; z-index: 1; display: block; width: 100%; height: 100%; filter: drop-shadow(0 26px 26px rgba(0, 30, 14, 0.3)); }
+:root[data-theme='dark'] .lh-printed-printer > img { filter: brightness(1.35); }
+.lh-printed .ln-led { z-index: 2; }
+.lh-slot { position: absolute; z-index: 2; height: 120vh; overflow: hidden; }
+.lh-slot::before { content: ''; position: absolute; z-index: 3; inset: 0 0 auto; height: 14px; background: linear-gradient(rgba(0, 0, 0, 0.34), transparent); }
+.lh-sheet { position: absolute; inset: 0 0 auto; min-height: 96vh; padding: clamp(32px, 5.6vh, 72px) 8% 60px; display: grid; align-content: start; justify-items: center; gap: clamp(16px, 2.4vh, 28px); text-align: center; background: #fff; color: #0d0f0e; transform-origin: 50% 0; }
+.lh-sheet h1 { font-size: clamp(34px, min(5.6vw, 8.6vh), 88px); }
+.ln .lh-sheet p { max-width: 50ch; color: #3c4541; font-size: clamp(16px, 1.45vw, 20px); }
+.lh-sheet .ln-actions { justify-content: center; }
+.lh-sheet .ln-btn.is-quiet { color: #0d0f0e; border-color: rgba(13, 15, 14, 0.4); }
+.lh-sheet .ln-btn.is-quiet:hover { background: #eef2f0; }
+.lh-sheet.is-second { padding-top: 5vh; transform: translateY(-101%); }
+.lh-sheet.is-second b { font-size: clamp(24px, 3.4vw, 50px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.05; }
+.lh-sheet.is-second .ln-flow-page { width: min(100%, 62vh); transform: none; }
+
+/* 5. Heat dots */
+.lh-dots canvas { inset: 0; width: 100%; height: 100%; }
+.lh-dots .lh-copy { justify-items: center; text-align: center; gap: 20px; padding: clamp(96px, 13vh, 132px) var(--edge) 0; }
+.lh-dots h1 { font-size: clamp(46px, 8vw, 124px); }
+.lh-dots .lh-copy > p { max-width: 52ch; }
+.lh-dots .lh-flat { position: absolute; left: 15%; top: 48%; width: 70%; height: auto; }
+
+/* 6. Phone sends */
+.lh-send .lh-pin, .lh-non .lh-pin { display: flow-root; background: var(--stage); }
+.lh-send .lh-copy, .lh-non .lh-copy { position: absolute; top: 50%; translate: 0 -50%; width: min(38vw, 540px); }
+.lh-send .lh-copy { left: max(var(--edge), calc((100vw - 1320px) / 2 + var(--edge))); }
+.lh-send h1, .lh-non h1 { font-size: clamp(42px, 5vw, 80px); }
+.lh-send-stage { position: absolute; top: 0; bottom: 0; right: max(var(--edge), calc((100vw - 1320px) / 2 + var(--edge))); width: min(50vw, 690px); }
+.lh-send-printer, .lh-non-printer, .lh-pair-printer { position: relative; }
+.lh-send-printer { margin: clamp(84px, 12vh, 130px) 0 0 auto; width: 88%; }
+.lh-send-printer > img, .lh-non-printer > img, .lh-pair-printer > img { position: relative; z-index: 1; display: block; width: 100%; height: 100%; filter: drop-shadow(0 24px 24px rgba(0, 30, 14, 0.28)); }
+:root[data-theme='dark'] :is(.lh-non-printer, .lh-pair-printer.is-lite) > img { filter: brightness(1.35); }
+.lh-send .lh-slot { height: 100vh; }
+.lh-send canvas { left: -26%; bottom: -2%; width: 74%; height: 74%; z-index: 3; pointer-events: none; }
+.lh-send .lh-flat { position: absolute; z-index: 3; left: -4%; bottom: 6%; height: 58%; width: auto; border-radius: 24px; }
+
+/* 7. Both printers */
+.lh-pair .lh-pin { background: var(--stage); }
+.lh-pair .lh-copy { justify-items: center; text-align: center; padding: clamp(92px, 13vh, 130px) var(--edge) 0; }
+.lh-pair h1 { font-size: clamp(38px, 6vw, 94px); max-width: 16ch; }
+.lh-pair-row { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: clamp(28px, 5vw, 84px); width: min(1320px, 100%); margin: clamp(26px, 5vh, 56px) auto 0; padding-inline: var(--edge); }
+.lh-pair-one { display: flex; flex-direction: column-reverse; gap: 18px; }
+.lh-pair-one > p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 18px; font-size: 16px; }
+.lh-pair-one b { color: var(--text); font-size: 19px; font-weight: 650; }
+.lh-pair-printer.is-lite { margin-top: calc((100% / 3.053) - (100% / 4.357)); }
+.lh-pair .lh-slot { height: 140vh; }
+.lh-pair-page, .lh-strip-page { background: #fff; }
+
+/* 8. Never stops */
+.lh-non .lh-copy { right: max(var(--edge), calc((100vw - 1320px) / 2 + var(--edge))); }
+.lh-non-printer { width: min(48vw, 680px); margin: clamp(84px, 13vh, 140px) 0 0 max(var(--edge), calc((100vw - 1320px) / 2 + var(--edge))); }
+.lh-non .lh-slot { height: 100vh; }
+.lh-strip { will-change: transform; }
+.lh-strip-page { border-bottom: 1px dashed #b9c2bd; }
+
+@media (max-width: 899px) {
+  .lh-laptop .lh-pin { align-items: flex-start; padding-top: 96px; }
+  .lh-copy { gap: 16px; }
+  .lh-laptop .lh-copy { width: 100%; }
+  .lh-laptop canvas { inset: auto 0 0; width: 100%; height: 56%; }
+  .lh-laptop .lh-flat { right: 5%; bottom: 16%; width: 90%; }
+  .lh-phone .lh-pin { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 92px; }
+  .lh-phone h1 { display: block; text-align: center; }
+  .lh-phone-left { text-align: center; }
+  .lh-phone canvas { inset: 40% 0 0; height: 60%; }
+  .lh-phone .lh-flat { height: 50vh; }
+  .lh-printed .lh-pin { padding-top: 92px; }
+  .lh-printed-printer { width: 118vw; }
+  .lh-sheet { padding-inline: 6%; }
+  .lh-sheet h1 { font-size: clamp(34px, 10vw, 60px); }
+  .lh-sheet .ln-actions { flex-direction: column; }
+  .lh-send .lh-copy, .lh-non .lh-copy { position: relative; top: auto; left: auto; right: auto; translate: none; width: 100%; padding: 92px var(--edge) 0; }
+  .lh-send-stage { position: relative; right: auto; width: auto; height: 62%; margin-inline: var(--edge); }
+  .lh-send-printer { margin-top: 26px; width: 100%; }
+  .lh-send canvas { left: -22%; bottom: auto; top: 14%; width: 84%; height: 74%; }
+  .lh-pair-row { grid-template-columns: 1fr; gap: 0; }
+  .lh-pair-one { gap: 10px; }
+  .lh-pair-one > p { font-size: 14px; }
+  .lh-pair-one b { font-size: 16px; }
+  .lh-pair-printer.is-lite { margin: 0 0 150px; }
+  .lh-pair-printer.is-lite .lh-slot { height: 150px; }
+  .lh-non-printer { width: auto; margin: 30px var(--edge) 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lh { height: auto; }
+  .lh-pin { position: relative; }
+}
+
+/* Hero picker inside the review bar. */
+.ln-review-heroes button { min-width: 40px; }
+@media (max-width: 899px) { .ln-review .ln-review-heroes button { min-width: 34px; padding: 0 6px; } }
+@media (prefers-reduced-motion: reduce) { .lh-send .ln-flow-page { transform: none; } .lh-pair .lh-pin, .lh-send .lh-pin, .lh-non .lh-pin { height: 100vh; } }

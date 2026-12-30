@@ -43,6 +43,7 @@ const devRoutes = import.meta.env.DEV
       lab('/dev/mcp-lab/:id', page(() => import('~/pages/mcp-lab/McpLab'), 'McpLabVariant')),
       lab('/dev/mcp-lab/in-chat', page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatLab')),
       lab('/dev/mcp-lab/in-chat/:id', page(() => import('~/pages/mcp-lab/in-chat/InChatLab'), 'McpInChatVariant')),
+      lab('/dev/landing-next', page(() => import('~/pages/landing-next/LandingNext'), 'LandingNext')),
       lab('/dev/site-lab', page(() => import('~/pages/site-lab/SiteLab'), 'SiteLab')),
       lab('/dev/site-lab/:id', page(() => import('~/pages/site-lab/SiteLab'), 'SiteLabVariant')),
       lab('/dev/studio-lab', page(() => import('~/pages/studio-lab/StudioLab'), 'StudioLab')),

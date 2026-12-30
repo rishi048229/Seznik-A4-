@@ -1,0 +1,106 @@
+/* The hero's live devices (HeroStage.tsx). Authored in px on a 760 x 780 stage (400 x 806 on a phone) and sized with
+   `zoom`, which lays the text out at its real size, so small print in the screens stays sharp. */
+.hm .hs { position: relative; width: 100%; --mx: 0; --my: 0; }
+.hm .hs-in { position: absolute; left: 0; top: 0; perspective: 1500px; }
+.hm .hs-laptop { position: absolute; left: 8px; top: 0; width: 560px; perspective: 1500px; }
+.hm .hs-printer { position: absolute; left: 0; top: 376px; width: 500px; z-index: 2; }
+.hm .hs-phone { position: absolute; right: 6px; top: 148px; width: 236px; z-index: 3; perspective: 1300px; }
+.hm .hs-lean { transform-style: preserve-3d; transition: translate 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.hm .hs-laptop .hs-lean { translate: calc(var(--mx) * -7px) calc(var(--my) * -4px); }
+.hm .hs-phone .hs-lean { translate: calc(var(--mx) * 11px) calc(var(--my) * 7px); }
+.hm .is-landed :is(.hs-laptop, .hs-phone) { perspective: none; }
+.hm .is-landed :is(.hs-lean, .hp) { transform-style: flat; }
+.hm .is-landed :is(.hp, .hl-lid, .hl-ui, .hp-screen, .hl-base) { animation: none; }
+.hm .is-landed .hp-back { display: none; }
+.hm .is-landed .hp-front { backface-visibility: visible; }
+.hm .is-narrow .hs-printer { left: 28px; top: 488px; width: 344px; }
+.hm .is-narrow .hs-phone { left: 84px; right: auto; top: 0; width: 232px; z-index: 1; }
+
+.hm .hs-printer-in { position: relative; animation: hs-printer 1s 0.15s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.hm .hs-printer-in > img:first-of-type { position: relative; z-index: 1; display: block; width: 100%; height: 100%; }
+:root[data-theme='dark'] .hm .hs-printer-in > img:first-of-type { filter: brightness(1.35); }
+.hm .hs-printer .s-pf-led { opacity: 1; animation: hm-led 0.9s ease-in-out infinite, hs-fade 0.3s 1s backwards; }
+.hm .hs-paper { --w: 620; --h: 308; position: absolute; z-index: 2; left: -60px; top: 93px; width: 620px; height: 308px; pointer-events: none; }
+.hm .is-narrow .hs-paper { --w: 420; --h: 250; left: -38px; top: 64px; width: 420px; height: 250px; }
+.hm .hs-flat { position: absolute; z-index: 2; height: auto; mask-image: linear-gradient(#000 50%, transparent 78%); }
+
+/* ---------- laptop ---------- */
+.hm .hl-lid { padding: 9px 9px 11px; border-radius: 16px 16px 0 0; background: #0b0c0d; box-shadow: inset 0 0 0 1px #45494c; transform-origin: 50% 100%; animation: hs-lid 1.25s 0.1s cubic-bezier(0.3, 0.9, 0.25, 1) backwards; }
+.hm .hl-glass { position: relative; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: #000; }
+.hm .hl-base { height: 13px; margin: 0 -26px; animation: hs-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.hm .hl-ui { position: absolute; inset: 0; display: grid; grid-template-rows: 44px minmax(0, 1fr); background: var(--surface); color: var(--text); font-size: 12.5px; animation: hs-wake 0.6s 0.95s backwards; }
+.hm .hl-top { display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.hm .hl-top b { font-size: 14.5px; font-weight: 750; white-space: nowrap; }
+.hm .hl-back { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; border: 1px solid var(--border); }
+.hm .hl-size { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.hm .hl-print { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 7px 14px; border-radius: 99px; background: var(--green); color: var(--on-green); font-weight: 750; animation: hs-press 0.4s 1.75s ease-in-out; }
+.hm .hl-main { display: grid; grid-template-columns: 58px 142px minmax(0, 1fr); min-height: 0; }
+.hm .hl-tools { display: grid; align-content: start; gap: 3px; padding: 7px 5px; background: var(--surface-2); border-right: 1px solid var(--border); }
+.hm .hl-tools span { display: grid; justify-items: center; gap: 2px; padding: 6px 0 5px; border-radius: 9px; font-size: 10.5px; font-weight: 600; color: var(--text-2); }
+.hm .hl-tools .on { background: var(--mint); color: var(--primary-text); }
+.hm .hl-canvas { position: relative; overflow: hidden; background: var(--bg); }
+.hm .hl-page { position: absolute; left: 50%; top: 12px; width: 236px; margin-left: -118px; aspect-ratio: 1000 / 1414; background: #fff; box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.35); }
+.hm .hl-page img, .hm .hp-page img { display: block; width: 100%; height: 100%; }
+.hm .hl-side { padding: 9px 10px; border-right: 1px solid var(--border); overflow: hidden; }
+.hm .hl-side small { display: block; margin-bottom: 7px; font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+.hm .hl-side span { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 7px; padding: 5px; border-radius: 9px; border: 1.5px solid var(--border); transition: border-color 0.3s, background 0.3s; }
+.hm .hl-side span.on { border-color: var(--green); background: var(--mint); }
+.hm .hl-side img { display: block; width: 38px; height: 54px; background: #fff; }
+.hm .hl-side em { font-style: normal; font-size: 11px; line-height: 1.25; font-weight: 650; }
+.hm .hl-toast { position: absolute; left: 50%; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 99px; background: #141b18; color: #fff; font-size: 11.5px; font-weight: 700; white-space: nowrap; translate: -50% 0; animation: hs-toast 3s 1.9s both; }
+.hm .hl-pointer { position: absolute; left: 0; top: 0; color: #111; fill: #111; stroke: #fff; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); transform: translate(330px, 190px); animation: hs-pointer 4.4s cubic-bezier(0.5, 0, 0.2, 1) both; }
+
+/* ---------- Android phone ---------- */
+.hm .hp { position: relative; transform-style: preserve-3d; animation: hs-phone 1.5s 0.35s cubic-bezier(0.18, 0.9, 0.24, 1) backwards; }
+.hm .hp-front, .hm .hp-back { border-radius: 33px; backface-visibility: hidden; }
+.hm .hp-front { position: relative; padding: 6px; background: #08090a; box-shadow: 0 0 0 1.5px #8e9498, 0 0 0 3px #3a3e41, 0 34px 50px -22px rgba(0, 0, 0, 0.55); }
+.hm .hp-front::before, .hm .hp-front::after { content: ''; position: absolute; right: -5px; width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, #4b5053, #8e9498); }
+.hm .hp-front::before { top: 104px; height: 60px; }
+.hm .hp-front::after { top: 180px; height: 36px; }
+.hm .hp-back { position: absolute; inset: -3px; transform: rotateY(180deg) translateZ(1px); background: linear-gradient(150deg, #2f3437, #15181a 55%, #24292c); box-shadow: inset 0 0 0 2px #6b7175; }
+.hm .hp-back i { position: absolute; left: 22px; top: 24px; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #35506b, #0a0c0e 45%, #050505 62%, #5b6165 64%, #1d2022); }
+.hm .hp-back i + i { top: 82px; }
+.hm .hp-back b { position: absolute; left: 82px; top: 38px; width: 14px; height: 14px; border-radius: 50%; background: #e9e3cf; }
+.hm .hp-cam { position: absolute; z-index: 3; left: 50%; top: 14px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2b4258, #040404 55%); }
+.hm .hp-screen { position: relative; display: flex; flex-direction: column; height: 492px; border-radius: 27px; overflow: hidden; background: var(--bg); color: var(--text); animation: hs-fade 0.5s 1.05s backwards; }
+.hm .hp-status { display: flex; justify-content: space-between; align-items: center; height: 28px; padding: 3px 16px 0; font-size: 10.5px; font-weight: 700; }
+.hm .hp-status svg { width: 32px; height: 10px; fill: currentColor; }
+.hm .hp-head { display: flex; align-items: center; gap: 9px; padding: 7px 13px 9px; }
+.hm .hp-round { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: var(--surface); box-shadow: 0 3px 8px -3px rgba(0, 0, 0, 0.2); }
+.hm .hp-head small { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--primary-text); line-height: 1.2; }
+.hm .hp-head b { display: block; font-size: 15.5px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; }
+.hm .hp-page { position: relative; width: 162px; aspect-ratio: 1000 / 1414; margin: 0 auto; background: #fff; overflow: hidden; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.35); }
+/* The part already on paper, from the bottom edge up, as it leaves the printer. */
+.hm .hp-scan { position: absolute; left: 0; right: 0; top: 100%; height: 100%; background: linear-gradient(rgba(0, 180, 81, 0.24), rgba(0, 180, 81, 0.05) 45%); border-top: 2px solid var(--green); }
+.hm .hp-panel { margin-top: auto; padding: 11px 12px 20px; background: var(--surface); }
+.hm .hp-papers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.hm .hp-papers span { display: grid; justify-items: center; align-content: center; gap: 2px; height: 49px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 8.8px; font-weight: 650; white-space: nowrap; }
+.hm .hp-papers svg { width: 17px; height: 17px; }
+.hm .hp-papers .on { border-color: var(--green); color: var(--primary-text); }
+.hm .hp-tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin: 9px 0; padding-top: 7px; border-top: 1px solid var(--border); }
+.hm .hp-tabs span { display: grid; justify-items: center; gap: 2px; font-size: 8.8px; font-weight: 600; color: var(--text-2); }
+.hm .hp-tabs svg { width: 15px; height: 15px; }
+.hm .hp-tabs .on { color: var(--primary-text); }
+.hm .hp-print { position: relative; height: 38px; border-radius: 99px; overflow: hidden; background: var(--mint-strong); color: #04140a; font-size: 13px; font-weight: 750; animation: hs-press 0.4s; }
+:root[data-theme='dark'] .hm .hp-print { background: #0b5a2f; color: #fff; }
+.hm .hp-print i { position: absolute; inset: 0; background: var(--green); transform: scaleX(0); transform-origin: 0 50%; }
+.hm .hp-print span { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 100%; }
+.hm .hp-print svg { width: 15px; height: 15px; }
+.hm .hp-print em { min-width: 30px; font-style: normal; font-variant-numeric: tabular-nums; }
+.hm .hp-bar { position: absolute; left: 50%; bottom: 7px; width: 74px; height: 3.5px; margin-left: -37px; border-radius: 9px; background: var(--text); opacity: 0.8; }
+
+.hm .hs-page-in { animation: hs-page 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.hm .hs-swap { animation: hs-swap 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.hm .hm-switch-timer { animation-duration: 12s; }
+
+@keyframes hs-lid { from { transform: rotateX(-92deg); } }
+@keyframes hs-rise { from { opacity: 0; transform: translateY(60px); } }
+@keyframes hs-wake { from { opacity: 0; } }
+@keyframes hs-fade { from { opacity: 0; } }
+@keyframes hs-printer { from { opacity: 0; transform: translate(-120px, 40px) scale(0.92); } }
+@keyframes hs-phone { from { opacity: 0; transform: translate(120px, 260px) rotateY(-210deg) rotateZ(16deg); } 25% { opacity: 1; } }
+@keyframes hs-page { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+@keyframes hs-swap { from { opacity: 0; transform: translateY(6px); } }
+@keyframes hs-press { 45% { transform: scale(0.93); } }
+@keyframes hs-toast { 0% { opacity: 0; transform: translateY(8px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes hs-pointer { 0% { transform: translate(330px, 190px); } 14%, 20% { transform: translate(140px, 104px); } 38%, 50% { transform: translate(486px, 24px); } 100% { transform: translate(360px, 210px); } }

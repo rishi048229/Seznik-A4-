@@ -1,53 +1,24 @@
 /**
- * Hero: "I work in…" switcher. Each persona plays a live loop of the website Studio (or the phone app on
- * narrow screens) making their page, and the Seznik printer feeding it out.
+ * Hero: "I work in…" switcher beside live devices (HeroStage). Each desk's own pages run on the phone and the
+ * laptop, and come out of the Seznik printer without a stop.
  */
 import { ArrowRight, Battery, Bluetooth, Check, Ruler, ScanLine, Smartphone, NoInk } from '~/components/icons/glyph';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { EASE } from '~/components/motion';
 
-import { PERSONAS, type Persona, type PersonaId } from './content';
-import { Fit } from './docs';
-import { ph, useNarrow, useSceneClock } from './engine';
-import { AppFlow, Browser, Phone, PrinterFeed, StudioFlow, fillFor } from './screens';
+import { PERSONAS, type Persona } from './content';
+import { HERO_PAGES, pageSrc, type HeroDesk } from './hero-pages';
+import { HeroStage } from './HeroStage';
+import { kitNow, useScene } from './scene';
+import { useNarrow } from './engine';
 
-const BRAND = 'var(--green-ink)';
-
-function HeroStage({ persona, narrow }: { persona: Persona; narrow: boolean }) {
-  const { ref, t } = useSceneClock(8, 0.86);
-  const fill = persona.flow.mode === 'template' ? fillFor(persona.flow.doc, persona.flow.fields) : {};
-  const paper = ph(t, 0.68, 0.99);
-  return (
-    <div ref={ref} className="hm-stage">
-      {narrow ? (
-        <Fit w={400} h={590}>
-          <div className="hm-stage-in">
-            <div className="hm-stage-phone">
-              <Phone>
-                <AppFlow flow={persona.flow} t={t} accent={BRAND} />
-              </Phone>
-            </div>
-            <PrinterFeed className="hm-stage-printer-n" p={paper} kind={persona.flow.doc} fill={fill} busy={t > 0.68} />
-          </div>
-        </Fit>
-      ) : (
-        <Fit w={720} h={690}>
-          <div className="hm-stage-in">
-            <div className="hm-stage-browser">
-              <Browser>
-                <StudioFlow flow={persona.flow} t={t} accent={BRAND} />
-              </Browser>
-            </div>
-            <PrinterFeed className="hm-stage-printer" p={paper} kind={persona.flow.doc} fill={fill} busy={t > 0.68} />
-          </div>
-        </Fit>
-      )}
-    </div>
-  );
-}
+/** The hero shows office, court, field, study and shop work. Kids pages keep their own sections. */
+const DESKS = PERSONAS.filter((p): p is Persona & { id: HeroDesk } => p.id !== 'kids');
+/** Seconds on one desk before the next (the timer line in hero-stage.css takes as long). */
+const DESK_SECONDS = 12;
 
 const TRUST = [
   { icon: NoInk, label: 'No ink or toner, ever' },
@@ -57,24 +28,65 @@ const TRUST = [
   { icon: Bluetooth, label: 'Phone app or Chrome on a computer' },
 ];
 
+/** The title of one desk. Its letters open up each time the desk changes; the very first one is there at once. */
+function Title({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const kit = kitNow();
+    if (!kit || !ref.current) return;
+    const el = ref.current;
+    const context = kit.gsap.context(() => void kit.openLetters(el));
+    return () => context.revert();
+  }, []);
+  return (
+    <h1 ref={ref} className="hm-h1">
+      {children}
+    </h1>
+  );
+}
+
 export function Hero() {
   const reduce = useReducedMotion();
   const narrow = useNarrow(900);
-  const [active, setActive] = useState<PersonaId>('gov');
+  const [active, setActive] = useState<HeroDesk>('gov');
   const [auto, setAuto] = useState(true);
-  const persona = PERSONAS.find((p) => p.id === active) ?? PERSONAS[0];
+  const persona = DESKS.find((p) => p.id === active) ?? DESKS[0];
+
+  // Leaving the first screen: phone, laptop and printer part at their own speeds, and the faster the scroll, the faster it prints.
+  const box = useRef<HTMLElement>(null);
+  const pace = useRef(0);
+  useScene(box, ({ gsap, ScrollTrigger }, el) => {
+    const settle = gsap.quickTo(pace, 'current', { duration: 0.5, ease: 'power2.out' });
+    const rest = () => void settle(0);
+    ScrollTrigger.addEventListener('scrollEnd', rest);
+    const scrollTrigger = { trigger: el, start: 'top top', end: 'bottom top', scrub: 0.3, onUpdate: (s: { getVelocity(): number }) => void settle(Math.min(4, Math.abs(s.getVelocity()) / 450)) };
+    const out = gsap.timeline({ defaults: { ease: 'none', duration: 1 }, scrollTrigger }).to('.hm-hero-copy', { yPercent: -8 }, 0);
+    const parts = { laptop: { y: 150, rotationX: 14 }, printer: { y: -24 }, phone: { y: -90, rotation: 4 } };
+    Object.entries(parts).forEach(([name, to]) => {
+      const part = el.querySelector(`[data-depth="${name}"]`);
+      if (part) out.to(part, to, 0);
+    });
+    return () => ScrollTrigger.removeEventListener('scrollEnd', rest);
+  });
+
+  // The next desk's pages are fetched while this one prints.
+  useEffect(() => {
+    const next = DESKS[(DESKS.findIndex((p) => p.id === active) + 1) % DESKS.length].id;
+    const id = window.setTimeout(() => HERO_PAGES[next].forEach((p) => (new Image().src = pageSrc(p.id))), 2500);
+    return () => window.clearTimeout(id);
+  }, [active]);
 
   useEffect(() => {
     if (!auto || reduce) return;
     const id = window.setTimeout(() => {
-      const i = PERSONAS.findIndex((p) => p.id === active);
-      setActive(PERSONAS[(i + 1) % PERSONAS.length].id);
-    }, 8000);
+      const i = DESKS.findIndex((p) => p.id === active);
+      setActive(DESKS[(i + 1) % DESKS.length].id);
+    }, DESK_SECONDS * 1000);
     return () => window.clearTimeout(id);
   }, [auto, active, reduce]);
 
   return (
-    <section className={`hm-hero hm-tone-${persona.tone}`}>
+    <section ref={box} className={`hm-hero hm-tone-${persona.tone}`}>
       <div className="hm-hero-bg" aria-hidden />
       <div className="container hm-hero-grid">
         <div className="hm-hero-copy">
@@ -83,7 +95,7 @@ export function Hero() {
               I work in
             </span>
             <div className="hm-switch-pills" role="tablist" aria-labelledby="hm-switch-label">
-              {PERSONAS.map((p) => (
+              {DESKS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
@@ -111,9 +123,9 @@ export function Hero() {
               exit={reduce ? undefined : { opacity: 0, y: -10, filter: 'blur(4px)' }}
               transition={{ duration: 0.45, ease: EASE }}>
               <span className="hm-kicker">{persona.kicker}</span>
-              <h1 className="hm-h1">
+              <Title>
                 {persona.title[0]} <em>{persona.title[1]}</em>
-              </h1>
+              </Title>
               <p className="hm-hero-lead">{persona.lead}</p>
               <ul className="hm-uses">
                 {persona.uses.map((u, i) => (
@@ -136,16 +148,7 @@ export function Hero() {
         </div>
 
         <div className="hm-hero-art">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={persona.id}
-              initial={reduce ? false : { opacity: 0, scale: 0.98, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, scale: 0.99, y: -6 }}
-              transition={{ duration: 0.45, ease: EASE }}>
-              <HeroStage persona={persona} narrow={narrow} />
-            </motion.div>
-          </AnimatePresence>
+          <HeroStage key={narrow ? 'narrow' : 'wide'} desk={persona.id} narrow={narrow} pace={pace} />
         </div>
       </div>
 

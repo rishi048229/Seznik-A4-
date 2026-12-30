@@ -68,12 +68,8 @@ html.lenis, html.lenis body { height: auto; }
 .footer-col a:hover { color: var(--text); background-size: 100% 1.5px; }
 /* Touch screens: taller link rows so each footer link is easy to tap. */
 @media (pointer: coarse) { .footer-col { gap: 0; } .footer-col h3 { margin-bottom: 6px; } .footer-col a { padding-block: 10px; } }
-.footer-giant {
-  font-size: clamp(90px, 24vw, 340px); font-weight: 900; letter-spacing: -0.06em; line-height: 0.9; text-align: center;
-  margin: 10px 0 0; color: transparent; -webkit-text-stroke: 1.5px var(--border-strong);
-  background: linear-gradient(180deg, var(--mint) 0%, transparent 75%); -webkit-background-clip: text; background-clip: text;
-  user-select: none;
-}
+.footer-giant { max-width: 1240px; margin: 0 auto; padding: clamp(28px, 5vw, 64px) clamp(16px, 3vw, 32px); }
+.footer-giant svg { display: block; width: 100%; overflow: hidden; fill: #00b451; }
 .footer-base {
   position: relative; max-width: 1240px; margin: 0 auto; padding: 18px clamp(16px, 3vw, 32px) 28px;
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border);
@@ -90,7 +86,8 @@ html.lenis, html.lenis body { height: auto; }
 .band { padding: clamp(72px, 10vw, 130px) 0; position: relative; }
 .band-tight { padding: clamp(44px, 6vw, 72px) 0; }
 .band-alt { background: var(--surface); border-block: 1px solid var(--border); }
-.band-dark { background: #0b1410; color: #e6eeea; --text-2: #a9b5af; --muted: #74807a; --border: #24302a; --surface: #131d18; --surface-2: #1a2620; }
+.band-dark { background: #0c0c0c; color: #f2f2f2; --text-2: #ababab; --muted: #8a8a8a; --border: #2c2c2c; --surface: #141414; --surface-2: #212121; }
+:root[data-theme='dark'] .band-dark { background: #000; }
 .grid-2, .grid-3, .grid-4 { display: grid; gap: clamp(14px, 2vw, 22px); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -226,3 +223,7 @@ html.lenis, html.lenis body { height: auto; }
 .gate-closed { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .gate-closed .card { width: 100%; max-width: 520px; }
 .gate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* Small computers (engine.ts, LOW_POWER): blurs are the slowest thing to draw while scrolling. */
+.lite .header, .lite .chap-row { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); }
+.lite .hm-hero-bg::before { filter: none; opacity: 0.35; }
