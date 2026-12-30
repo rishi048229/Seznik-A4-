@@ -16,6 +16,7 @@ import { restIcons } from '@/components/icons/live-turns';
 import { RemotePrintCard } from '@/components/remote-print-card';
 import { ThemeRippleHost } from '@/components/theme-ripple';
 import { BrandFonts, Colors, currentScheme, themedStyles } from '@/constants/theme';
+import { SectionFontFiles } from '@/constants/section-fonts';
 import { SIGNED_IN_ROUTES } from '@/lib/app-routes';
 import { installNavGuard, takeAfterLogin } from '@/lib/nav-guard';
 import { useIncomingShares } from '@/lib/share-inbox';
@@ -60,6 +61,7 @@ export default function RootLayout() {
     [BrandFonts.semibold]: require('@/assets/fonts/Switzer-Semibold.ttf'),
     [BrandFonts.bold]: require('@/assets/fonts/Switzer-Bold.ttf'),
     [BrandFonts.black]: require('@/assets/fonts/Switzer-Black.ttf'),
+    ...SectionFontFiles,
   });
 
   // Bumped when the theme changes: every screen is rebuilt with the new colours.

@@ -411,8 +411,8 @@ export function storyFrame(name: StoryName, align: 'center' | 'start' = 'center'
 
 /** The colours. "Paper" is the card colour, so icons sit straight on the page. */
 export const StoryColors = {
-  light: { line: '#00592B', green: '#00B451', paper: '#FFFFFF', check: '#FFFFFF', tag: '#007A36', tagInk: '#FFFFFF' },
-  dark: { line: '#EAFBF1', green: '#00B451', paper: '#17231D', check: '#FFFFFF', tag: '#0B7A3B', tagInk: '#FFFFFF' },
+  light: { line: '#00592B', green: '#00B451', paper: '#FFFFFF', check: '#FFFFFF', tag: '#00B451', tagInk: '#04140A' },
+  dark: { line: '#F2F2F2', green: '#00B451', paper: '#1C1C1C', check: '#FFFFFF', tag: '#00B451', tagInk: '#04140A' },
 };
 
 /** Glyph -> its story drawing. A glyph that is not here is drawn in the same colours from its line art. */

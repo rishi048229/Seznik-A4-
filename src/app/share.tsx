@@ -359,7 +359,7 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   onInk: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   flex: {
     flex: 1,

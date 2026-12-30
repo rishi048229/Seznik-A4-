@@ -35,7 +35,7 @@ export function StudioUseCases() {
           <StoryBox onGreen className="uc-hero-badge">
             <Printer size={32} />
           </StoryBox>
-          <h2 className="title" style={{ color: '#fff' }}>
+          <h2 className="title">
             One printer, a hundred jobs
           </h2>
           <p>Stencils, bills, homework, site plans. See what people print, then tap to start.</p>

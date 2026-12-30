@@ -14,7 +14,7 @@ import { byScheme } from '@/constants/theme';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 type Palette = { line: string; green: string; paper: string; check: string; tag: string; tagInk: string };
-const ON_GREEN: Palette = { line: '#FFFFFF', green: '#00B451', paper: 'rgba(255,255,255,0.16)', check: '#FFFFFF', tag: '#FFFFFF', tagInk: '#00592B' };
+const ON_GREEN: Palette = { line: '#04140A', green: '#FFFFFF', paper: 'rgba(255,255,255,0.4)', check: '#04140A', tag: '#04140A', tagInk: '#FFFFFF' };
 
 /** From this size up an icon is live; smaller ones (chips, form headings) stay still. */
 const PLAYS_FROM = 26;

@@ -507,7 +507,7 @@ function ToggleChip({ label, value, onChange }: { label: string; value: boolean;
       accessibilityState={{ checked: value }}
       onPress={() => onChange(!value)}
       style={[styles.toggleChip, value && styles.toggleChipOn]}>
-      <AppIcon name={value ? 'checkbox' : 'square-outline'} size={18} color={value ? Colors.light.white : Colors.light.text} />
+      <AppIcon name={value ? 'checkbox' : 'square-outline'} size={18} color={value ? Colors.light.onPrimary : Colors.light.text} />
       <ThemedText type="caption" style={value ? styles.onInk : null}>
         {label}
       </ThemedText>
@@ -603,7 +603,7 @@ const styles = themedStyles(() =>
     borderColor: Colors.light.primarySolid,
   },
   onInk: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
 })
 );

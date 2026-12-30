@@ -125,6 +125,8 @@ const pick = (key: string, label: string, def: string, options: [string, string,
 });
 const flag = (key: string, label: string, def: boolean, hint?: string, o: Partial<Base> = {}): Field => ({ type: 'toggle', key, label, default: def, hint, ...o });
 
+/** Print letters, or the joined writing taught in Indian schools. */
+const letterStyle = (when?: (v: Values) => boolean) => pick('style', 'Letter style', 'print', [['print', 'Print letters'], ['cursive', 'Cursive']], { when });
 const NAME = flag('name', 'Name line', true, 'A line for the child’s name at the top');
 const KEY = flag('key', 'Answer page', true, 'A last page with the answers');
 const KEY_OFF = flag('key', 'Answer page', false, 'A last page with the answers');
@@ -176,9 +178,10 @@ const SHAPE_OPTIONS: [string, string][] = [['star', 'Star'], ['heart', 'Heart'],
 export const KIDS_TOOLS: ToolDef[] = [
   // Learn
   {
-    id: 'abc-tracing', group: 'kids', section: 'learn', title: 'Alphabet tracing', hint: 'A–Z, a–z, अ आ इ, क ख ग', icon: 'pencil', keywords: 'letters abc hindi swar vyanjan trace write',
+    id: 'abc-tracing', group: 'kids', section: 'learn', title: 'Alphabet tracing', hint: 'A–Z, a–z, cursive, अ आ इ, क ख ग', icon: 'pencil', keywords: 'cursive joined letters abc hindi swar vyanjan trace write',
     fields: [
       pick('set', 'Letters', 'caps', [['caps', 'A–Z'], ['small', 'a–z'], ['both', 'Aa'], ['swar', 'स्वर'], ['vyanjan', 'व्यंजन']], { columns: 3 }),
+      letterStyle((v) => v.set !== 'swar' && v.set !== 'vyanjan'),
       count('from', 'Start at', 1, 1, 36, { when: (v) => v.set !== 'swar' && v.set !== 'vyanjan', maxFor: () => 26, note: '1 is A, 26 is Z' }),
       count('to', 'End at', 26, 1, 36, { when: (v) => v.set !== 'swar' && v.set !== 'vyanjan', maxFor: () => 26 }),
       count('dashed', 'Dotted copies in each row', 4, 1, 5),
@@ -193,8 +196,8 @@ export const KIDS_TOOLS: ToolDef[] = [
     generate: numberTracing, docTitle: (v) => `Number tracing ${v.from}-${v.to}`,
   },
   {
-    id: 'name-tracing', group: 'kids', section: 'learn', title: 'Trace my name', hint: 'Their own name, big and dotted', icon: 'penLine', keywords: 'name write practice',
-    fields: [text('text', 'Name', 'Aarav', { placeholder: 'Type the name' }), count('rows', 'Rows', 8, 2, 12)],
+    id: 'name-tracing', group: 'kids', section: 'learn', title: 'Trace my name', hint: 'Their own name, big and dotted', icon: 'penLine', keywords: 'name write practice cursive joined',
+    fields: [text('text', 'Name', 'Aarav', { placeholder: 'Type the name' }), letterStyle((v) => !/[\u0900-\u097f]/.test(String(v.text ?? ''))), count('rows', 'Rows', 8, 2, 12)],
     generate: nameTracing, docTitle: (v) => `Trace ${v.text}`,
   },
   {
@@ -416,8 +419,8 @@ export const STUDY_TOOLS: ToolDef[] = [
   },
   // Languages
   {
-    id: 'handwriting', group: 'study', section: 'languages', title: 'Handwriting practice', hint: 'Your sentence, dotted to trace and copy', icon: 'penLine', keywords: 'handwriting writing practice english hindi trace sentence',
-    fields: [pick('script', 'Language', 'english', [['english', 'English'], ['hindi', 'हिन्दी']]), area('text', 'Words to practise', 'The quick brown fox jumps over the lazy dog.', { when: (v) => v.script !== 'hindi' }), area('texthi', 'Words to practise', 'सूरज पूरब से निकलता है। पेड़ हमें छाया और फल देते हैं।', { when: (v) => v.script === 'hindi' }), count('size', 'Letter size', 9, 6, 14), count('copies', 'Lines to copy', 1, 1, 3), NAME],
+    id: 'handwriting', group: 'study', section: 'languages', title: 'Handwriting practice', hint: 'Your sentence, dotted to trace and copy', icon: 'penLine', keywords: 'cursive joined handwriting writing practice english hindi trace sentence',
+    fields: [pick('script', 'Language', 'english', [['english', 'English'], ['hindi', 'हिन्दी']]), letterStyle((v) => v.script !== 'hindi'), area('text', 'Words to practise', 'The quick brown fox jumps over the lazy dog.', { when: (v) => v.script !== 'hindi' }), area('texthi', 'Words to practise', 'सूरज पूरब से निकलता है। पेड़ हमें छाया और फल देते हैं।', { when: (v) => v.script === 'hindi' }), count('size', 'Letter size', 9, 6, 14), count('copies', 'Lines to copy', 1, 1, 3), NAME],
     generate: handwriting, docTitle: () => 'Handwriting practice',
   },
   {

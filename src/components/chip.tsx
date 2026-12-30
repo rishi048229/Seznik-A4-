@@ -21,8 +21,8 @@ export function Chip({ label, selected, icon, onPress }: Props) {
           name={icon}
           selected={selected}
           size={16}
-          color={selected ? Colors.light.white : Colors.light.text}
-          accent={selected ? Colors.light.white : Colors.light.primary}
+          color={selected ? Colors.light.onPrimary : Colors.light.text}
+          accent={selected ? Colors.light.onPrimary : Colors.light.primary}
         />
       ) : null}
       <Text maxFontSizeMultiplier={1.3} style={[styles.label, selected ? styles.labelSelected : styles.labelIdle]}>{label}</Text>
@@ -60,7 +60,7 @@ const styles = themedStyles(() =>
     color: Colors.light.text,
   },
   labelSelected: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
 })
 );

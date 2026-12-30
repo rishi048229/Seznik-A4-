@@ -146,7 +146,7 @@ export function DialogButton({
   const color = filled
     ? destructive
       ? byScheme('#FFFFFF', '#2A0F0A')
-      : Colors.light.white
+      : Colors.light.onPrimary
     : destructive
       ? Colors.light.danger
       : emphasis === 'quiet'
@@ -190,6 +190,7 @@ const styles = themedStyles(() =>
       flexBasis: 0,
     },
     buttonPrimary: {
+      backgroundColor: Colors.light.primarySolid,
       experimental_backgroundImage: Gradients.brand,
       boxShadow: '0 8px 20px rgba(0, 132, 59, 0.28)',
     },
@@ -220,4 +221,4 @@ const styles = themedStyles(() =>
   })
 );
 
-export const DIALOG_BACKDROP = 'rgba(8, 18, 13, 0.56)';
+export const DIALOG_BACKDROP = 'rgba(0, 0, 0, 0.6)';

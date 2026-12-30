@@ -87,7 +87,7 @@ export function byScheme<T>(light: T, dark: T): T {
 const BrandLight = {
   /** Fills and decoration only: never put text or white icons on it (2.75:1). */
   green: '#00B451',
-  /** Green for text ≥18px and icons on white (4.81:1), and the CTA gradient start. */
+  /** Green for text ≥18px and icons on white (4.81:1). */
   greenInk: '#007A36',
   /** Green for small text. */
   greenText: '#00652D',
@@ -110,23 +110,27 @@ const BrandLight = {
 
 const BrandDark: typeof BrandLight = {
   green: '#00B451',
-  greenInk: '#1E9E52',
-  greenText: '#5BDE93',
-  greenDeep: '#0B7A3B',
-  mint: '#15281E',
-  mintStrong: '#1E3A2B',
+  greenInk: '#00B451',
+  greenText: '#00B451',
+  greenDeep: '#00B451',
+  // Neutral, not green: dark mode is black, and green is kept for what can be pressed or is chosen.
+  mint: '#1C1C1C',
+  mintStrong: '#2A2A2A',
   peach: '#FFB7A4',
-  peachSoft: '#3A2620',
-  grey900: '#D6DED9',
-  grey700: '#A0ACA6',
-  grey500: '#74807A',
-  grey300: '#3B4741',
-  grey200: '#2A3530',
-  grey100: '#0E1512',
+  peachSoft: '#2E1F1A',
+  grey900: '#DADADA',
+  grey700: '#A8A8A8',
+  grey500: '#8A8A8A',
+  grey300: '#444444',
+  grey200: '#2C2C2C',
+  grey100: '#000000',
   white: '#FFFFFF',
-  ink: '#E6EEEA',
+  ink: '#F2F2F2',
   danger: '#FF7A62',
 };
+
+/** Text and icons on Seznik green, in both schemes: 7:1, where white would only reach 2.75:1. */
+const OnGreen = '#04140A';
 
 export const Brand = tokens(BrandLight, BrandDark);
 
@@ -142,48 +146,51 @@ const paletteLight = {
   primary: BrandLight.green,
   /** Small green text. */
   primaryDark: BrandLight.greenText,
-  /** Large green text, icons and outlines. For a fill behind white text use `primarySolid`. */
+  /** Large green text, icons and outlines. For a fill use `primarySolid`. */
   primaryInk: BrandLight.greenInk,
-  /** Fill behind white text and icons (5.3:1 light, 5.4:1 dark): buttons, selected chips, tabs. */
-  primarySolid: '#007A36',
+  /** Buttons, selected chips, tabs. Text and icons on it are `onPrimary`, never white. */
+  primarySolid: BrandLight.green,
   primaryDeep: BrandLight.greenDeep,
   accent: BrandLight.peach,
   accentSoft: BrandLight.peachSoft,
   card: BrandLight.white,
-  /** Solid panels: cards, inputs, rows. White in light, deep green-grey in dark. */
+  /** Solid panels: cards, inputs, rows. White in light, near-black on the black page in dark. */
   surface: '#FFFFFF',
   /** A raised surface on top of `surface` (chips, steppers inside cards). */
   surfaceRaised: '#F6F8F7',
   /** Printed-paper previews: always white, in both schemes. */
   paper: '#FFFFFF',
-  /** Text and icons on green or other strong fills: always white. */
-  onPrimary: '#FFFFFF',
+  /** Text and icons on `primarySolid` and the green cards. */
+  onPrimary: OnGreen,
+  /** Quieter text on the same green. */
+  onPrimarySoft: 'rgba(4, 20, 10, 0.8)',
   border: BrandLight.grey200,
   borderStrong: BrandLight.grey300,
   white: '#FFFFFF',
   danger: BrandLight.danger,
-  muted: BrandLight.grey500,
+  muted: '#6F7772',
   neutral: BrandLight.grey900,
 };
 
 const paletteDark: typeof paletteLight = {
   text: BrandDark.ink,
-  textSecondary: '#A9B5AF',
+  textSecondary: '#ABABAB',
   background: BrandDark.grey100,
   backgroundElement: BrandDark.mint,
   backgroundSelected: BrandDark.mintStrong,
   primary: BrandDark.green,
   primaryDark: BrandDark.greenText,
   primaryInk: BrandDark.greenInk,
-  primarySolid: '#0B7A3B',
+  primarySolid: BrandDark.green,
   primaryDeep: BrandDark.greenDeep,
   accent: BrandDark.peach,
   accentSoft: BrandDark.peachSoft,
-  card: '#18211C',
-  surface: '#18211C',
-  surfaceRaised: '#212C26',
+  card: '#141414',
+  surface: '#141414',
+  surfaceRaised: '#212121',
   paper: '#FFFFFF',
-  onPrimary: '#FFFFFF',
+  onPrimary: OnGreen,
+  onPrimarySoft: 'rgba(4, 20, 10, 0.8)',
   border: BrandDark.grey200,
   borderStrong: BrandDark.grey300,
   white: '#FFFFFF',
@@ -230,15 +237,15 @@ export const Glass = tokens(
     greenFill: 'rgba(0, 180, 81, 0.14)',
   },
   {
-    chromeFill: 'rgba(24, 33, 28, 0.62)',
-    chromeVeil: 'rgba(14, 21, 18, 0.62)',
+    chromeFill: 'rgba(22, 22, 22, 0.72)',
+    chromeVeil: 'rgba(0, 0, 0, 0.62)',
     chromeShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
-    fill: 'rgba(26, 36, 31, 0.84)',
-    fillStrong: 'rgba(26, 36, 31, 0.95)',
-    border: 'rgba(255, 255, 255, 0.07)',
+    fill: 'rgba(20, 20, 20, 0.92)',
+    fillStrong: 'rgba(20, 20, 20, 0.97)',
+    border: 'rgba(255, 255, 255, 0.12)',
     shadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
-    solidBorder: 'rgba(91, 222, 147, 0.14)',
-    borderTint: 'rgba(91, 222, 147, 0.14)',
+    solidBorder: 'rgba(255, 255, 255, 0.12)',
+    borderTint: 'rgba(255, 255, 255, 0.12)',
     shadowStrong: '0 16px 40px rgba(0, 0, 0, 0.55)',
     greenFill: 'rgba(0, 180, 81, 0.2)',
   }
@@ -246,16 +253,16 @@ export const Glass = tokens(
 
 export const Gradients = tokens(
   {
-    brand: `linear-gradient(135deg, ${BrandLight.greenInk} 0%, ${BrandLight.greenDeep} 100%)`,
+    brand: 'linear-gradient(135deg, #00B451 0%, #00AA4C 100%)',
     brandDeep: `linear-gradient(160deg, ${BrandLight.greenDeep} 0%, #003618 100%)`,
     peach: `linear-gradient(135deg, #FFCDBE 0%, ${BrandLight.peach} 100%)`,
     mint: `linear-gradient(180deg, #E8F6EE 0%, ${BrandLight.mint} 100%)`,
   },
   {
-    brand: 'linear-gradient(135deg, #00843F 0%, #005A2B 100%)',
-    brandDeep: 'linear-gradient(160deg, #0B5E30 0%, #052614 100%)',
-    peach: 'linear-gradient(135deg, #3F2A22 0%, #2C1D18 100%)',
-    mint: 'linear-gradient(180deg, #1A2E23 0%, #15281E 100%)',
+    brand: 'linear-gradient(135deg, #00B451 0%, #00AA4C 100%)',
+    brandDeep: 'linear-gradient(160deg, #1C1C1C 0%, #0A0A0A 100%)',
+    peach: 'linear-gradient(135deg, #2E1F1A 0%, #1C1411 100%)',
+    mint: 'linear-gradient(180deg, #222222 0%, #1C1C1C 100%)',
   }
 );
 

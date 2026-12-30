@@ -21,7 +21,7 @@
 @media (max-width: 560px) { .ink-cta { display: grid; grid-template-columns: minmax(0, 1fr); } .ink-btn { justify-content: center; } }
 .ink-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 14px; font-weight: 700; font-size: 15px; border: 1px solid transparent; transition: transform 0.15s, background 0.2s; }
 .ink-btn:hover { transform: translateY(-1px); }
-.ink-btn-hot { background: var(--brand-gradient); color: #fff; box-shadow: 0 10px 26px rgba(0, 122, 54, 0.35); }
+.ink-btn-hot { background: var(--brand-gradient); color: var(--on-green); box-shadow: 0 10px 26px rgba(0, 122, 54, 0.35); }
 .ink-btn-ghost { background: rgba(255, 255, 255, 0.08); color: #f4efe9; border-color: rgba(255, 255, 255, 0.16); }
 .ink-hero-art { justify-self: center; width: min(300px, 100%); aspect-ratio: 1; position: relative; }
 .ink-hero-art svg { width: 100%; height: 100%; overflow: visible; }
@@ -48,10 +48,10 @@
 .ink-section-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
 .ink-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
 .ink-quick button { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-weight: 700; font-size: 13px; }
-.ink-quick button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
+.ink-quick button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: var(--on-green); }
 .ink-flash { position: relative; }
 .ink-flash .flash-tile { width: 100%; }
-.ink-print { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--green-solid); color: #fff; font-size: 11.5px; font-weight: 700; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; }
+.ink-print { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--green-solid); color: var(--on-green); font-size: 11.5px; font-weight: 700; opacity: 0; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s; }
 .ink-flash:hover .ink-print, .ink-flash:focus-within .ink-print { opacity: 1; transform: none; }
 @media (hover: none) { .ink-print { opacity: 1; transform: none; } }
 
@@ -60,7 +60,7 @@
 .ink-stage img { max-width: 100%; max-height: 52vh; object-fit: contain; display: block; }
 .ink-stage.mirrored img { transform: scaleX(-1); }
 .ink-stage .stencil-working { position: absolute; top: 12px; right: 12px; }
-.ink-stage-tag { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; background: var(--green-solid); color: #fff; font-size: 12px; font-weight: 700; }
+.ink-stage-tag { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; background: var(--green-solid); color: var(--on-green); font-size: 12px; font-weight: 700; }
 .ink-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
 .ink-row > .btn { flex: 1 1 auto; }
 .ink-range { display: grid; gap: 6px; }
@@ -73,8 +73,8 @@
 .ink-places button { display: grid; gap: 0; min-width: 0; padding: 7px 4px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); text-align: center; }
 .ink-places button b { font-size: 13px; }
 .ink-places button small { font-size: 11px; color: var(--text-2); }
-.ink-places button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
-.ink-places button[aria-pressed='true'] small { color: #fff; }
+.ink-places button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: var(--on-green); }
+.ink-places button[aria-pressed='true'] small { color: var(--on-green); }
 .ink-size { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ink-size input { width: 90px; min-height: 44px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; font-size: 16px; font-weight: 700; }
 .ink-callout { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: #1b171d; color: #efe6de; font-size: 13.5px; line-height: 1.45; }
@@ -97,7 +97,7 @@
 .ink-list .search-box { max-width: none; }
 .ink-session { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); text-align: left; width: 100%; }
 .ink-session[aria-pressed='true'] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
-.ink-date { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 14px; background: var(--green-solid); color: #fff; line-height: 1; }
+.ink-date { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 14px; background: var(--green-solid); color: var(--on-green); line-height: 1; }
 .ink-date b { font-size: 18px; }
 .ink-date small { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: #ffb3a1; }
 .ink-session .who { display: grid; gap: 2px; min-width: 0; }
@@ -116,7 +116,7 @@
 .ink-yn { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .ink-yn button { min-width: 44px; min-height: 34px; padding: 0 8px; font-size: 13px; font-weight: 700; background: var(--surface); border: 0; }
 .ink-yn button + button { border-left: 1px solid var(--border); }
-.ink-yn button[aria-pressed='true'] { background: var(--green-solid); color: #fff; }
+.ink-yn button[aria-pressed='true'] { background: var(--green-solid); color: var(--on-green); }
 .ink-lines { display: grid; gap: 8px; }
 .ink-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 6px; }
 .ink-line input { min-height: 42px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; font-size: 15px; }

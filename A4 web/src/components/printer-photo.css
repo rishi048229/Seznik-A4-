@@ -26,10 +26,10 @@
 /* Dark theme: the black A4 Lite gets a light rim and a brighter stage; the HD keeps a soft glow. */
 :root[data-theme='dark'] .pp-shadow { background: radial-gradient(closest-side, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0)); }
 :root[data-theme='dark'] .pp[data-model='a4-lite'] .pp-img.on {
-  filter: drop-shadow(0 0 1px rgba(214, 240, 225, 0.55)) drop-shadow(0 0 14px rgba(91, 222, 147, 0.18)) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 0 1px rgba(214, 240, 225, 0.55)) drop-shadow(0 0 14px rgba(0, 180, 81, 0.18)) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.6));
 }
-:root[data-theme='dark'] .pp-stage-on[data-model='a4-lite']::before { background: radial-gradient(closest-side, rgba(91, 222, 147, 0.26), rgba(91, 222, 147, 0.08) 55%, transparent); }
-:root[data-theme='dark'] .pp-stage-on[data-model='a4-hd']::before { background: radial-gradient(closest-side, rgba(91, 222, 147, 0.2), transparent 70%); }
+:root[data-theme='dark'] .pp-stage-on[data-model='a4-lite']::before { background: radial-gradient(closest-side, rgba(0, 180, 81, 0.26), rgba(0, 180, 81, 0.08) 55%, transparent); }
+:root[data-theme='dark'] .pp-stage-on[data-model='a4-hd']::before { background: radial-gradient(closest-side, rgba(0, 180, 81, 0.2), transparent 70%); }
 :root[data-theme='dark'] .pp[data-model='a4-hd'] .pp-img.on { filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55)); }
 
 /* Paper coming out of the slot: clipped at the slot line, drawn in front of the printer. */

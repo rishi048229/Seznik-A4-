@@ -494,8 +494,8 @@ function DeviceSection({
                   <AppIcon
                     name="print"
                     size={22}
-                    color={isConnected ? Colors.light.white : Colors.light.text}
-                    accent={isConnected ? Colors.light.white : Colors.light.primaryInk}
+                    color={isConnected ? Colors.light.onPrimary : Colors.light.text}
+                    accent={isConnected ? Colors.light.onPrimary : Colors.light.primaryInk}
                   />
                 </View>
               )}
@@ -557,7 +557,7 @@ function FamilyPicker({ value, onChange }: { value: SeznikFamily | null; onChang
                 </ThemedText>
               </View>
               <View style={[styles.familyCheck, on && styles.familyCheckOn]}>
-                {on ? <AppIcon name="checkmark" size={14} color={Colors.light.white} /> : null}
+                {on ? <AppIcon name="checkmark" size={14} color={Colors.light.onPrimary} /> : null}
               </View>
             </AnimatedPressable>
           );
@@ -743,7 +743,7 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   pillText: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   pillOn: {
     flexDirection: 'row',

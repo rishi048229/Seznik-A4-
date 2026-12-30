@@ -1,6 +1,6 @@
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { Brand, themedStyles, byScheme } from '@/constants/theme';
+import { Brand, byScheme, currentScheme, themedStyles } from '@/constants/theme';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 type Blob = { color: string; opacity: number; size: number; x: number; y: number };
@@ -13,9 +13,8 @@ type Blob = { color: string; opacity: number; size: number; x: number; y: number
  */
 export type BackdropTone = 'home' | 'quiet' | 'peach' | 'flat';
 
-// Light: a touch stronger than before. Dark: softer glows on deep green-black.
 const TONES: Record<Exclude<BackdropTone, 'flat'>, Blob[]> = themedStyles(() => {
-  const k = byScheme(1.25, 0.7);
+  const k = 1.25;
   return {
   home: [
     { color: Brand.green, opacity: 0.22 * k, size: 1.15, x: 0.72, y: -0.12 },
@@ -37,7 +36,8 @@ const TONES: Record<Exclude<BackdropTone, 'flat'>, Blob[]> = themedStyles(() => 
 export function Backdrop({ tone = 'quiet' }: { tone?: BackdropTone }) {
   const { width, height } = useWindowDimensions();
   const { simple } = useUiPrefs();
-  if (tone === 'flat' || simple) {
+  // Dark mode is plain black: a glow would turn it green.
+  if (tone === 'flat' || simple || currentScheme() === 'dark') {
     return <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flat]} />;
   }
   return (
@@ -72,7 +72,7 @@ function LightBlob({ blob, width, height }: { blob: Blob; width: number; height:
 const styles = themedStyles(() =>
   StyleSheet.create({
   base: {
-    backgroundColor: byScheme('#EEF2F0', '#0E1512'),
+    backgroundColor: byScheme('#EEF2F0', '#000000'),
     overflow: 'hidden',
   },
   flat: {

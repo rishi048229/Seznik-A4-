@@ -34,7 +34,7 @@ export function PrimaryButton({
 }: Props) {
   const onPrimary = variant === 'primary';
   const foreground = onPrimary
-    ? Colors.light.white
+    ? Colors.light.onPrimary
     : variant === 'danger'
       ? Colors.light.danger
       : Colors.light.text;
@@ -59,7 +59,7 @@ export function PrimaryButton({
           selected={selected ?? onPrimary}
           size={20}
           color={foreground}
-          accent={onPrimary ? Colors.light.white : variant === 'danger' ? Colors.light.danger : Colors.light.primary}
+          accent={onPrimary ? Colors.light.onPrimary : variant === 'danger' ? Colors.light.danger : Colors.light.primary}
           live={live}
         />
       ) : null}

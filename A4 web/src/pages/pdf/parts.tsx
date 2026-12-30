@@ -24,7 +24,7 @@ import { SendToPhone, SendToPhoneLocked } from '~/components/SendToPhone';
 import { PageHead, useDirectPrint } from '~/components/ui';
 import { addJob } from '~/lib/jobs';
 import { signInHref } from '~/lib/mcp/account';
-import { PagePicker, usePageChoice } from '~/components/PagePicker';
+import { usePageChoice } from '~/components/PagePicker';
 import { downloadBytes, openPdfjs, pdfToPrintHtml, renderPdfPage, revokePrintHtml, sizeLabel } from '~/lib/pdf/render';
 import { PaperBar } from '~/components/PaperSetup';
 import { cancelPrint, ensureConnected, PrinterError, printerSupport } from '~/lib/printer';
@@ -567,8 +567,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
           <ExternalLink size={16} /> Open
         </button>
         {extra}
-        <PagePicker count={pages.count} range={pages.range} onChange={pages.setRange} />
-        <PaperBar copies={copies} onCopies={setCopies} />
+        <PaperBar pages={pages} copies={copies} onCopies={setCopies} />
       </div>
       {preparing ? <Progress label="Preparing pages for printing…" done={preparing.done} total={preparing.total} /> : null}
       {note ? <div style={{ padding: '0 16px 12px' }}>{note}</div> : null}

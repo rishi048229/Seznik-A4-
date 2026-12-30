@@ -212,7 +212,7 @@
 .hm .ph-design.is-new.on { display: block; animation: hm-in 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes hm-in { from { opacity: 0; transform: scale(0.9); } }
 .hm .ph-design-sheet { box-shadow: 0 1px 3px rgba(13, 27, 42, 0.16); }
-.hm .ph-new { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 4px 6px; border-radius: 8px; background: var(--green-solid); color: #fff; font-size: 9.5px; font-weight: 700; text-align: center; }
+.hm .ph-new { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 4px 6px; border-radius: 8px; background: var(--green-solid); color: var(--on-green); font-size: 9.5px; font-weight: 700; text-align: center; }
 .hm .ph-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .hm .ph-photo { position: relative; display: block; aspect-ratio: 1; border-radius: 8px; background-color: #e7e1d4; background-image: repeating-linear-gradient(180deg, transparent 0 9px, rgba(60, 50, 30, 0.25) 9px 10px); background-size: 70% 70%; background-position: center; background-repeat: no-repeat; }
 .hm .ph-photo.p1 { background-color: #dfe6ee; }
@@ -220,7 +220,7 @@
 .hm .ph-photo.p3 { background-color: #d9d4cc; }
 .hm .ph-photo.p4 { background-color: #e6eadf; background-size: 80% 55%; }
 .hm .ph-photo.is-on { outline: 3px solid var(--green); outline-offset: -3px; }
-.hm .ph-photo b { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; }
+.hm .ph-photo b { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--green); color: var(--on-green); display: grid; place-items: center; }
 .hm .ph-stack { position: relative; width: 196px; height: 278px; margin: 6px auto 0; }
 .hm .ph-stack-page { position: absolute; inset: 0; padding: 14px; background: #fff; box-shadow: 0 6px 18px -6px rgba(13, 27, 42, 0.35); }
 .hm .ph-stack-page .ph-photo { height: 100%; aspect-ratio: auto; filter: grayscale(1) contrast(1.3); }
@@ -304,4 +304,4 @@
 .hm .d-bill-total b { font-size: 18px; }
 
 /* Dark theme: the accent is a light green there, too light behind the mock Print buttons' white text. */
-:root[data-theme='dark'] .hm :is(.s-btn-print, .s-app-print) { background: var(--green-solid); }
+:root[data-theme='dark'] .hm :is(.s-btn-print, .s-app-print) { background: var(--green-solid); color: var(--on-green); }

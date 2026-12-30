@@ -7,7 +7,7 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { openProduct, ShopPhoto } from '@/components/shop/shop-ui';
 import { findProduct, priceLabel } from '@/constants/store';
-import { BrandFonts, Colors, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Gradients, themedStyles } from '@/constants/theme';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 const SLIDES = [
@@ -57,7 +57,7 @@ export function ShopHero() {
             <Text maxFontSizeMultiplier={1.2} style={styles.buttonText}>
               {priceLabel(product)}
             </Text>
-            <AppIcon name="arrow-forward" size={16} color="#00592B" />
+            <AppIcon name="arrow-forward" size={16} color="#04140A" />
           </View>
         </Animated.View>
         <View style={styles.plate}>
@@ -128,20 +128,20 @@ const styles = themedStyles(() =>
       padding: 16,
       gap: 12,
       overflow: 'hidden',
-      backgroundColor: '#0B7A3B',
-      experimental_backgroundImage: 'radial-gradient(circle at 85% 0%, rgba(120, 255, 180, 0.28), transparent 55%), linear-gradient(160deg, #13924A 0%, #0B7A3B 45%, #00652D 100%)',
+      backgroundColor: Colors.light.primarySolid,
+      experimental_backgroundImage: Gradients.brand,
     },
     slide: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     words: { flex: 1, gap: 6 },
-    title: { fontFamily: BrandFonts.bold, fontSize: 23, lineHeight: 28, letterSpacing: -0.5, color: '#FFFFFF' },
-    text: { fontFamily: BrandFonts.medium, fontSize: 13.5, lineHeight: 19, color: 'rgba(255,255,255,0.84)' },
+    title: { fontFamily: BrandFonts.bold, fontSize: 23, lineHeight: 28, letterSpacing: -0.5, color: Colors.light.onPrimary },
+    text: { fontFamily: BrandFonts.medium, fontSize: 13.5, lineHeight: 19, color: Colors.light.onPrimarySoft },
     button: { marginTop: 6, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#FFFFFF' },
-    buttonText: { fontFamily: BrandFonts.bold, fontSize: 14.5, lineHeight: 19, color: '#00592B' },
+    buttonText: { fontFamily: BrandFonts.bold, fontSize: 14.5, lineHeight: 19, color: '#04140A' },
     plate: { width: 146, aspectRatio: 1, borderRadius: 22, overflow: 'hidden', backgroundColor: '#FFFFFF' },
     photo: { position: 'absolute', top: 8, left: 8, right: 8, bottom: 8 },
     dots: { flexDirection: 'row', gap: 6 },
-    dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.34)' },
-    dotOn: { width: 22, backgroundColor: '#FFFFFF' },
+    dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(4,20,10,0.28)' },
+    dotOn: { width: 22, backgroundColor: '#04140A' },
     flow: { paddingVertical: 4 },
     // From the middle of the first stop to the middle of the last one.
     line: { position: 'absolute', top: 25, left: '16.66%', right: '16.66%', height: 2, borderRadius: 1, backgroundColor: Colors.light.borderStrong },

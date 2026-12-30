@@ -1,16 +1,27 @@
 /* Paper roll or A4 sheets, and the Calibrate dialog (components/PaperSetup.tsx). Uses the dialog base classes from styles.css. */
-.print-panel { scroll-margin: 84px 0 96px; flex: 1 1 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.print-panel-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 12px; border: 0; border-radius: inherit; background: none; text-align: left; cursor: pointer; }
-.print-panel-head:hover .print-panel-more { background: var(--surface-2); }
 .print-panel-art { width: 36px; height: 36px; }
 .print-panel-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .print-panel-text b { font-size: 14.5px; }
 .print-panel-text small, .choice-hint { font-size: 13px; line-height: 1.4; color: var(--text-2); }
-.print-panel-more { display: inline-flex; align-items: center; gap: 4px; padding: 7px 8px 7px 14px; border: 1px solid var(--border); border-radius: 999px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.print-panel-more svg { transition: transform 0.2s; }
-.print-panel-more .is-up { transform: rotate(180deg); }
-.print-panel-body { display: grid; gap: 16px; padding: 14px; border-top: 1px solid var(--border); }
-.print-panel-row { display: flex; flex-wrap: wrap; gap: 16px 28px; }
+.ed-bar { flex: 1 1 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.ed-pane { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 164px; padding: 14px 12px; text-align: center; }
+.ed-pane .choice-hint { max-width: 46ch; }
+.ed-pane .page-pick { flex: none; width: 100%; border: 0; padding: 0; background: none; text-align: left; }
+.ed-pane .count-stepper { justify-self: auto; }
+.ed-picks { display: flex; gap: 8px; width: 100%; max-width: 440px; }
+.ed-pick { flex: 1; min-width: 0; min-height: 76px; display: grid; justify-items: center; align-content: center; gap: 5px; padding: 8px 4px; border: 2px solid var(--border); border-radius: 16px; background: var(--surface); color: inherit; font-size: 14px; font-weight: 500; line-height: 1.25; cursor: pointer; transition: border-color 0.15s; }
+.ed-pick:hover { border-color: var(--border-strong); }
+.ed-pick[aria-pressed='true'] { border-color: var(--green-solid); color: var(--primary-text); font-weight: 600; }
+.ed-ink { height: 24px; font-size: 21px; font-weight: 700; line-height: 24px; color: var(--text); }
+.ed-size { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.ed-size .segmented { justify-content: center; }
+.ed-tabs { display: flex; border-top: 1px solid var(--border); padding: 0 4px; }
+.ed-tabs button { position: relative; flex: 1; min-width: 0; min-height: 60px; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 0 2px; border: 0; background: none; color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; }
+.ed-tabs button:hover { color: var(--text); }
+.ed-tabs [aria-selected='true'], .ed-tabs [aria-selected='true']:hover { color: var(--primary-text); font-weight: 600; }
+.ed-tabs [aria-selected='true']::before { content: ''; position: absolute; top: -1px; width: 34px; height: 3px; border-radius: 3px; background: var(--green-solid); }
+.ed-tabs .is-changed::after { content: ''; position: absolute; top: 9px; left: calc(50% + 12px); width: 8px; height: 8px; border-radius: 50%; background: var(--green-solid); }
+@media (max-width: 420px) { .ed-size .segmented button { padding-inline: 10px; } }
 .count-stepper { display: inline-flex; align-items: center; justify-self: start; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
 .count-stepper button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
 .count-stepper button:disabled { opacity: 0.4; cursor: default; }

@@ -1,7 +1,7 @@
 /* Story icons (src/components/icons/story.ts): Seznik green, no box behind them. */
-:root { --st-tag: #007a36; --st-tag-ink: #fff; --st-line: #00592b; --st-green: #00b451; --st-paper: #fff; --st-check: #fff; }
-:root[data-theme='dark'] { --st-line: #eafbf1; --st-paper: #17231d; }
-.on-green.on-green { --st-tag: #fff; --st-tag-ink: #00592b; --st-line: #fff; --st-green: #00b451; --st-paper: rgba(255, 255, 255, 0.16); --st-check: #fff; }
+:root { --st-tag: #00b451; --st-tag-ink: #04140a; --st-line: #00592b; --st-green: #00b451; --st-paper: #fff; --st-check: #fff; }
+:root[data-theme='dark'] { --st-line: #f2f2f2; --st-paper: #1c1c1c; }
+.on-green.on-green { --st-tag: #04140a; --st-tag-ink: #fff; --st-line: #04140a; --st-green: #fff; --st-paper: rgba(255, 255, 255, 0.4); --st-check: #04140a; }
 .story { overflow: visible; flex: none; display: block; fill: none; }
 .story * { transform-box: view-box; }
 .story path { stroke-linecap: round; stroke-linejoin: round; stroke-width: var(--st-w, 3.4); }

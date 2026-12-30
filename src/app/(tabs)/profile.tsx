@@ -273,7 +273,7 @@ function AccountCard({
   const initials = initialsOf(name);
   const avatar = (
     <View style={[styles.avatarRing, plus && styles.avatarRingPlus]}>
-      <View style={styles.avatar}>{initials ? <ThemedText style={styles.avatarText}>{initials}</ThemedText> : <AppIcon name="person" size={24} color="#FFFFFF" />}</View>
+      <View style={styles.avatar}>{initials ? <ThemedText style={styles.avatarText}>{initials}</ThemedText> : <AppIcon name="person" size={24} color={Colors.light.onPrimary} />}</View>
     </View>
   );
 
@@ -291,7 +291,7 @@ function AccountCard({
         ) : null}
         <View style={styles.planLine}>
           <View style={[styles.planPill, plus && styles.planPillPlus]}>
-            {plus ? <AppIcon name="star" size={11} color="#FFFFFF" /> : null}
+            {plus ? <AppIcon name="star" size={11} color={Colors.light.onPrimary} /> : null}
             <ThemedText style={[styles.planPillText, plus && styles.planPillTextPlus]}>{PLAN_NAMES[plan]}</ThemedText>
           </View>
         </View>
@@ -319,7 +319,7 @@ function CloudCard({
         <ThemedText style={styles.cloudEyebrow}>Seznik Cloud</ThemedText>
         {plus ? (
           <View style={styles.plusTag}>
-            <AppIcon name="star" size={11} color="#FFFFFF" />
+            <AppIcon name="star" size={11} color={Colors.light.onPrimary} />
             <ThemedText style={styles.plusTagText}>Plus</ThemedText>
           </View>
         ) : null}
@@ -393,7 +393,7 @@ function PrinterBlock({ printer }: { printer: ReturnType<typeof usePrinterStatus
           </View>
         </View>
         <AnimatedPressable accessibilityLabel="Connect your printer" onPress={go('/connect')} style={[styles.printerBtn, styles.printerBtnPrimary]}>
-          <AppIcon name="bluetooth" size={17} color="#FFFFFF" />
+          <AppIcon name="bluetooth" size={17} color={Colors.light.onPrimary} />
           <ThemedText style={[styles.printerBtnText, styles.printerBtnTextPrimary]}>Connect printer</ThemedText>
         </AnimatedPressable>
       </View>
@@ -601,13 +601,13 @@ const styles = themedStyles(() =>
       borderRadius: 999,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Colors.light.primaryDeep,
+      backgroundColor: Colors.light.primarySolid,
     },
     avatarText: {
       fontFamily: BrandFonts.bold,
       fontSize: 19,
       lineHeight: 24,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     accountName: {
       fontFamily: BrandFonts.bold,
@@ -642,15 +642,15 @@ const styles = themedStyles(() =>
       color: Colors.light.text,
     },
     planPillTextPlus: {
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     cloud: {
       borderRadius: 26,
       padding: 20,
       gap: 16,
       overflow: 'hidden',
-      backgroundColor: '#17231D',
-      experimental_backgroundImage: 'radial-gradient(circle at 90% 0%, rgba(0, 180, 81, 0.35), transparent 55%), linear-gradient(160deg, #22332A 0%, #141B18 100%)',
+      backgroundColor: '#141414',
+      experimental_backgroundImage: 'radial-gradient(circle at 90% 0%, rgba(0, 180, 81, 0.22), transparent 55%), linear-gradient(160deg, #1F1F1F 0%, #0F0F0F 100%)',
       boxShadow: '0 18px 36px -18px rgba(10, 30, 20, 0.6)',
     },
     cloudTop: {
@@ -673,13 +673,13 @@ const styles = themedStyles(() =>
       height: 24,
       paddingHorizontal: 10,
       borderRadius: 999,
-      backgroundColor: '#007A36',
+      backgroundColor: Colors.light.primarySolid,
     },
     plusTagText: {
       fontFamily: BrandFonts.bold,
       fontSize: 12,
       lineHeight: 16,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     meterBlock: {
       gap: 8,
@@ -712,7 +712,7 @@ const styles = themedStyles(() =>
     meterFill: {
       height: '100%',
       borderRadius: 4,
-      backgroundColor: '#3BD67F',
+      backgroundColor: Colors.light.primary,
     },
     cloudNote: {
       fontFamily: BrandFonts.medium,
@@ -778,7 +778,7 @@ const styles = themedStyles(() =>
       fontFamily: BrandFonts.semibold,
       fontSize: 14.5,
       lineHeight: 19,
-      color: Colors.light.primaryDeep,
+      color: '#04140A',
     },
     printer: {
       gap: 14,
@@ -882,7 +882,7 @@ const styles = themedStyles(() =>
       color: Colors.light.primaryInk,
     },
     printerBtnTextPrimary: {
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     paperCard: {
       flexDirection: 'row',

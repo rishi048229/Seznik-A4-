@@ -20,7 +20,7 @@ import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { ThemedText } from '@/components/themed-text';
 import { StoryIcon } from '@/components/story-icon';
 import { PAGE_MARGIN } from '@/constants/layout';
-import { BottomTabInset, BrandFonts, Colors, MaxContentWidth, themedStyles } from '@/constants/theme';
+import { BottomTabInset, BrandFonts, Colors, Gradients, MaxContentWidth, themedStyles } from '@/constants/theme';
 import { Alert, showError, toast } from '@/lib/dialog';
 import { openSaved } from '@/lib/open-recent';
 import { isPaid } from '@/lib/plan';
@@ -222,7 +222,7 @@ function PrintingNow({ title, step, art, printerName }: { title: string; step: s
             {step}
           </ThemedText>
         </View>
-        <ActivityIndicator color="#FFFFFF" />
+        <ActivityIndicator color={Colors.light.onPrimary} />
       </View>
     </View>
   );
@@ -492,15 +492,15 @@ const styles = themedStyles(() =>
       color: Colors.light.text,
     },
     stripBtnTextPrimary: {
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     now: {
       gap: 14,
       padding: 18,
       borderRadius: 24,
       overflow: 'hidden',
-      backgroundColor: '#0B7A3B',
-      experimental_backgroundImage: 'radial-gradient(circle at 85% 0%, rgba(120, 255, 180, 0.28), transparent 55%), linear-gradient(160deg, #13924A 0%, #0B7A3B 45%, #00652D 100%)',
+      backgroundColor: Colors.light.primarySolid,
+      experimental_backgroundImage: Gradients.brand,
       boxShadow: '0 18px 36px -18px rgba(0, 101, 45, 0.7)',
     },
     nowTop: {
@@ -516,7 +516,7 @@ const styles = themedStyles(() =>
       lineHeight: 16,
       letterSpacing: 1,
       textTransform: 'uppercase',
-      color: 'rgba(255,255,255,0.78)',
+      color: Colors.light.onPrimarySoft,
     },
     livePill: {
       flexDirection: 'row',
@@ -525,9 +525,7 @@ const styles = themedStyles(() =>
       height: 26,
       paddingHorizontal: 10,
       borderRadius: 999,
-      backgroundColor: 'rgba(255,255,255,0.16)',
-      borderWidth: 1,
-      borderColor: 'rgba(255,255,255,0.22)',
+      backgroundColor: '#04140A',
     },
     liveDot: {
       width: 7,
@@ -551,13 +549,13 @@ const styles = themedStyles(() =>
       fontSize: 19,
       lineHeight: 24,
       letterSpacing: -0.3,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     nowSub: {
       fontFamily: BrandFonts.medium,
       fontSize: 13,
       lineHeight: 18,
-      color: 'rgba(255,255,255,0.8)',
+      color: Colors.light.onPrimarySoft,
     },
     listCard: {
       borderRadius: 20,
@@ -618,7 +616,7 @@ const styles = themedStyles(() =>
       fontFamily: BrandFonts.semibold,
       fontSize: 13.5,
       lineHeight: 18,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     dim: {
       opacity: 0.5,

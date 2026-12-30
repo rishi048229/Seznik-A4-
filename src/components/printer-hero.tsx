@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, FadeOut, cancelAnimation, useAnimatedStyle, u
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Motion } from '@/constants/motion';
-import { BrandFonts, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Gradients, themedStyles } from '@/constants/theme';
 import { PHOTO_ASPECT, SEZNIK_FAMILIES, familyLabel, printerPhoto, type SeznikFamily } from '@/lib/printer/models';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
@@ -101,7 +101,7 @@ export function PrinterHero({ family, state, headline, subline, searchLabel, onS
 function HeroButton({ label, icon, onPress, quiet }: { label: string; icon: AppIconName; onPress: () => void; quiet?: boolean }) {
   return (
     <AnimatedPressable accessibilityLabel={label} onPress={onPress} style={[styles.button, quiet && styles.buttonQuiet]}>
-      <AppIcon name={icon} size={19} color={quiet ? '#FFFFFF' : '#00592B'} />
+      <AppIcon name={icon} size={19} color={quiet ? '#04140A' : '#04140A'} />
       <Text maxFontSizeMultiplier={1.2} style={[styles.buttonText, quiet && styles.buttonTextQuiet]}>
         {label}
       </Text>
@@ -133,12 +133,12 @@ const styles = themedStyles(() =>
       gap: 16,
       borderRadius: 28,
       overflow: 'hidden',
-      backgroundColor: '#0B7A3B',
-      experimental_backgroundImage: 'radial-gradient(circle at 85% 0%, rgba(120, 255, 180, 0.28), transparent 55%), linear-gradient(160deg, #13924A 0%, #0B7A3B 45%, #00652D 100%)',
+      backgroundColor: Colors.light.primarySolid,
+      experimental_backgroundImage: Gradients.brand,
     },
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-    model: { flexShrink: 1, fontFamily: BrandFonts.semibold, fontSize: 15, lineHeight: 20, color: '#FFFFFF' },
-    chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: 'rgba(0, 0, 0, 0.2)' },
+    model: { flexShrink: 1, fontFamily: BrandFonts.semibold, fontSize: 15, lineHeight: 20, color: Colors.light.onPrimary },
+    chip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: '#04140A' },
     dot: { width: 7, height: 7, borderRadius: 4 },
     chipText: { fontFamily: BrandFonts.semibold, fontSize: 12.5, lineHeight: 16, color: '#FFFFFF' },
     plate: { height: 148, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F6F3' },
@@ -148,18 +148,18 @@ const styles = themedStyles(() =>
     runner: { width: 56, height: 4, borderRadius: 2, backgroundColor: '#00B451' },
     steps: { flexDirection: 'row', gap: 8 },
     step: { flex: 1, gap: 6 },
-    bar: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.22)' },
-    barDone: { backgroundColor: '#7CF5B0' },
+    bar: { height: 4, borderRadius: 2, backgroundColor: 'rgba(4, 20, 10, 0.18)' },
+    barDone: { backgroundColor: '#04140A' },
     barNow: { backgroundColor: '#FFFFFF' },
-    stepText: { fontFamily: BrandFonts.medium, fontSize: 12.5, lineHeight: 16, color: 'rgba(255, 255, 255, 0.72)' },
-    stepOn: { fontFamily: BrandFonts.semibold, color: '#FFFFFF' },
+    stepText: { fontFamily: BrandFonts.medium, fontSize: 12.5, lineHeight: 16, color: Colors.light.onPrimarySoft },
+    stepOn: { fontFamily: BrandFonts.semibold, color: Colors.light.onPrimary },
     words: { gap: 4 },
-    headline: { fontFamily: BrandFonts.bold, fontSize: 24, lineHeight: 29, letterSpacing: -0.5, color: '#FFFFFF' },
-    subline: { fontFamily: BrandFonts.medium, fontSize: 14.5, lineHeight: 20, color: 'rgba(255, 255, 255, 0.86)' },
+    headline: { fontFamily: BrandFonts.bold, fontSize: 24, lineHeight: 29, letterSpacing: -0.5, color: Colors.light.onPrimary },
+    subline: { fontFamily: BrandFonts.medium, fontSize: 14.5, lineHeight: 20, color: Colors.light.onPrimarySoft },
     actions: { flexDirection: 'row', gap: 10 },
     button: { flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 25, backgroundColor: '#FFFFFF' },
-    buttonQuiet: { flex: 0, minWidth: 104, backgroundColor: 'rgba(255, 255, 255, 0.16)' },
-    buttonText: { fontFamily: BrandFonts.semibold, fontSize: 16, lineHeight: 20, color: '#00592B' },
-    buttonTextQuiet: { color: '#FFFFFF' },
+    buttonQuiet: { flex: 0, minWidth: 104, backgroundColor: 'rgba(255, 255, 255, 0.34)' },
+    buttonText: { fontFamily: BrandFonts.semibold, fontSize: 16, lineHeight: 20, color: '#04140A' },
+    buttonTextQuiet: { color: Colors.light.onPrimary },
   }),
 );

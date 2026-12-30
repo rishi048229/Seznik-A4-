@@ -17,7 +17,7 @@
    ========================================================================== */
 
 :root { --spot: rgba(0, 180, 81, 0.14); --grid-line: rgba(0, 84, 38, 0.07); }
-:root[data-theme='dark'] { --spot: rgba(91, 222, 147, 0.12); --grid-line: rgba(255, 255, 255, 0.05); }
+:root[data-theme='dark'] { --spot: rgba(0, 180, 81, 0.1); --grid-line: rgba(255, 255, 255, 0.05); }
 
 html.menu-open { overflow: hidden; }
 html.lenis, html.lenis body { height: auto; }
@@ -153,7 +153,7 @@ html.lenis, html.lenis body { height: auto; }
 .icon-badge { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none; }
 
 .btn-lg { min-height: 56px; padding: 0 28px; font-size: 17px; border-radius: 999px; }
-.btn-outline-light { background: transparent; color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.45); }
+.btn-outline-light { background: transparent; color: var(--on-green); border: 1.5px solid rgba(4, 20, 10, 0.5); }
 .btn-outline-light:hover { background: rgba(255, 255, 255, 0.1); }
 .btn .arrow { transition: transform 0.25s; }
 .btn:hover .arrow { transform: translateX(4px); }
@@ -177,9 +177,9 @@ html.lenis, html.lenis body { height: auto; }
 /* Call to action */
 .cta-band {
   position: relative; overflow: hidden; border-radius: clamp(24px, 3vw, 40px); padding: clamp(40px, 6vw, 80px);
-  background: var(--brand-gradient); color: #fff; display: grid; gap: 22px; justify-items: center; text-align: center;
+  background: var(--brand-gradient); color: var(--on-green); display: grid; gap: 22px; justify-items: center; text-align: center;
 }
-.cta-band .lead { color: rgba(255, 255, 255, 0.85); }
+.cta-band .lead { color: var(--on-green-soft); }
 .cta-band::after {
   content: ''; position: absolute; width: 60%; aspect-ratio: 1; right: -15%; top: -40%; border-radius: 50%;
   background: radial-gradient(circle, rgba(123, 227, 166, 0.45), transparent 65%); animation: float-blob 9s ease-in-out infinite alternate;

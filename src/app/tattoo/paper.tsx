@@ -137,6 +137,6 @@ const styles = themedStyles(() =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    onInk: { color: Colors.light.white },
+    onInk: { color: Colors.light.onPrimary },
   })
 );

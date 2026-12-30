@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Morph, ArrowLeft, Bluetooth, ExternalLink, Printer } from '~/components/icons/glyph';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { A4Preview, type FitCheck } from '~/components/A4Preview';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
@@ -9,9 +9,10 @@ import { SendToPhone } from '~/components/SendToPhone';
 import { openHtmlInTab, printHtml } from '~/lib/print';
 import { addJob } from '~/lib/jobs';
 import { emitStorageWrite, onExternalWrite } from '~/lib/storageEvents';
-import { PagePicker, usePageChoice } from '~/components/PagePicker';
+import { usePageChoice } from '~/components/PagePicker';
 import { cancelPrint, ensureConnected, printHtmlToPrinter, printerSupport, PrinterError, usePrinter, type PrintOptions } from '~/lib/printer';
 import { useThermalNotice } from '~/components/ThermalNotice';
+import { sectionOf } from '@/lib/sections';
 import type { OfficialHint, OfficialMeta } from '@/lib/printer/thermal-notice';
 import { Field, FormJumpBar, FormSection, FormSections } from '~/components/form';
 import type { FieldKind } from '@/lib/forms/fields';
@@ -198,8 +199,9 @@ export function PageHead({
   /** Small coloured line above the title, like the app's screen eyebrows ("Bill book", "Create"). */
   eyebrow?: string;
 }) {
+  const section = sectionOf(useLocation().pathname);
   return (
-    <div className="page-head fade-in">
+    <div className="page-head fade-in" data-section={section}>
       <Link to={back} className="icon-btn back" aria-label="Back">
         <ArrowLeft size={20} />
       </Link>
@@ -444,8 +446,7 @@ export function PrintBar({
       <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={() => (onOpen && html === whole ? onOpen() : openHtmlInTab(html))} title="Open in a new tab">
         <ExternalLink size={16} /> Open in tab
       </button>
-      <PagePicker count={pages.count} range={pages.range} onChange={pages.setRange} />
-      <PaperBar options={printOptions} copies={printOptions?.copies === undefined ? copies : undefined} onCopies={setCopies} />
+      <PaperBar pages={pages} options={printOptions} copies={printOptions?.copies === undefined ? copies : undefined} onCopies={setCopies} />
       {toast}
       {notice.element}
     </div>

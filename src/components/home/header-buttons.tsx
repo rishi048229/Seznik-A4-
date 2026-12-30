@@ -78,7 +78,7 @@ function PlusButton() {
   return (
     <AnimatedPressable accessibilityLabel="See what Plus adds" onPress={() => router.push('/plus' as Href)} style={styles.plus}>
       <Animated.View pointerEvents="none" style={[styles.gleam, gleam]} />
-      <AppIcon name="sparkles" size={17} color="#FFFFFF" accent="#FFFFFF" />
+      <AppIcon name="sparkles" size={17} color={Colors.light.onPrimary} accent={Colors.light.onPrimary} />
       <Text maxFontSizeMultiplier={1.15} style={styles.plusText}>
         Plus
       </Text>
@@ -105,7 +105,7 @@ const styles = themedStyles(() =>
     ring: { position: 'absolute', top: -1, left: -1, width: 46, height: 46 },
     dot: { position: 'absolute', top: 9, right: 8, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: Colors.light.surface },
     plus: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 46, paddingHorizontal: 15, borderRadius: 23, overflow: 'hidden', backgroundColor: Colors.light.primarySolid },
-    plusText: { fontFamily: BrandFonts.bold, fontSize: 14.5, lineHeight: 19, color: '#FFFFFF' },
+    plusText: { fontFamily: BrandFonts.bold, fontSize: 14.5, lineHeight: 19, color: Colors.light.onPrimary },
     gleam: { position: 'absolute', top: -12, bottom: -12, left: 0, width: 18, backgroundColor: 'rgba(255,255,255,0.32)' },
   })
 );

@@ -5,7 +5,7 @@
 .page-pick-head small { font-size: 13px; color: var(--text-2); }
 .page-pick-grid { display: flex; flex-wrap: wrap; gap: 8px; max-height: 200px; overflow-y: auto; }
 .page-pick-grid button { min-width: 44px; height: 44px; padding: 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
-.page-pick-grid button[aria-pressed='true'] { background: #00803a; border-color: #00803a; color: #fff; }
+.page-pick-grid button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: var(--on-green); }
 .page-pick .input { width: 100%; }
 
 /* Two long labels side by side under a PDF: they share the row on phones. */

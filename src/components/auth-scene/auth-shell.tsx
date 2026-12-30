@@ -137,8 +137,8 @@ function Background() {
     <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={width} height={height}>
       <Defs>
         <LinearGradient id="as-bg" x1="0" y1="0" x2="0.4" y2="1">
-          <Stop offset="0" stopColor={dark ? '#04100A' : '#CFEEDD'} />
-          <Stop offset="1" stopColor={dark ? '#0E251A' : '#F9F2E7'} />
+          <Stop offset="0" stopColor={dark ? '#000000' : '#CFEEDD'} />
+          <Stop offset="1" stopColor={dark ? '#0A0A0A' : '#F9F2E7'} />
         </LinearGradient>
         <RadialGradient id="as-a" cx="0.1" cy="0.08" r="0.55">
           <Stop offset="0" stopColor="#00B451" stopOpacity={dark ? 0.3 : 0.32} />
@@ -292,7 +292,7 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
   }));
 
   return (
-    <View style={[styles.root, { backgroundColor: byScheme('#E6F4EA', '#08140E') }, keyboard > 0 && { paddingBottom: keyboard }]}>
+    <View style={[styles.root, { backgroundColor: byScheme('#E6F4EA', '#000000') }, keyboard > 0 && { paddingBottom: keyboard }]}>
       <Background />
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         {DOCS.map((def, i) => (
@@ -309,7 +309,7 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled">
         <View style={styles.wrap}>
-          <Animated.View style={[styles.sheet, { backgroundColor: c.paper, borderColor: byScheme('rgba(0,122,54,0.1)', 'rgba(120,255,180,0.09)') }, sheetStyle]}>
+          <Animated.View style={[styles.sheet, { backgroundColor: c.paper, borderColor: byScheme('rgba(0,122,54,0.1)', 'rgba(255,255,255,0.12)') }, sheetStyle]}>
             <View style={[styles.brand, { borderBottomColor: c.line }]}>
               <SeznikMark size={24} />
               <Text style={[styles.brandText, { color: c.ink }]}>Seznik A4</Text>

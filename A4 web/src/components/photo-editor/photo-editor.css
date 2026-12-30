@@ -27,7 +27,7 @@
 .pe-panel textarea { width: 100%; resize: vertical; }
 .pe-row, .pe-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pe-pills button { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.pe-pills button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
+.pe-pills button[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: var(--on-green); }
 .pe-flip { display: inline-flex; rotate: 90deg; }
 .pe-slider { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 14px; font-weight: 600; }
 .pe-slider output { font-weight: 500; color: var(--text-2); }

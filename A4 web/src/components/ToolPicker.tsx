@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
+import { sectionOf } from '@/lib/sections';
 import { suggest } from '@/lib/tools/suggest-core';
 import { ChevronRight, Search, X, type LucideIcon } from '~/components/icons/glyph';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
@@ -26,6 +27,7 @@ type Props = { title: string; eyebrow?: string; caption?: string; tabs: PickTab[
 
 /** One layout for every section page, the same as the app's: search, suggestions, then one group at a time. */
 export function ToolPicker({ title, eyebrow, caption, tabs, items, picks, searchHint, footer }: Props) {
+  const section = sectionOf(useLocation().pathname);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState(tabs[0].id);
   const suggested = suggest(items, picks, used.use(), 4);
@@ -35,7 +37,7 @@ export function ToolPicker({ title, eyebrow, caption, tabs, items, picks, search
   return (
     <>
       <PageHead title={title} eyebrow={eyebrow} caption={caption} />
-      <div className="pick">
+      <div className="pick" data-section={section}>
         <label className="pick-search">
           <Search size={18} aria-hidden />
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchHint} aria-label={searchHint} autoComplete="off" spellCheck={false} />

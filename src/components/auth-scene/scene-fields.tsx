@@ -19,15 +19,15 @@ import { useUiPrefs } from '@/lib/ui-prefs';
 /** Colours of the paper sheet (also used by the shell). */
 export function sheetColors() {
   return {
-    paper: byScheme('#FFFDF8', '#17211C'),
-    paper2: byScheme('#F3F6F1', '#1D2A23'),
+    paper: byScheme('#FFFDF8', '#141414'),
+    paper2: byScheme('#F3F6F1', '#1F1F1F'),
     ink: Colors.light.text,
     sub: Colors.light.textSecondary,
-    line: byScheme('#D9DFDB', '#2D3A34'),
+    line: byScheme('#D9DFDB', '#2C2C2C'),
     green: Brand.green,
-    greenInk: byScheme('#007A36', '#4FD98B'),
+    greenInk: byScheme('#007A36', '#00B451'),
     danger: byScheme('#C93D26', '#FF8068'),
-    stampGreen: byScheme('#0A8A40', '#3FD283'),
+    stampGreen: byScheme('#0A8A40', '#00B451'),
     stampRed: byScheme('#CC3B2A', '#FF7A64'),
   };
 }
@@ -182,7 +182,7 @@ function Signature({ still }: { still: boolean }) {
   const props = useAnimatedProps(() => ({ strokeDashoffset: offset.value }));
   return (
     <Svg width={190} height={34} viewBox="0 0 220 40">
-      <AnimatedPath d={SIGN_PATH} stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" strokeDasharray={SIGN_LENGTH} animatedProps={props} />
+      <AnimatedPath d={SIGN_PATH} stroke="#04140A" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" strokeDasharray={SIGN_LENGTH} animatedProps={props} />
     </Svg>
   );
 }
@@ -275,11 +275,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#00873F',
+    backgroundColor: '#00B451',
     boxShadow: '0 8px 18px -8px rgba(0, 120, 56, 0.7)',
   },
   btnOff: { opacity: 0.55 },
-  btnLabel: { color: '#FFFFFF', fontFamily: BrandFonts.black, fontSize: 15.5, letterSpacing: 0.2 },
+  btnLabel: { color: '#04140A', fontFamily: BrandFonts.black, fontSize: 15.5, letterSpacing: 0.2 },
   ghost: { height: 48, marginTop: 10, borderRadius: 12, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   ghostLabel: { fontFamily: BrandFonts.bold, fontSize: 14.5 },
   link: { fontFamily: BrandFonts.bold, fontSize: 13.5, paddingVertical: 2 },

@@ -23,7 +23,7 @@
 }
 .cx-tabs::-webkit-scrollbar { display: none; }
 .cx-tabs button { position: relative; flex: none; height: 32px; padding: 0 14px; border-radius: 16px; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 550; color: var(--text-2); cursor: pointer; white-space: nowrap; }
-.cx-tabs button[aria-pressed='true'] { color: #fff; font-weight: 650; }
+.cx-tabs button[aria-pressed='true'] { color: var(--on-green); font-weight: 650; }
 .cx-tabs button > span { position: relative; z-index: 1; }
 .cx-tabs button > .cx-tab-bubble { position: absolute; z-index: 0; inset: 0; border-radius: 16px; background: var(--green-solid); box-shadow: 0 1px 2px rgba(20, 40, 30, 0.08), 0 4px 12px -6px rgba(20, 40, 30, 0.28); }
 :root[data-theme='dark'] .cx-tab-bubble { background: var(--green-solid); }
@@ -63,7 +63,7 @@
 }
 .cx-tile-wrap:hover .cx-pin, .cx-pin:focus-visible, .cx-pin.is-pinned { opacity: 1; }
 .cx-pin:hover { color: var(--text); }
-.cx-pin.is-pinned { background: var(--sx-green, var(--brand-gradient)); color: #fff; border-color: transparent; }
+.cx-pin.is-pinned { background: var(--sx-green, var(--brand-gradient)); color: var(--on-green); border-color: transparent; }
 @media (hover: none) { .cx-pin { opacity: 1; } }
 
 .cx-empty { margin: 40px auto 0; max-width: 440px; display: grid; justify-items: center; gap: 10px; text-align: center; padding: 34px 26px; border-radius: 26px; background: var(--sx-glass, var(--glass)); border: 1px solid var(--sx-line, var(--glass-border)); box-shadow: var(--sx-shadow, var(--shadow)); }
@@ -72,7 +72,7 @@
 .cx-empty-ico { width: 60px; height: 60px; border-radius: 19px; display: grid; place-items: center; background: var(--mint); color: var(--primary-text); }
 .cx-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
 .cx-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 20px; font-weight: 650; font-size: 14px; background: var(--sx-glass-strong, var(--surface)); border: 1px solid var(--sx-hair, var(--border)); color: var(--text); }
-.cx-btn.is-green { background: var(--brand-gradient); color: #fff; border-color: transparent; }
+.cx-btn.is-green { background: var(--brand-gradient); color: var(--on-green); border-color: transparent; }
 
 @media (max-width: 640px) {
   .cx-hero { padding-top: 6px; }

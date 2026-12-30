@@ -29,6 +29,9 @@ import {
   type Rng,
   type Values,
   footerNote,
+  CURSIVE_DOTS,
+  canCursive,
+  cursiveRow,
 } from '@/lib/printables/sheet';
 
 /**
@@ -84,9 +87,10 @@ const VYANJAN = ['क', 'ख', 'ग', 'घ', 'ङ', 'च', 'छ', 'ज', 'झ', 
 const CAPS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
 const SMALL = Array.from({ length: 26 }, (_, i) => String.fromCharCode(97 + i));
 
-function traceRows(items: string[], title: string, v: Values, opts: { size: number; rowH: number; wide?: boolean }): string[] {
+function traceRows(items: string[], title: string, v: Values, opts: { size: number; rowH: number; wide?: boolean; cursive?: boolean }): string[] {
   const dashed = num(v, 'dashed', 4, 1, 5);
-  const cellsPerRow = Math.round(CW / (opts.size * (opts.wide ? 2.2 : 1.55)));
+  // Joined capitals are wider.
+  const cellsPerRow = Math.round(CW / (opts.size * (opts.wide ? 2.2 : opts.cursive ? 1.75 : 1.55)));
   const withName = bool(v, 'name', true);
   const first = pageTitle(title, 'Trace the dotted letters, then write your own.');
   const top = first.y + (withName ? 9 : 1);
@@ -95,9 +99,14 @@ function traceRows(items: string[], title: string, v: Values, opts: { size: numb
   const cw = CW / cellsPerRow;
   for (let s = 0; s < items.length; s += perPage) {
     const t = pageTitle(title, 'Trace the dotted letters, then write your own.');
-    let svg = t.svg + (withName ? nameRow(t.y + 3) : '');
+    let svg = (opts.cursive ? CURSIVE_DOTS : '') + t.svg + (withName ? nameRow(t.y + 3) : '');
     items.slice(s, s + perPage).forEach((item, i) => {
       const y = top + i * opts.rowH;
+      if (opts.cursive) {
+        const cells = Array.from({ length: Math.min(cellsPerRow, dashed + 1) }, (_, k) => ({ text: item, x: ML + k * cw + cw / 2, maxW: cw - 2, dotted: k > 0 }));
+        svg += cursiveRow(cells, y, opts.rowH, 'middle');
+        return;
+      }
       const base = y + opts.rowH - 4;
       const x = ML;
       svg += Ln(x, base, MR, base, 0.5);
@@ -146,7 +155,7 @@ export function alphabetTracing(v: Values): string[] {
       title = 'Trace the capital letters A to Z';
   }
   const slice = set === 'caps' || set === 'small' || set === 'both' ? items.slice(Math.min(from, items.length) - 1, Math.max(from, Math.min(to, items.length))) : set === 'vyanjan' ? items.slice(Math.min(from, items.length) - 1, Math.max(from, Math.min(to === 26 ? items.length : to, items.length))) : items;
-  return traceRows(slice.length ? slice : items, title, v, { size: rowH * 0.62, rowH, wide: set === 'both' });
+  return traceRows(slice.length ? slice : items, title, v, { size: rowH * 0.62, rowH, wide: set === 'both', cursive: set !== 'swar' && set !== 'vyanjan' && str(v, 'style', 'print') === 'cursive' });
 }
 
 export function numberTracing(v: Values): string[] {
@@ -164,6 +173,12 @@ export function nameTracing(v: Values): string[] {
   let svg = t.svg;
   const rowH = (MB - t.y) / rows;
   const size = Math.min(rowH * 0.62, 26);
+  if (str(v, 'style', 'print') === 'cursive' && canCursive(text)) {
+    // Lower rows than print letters need: the tails go under the line.
+    const high = Math.min(rowH, 34);
+    for (let i = 0; i < rows; i += 1) svg += cursiveRow(i <= Math.ceil(rows / 2) ? [{ text, x: ML + 4, maxW: CW - 6, dotted: i > 0 }] : [], t.y + 2 + i * rowH, high - 2);
+    return [CURSIVE_DOTS + svg];
+  }
   for (let i = 0; i < rows; i += 1) {
     const base = t.y + i * rowH + rowH - 5;
     svg += Ln(ML, base, MR, base, 0.5) + Ln(ML, base - size * 0.98, MR, base - size * 0.98, 0.25, '1.5 1.5');

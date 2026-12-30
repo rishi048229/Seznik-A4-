@@ -70,11 +70,12 @@ const styles = themedStyles(() =>
     borderColor: Glass.solidBorder,
   },
   mint: {
-    backgroundColor: byScheme('rgba(217, 241, 227, 0.92)', 'rgba(21, 40, 30, 0.92)'),
+    backgroundColor: byScheme('rgba(217, 241, 227, 0.92)', 'rgba(28, 28, 28, 0.96)'),
     borderColor: Glass.solidBorder,
   },
   green: {
     borderColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: Colors.light.primarySolid,
     experimental_backgroundImage: Gradients.brand,
     boxShadow: '0 14px 34px rgba(0, 92, 42, 0.28)',
   },

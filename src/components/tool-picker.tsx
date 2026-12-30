@@ -1,4 +1,4 @@
-import { type Href, router, useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect, useRoute } from 'expo-router';
 import { Image, type ImageSource } from 'expo-image';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -12,7 +12,9 @@ import { StoryIcon } from '@/components/story-icon';
 import { ThemedText } from '@/components/themed-text';
 import { bleed } from '@/constants/layout';
 import { Motion } from '@/constants/motion';
+import { KidsName } from '@/constants/section-fonts';
 import { BrandFonts, Colors, Spacing, themedStyles } from '@/constants/theme';
+import { sectionOf } from '@/lib/sections';
 import { loadUsedTools, noteOpened, suggest, usedTools } from '@/lib/tools/suggest';
 
 export type PickItem = {
@@ -118,7 +120,13 @@ export function PickSearch({ value, onChange, placeholder }: { value: string; on
   );
 }
 
+/** Kids pages write their tools' names in the kids lettering. */
+function useNameStyle() {
+  return sectionOf(useRoute().name) === 'kids' && KidsName;
+}
+
 export function Suggested({ items, onOpen = openTool }: { items: PickItem[]; onOpen?: (href: string) => void }) {
+  const name = useNameStyle();
   if (!items.length) return null;
   return (
     <View style={styles.suggest}>
@@ -129,7 +137,7 @@ export function Suggested({ items, onOpen = openTool }: { items: PickItem[]; onO
         {items.map((t) => (
           <AnimatedPressable key={t.href} accessibilityLabel={t.title} onPress={() => onOpen(t.href)} style={styles.pick}>
             <StoryIcon name={t.icon} size={44} />
-            <Text maxFontSizeMultiplier={1.2} numberOfLines={2} style={styles.pickText}>
+            <Text maxFontSizeMultiplier={1.2} numberOfLines={3} style={[styles.pickText, name, name && styles.pickKids]}>
               {t.title}
             </Text>
           </AnimatedPressable>
@@ -175,6 +183,7 @@ export function PickTabs({ tabs, value, onChange }: { tabs: { id: string; title:
 }
 
 export function PickList({ items, rows, onOpen = openTool }: { items: PickItem[]; rows?: boolean; onOpen?: (href: string) => void }) {
+  const name = useNameStyle();
   if (rows || items.length <= ROWS_UP_TO)
     return (
       <View style={styles.card}>
@@ -183,7 +192,7 @@ export function PickList({ items, rows, onOpen = openTool }: { items: PickItem[]
             <Mark item={t} />
             <View style={styles.flex}>
               <View style={styles.titleRow}>
-                <ThemedText type="smallBold" numberOfLines={1} style={styles.title}>
+                <ThemedText type="smallBold" numberOfLines={1} style={[styles.title, name]}>
                   {t.title}
                 </ThemedText>
                 {t.tag ? <Text style={styles.tag}>{t.tag}</Text> : null}
@@ -204,7 +213,7 @@ export function PickList({ items, rows, onOpen = openTool }: { items: PickItem[]
       {items.map((t) => (
         <AnimatedPressable key={t.href} accessibilityLabel={t.hint ? `${t.title}. ${t.hint}` : t.title} onPress={() => onOpen(t.href)} style={styles.cell}>
           <Mark item={t} />
-          <Text maxFontSizeMultiplier={1.2} numberOfLines={2} style={styles.cellText}>
+          <Text maxFontSizeMultiplier={1.2} numberOfLines={2} style={[styles.cellText, name]}>
             {t.title}
           </Text>
         </AnimatedPressable>
@@ -228,6 +237,7 @@ const styles = themedStyles(() =>
     four: { flexDirection: 'row', justifyContent: 'space-between' },
     pick: { width: '24%', alignItems: 'center', gap: 6, paddingVertical: 4 },
     pickText: { fontFamily: BrandFonts.semibold, fontSize: 12, lineHeight: 15, textAlign: 'center', color: Colors.light.text },
+    pickKids: { fontSize: 13, lineHeight: 16 },
     tabs: { gap: 8 },
     tab: { minHeight: 40, paddingHorizontal: 15, borderRadius: 20, justifyContent: 'center', backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Colors.light.border },
     tabOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },

@@ -41,7 +41,7 @@ export function PaperPicker({ showLength = true }: { showLength?: boolean }) {
   );
 }
 
-function LengthBox({ saved }: { saved: number }) {
+export function LengthBox({ saved }: { saved: number }) {
   // The box keeps what is typed; only a length the printer can use is saved.
   const [text, setText] = useState(String(saved));
   const { min, max } = LIMITS.rollMm;

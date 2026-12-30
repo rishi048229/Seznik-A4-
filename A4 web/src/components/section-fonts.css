@@ -1,0 +1,15 @@
+/* Lettering for the titles of each section (src/lib/sections.ts), as in the phone app. Small text stays in Switzer. */
+@font-face { font-family: 'PlaywriteIN-Regular'; font-display: swap; src: url('@/assets/fonts/PlaywriteIN-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Baloo 2'; font-weight: 600 700; font-display: swap; src: url('@/assets/fonts/Baloo2-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: Outfit; font-weight: 700; font-display: swap; src: url('@/assets/fonts/Outfit-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Source Serif 4'; font-weight: 700; font-display: swap; src: url('@/assets/fonts/SourceSerif4-Bold.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600 700; font-display: swap; src: url('@/assets/fonts/BarlowCondensed-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Grenze Gotisch'; font-weight: 700; font-display: swap; src: url('@/assets/fonts/GrenzeGotisch-Bold.ttf') format('truetype'); }
+
+[data-section='kids'] .title { font-family: 'PlaywriteIN-Regular', var(--font); font-weight: 400; font-size: 25px; line-height: 1.6; letter-spacing: 0; }
+[data-section='study'] .title { font-family: Outfit, var(--font); font-size: 28px; }
+[data-section='legal'] .title { font-family: 'Source Serif 4', var(--font); font-size: 28px; }
+[data-section='shop'] .title { font-family: 'Barlow Condensed', var(--font); font-size: 33px; letter-spacing: 0.01em; line-height: 1.1; text-transform: uppercase; }
+[data-section='tattoo'] .title { font-family: 'Grenze Gotisch', var(--font); font-size: 35px; letter-spacing: 0; line-height: 1.1; }
+.pick[data-section='kids'] :is(.pick-four a, .pick-text b) { font-family: 'Baloo 2', var(--font); font-weight: 600; font-size: 1rem; line-height: 1.2; }
+@media (max-width: 760px) { .pick[data-section='kids'] .pick-four a { font-size: 14px; } }

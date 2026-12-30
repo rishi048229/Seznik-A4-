@@ -27,6 +27,11 @@ import {
   wrapLines,
   type Values,
   footerNote,
+  CURSIVE_DOTS,
+  canCursive,
+  cursiveLines,
+  cursiveRow,
+  cursiveSize,
 } from '@/lib/printables/sheet';
 
 /**
@@ -210,8 +215,9 @@ export function handwriting(v: Values): string[] {
   const size = num(v, 'size', 9, 6, 14);
   const copies = Math.round(num(v, 'copies', 1, 1, 3));
   if (!text) return [pageTitle('Handwriting practice').svg + emptyPage('Type a sentence to practise')];
+  const cursive = script !== 'hindi' && str(v, 'style', 'print') === 'cursive' && canCursive(text);
   const rowH = size * 1.9 + 4;
-  const rowsOfText = text
+  const rowsOfText = cursive ? cursiveLines(text, cursiveSize(rowH - 2)) : text
     .split(/\r?\n/)
     .flatMap((paragraph) => wrapLines(paragraph, CW - 2, size, Infinity, true))
     .filter((l) => l.length);
@@ -228,9 +234,13 @@ export function handwriting(v: Values): string[] {
   const pages: string[] = [];
   for (let s = 0; s < flat.length; s += perPage) {
     const t = pageTitle(script === 'hindi' ? 'लिखावट अभ्यास' : 'Handwriting practice', 'Trace the dotted words, then copy them on the lines below.');
-    let svg = t.svg + (bool(v, 'name', true) ? nameRow(t.y + 3) : '');
+    let svg = (cursive ? CURSIVE_DOTS : '') + t.svg + (bool(v, 'name', true) ? nameRow(t.y + 3) : '');
     flat.slice(s, s + perPage).forEach((row, i) => {
       const y = top + i * rowH;
+      if (cursive) {
+        svg += cursiveRow(row.trace ? [{ text: row.text, x: ML + 3, maxW: CW - 4, dotted: true }] : [], y, rowH - 2);
+        return;
+      }
       const base = y + rowH - 3;
       svg += Ln(ML, base, MR, base, 0.5);
       if (script === 'hindi') svg += Ln(ML, base - size * 1.05, MR, base - size * 1.05, 0.35);

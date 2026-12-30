@@ -324,13 +324,13 @@ const styles = themedStyles(() =>
       paddingHorizontal: 7,
       paddingVertical: 2,
       borderRadius: 999,
-      backgroundColor: Colors.light.primaryDeep,
+      backgroundColor: Colors.light.primarySolid,
     },
     plusText: {
       fontFamily: BrandFonts.bold,
       fontSize: 10.5,
       lineHeight: 14,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
   })
 );

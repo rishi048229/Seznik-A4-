@@ -38,27 +38,27 @@
   -webkit-tap-highlight-color: transparent;
 }
 .as-root[data-dark='true'] {
-  --as-ink: #e6eeea;
-  --as-sub: #9aa8a1;
-  --as-line: #2d3a34;
-  --as-paper: #17211c;
-  --as-paper-2: #1d2a23;
-  --as-under: #131b17;
+  --as-ink: #f2f2f2;
+  --as-sub: #ababab;
+  --as-line: #2c2c2c;
+  --as-paper: #141414;
+  --as-paper-2: #1f1f1f;
+  --as-under: #0f0f0f;
   --as-shadow: rgba(0, 0, 0, 0.8);
-  --as-bg1: #04100a;
-  --as-bg2: #0e251a;
-  --as-dot: rgba(120, 255, 180, 0.06);
-  --as-blob-a: rgba(0, 180, 81, 0.32);
+  --as-bg1: #000000;
+  --as-bg2: #0a0a0a;
+  --as-dot: rgba(255, 255, 255, 0.05);
+  --as-blob-a: rgba(0, 180, 81, 0.12);
   --as-blob-b: rgba(255, 140, 110, 0.12);
-  --as-green-ink: #4fd98b;
+  --as-green-ink: #00b451;
   --as-danger: #ff8068;
-  --as-curl-a: #2b3a33;
-  --as-curl-b: #222e28;
-  --as-curl-c: #0e1612;
-  --as-stamp-green: #3fd283;
+  --as-curl-a: #2e2e2e;
+  --as-curl-b: #242424;
+  --as-curl-c: #101010;
+  --as-stamp-green: #00b451;
   --as-stamp-red: #ff7a64;
-  --as-trail: rgba(120, 255, 180, 0.6);
-  --as-seal: #3fd283;
+  --as-trail: rgba(0, 180, 81, 0.8);
+  --as-seal: #00b451;
   background:
     radial-gradient(110% 80% at 50% 6%, rgba(0, 180, 81, 0.16), transparent 60%),
     linear-gradient(158deg, var(--as-bg1), var(--as-bg2));
@@ -380,8 +380,8 @@
   margin-top: 18px;
   border: 0;
   border-radius: 12px;
-  background: linear-gradient(135deg, #00843f, #006b33);
-  color: #fff;
+  background: #00b451;
+  color: #04140a;
   font: 800 15px/1 var(--as-font);
   letter-spacing: 0.01em;
   cursor: pointer;

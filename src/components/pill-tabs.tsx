@@ -138,7 +138,7 @@ function PlusButton({ open, onPress, target }: { open: boolean; onPress: () => v
       <ChromeGlass target={target} style={styles.disc}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.plusOpen, fill]} />
         <Animated.View style={style}>
-          <AppIcon name="add" size={30} color={open ? Colors.light.white : Colors.light.text} />
+          <AppIcon name="add" size={30} color={open ? Colors.light.onPrimary : Colors.light.text} />
         </Animated.View>
       </ChromeGlass>
     </Pressable>

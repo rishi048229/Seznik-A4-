@@ -6,11 +6,11 @@ import { FadeIn } from '@/components/fade-in';
 import { GlassCard } from '@/components/glass-card';
 import { ThemedText } from '@/components/themed-text';
 import { StoryIcon } from '@/components/story-icon';
-import { Brand, themedStyles, byScheme } from '@/constants/theme';
+import { Brand, byScheme, Colors, themedStyles } from '@/constants/theme';
 
 /** Soft wash + ink pairs; each section gets one so the home screen reads in groups. */
 export const SectionTones = themedStyles(() => ({
-  mint: { wash: Brand.mint, ink: Brand.greenInk, ring: byScheme('rgba(0,150,68,0.2)', 'rgba(91,222,147,0.2)') },
+  mint: { wash: Brand.mint, ink: Brand.greenInk, ring: byScheme('rgba(0,150,68,0.2)', 'rgba(255,255,255,0.12)') },
   peach: { wash: Brand.peachSoft, ink: byScheme('#933517', '#FFA88F'), ring: byScheme('rgba(255,120,90,0.32)', 'rgba(255,168,143,0.22)') },
   sky: { wash: byScheme('#DCEBFA', '#142536'), ink: byScheme('#174F8C', '#7DB7F2'), ring: byScheme('rgba(23,79,140,0.18)', 'rgba(125,183,242,0.2)') },
   lilac: { wash: byScheme('#E9E1F8', '#221C33'), ink: byScheme('#4E338F', '#B9A2F0'), ring: byScheme('rgba(78,51,143,0.18)', 'rgba(185,162,240,0.2)') },
@@ -133,10 +133,10 @@ const styles = themedStyles(() =>
     paddingVertical: 1,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: Brand.white,
+    borderColor: Colors.light.surface,
   },
   tagText: {
-    color: Brand.white,
+    color: byScheme('#FFFFFF', '#04140A'),
     fontSize: 9,
     lineHeight: 12,
     fontWeight: '700',

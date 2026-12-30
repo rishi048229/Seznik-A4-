@@ -16,6 +16,7 @@ import { ThemedText } from '@/components/themed-text';
 import { customToDesign, getTattooCatalog, matchesQuery } from '@/constants/tattoos/catalog';
 import { PAGE_MARGIN } from '@/constants/layout';
 import { TATTOO_CATEGORIES, type TattooDesign } from '@/constants/tattoos/types';
+import { SectionTitle } from '@/constants/section-fonts';
 import { BrandFonts, Colors, InkOnLight, MaxContentWidth, themedStyles } from '@/constants/theme';
 import { showError } from '@/lib/dialog';
 import { keepFile } from '@/lib/keep-file';
@@ -404,7 +405,7 @@ const styles = themedStyles(() =>
       height: 18,
       paddingHorizontal: 4,
       borderRadius: 9,
-      backgroundColor: '#007A36',
+      backgroundColor: Colors.light.primarySolid,
       borderWidth: 2,
       borderColor: Colors.light.surface,
       alignItems: 'center',
@@ -414,7 +415,7 @@ const styles = themedStyles(() =>
       fontFamily: BrandFonts.bold,
       fontSize: 10,
       lineHeight: 12,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     // Always dark, like Home's studio card.
     hero: {
@@ -439,10 +440,9 @@ const styles = themedStyles(() =>
     },
     heroTitle: {
       marginTop: 4,
-      fontFamily: BrandFonts.bold,
-      fontSize: 20,
-      lineHeight: 25,
-      letterSpacing: -0.3,
+      ...SectionTitle.tattoo,
+      fontSize: 26,
+      lineHeight: 28,
       color: '#FFFFFF',
     },
     heroSub: {

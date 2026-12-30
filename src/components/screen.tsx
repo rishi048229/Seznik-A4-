@@ -1,7 +1,7 @@
 import { type ReactNode, createContext, use, useEffect, useRef, useState } from 'react';
 import { Dimensions, Keyboard, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent, type ScrollViewInstance, type ViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useRoute } from 'expo-router';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
@@ -11,7 +11,9 @@ import { restIcons } from '@/components/icons/live-turns';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { ThemedText } from '@/components/themed-text';
 import { PAGE_MARGIN } from '@/constants/layout';
+import { SectionTitle } from '@/constants/section-fonts';
 import { BottomTabInset, Colors, Glass, MaxContentWidth, Spacing, themedStyles } from '@/constants/theme';
+import { sectionOf } from '@/lib/sections';
 
 /** Lets a part of the page (the form section jump bar) bring another part into view. */
 type ScreenScroll = {
@@ -79,6 +81,8 @@ export function Screen({
   style,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  // This page's own route, not the one on show: a page under another keeps its lettering.
+  const section = sectionOf(useRoute().name);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
   /** Height of the pinned footer: it sits on top of the keyboard, so a field must clear it too. */
@@ -148,7 +152,7 @@ export function Screen({
                 {eyebrow}
               </ThemedText>
             ) : null}
-            <ThemedText type="heading" accessibilityRole="header" numberOfLines={2}>
+            <ThemedText type="heading" accessibilityRole="header" numberOfLines={2} style={section && SectionTitle[section]}>
               {title}
             </ThemedText>
             </View>
@@ -167,7 +171,8 @@ export function Screen({
     </Body>
   );
 
-  const paddingBottom = (tabBar ? BottomTabInset : 0) + Spacing.four;
+  // A page that does not scroll fills the room down to its pinned buttons.
+  const paddingBottom = (tabBar ? BottomTabInset : 0) + (!scroll && footer ? Spacing.two : Spacing.four);
 
   const body = scroll ? (
     <ScrollView

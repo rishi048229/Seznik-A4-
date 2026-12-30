@@ -100,7 +100,7 @@ function Chip({ label, on, onPress, icon, premium }: { label: string; on: boolea
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} hitSlop={{ top: 5, bottom: 5 }} style={[styles.chip, premium && styles.chipPremium, on && (premium ? styles.chipPremiumOn : styles.chipOn)]}>
       {icon ? <AppIcon name={icon} size={13} color={on ? '#FFFFFF' : goldChip().ink} /> : null}
-      <Text style={[styles.chipText, premium && styles.chipPremiumText, on && styles.chipTextOn]}>{label}</Text>
+      <Text style={[styles.chipText, premium && styles.chipPremiumText, on && (premium ? styles.chipPremiumTextOn : styles.chipTextOn)]}>{label}</Text>
     </Pressable>
   );
 }
@@ -365,6 +365,7 @@ const styles = themedStyles(() =>
     chipPremium: { backgroundColor: goldChip().fill, borderColor: goldChip().line },
     chipPremiumOn: { backgroundColor: '#8A5A00', borderColor: '#8A5A00' },
     chipText: { fontFamily: BrandFonts.medium, fontSize: 13, color: Colors.light.text },
+    chipPremiumTextOn: { color: '#FFFFFF' },
     chipPremiumText: { color: goldChip().ink },
     chipTextOn: { color: Colors.light.onPrimary },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

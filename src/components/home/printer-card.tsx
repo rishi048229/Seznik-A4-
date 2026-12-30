@@ -7,7 +7,7 @@ import Animated, { Easing, FadeIn, cancelAnimation, useAnimatedStyle, useSharedV
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { StoryIcon } from '@/components/story-icon';
-import { BrandFonts, Colors, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Gradients, themedStyles } from '@/constants/theme';
 import { PHOTO_ASPECT, familyLabel, printerFamily, printerPhoto } from '@/lib/printer/models';
 import { useLastPrinter } from '@/lib/printer/last-printer';
 import { batteryLabel, type PrinterStatus } from '@/lib/printer/use-printer';
@@ -54,7 +54,7 @@ export function PrinterCard({ printer }: { printer: PrinterStatus }) {
         </View>
       </Animated.View>
       <View style={styles.go}>
-        <AppIcon name={printer.connected ? 'chevron-forward' : 'bluetooth'} size={20} color="#00592B" />
+        <AppIcon name={printer.connected ? 'chevron-forward' : 'bluetooth'} size={20} color="#04140A" />
       </View>
     </AnimatedPressable>
   );
@@ -139,8 +139,8 @@ const styles = themedStyles(() =>
       gap: 12,
       padding: 12,
       borderRadius: 26,
-      backgroundColor: '#0B7A3B',
-      experimental_backgroundImage: 'radial-gradient(circle at 85% 0%, rgba(120, 255, 180, 0.28), transparent 55%), linear-gradient(160deg, #13924A 0%, #0B7A3B 45%, #00652D 100%)',
+      backgroundColor: Colors.light.primarySolid,
+      experimental_backgroundImage: Gradients.brand,
       boxShadow: '0 12px 24px -14px rgba(0, 101, 45, 0.6)',
     },
     plate: { width: 112, height: 92, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F6F3' },
@@ -153,15 +153,15 @@ const styles = themedStyles(() =>
     inkShort: { width: 26 },
     words: { flex: 1, gap: 2 },
     state: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    stateDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#7CF5B0' },
-    stateDotOff: { backgroundColor: '#FFB7A4' },
-    stateText: { fontFamily: BrandFonts.semibold, fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.84)' },
-    name: { fontFamily: BrandFonts.bold, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: '#FFFFFF' },
+    stateDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFFFFF' },
+    stateDotOff: { backgroundColor: 'rgba(4,20,10,0.5)' },
+    stateText: { fontFamily: BrandFonts.semibold, fontSize: 12, lineHeight: 16, color: Colors.light.onPrimarySoft },
+    name: { fontFamily: BrandFonts.bold, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: Colors.light.onPrimary },
     meta: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 18 },
-    battery: { width: 34, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.24)' },
-    batteryFill: { height: 8, borderRadius: 4, backgroundColor: '#7CF5B0' },
-    batteryLow: { backgroundColor: '#FFB7A4' },
-    line: { flexShrink: 1, fontFamily: BrandFonts.medium, fontSize: 12.5, lineHeight: 17, color: 'rgba(255,255,255,0.8)' },
+    battery: { width: 34, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(4,20,10,0.2)' },
+    batteryFill: { height: 8, borderRadius: 4, backgroundColor: '#04140A' },
+    batteryLow: { backgroundColor: '#8F1D0C' },
+    line: { flexShrink: 1, fontFamily: BrandFonts.medium, fontSize: 12.5, lineHeight: 17, color: Colors.light.onPrimarySoft },
     go: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
     actions: { flexDirection: 'row', justifyContent: 'space-between' },
     // As wide as the disc, so the first and last disc sit on the card's edges.

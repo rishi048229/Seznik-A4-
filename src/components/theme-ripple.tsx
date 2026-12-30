@@ -41,7 +41,7 @@ export function switchThemeMode(mode: ThemeMode, event?: GestureResponderEvent) 
   }
 }
 
-const BACKGROUND: Record<Scheme, string> = { light: '#ECF0EE', dark: '#0E1512' };
+const BACKGROUND: Record<Scheme, string> = { light: '#ECF0EE', dark: '#000000' };
 const GROW_MS = 520;
 const FADE_MS = 340;
 

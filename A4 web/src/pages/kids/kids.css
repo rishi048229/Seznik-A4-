@@ -6,7 +6,7 @@
   font-size: 14px; font-weight: 600; color: var(--text-2); transition: background 0.15s, border-color 0.15s;
 }
 .chip:hover { border-color: var(--border-strong); }
-.chip[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: #fff; }
+.chip[aria-pressed='true'] { background: var(--green-solid); border-color: var(--green-solid); color: var(--on-green); }
 
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper-btn {

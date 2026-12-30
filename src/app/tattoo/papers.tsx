@@ -279,6 +279,6 @@ const styles = themedStyles(() =>
     },
     ynYes: { backgroundColor: '#C2412A', borderColor: '#C2412A' },
     ynNo: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
-    ynTextOn: { color: '#FFFFFF' },
+    ynTextOn: { color: Colors.light.onPrimary },
   })
 );

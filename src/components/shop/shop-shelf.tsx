@@ -6,7 +6,7 @@ import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { ProductCard } from '@/components/shop/shop-ui';
 import { STORE_PRODUCTS, suggestProducts } from '@/constants/store';
-import { BrandFonts, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Gradients, themedStyles } from '@/constants/theme';
 import { usePaperReminder } from '@/lib/paper-reminder';
 import { isDue, reminderLine } from '@/lib/paper-reminder-core';
 import { usePaperSetup } from '@/lib/printer/paper-store';
@@ -33,7 +33,7 @@ export function ShopShelf({ connected }: { connected: boolean }) {
           <Text maxFontSizeMultiplier={1.2} style={styles.goText}>
             Open shop
           </Text>
-          <AppIcon name="arrow-forward" size={16} color="#00592B" />
+          <AppIcon name="arrow-forward" size={16} color="#04140A" />
         </View>
       </AnimatedPressable>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.row}>
@@ -53,14 +53,14 @@ const styles = themedStyles(() =>
       gap: 14,
       borderRadius: 26,
       overflow: 'hidden',
-      backgroundColor: '#0B7A3B',
-      experimental_backgroundImage: 'radial-gradient(circle at 100% 0%, rgba(120, 255, 180, 0.26), transparent 55%), linear-gradient(160deg, #13924A 0%, #0B7A3B 45%, #00652D 100%)',
+      backgroundColor: Colors.light.primarySolid,
+      experimental_backgroundImage: Gradients.brand,
     },
     head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    title: { fontFamily: BrandFonts.bold, fontSize: 21, lineHeight: 26, letterSpacing: -0.4, color: '#FFFFFF' },
-    text: { fontFamily: BrandFonts.medium, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.84)' },
+    title: { fontFamily: BrandFonts.bold, fontSize: 21, lineHeight: 26, letterSpacing: -0.4, color: Colors.light.onPrimary },
+    text: { fontFamily: BrandFonts.medium, fontSize: 13, lineHeight: 18, color: Colors.light.onPrimarySoft },
     go: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: '#FFFFFF' },
-    goText: { fontFamily: BrandFonts.semibold, fontSize: 13.5, lineHeight: 18, color: '#00592B' },
+    goText: { fontFamily: BrandFonts.semibold, fontSize: 13.5, lineHeight: 18, color: '#04140A' },
     bleed: { marginHorizontal: -16 },
     row: { gap: 10, paddingHorizontal: 16 },
   })

@@ -517,7 +517,7 @@ const styles = themedStyles(() =>
   },
   cellLabelOn: {
     backgroundColor: Colors.light.primarySolid,
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   sheetWrap: {
     gap: 8,

@@ -237,7 +237,7 @@ const styles = themedStyles(() =>
     borderColor: Colors.light.primarySolid,
   },
   onInk: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   badge: {
     paddingHorizontal: 10,

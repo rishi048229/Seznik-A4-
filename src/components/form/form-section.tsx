@@ -45,7 +45,7 @@ export function FormJumpBar({ items }: { items: JumpItem[] }) {
           style={[styles.jumpChip, item.done && styles.jumpChipDone]}>
           <View style={[styles.jumpDot, item.done && styles.jumpDotDone]}>
             {item.done ? (
-              <AppIcon name="checkmark" size={12} color={Colors.light.white} />
+              <AppIcon name="checkmark" size={12} color={Colors.light.onPrimary} />
             ) : (
               <ThemedText type="caption" style={styles.jumpNumber}>
                 {index + 1}

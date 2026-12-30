@@ -183,7 +183,7 @@ export function QuickCreate({ open, onClose, target }: Props) {
 const styles = themedStyles(() =>
   StyleSheet.create({
     scrim: {
-      backgroundColor: byScheme('rgba(236, 242, 239, 0.6)', 'rgba(14, 21, 18, 0.6)'),
+      backgroundColor: byScheme('rgba(236, 242, 239, 0.6)', 'rgba(0, 0, 0, 0.6)'),
     },
     panelShadow: {
       position: 'absolute',
@@ -264,7 +264,7 @@ const styles = themedStyles(() =>
       fontSize: 17,
       lineHeight: 22,
       letterSpacing: -0.2,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     blankSub: {
       fontFamily: BrandFonts.medium,
@@ -313,13 +313,13 @@ const styles = themedStyles(() =>
       paddingHorizontal: 6,
       paddingVertical: 1,
       borderRadius: 999,
-      backgroundColor: Colors.light.primaryDeep,
+      backgroundColor: Colors.light.primarySolid,
     },
     plusBadgeText: {
       fontFamily: BrandFonts.bold,
       fontSize: 10,
       lineHeight: 13,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
   })
 );

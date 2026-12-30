@@ -310,7 +310,7 @@ const styles = themedStyles(() =>
     borderColor: Colors.light.primarySolid,
   },
   placeTextOn: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   placeHint: {
     color: Colors.light.textSecondary,
@@ -365,7 +365,7 @@ const styles = themedStyles(() =>
     justifyContent: 'center',
   },
   stepNumberText: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   flex: {
     flex: 1,

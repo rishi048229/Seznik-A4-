@@ -170,10 +170,10 @@ const styles = themedStyles(() =>
     gap: 6,
   },
   onGreen: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   onGreenSoft: {
-    color: 'rgba(255,255,255,0.92)',
+    color: Colors.light.onPrimarySoft,
   },
   chipScroll: {
     marginHorizontal: -Spacing.four,

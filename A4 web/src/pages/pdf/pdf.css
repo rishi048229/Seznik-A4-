@@ -8,8 +8,8 @@
   overflow: hidden;
   border-radius: var(--radius-xl);
   padding: 34px 34px 30px;
-  background: radial-gradient(700px 300px at 85% -20%, rgba(255, 183, 164, 0.55), transparent 60%), radial-gradient(600px 320px at 0% 120%, rgba(0, 180, 81, 0.35), transparent 60%), linear-gradient(135deg, #0c3b23 0%, #06311b 55%, #03200f 100%);
-  color: #f3fbf6;
+  background: var(--brand-gradient);
+  color: var(--on-green);
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 28px;
@@ -17,8 +17,8 @@
   box-shadow: var(--shadow-strong);
 }
 .pdf-hero h1 { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.05; letter-spacing: -0.02em; margin: 6px 0 10px; }
-.pdf-hero p { color: rgba(243, 251, 246, 0.82); max-width: 520px; font-size: 15.5px; line-height: 1.5; }
-.pdf-hero-eyebrow { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #9ff0c2; }
+.pdf-hero p { color: var(--on-green-soft); max-width: 520px; font-size: 15.5px; line-height: 1.5; }
+.pdf-hero-eyebrow { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-green); }
 .pdf-hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 @media (max-width: 560px) { .pdf-hero-cta > .btn { flex: 1 1 100%; justify-content: center; } }
 .pdf-hero-trust { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; font-size: 13px; color: rgba(243, 251, 246, 0.78); }
@@ -44,7 +44,7 @@
 .pdf-sheet i.hl { background: #ffe66b; }
 .pdf-sheet .sig { margin-top: 10px; height: 28px; border-bottom: 1.5px solid #c7cfca; position: relative; }
 .pdf-sheet .sig svg { position: absolute; left: 4px; bottom: 2px; }
-.pdf-sheet .badge { position: absolute; right: -14px; top: 16px; background: var(--green-solid); color: #fff; font-weight: 800; font-size: 11px; padding: 6px 9px; border-radius: 999px; box-shadow: 0 8px 20px rgba(0, 180, 81, 0.45); }
+.pdf-sheet .badge { position: absolute; right: -14px; top: 16px; background: var(--green-solid); color: var(--on-green); font-weight: 800; font-size: 11px; padding: 6px 9px; border-radius: 999px; box-shadow: 0 8px 20px rgba(0, 180, 81, 0.45); }
 .pdf-sheet.a { left: 12%; top: 20px; transform: rotate(-8deg); animation-delay: -1.5s; }
 .pdf-sheet.b { left: 42%; top: 6px; transform: rotate(5deg); z-index: 2; }
 .pdf-sheet.c { left: 26%; top: 60px; transform: rotate(-2deg); z-index: 1; opacity: 0.92; animation-delay: -3s; }
@@ -274,7 +274,7 @@
 .pe-thumbs { display: grid; align-content: start; gap: 12px; }
 .pe-thumbs .pdf-thumb .paper { cursor: pointer; }
 .pe-stage { overflow: auto; border-radius: var(--radius); background: #d9dfdb; border: 1px solid var(--border); padding: 24px; display: grid; justify-items: center; align-content: start; gap: 24px; }
-:root[data-theme='dark'] .pe-stage { background: #0a110d; }
+:root[data-theme='dark'] .pe-stage { background: #0a0a0a; }
 .pe-page { position: relative; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); flex: none; }
 .pe-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pe-page svg.layer { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -295,7 +295,7 @@
 .pe-props .hint { font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
 .pe-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
 .pe-tabs button { flex: 1; border: 0; background: transparent; padding: 7px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; }
-.pe-tabs button.on { background: var(--green-solid); color: #fff; font-weight: 700; box-shadow: var(--shadow); }
+.pe-tabs button.on { background: var(--green-solid); color: var(--on-green); font-weight: 700; box-shadow: var(--shadow); }
 .pe-sig { border: 1px solid var(--border); border-radius: 10px; background: #fff; }
 .pe-stamps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .pe-stamps button { border: 2px solid currentColor; border-radius: 8px; background: transparent; font: inherit; font-weight: 800; font-size: 12px; padding: 8px 4px; cursor: pointer; letter-spacing: 0.04em; }
@@ -366,7 +366,7 @@
 .pe-float { position: absolute; z-index: 4; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
 .pe-float button { min-width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
 .pe-float button:hover { background: var(--surface-2); }
-.pe-float button[aria-pressed='true'] { background: var(--green-solid); color: #fff; }
+.pe-float button[aria-pressed='true'] { background: var(--green-solid); color: var(--on-green); }
 .pe-none { background: linear-gradient(to top right, #fff 46%, #d32f2f 46% 54%, #fff 54%); }
 .pe-signbox { width: min(480px, 100%); display: grid; gap: 14px; padding: 20px; border-radius: var(--radius-xl); background: var(--surface); }
 .pe-signbox .grow { flex: 1; }

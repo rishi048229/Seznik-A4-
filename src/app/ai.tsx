@@ -160,7 +160,7 @@ export default function UseWithAiScreen() {
     <Screen title="Connect an AI" eyebrow="Seznik Plus" tabBar={false}>
       <FadeIn delay={20}>
         <GlassCard tint="green" radius={28} style={styles.hero}>
-          <AppIcon name="sparkles" size={30} color={Colors.light.white} />
+          <AppIcon name="sparkles" size={30} color={Colors.light.onPrimary} />
           <ThemedText type="subheading" style={styles.onGreen}>
             Ask Claude or ChatGPT for a notice, letter or worksheet. It appears here, ready to print.
           </ThemedText>
@@ -436,8 +436,8 @@ function Panel({ icon, title, body, children }: { icon: AppIconName; title: stri
 const styles = themedStyles(() =>
   StyleSheet.create({
     hero: { padding: Spacing.three, gap: 10 },
-    onGreen: { color: Colors.light.white },
-    onGreenSoft: { color: 'rgba(255,255,255,0.86)' },
+    onGreen: { color: Colors.light.onPrimary },
+    onGreenSoft: { color: Colors.light.onPrimarySoft },
     panel: { padding: Spacing.three, gap: 10 },
     section: { gap: 10, marginTop: Spacing.two },
     flex: { flex: 1 },

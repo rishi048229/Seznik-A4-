@@ -126,7 +126,7 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
                 )}
                 {selected ? (
                   <View style={styles.tick}>
-                    <AppIcon name="checkmark" size={14} color={Colors.light.white} accent={Colors.light.white} />
+                    <AppIcon name="checkmark" size={14} color={Colors.light.onPrimary} accent={Colors.light.onPrimary} />
                   </View>
                 ) : null}
                 {option.premium ? (

@@ -615,10 +615,10 @@ const styles = themedStyles(() =>
       borderColor: Colors.light.primarySolid,
     },
     onInk: {
-      color: Colors.light.white,
+      color: Colors.light.onPrimary,
     },
     onInkSoft: {
-      color: Colors.light.white,
+      color: Colors.light.onPrimary,
       opacity: 0.85,
     },
     muted: {

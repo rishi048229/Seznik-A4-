@@ -35,11 +35,14 @@ export function Segmented<T extends string>({
   value,
   onChange,
   columns,
+  small = false,
 }: {
   options: Option<T>[];
   value: T;
   onChange: (value: T) => void;
   columns?: number;
+  /** Smaller words on one line, for five choices in one row. */
+  small?: boolean;
 }) {
   const cards = options.some((option) => option.icon || option.art);
   const hint = options.find((option) => option.value === value)?.hint;
@@ -57,15 +60,15 @@ export function Segmented<T extends string>({
                   accessibilityState={{ selected }}
                   accessibilityLabel={option.hint ? `${option.label}. ${option.hint}` : option.label}
                   onPress={() => onChange(option.value)}
-                  style={cards ? [styles.card, option.art ? styles.cardTall : null, selected && styles.cardOn] : [styles.segment, selected && styles.segmentOn]}>
+                  style={cards ? [styles.card, option.art ? styles.cardTall : null, selected && styles.cardOn] : [styles.segment, small && styles.segmentSmall, selected && styles.segmentOn]}>
                   {option.art ? <StoryIcon name={option.art} size={36} /> : null}
                   {option.icon ? <AppIcon name={option.icon} size={22} selected={selected} color={Colors.light.text} accent={Colors.light.primaryInk} /> : null}
-                  <ThemedText type="smallBold" style={[styles.segmentLabel, selected && (cards ? styles.cardLabelOn : styles.onInk)]} numberOfLines={2}>
+                  <ThemedText type={small ? 'caption' : 'smallBold'} maxFontSizeMultiplier={small ? 1.1 : undefined} style={[styles.segmentLabel, selected && (cards ? styles.cardLabelOn : styles.onInk)]} numberOfLines={small ? 1 : 2}>
                     {option.label}
                   </ThemedText>
                   {cards && selected ? (
                     <Animated.View entering={ZoomIn.duration(160)} style={styles.tick}>
-                      <AppIcon name="checkmark" size={12} color={Colors.light.white} />
+                      <AppIcon name="checkmark" size={12} color={Colors.light.onPrimary} />
                     </Animated.View>
                   ) : null}
                 </AnimatedPressable>
@@ -254,6 +257,9 @@ const styles = themedStyles(() =>
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentSmall: {
+    paddingHorizontal: 0,
+  },
   segmentOn: {
     backgroundColor: Colors.light.primarySolid,
     boxShadow: '0 2px 6px rgba(0, 60, 27, 0.25)',
@@ -308,7 +314,7 @@ const styles = themedStyles(() =>
     borderColor: Colors.light.border,
   },
   onInk: {
-    color: Colors.light.white,
+    color: Colors.light.onPrimary,
   },
   stepper: {
     flexDirection: 'row',

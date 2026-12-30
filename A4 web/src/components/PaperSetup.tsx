@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BlackMark, Calibrate, ChevronDown, Minus, PaperRoll, Plus, Printer, ScanLine, SheetA4, X } from '~/components/icons/glyph';
+import { BlackMark, Calibrate, Contrast, Copy, FileText, Minus, PaperRoll, Plus, Printer, ScanLine, SheetA4, X } from '~/components/icons/glyph';
 
 import {
   CAL_MARKS,
@@ -13,7 +13,6 @@ import {
   calibrationFrom,
   isCalibrated,
   measuredProblem,
-  paperName,
   readCalibration,
   type Calibration,
   type Measured,
@@ -21,6 +20,7 @@ import {
 } from '@/lib/printer/paper';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 import { NumberField, NumberInput } from '~/components/form';
+import { PagePicker } from '~/components/PagePicker';
 import {
   PrinterError,
   cancelPrint,
@@ -59,6 +59,7 @@ function RollLengthInput() {
 }
 
 const KIND_ART: Record<PaperKind, ReactNode> = { roll: <PaperRoll />, sheet: <SheetA4 />, mark: <BlackMark /> };
+const KIND_ICON: Record<PaperKind, ReactNode> = { roll: <PaperRoll size={24} />, sheet: <SheetA4 size={24} />, mark: <BlackMark size={24} /> };
 const KINDS = PAPER_KIND_OPTIONS.map((option) => ({ ...option, icon: KIND_ART[option.value] }));
 /** SDK density behind each word. */
 export const DARKNESS_OPTIONS = [
@@ -67,46 +68,98 @@ export const DARKNESS_OPTIONS = [
   { value: 12, label: 'Best' },
 ];
 
-/** Print options under the print buttons: closed it says how it will print, open it changes it. */
-export function PaperBar({ options, copies, onCopies }: { options?: PrintOptions; copies?: number; onCopies?: (copies: number) => void }) {
+type Tab = { id: string; icon: ReactNode; label: string; value: string; changed?: boolean; pane: ReactNode };
+type PageChoice = { count: number; range: string; setRange: (range: string) => void };
+
+/** Print settings as in a photo editor: a bar of icons, and the choices of the picked one just above it. The same bar as in the phone app. */
+export function PaperBar({ options, copies, onCopies, pages }: { options?: PrintOptions; copies?: number; onCopies?: (copies: number) => void; /** Which pages of a file with more than one. */ pages?: PageChoice }) {
   const setup = usePaperSetup();
   const settings = usePrinterSettings();
   const printer = usePrinter();
-  const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-  // What just opened must be seen without hunting for it.
-  useEffect(() => {
-    if (open) panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [open]);
-  if (!printerSupport().any || printer.device?.model === 'TSPL' || options?.paper) return null;
+  const [chosen, setChosen] = useState('paper');
+  const [calibrating, setCalibrating] = useState(false);
+  const id = useId();
+  const picker = pages && pages.count > 1 ? <PagePicker count={pages.count} range={pages.range} onChange={pages.setRange} /> : null;
+  // No paper to set up here, but any printer can print some of the pages.
+  if (!printerSupport().any || printer.device?.model === 'TSPL' || options?.paper) return picker;
   const special = settings.paper !== 'continuous';
-  const length = ROLL_LENGTH_OPTIONS.find((option) => option.value === setup.rollLength);
-  const line = [
-    special ? 'Special paper' : paperName(setup),
-    !special && setup.kind === 'roll' && !options?.keepScale ? (setup.rollLength === 'custom' ? `${setup.rollMm} mm` : setup.rollLength === 'fit' ? length?.label : `${length?.label} length`) : null,
-    DARKNESS_OPTIONS.find((option) => option.value === settings.density)?.label,
-    copies === undefined ? null : `${copies} ${copies === 1 ? 'copy' : 'copies'}`,
-  ].filter(Boolean);
-  return (
-    <div ref={panel} className="print-panel">
-      <button type="button" className="print-panel-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <StoryBox className="print-panel-art">{special ? <Printer /> : KIND_ART[setup.kind]}</StoryBox>
-        <span className="print-panel-text">
-          <b>Print options</b>
-          <small>{line.join(' · ')}</small>
-        </span>
-        <span className="print-panel-more">
-          {open ? 'Close' : 'Change'} <ChevronDown size={16} className={open ? 'is-up' : ''} />
-        </span>
-      </button>
-      {open ? (
-        <div className="print-panel-body fade-in">
-          <PaperFields keepScale={options?.keepScale} />
-          <div className="print-panel-row">
-            <Choices label="Darkness" value={settings.density} options={DARKNESS_OPTIONS} onChange={(density) => setPrinterSettings({ density })} />
-            {copies === undefined || !onCopies ? null : (
-              <div className="field">
-                <span>Copies</span>
+  const roll = setup.kind === 'roll';
+  const sized = !special && !(roll && options?.keepScale);
+  const kind = PAPER_KIND_OPTIONS.find((option) => option.value === setup.kind);
+  const calibrated = isCalibrated(setup.calibration[setup.kind]);
+  const darkness = DARKNESS_OPTIONS.find((option) => option.value === settings.density)?.label ?? 'Standard';
+  const tabs: Tab[] = [
+    ...(picker && pages ? [{ id: 'pages', icon: <FileText size={24} />, label: 'Pages', value: pages.range === 'all' ? 'All' : 'Some', changed: pages.range !== 'all', pane: picker }] : []),
+    {
+      id: 'paper',
+      icon: special ? <Printer size={24} /> : KIND_ICON[setup.kind],
+      label: 'Paper',
+      value: special ? 'Special paper' : (kind?.label ?? ''),
+      changed: special,
+      pane: (
+        <>
+          <div className="ed-picks" role="group" aria-label="Paper in the printer">
+            {PAPER_KIND_OPTIONS.map((option) => (
+              <button key={option.value} type="button" className="ed-pick" aria-pressed={!special && setup.kind === option.value} title={option.hint} onClick={() => chooseKind(option.value)}>
+                {KIND_ICON[option.value]}
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {sized ? <PaperSizeTrack /> : <small className="choice-hint">{special ? 'Special paper is chosen on the Printer page. Pick one of these to print on normal paper.' : kind?.hint}</small>}
+        </>
+      ),
+    },
+    {
+      id: 'darkness',
+      icon: <Contrast size={24} />,
+      label: 'Darkness',
+      value: darkness,
+      pane: (
+        <>
+          <div className="ed-picks" role="group" aria-label="How dark it prints">
+            {DARKNESS_OPTIONS.map((option) => (
+              <button key={option.value} type="button" className="ed-pick" aria-pressed={darkness === option.label} onClick={() => setPrinterSettings({ density: option.value })}>
+                <span className="ed-ink" style={{ opacity: 0.35 + 0.325 * DARKNESS_OPTIONS.indexOf(option) }} aria-hidden>
+                  Aa
+                </span>
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <small className="choice-hint">Best is the darkest and easiest to read. Draft is light and saves battery.</small>
+        </>
+      ),
+    },
+    ...(special
+      ? []
+      : [
+          {
+            id: 'calibrate',
+            icon: <Calibrate size={24} />,
+            label: 'Calibrate',
+            value: calibrated ? 'Done' : 'Not done',
+            pane: (
+              <>
+                <small className="choice-hint">{calibrated ? 'Calibrate is done for this paper. Do it again if prints have moved.' : 'If the print sits too high, low or to one side, set it right once with a ruler.'}</small>
+                <button type="button" className="btn btn-ghost" onClick={() => setCalibrating(true)}>
+                  <Calibrate size={18} /> {calibrated ? 'Calibrate again' : 'Calibrate this paper'}
+                </button>
+              </>
+            ),
+          },
+        ]),
+    ...(copies === undefined || !onCopies
+      ? []
+      : [
+          {
+            id: 'copies',
+            icon: <Copy size={24} />,
+            label: 'Copies',
+            value: String(copies),
+            changed: copies > 1,
+            pane: (
+              <>
                 <div className="count-stepper" role="group" aria-label="Copies">
                   <button type="button" aria-label="Fewer copies" disabled={copies <= 1} onClick={() => onCopies(copies - 1)}>
                     <Minus size={18} />
@@ -116,11 +169,44 @@ export function PaperBar({ options, copies, onCopies }: { options?: PrintOptions
                     <Plus size={18} />
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : null}
+                <small className="choice-hint">Copies of each page</small>
+              </>
+            ),
+          },
+        ]),
+  ];
+  const open = tabs.find((tab) => tab.id === chosen) ?? tabs[0];
+  return (
+    <div className="ed-bar">
+      <div key={open.id} id={`${id}-pane`} role="tabpanel" aria-labelledby={`${id}-${open.id}`} className="ed-pane fade-in">
+        {open.pane}
+      </div>
+      <div className="ed-tabs" role="tablist" aria-label="Print settings">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            id={`${id}-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === open}
+            aria-controls={`${id}-pane`}
+            tabIndex={tab === open ? 0 : -1}
+            title={`${tab.label}: ${tab.value}`}
+            className={tab.changed ? 'is-changed' : undefined}
+            onClick={() => setChosen(tab.id)}
+            onKeyDown={(event) => {
+              const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+              if (!by) return;
+              const next = tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length];
+              setChosen(next.id);
+              document.getElementById(`${id}-${next.id}`)?.focus();
+            }}>
+            {tab.icon}
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {calibrating ? <CalibrateDialog onClose={() => setCalibrating(false)} /> : null}
     </div>
   );
 }
@@ -143,31 +229,69 @@ function Choices<T extends string | number>({ label, value, options, onChange }:
   );
 }
 
-/** Which paper, its length or size, and Calibrate. */
+function PaperKindField() {
+  const setup = usePaperSetup();
+  const special = usePrinterSettings().paper !== 'continuous';
+  return (
+    <div className="field">
+      <span>Paper in the printer</span>
+      <div className="choice-grid is-three" role="group" aria-label="Paper in the printer">
+        {KINDS.map((option) => (
+          <button key={option.value} type="button" className="choice" aria-pressed={!special && setup.kind === option.value} title={option.hint} onClick={() => chooseKind(option.value)}>
+            <StoryBox className="choice-art">{option.icon}</StoryBox>
+            <b>{option.label}</b>
+          </button>
+        ))}
+      </div>
+      <small className="choice-hint">{special ? 'Special paper is chosen on the Printer page. Pick one of these to print on normal paper.' : KINDS.find((option) => option.value === setup.kind)?.hint}</small>
+    </div>
+  );
+}
+
+/** The same choice without its heading, for the bar. */
+function PaperSizeTrack() {
+  const setup = usePaperSetup();
+  const roll = setup.kind === 'roll';
+  return (
+    <div className="ed-size">
+      <div className="segmented" role="group" aria-label={roll ? 'Page length' : 'Paper size'}>
+        {roll
+          ? ROLL_LENGTH_OPTIONS.map((option) => (
+              <button key={option.value} type="button" title={option.hint} aria-pressed={setup.rollLength === option.value} onClick={() => setPaperSetup({ rollLength: option.value })}>
+                {option.label}
+              </button>
+            ))
+          : SHEET_SIZE_OPTIONS.map((option) => (
+              <button key={option.value} type="button" title={option.hint} aria-pressed={setup.size === option.value} onClick={() => setPaperSetup({ size: option.value })}>
+                {option.label}
+              </button>
+            ))}
+      </div>
+      {roll && setup.rollLength === 'custom' ? <RollLengthInput /> : null}
+    </div>
+  );
+}
+
+/** The length of a page on a roll, or the size of a sheet. */
+function PaperSizeField() {
+  const setup = usePaperSetup();
+  if (setup.kind !== 'roll') return <Choices label="Paper size" value={setup.size} options={SHEET_SIZE_OPTIONS} onChange={(size) => setPaperSetup({ size })} />;
+  return (
+    <>
+      <Choices label="Page length" value={setup.rollLength} options={ROLL_LENGTH_OPTIONS} onChange={(rollLength) => setPaperSetup({ rollLength })} />
+      {setup.rollLength === 'custom' ? <RollLengthInput /> : null}
+    </>
+  );
+}
+
+/** Which paper, its length or size, and Calibrate: all of it, for the Printer page. */
 export function PaperFields({ keepScale }: { keepScale?: boolean }) {
   const setup = usePaperSetup();
   const special = usePrinterSettings().paper !== 'continuous';
   return (
     <div className="paper-fields">
-      <div className="field">
-        <span>Paper in the printer</span>
-        <div className="choice-grid is-three" role="group" aria-label="Paper in the printer">
-          {KINDS.map((option) => (
-            <button key={option.value} type="button" className="choice" aria-pressed={!special && setup.kind === option.value} title={option.hint} onClick={() => chooseKind(option.value)}>
-              <StoryBox className="choice-art">{option.icon}</StoryBox>
-              <b>{option.label}</b>
-            </button>
-          ))}
-        </div>
-        <small className="choice-hint">{special ? 'Special paper is chosen on the Printer page. Pick one of these to print on normal paper.' : KINDS.find((option) => option.value === setup.kind)?.hint}</small>
-      </div>
-      {!special && setup.kind === 'roll' && !keepScale ? (
-        <>
-          <Choices label="Page length" value={setup.rollLength} options={ROLL_LENGTH_OPTIONS} onChange={(rollLength) => setPaperSetup({ rollLength })} />
-          {setup.rollLength === 'custom' ? <RollLengthInput /> : null}
-        </>
-      ) : null}
-      {!special && setup.kind !== 'roll' ? <Choices label="Paper size" value={setup.size} options={SHEET_SIZE_OPTIONS} onChange={(size) => setPaperSetup({ size })} /> : null}
+      <PaperKindField />
+      {special || (setup.kind === 'roll' && keepScale) ? null : <PaperSizeField />}
       {special ? null : (
         <div className="cal-row">
           <StoryBox className="print-panel-art">

@@ -1,4 +1,5 @@
 import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { CURSIVE_WOFF2 } from '@/lib/printables/cursive-font';
 
 /**
  * Shared drawing kit for the Kids and Study printables.
@@ -270,12 +271,69 @@ export function sheetHtml(pages: string[]): string {
         `<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="${PRINT_MARGIN} ${PRINT_MARGIN} ${w} ${h}">${inner}</svg></div>`
     )
     .join('');
-  const css = `${pageCss(PRINT_MARGIN)}
+  // The print page stands alone, so the font travels in it.
+  const font = body.includes(`font-family="${CURSIVE}"`) ? `@font-face{font-family:'${CURSIVE}';src:url(data:font/woff2;base64,${CURSIVE_WOFF2}) format('woff2')}\n` : '';
+  const css = `${font}${pageCss(PRINT_MARGIN)}
       body{padding:0;margin:0}
       .pg{width:${w}mm;height:${h}mm;overflow:hidden;page-break-after:always;break-after:page}
       .pg:last-child{page-break-after:auto;break-after:auto}
       .pg svg{display:block}`;
   return wrapPrintHtml(body, css);
+}
+
+// ---------------------------------------------------------------------------
+// Cursive (Playwrite IN, the joined writing taught in Indian schools)
+
+/** The name the app and the website load the font under. No fallback: react-native-svg takes one name only. */
+export const CURSIVE = 'PlaywriteIN-Regular';
+/** Above and below the line, as parts of the letter size. */
+const CURSIVE_UP = 1.04;
+const CURSIVE_MID = 0.52;
+const CURSIVE_DOWN = 0.54;
+/** Hindi, Marathi and other scripts have no joined form here. */
+export const canCursive = (text: string) => !/[^\u0000-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026]/.test(text);
+
+function cursiveWidth(text: string, size: number) {
+  let w = 0;
+  for (const ch of text) w += ch === ' ' ? 0.3 : /[MWmw]/.test(ch) ? (ch < 'a' ? 1.59 : 0.98) : /[A-Z]/.test(ch) ? 1.08 : /[0-9]/.test(ch) ? 0.86 : /[iljt.,;:'!]/.test(ch) ? 0.42 : 0.63;
+  return (w + 0.3) * size;
+}
+
+/** The largest letter whose four lines fit in a row this high. */
+export const cursiveSize = (rowH: number) => (rowH - 3) / (CURSIVE_UP + CURSIVE_DOWN);
+
+/**
+ * One row of cursive between four school lines. The first item is black, the next `dotted` ones are small dots to
+ * trace: outlines of such thin letters look like two lines. The caller adds CURSIVE_DOTS once a page.
+ */
+export function cursiveRow(items: { text: string; x: number; maxW: number; dotted?: boolean }[], y: number, rowH: number, anchor: 'start' | 'middle' = 'start') {
+  const size = cursiveSize(rowH);
+  const base = y + 1.5 + size * CURSIVE_UP;
+  let svg = Ln(ML, base - size * CURSIVE_UP, MR, base - size * CURSIVE_UP, 0.25, '1.5 1.5') + Ln(ML, base - size * CURSIVE_MID, MR, base - size * CURSIVE_MID, 0.25, '1.5 1.5') + Ln(ML, base, MR, base, 0.5) + Ln(ML, base + size * CURSIVE_DOWN, MR, base + size * CURSIVE_DOWN, 0.25, '1.5 1.5');
+  for (const { text, x, maxW, dotted } of items) {
+    const s = Math.min(size, (size * maxW) / cursiveWidth(text, size));
+    svg += T(text, x, base, s, { anchor, font: CURSIVE, fill: dotted ? 'url(#cursive-dots)' : undefined });
+  }
+  return svg;
+}
+
+export const CURSIVE_DOTS = `<defs><pattern id="cursive-dots" x="0" y="0" width="0.8" height="1.386" patternUnits="userSpaceOnUse"><circle cx="0.4" cy="0.346" r="0.24" fill="#000"/><circle cx="0" cy="1.039" r="0.24" fill="#000"/><circle cx="0.8" cy="1.039" r="0.24" fill="#000"/></pattern></defs>`;
+
+/** Lines of words that fit the page in cursive. */
+export function cursiveLines(text: string, size: number): string[] {
+  const out: string[] = [];
+  for (const paragraph of text.split(/\r?\n/)) {
+    let line = '';
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && cursiveWidth(next, size) > CW - 4) {
+        out.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) out.push(line);
+  }
+  return out;
 }
 
 /** One page as a standalone SVG for the in-app preview. */

@@ -99,7 +99,7 @@ const styles = themedStyles(() =>
     pick: { flex: 1, height: 44, paddingHorizontal: 4, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.light.borderStrong },
     pickOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     pickText: { fontFamily: BrandFonts.semibold, fontSize: 13.5, lineHeight: 18, color: Colors.light.text },
-    pickTextOn: { color: '#FFFFFF' },
+    pickTextOn: { color: Colors.light.onPrimary },
     off: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 12 },
     offText: { fontFamily: BrandFonts.semibold, fontSize: 13.5, lineHeight: 18, color: Colors.light.textSecondary },
   })

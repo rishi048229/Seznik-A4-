@@ -585,13 +585,13 @@ const styles = themedStyles(() =>
       paddingHorizontal: 7,
       paddingVertical: 2,
       borderRadius: 999,
-      backgroundColor: Colors.light.primaryDeep,
+      backgroundColor: Colors.light.primarySolid,
     },
     plusBadgeText: {
       fontFamily: BrandFonts.bold,
       fontSize: 10.5,
       lineHeight: 14,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
     studio: {
       marginTop: 8,
@@ -716,7 +716,7 @@ const styles = themedStyles(() =>
       fontFamily: BrandFonts.semibold,
       fontSize: 13.5,
       lineHeight: 18,
-      color: '#FFFFFF',
+      color: Colors.light.onPrimary,
     },
   })
 );

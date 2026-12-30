@@ -21,7 +21,7 @@
 .ps-phone-thumb { flex: 1; width: 82%; display: grid; place-items: center; min-height: 0; }
 .ps-phone-thumb svg { max-height: 100%; width: 100%; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15)); }
 .ps-phone-btn {
-  width: 100%; text-align: center; padding: 7% 0; border-radius: 999px; background: var(--brand-gradient); color: #fff;
+  width: 100%; text-align: center; padding: 7% 0; border-radius: 999px; background: var(--brand-gradient); color: var(--on-green);
   font-size: clamp(8px, 1.3vw, 12px); font-weight: 700;
 }
 .ps-chip {
@@ -87,7 +87,7 @@
 .as-fill { display: block; height: 0.9cqi; border-radius: 1cqi; background: var(--border-strong); }
 .as-send {
   margin-top: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.8cqi; padding: 1.2cqi 0; border-radius: 99px;
-  background: var(--brand-gradient); color: #fff; font-size: 2cqi; font-weight: 700; white-space: nowrap;
+  background: var(--brand-gradient); color: var(--on-green); font-size: 2cqi; font-weight: 700; white-space: nowrap;
 }
 .as-send svg { width: 2.2cqi; height: 2.2cqi; }
 .as-send.pressed { box-shadow: 0 0 0 0.8cqi rgba(0, 180, 81, 0.25); }

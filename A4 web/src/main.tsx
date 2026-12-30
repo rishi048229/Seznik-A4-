@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router';
 import { router } from '~/App';
 import './styles.css';
 import './site.css';
+import './components/section-fonts.css';
 import { recoverFromStaleChunks } from '~/lib/reload';
 import { startSyncIfCloud } from '~/lib/sync/status';
 

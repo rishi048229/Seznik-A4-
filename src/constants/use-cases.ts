@@ -39,7 +39,7 @@ export const USE_CASE_GROUPS: { key: 'all' | UseCaseGroup; label: string }[] = [
 
 /** Icon tile colours. `ink` is the glyph colour and passes 3:1 on `wash`. */
 export const USE_CASE_TINTS: Record<UseCaseTint, { wash: string; border: string; ink: string }> = themedStyles(() => ({
-  mint: { wash: Brand.mint, border: byScheme('rgba(0, 150, 68, 0.2)', 'rgba(91, 222, 147, 0.2)'), ink: Brand.greenInk },
+  mint: { wash: Brand.mint, border: byScheme('rgba(0, 150, 68, 0.2)', 'rgba(255, 255, 255, 0.12)'), ink: Brand.greenInk },
   peach: { wash: Brand.peachSoft, border: byScheme('rgba(255, 160, 135, 0.6)', 'rgba(255, 168, 143, 0.25)'), ink: byScheme('#8A3820', '#FFA88F') },
   grey: { wash: Brand.grey100, border: Brand.grey200, ink: Brand.grey900 },
 }));
