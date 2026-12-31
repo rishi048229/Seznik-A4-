@@ -45,7 +45,7 @@ export const GROUPS = [
       ),
   },
   // Files directly in src/lib. Last, so GROUPS[0] stays the bills group for older callers.
-  { name: '.', files: ['plan.ts'], transform: (text) => text },
+  { name: '.', files: ['plan.ts', 'paper-features.ts'], transform: (text) => text },
 ];
 
 const rel = (group, name) => (group.name === '.' ? name : `${group.name}/${name}`);

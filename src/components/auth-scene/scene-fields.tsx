@@ -117,6 +117,10 @@ export function CodeBoxes({ label = '6-digit code', value, onChange, disabled, s
   const c = sheetColors();
   const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
+  // A wrong code is cleared: put the keyboard back on the first box.
+  useEffect(() => {
+    if (!disabled) input.current?.focus();
+  }, [disabled]);
   return (
     <View style={styles.field}>
       <Text style={[styles.label, { color: focused ? c.greenInk : c.sub }]}>{label.toUpperCase()}</Text>

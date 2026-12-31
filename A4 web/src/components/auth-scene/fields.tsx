@@ -129,9 +129,10 @@ export function CodeBoxes({ label = '6-digit code', value, onChange, error, disa
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   const focusAt = (i: number) => refs.current[Math.max(0, Math.min(5, i))]?.focus();
 
+  // Ready to type on arrival, and again after a code was refused (the boxes are off while it is being checked).
   useEffect(() => {
-    if (autoFocus) refs.current[0]?.focus();
-  }, [autoFocus]);
+    if (autoFocus && !disabled) refs.current[0]?.focus();
+  }, [autoFocus, disabled]);
 
   const onType = (i: number, raw: string) => {
     const digits = raw.replace(/\D/g, '');

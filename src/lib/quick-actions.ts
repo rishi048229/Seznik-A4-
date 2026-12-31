@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { type Href, router } from 'expo-router';
 
+import { LABEL_PAPER } from '@/lib/paper-features';
 import { showError } from '@/lib/dialog';
 import type { AppIconName } from '@/components/app-icon';
 import { pickDocument, pickPhoto } from '@/lib/documents/pick';
@@ -84,7 +85,7 @@ export function useQuickActions() {
     },
     { key: 'collage', label: 'Collage', hint: 'Up to 9 photos', icon: 'collage', run: () => router.push('/collage' as Href) },
     { key: 'poster', label: 'Poster', hint: 'Big, across sheets', icon: 'poster', run: () => router.push('/poster' as Href) },
-    { key: 'label', label: 'Label', hint: 'Shipping & stickers', icon: 'pricetag', run: () => router.push('/labels' as Href) },
+    ...(LABEL_PAPER ? [{ key: 'label', label: 'Label', hint: 'Shipping & stickers', icon: 'pricetag' as const, run: () => router.push('/labels' as Href) }] : []),
     { key: 'web', label: 'Webpage', hint: 'Any link', icon: 'globe', run: () => router.push('/browser' as Href) },
     { key: 'store', label: 'Shop from us', hint: 'Paper, rolls, printers', icon: 'bag-handle', run: () => router.push('/store' as Href) },
   ];

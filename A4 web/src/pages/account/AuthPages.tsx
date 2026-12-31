@@ -42,8 +42,26 @@ function GoogleButton({ action, google, finish }: { action: ReturnType<typeof us
   );
 }
 
-/** /auth: sign in with email or phone and a password; links to every other way in. */
-export function SignIn() {
+function DeveloperButton({ action, finish }: { action: ReturnType<typeof useAction>; finish: Finish }) {
+  const sync = useSync();
+  const navigate = useNavigate();
+  if (!sync.devUser) return null;
+  return (
+    <GhostButton
+      disabled={action.busy}
+      onClick={() =>
+        void action.run(async () => {
+          const next = await syncController().signInDevelopment();
+          await finish(nextKind(next), () => goNext(navigate, next));
+        })
+      }>
+      Developer sign-in ({sync.devUser})
+    </GhostButton>
+  );
+}
+
+/** /auth/password: email or mobile number and a password. */
+export function PasswordSignIn() {
   const sync = useSync();
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState('');
@@ -66,7 +84,7 @@ export function SignIn() {
     });
 
   return (
-    <AuthCard title="Sign in" caption={safeNext(nextParam)?.startsWith('/connect/') ? 'Sign in to continue.' : 'The Studio needs a free Seznik account. The one from the phone app works here too.'} back="/" busy={action.busy} error={action.error} done={done}>
+    <AuthCard title="Use your password" caption="The account from the phone app works here too." back={caps?.phone ? '/auth' : '/'} busy={action.busy} error={action.error} done={done}>
       <form
         className="as-form"
         noValidate
@@ -87,25 +105,14 @@ export function SignIn() {
       {google || caps?.phone || sync.devUser ? <OrDivider /> : null}
       <GoogleButton action={action} google={google} finish={finish} />
       {caps?.phone ? (
-        <GhostButton to="/auth/phone">
+        <GhostButton to="/auth">
           <PhoneIcon /> Use a code by SMS instead
         </GhostButton>
       ) : null}
-      {sync.devUser ? (
-        <GhostButton
-          disabled={action.busy}
-          onClick={() =>
-            void action.run(async () => {
-              const next = await syncController().signInDevelopment();
-              await finish(nextKind(next), () => goNext(navigate, next));
-            })
-          }>
-          Developer sign-in ({sync.devUser})
-        </GhostButton>
-      ) : null}
+      <DeveloperButton action={action} finish={finish} />
       <span className="as-spacer" />
       <SceneFoot>
-        New here? <Link to="/auth/sign-up">Create an account</Link>
+        New here? <Link to="/auth/sign-up">Create an account with email</Link>
       </SceneFoot>
     </AuthCard>
   );
@@ -151,8 +158,8 @@ export function SignUp() {
       {google || caps?.phone ? <OrDivider /> : null}
       <GoogleButton action={action} google={google} finish={finish} />
       {caps?.phone ? (
-        <GhostButton to="/auth/phone">
-          <PhoneIcon /> Sign up with a mobile number
+        <GhostButton to="/auth">
+          <PhoneIcon /> Use a mobile number
         </GhostButton>
       ) : null}
       <span className="as-spacer" />
@@ -174,6 +181,11 @@ export function Verify() {
   const controller = syncController();
   const needsPassword = controller.verifyNeedsPassword();
   const email = controller.pendingEmail();
+  const confirm = (value: string) =>
+    void action.run(async () => {
+      const next = await controller.confirmCode(value, password || undefined);
+      await finish(nextKind(next), () => goNext(navigate, next));
+    });
   return (
     <AuthCard
       title="Check your email"
@@ -187,12 +199,18 @@ export function Verify() {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void action.run(async () => {
-            const next = await controller.confirmCode(code.trim(), password || undefined);
-            await finish(nextKind(next), () => goNext(navigate, next));
-          });
+          confirm(code);
         }}>
-        <CodeBoxes value={code} onChange={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))} disabled={action.busy} />
+        <CodeBoxes
+          value={code}
+          onChange={(raw) => {
+            const value = raw.replace(/\D/g, '').slice(0, 6);
+            setCode(value);
+            // The sixth digit checks it, unless the password still has to be typed.
+            if (value.length === 6 && value !== code && !needsPassword) confirm(value);
+          }}
+          disabled={action.busy}
+        />
         {needsPassword ? <PasswordField label="Your password" value={password} onChange={setPassword} hint="The one you chose when you created the account." autoComplete="current-password" /> : null}
         <ErrorText message={action.error} />
         {sent ? <SceneNote>{sent}</SceneNote> : null}
@@ -217,87 +235,127 @@ export function Verify() {
   );
 }
 
-/** /auth/phone: a mobile number and the SMS code (`?step=code`). */
-export function PhoneSignIn() {
+/** /auth: a mobile number first (new numbers get an account), with Google and the password as other ways in. */
+export function SignIn() {
+  const sync = useSync();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const step = params.get('step') === 'code' ? 'code' : 'number';
   const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState<string | null>(null);
   const action = useAction();
   const { done, finish } = useFinish();
-  const { caps } = useCapabilities();
-  if (caps && !caps.phone && step === 'number') {
-    return (
-      <AuthCard title="Mobile number" caption="Sign in with a code by SMS." back="/auth" screenKey="phone-off">
-        <div className="auth-empty">
-          <b>Phone sign-in is not available right now</b>
-          <p className="small muted">Use your email and password instead.</p>
-          <GhostButton to="/auth">Back to sign in</GhostButton>
-        </div>
-      </AuthCard>
-    );
-  }
+  const { caps, google } = useCapabilities();
+  // `/auth?next=/connect/authorize?request=…`: come back to that page after signing in.
+  const [params] = useSearchParams();
+  const nextParam = params.get('next');
+  useEffect(() => rememberNext(nextParam), [nextParam]);
+
+  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/studio'} replace />;
+  // This server cannot send SMS codes: the password page is the way in.
+  if (caps && !caps.phone) return <PasswordSignIn />;
+
   return (
     <AuthCard
-      title={step === 'code' ? 'Enter the code' : 'Mobile number'}
-      caption={step === 'code' ? 'We sent you an SMS.' : 'We will text you a code. New numbers get an account automatically.'}
-      back={step === 'code' ? '/auth/phone' : '/auth'}
-      screenKey={`phone-${step}`}
+      title="Sign in"
+      caption={safeNext(nextParam)?.startsWith('/connect/') ? 'Sign in to continue.' : 'Enter your mobile number. We text you a code. New here? Your free account is made for you.'}
+      back="/"
       busy={action.busy}
       error={action.error}
       done={done}
       doneTitle={done === 'sent' ? 'Code sent' : undefined}
       doneSub={done === 'sent' ? 'Check your SMS.' : undefined}>
-      {step === 'number' ? (
-        <form
-          className="as-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void action.run(async () => {
-              const next = await syncController().startPhone(phone);
-              await finish(nextKind(next), () => goNext(navigate, next));
-            });
-          }}>
-          <SceneField label="Mobile number" type="tel" value={phone} onChange={setPhone} placeholder="98765 43210" hint="10 digits, or with +country code" autoComplete="tel" inputMode="tel" />
-          <ErrorText message={action.error} />
-          <SceneButton busy={action.busy} disabled={phone.replace(/\D/g, '').length < 10}>
-            Send code
-          </SceneButton>
-        </form>
-      ) : (
-        <form
-          className="as-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void action.run(async () => {
-              const next = await syncController().verifyPhoneCode(code.trim());
-              await finish(nextKind(next), () => goNext(navigate, next));
-            });
-          }}>
-          <CodeBoxes label="SMS code" value={code} onChange={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))} disabled={action.busy} />
-          <ErrorText message={action.error} />
-          {sent ? <SceneNote>{sent}</SceneNote> : null}
-          <SceneButton busy={action.busy} disabled={code.trim().length < 4}>
-            Sign in
-          </SceneButton>
-          <SceneFoot>
+      <form
+        className="as-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void action.run(async () => {
+            const next = await syncController().startPhone(phone);
+            await finish(nextKind(next), () => goNext(navigate, next));
+          });
+        }}>
+        <SceneField label="Mobile number" type="tel" value={phone} onChange={setPhone} placeholder="98765 43210" autoComplete="tel" inputMode="tel" />
+        <ErrorText message={action.error} />
+        <SceneButton busy={action.busy} disabled={phone.replace(/\D/g, '').length < 10}>
+          Send code
+        </SceneButton>
+      </form>
+      <OrDivider />
+      <GoogleButton action={action} google={google} finish={finish} />
+      <GhostButton to="/auth/password">Use email and password</GhostButton>
+      <DeveloperButton action={action} finish={finish} />
+    </AuthCard>
+  );
+}
+
+/** Seconds before another SMS can be asked for (the server refuses sooner than this). */
+const RESEND_AFTER = 60;
+
+/** /auth/phone?step=code: the SMS code. The sixth digit checks it. */
+export function PhoneCode() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
+  const [wait, setWait] = useState(RESEND_AFTER);
+  const action = useAction();
+  const { done, finish } = useFinish();
+  useEffect(() => {
+    const tick = setInterval(() => setWait((n) => Math.max(0, n - 1)), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  // Without a number there is nothing to check (an old link, or the page was opened again).
+  if (params.get('step') !== 'code') return <Navigate to="/auth" replace />;
+
+  const check = (value: string) =>
+    void action.run(async () => {
+      try {
+        const next = await syncController().verifyPhoneCode(value);
+        await finish(nextKind(next), () => goNext(navigate, next));
+      } catch (error) {
+        setCode('');
+        throw error;
+      }
+    });
+  const type = (raw: string) => {
+    const value = raw.replace(/\D/g, '').slice(0, 6);
+    setCode(value);
+    if (value.length === 6 && value !== code) check(value);
+  };
+  return (
+    <AuthCard title="Enter the code" caption="We sent it by SMS. It is checked as soon as you type the last digit." back="/auth" screenKey="phone-code" busy={action.busy} error={action.error} done={done}>
+      <form
+        className="as-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (code.length === 6) check(code);
+        }}>
+        <CodeBoxes label="SMS code" value={code} onChange={type} disabled={action.busy} />
+        <ErrorText message={action.error} />
+        {sent ? <SceneNote>{sent}</SceneNote> : null}
+        <SceneButton busy={action.busy} disabled={code.length < 6}>
+          Sign in
+        </SceneButton>
+        <SceneFoot>
+          {wait > 0 ? (
+            <span>Send the code again in {wait} s</span>
+          ) : (
             <SceneLink
               disabled={action.busy}
               onClick={() =>
                 void action.run(async () => {
                   await syncController().resendCode();
                   setSent('A new code was sent.');
+                  setWait(RESEND_AFTER);
                 })
               }>
               Send the code again
             </SceneLink>
-          </SceneFoot>
-        </form>
-      )}
+          )}
+        </SceneFoot>
+        <SceneFoot>
+          <Link to="/auth">Change the number</Link>
+        </SceneFoot>
+      </form>
     </AuthCard>
   );
 }

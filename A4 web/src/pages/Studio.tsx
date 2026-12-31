@@ -22,6 +22,7 @@ import '~/pages/store/store.css';
 import { searchCatalog, studioCatalog, type CatalogTool } from '~/studio/catalog';
 import { HOME_SECTIONS, USE_CASES } from '~/studio/data';
 import './studio/studio-home.css';
+import { ConvertStrip, DailyCard, DesignsRow, FoldersRow, TemplatesRow, WeekPanel } from './studio/HomeBoard';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /**
@@ -34,11 +35,17 @@ export function Studio() {
     <div className="studio-home sh">
       <Hero />
       <QuickStart />
-      <div className={`sh-today${FEATURES.assistant ? '' : ' is-two'}`}>
+      <div className="sh-today">
         <PrinterPanel />
         <RecentPanel />
-        {FEATURES.assistant ? <AssistantPanel /> : null}
+        {FEATURES.assistant ? <AssistantPanel /> : <WeekPanel />}
       </div>
+      <DesignsRow />
+      <div className="hb-pair">
+        <ConvertStrip />
+        <DailyCard />
+      </div>
+      <FoldersRow />
 
       <SectionTitle title="Everything you can print" action="Open Create" to="/create" />
       <div className="home-pair sh-sections">
@@ -47,6 +54,7 @@ export function Studio() {
         ))}
       </div>
 
+      <TemplatesRow />
       <TattooRow />
       <StoreShelf />
       <UseCaseStrip />
@@ -151,7 +159,7 @@ function ToolFinder() {
               setQuery('');
             }
           }}
-          placeholder="Find a tool: PDF, rent receipt, labels, maze…"
+          placeholder="Find a tool: PDF, rent receipt, resume, maze…"
           aria-label="Find a tool"
           role="combobox"
           aria-expanded={showList}

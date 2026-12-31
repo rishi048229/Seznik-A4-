@@ -280,7 +280,7 @@ export const PUBLIC_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'id-card',
     label: 'ID card',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['government', 'student', 'everyday', 'shop'],
     premium: true,
     presetId: 'id-card',
@@ -304,7 +304,7 @@ export const PUBLIC_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'visitor-pass',
     label: 'Visitor pass',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['government', 'police'],
     premium: true,
     presetId: 'card',
@@ -327,7 +327,7 @@ export const PUBLIC_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'advocate-card',
     label: 'Advocate visiting card',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['advocate'],
     premium: true,
     presetId: 'card',
@@ -349,7 +349,7 @@ export const PUBLIC_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'file-label',
     label: 'File label',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['government', 'advocate'],
     presetId: 'label-100x50',
     blurb: 'File no., subject, section and year; repeat to fill a sheet',
@@ -365,7 +365,7 @@ export const PUBLIC_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'gift-tag',
     label: 'Gift tag',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['everyday', 'kids', 'shop'],
     presetId: 'tag',
     blurb: 'To / from hang tag with a heart',

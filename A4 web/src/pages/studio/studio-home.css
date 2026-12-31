@@ -1,6 +1,6 @@
 /* Studio home ("Dock & Canvas"): pages/Studio.tsx. Uses the shell's --sx-* tokens (components/studio/shell.css). */
 
-.sh { display: grid; gap: 22px; }
+.sh { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .sh-muted { color: var(--text-2); }
 
 /* hero */

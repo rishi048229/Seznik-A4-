@@ -68,7 +68,8 @@ const CanvasEditor = page(() => import('~/pages/canvas/CanvasEditor'), 'CanvasEd
 const SignIn = page(() => import('~/pages/account/AuthPages'), 'SignIn');
 const SignUp = page(() => import('~/pages/account/AuthPages'), 'SignUp');
 const Verify = page(() => import('~/pages/account/AuthPages'), 'Verify');
-const PhoneSignIn = page(() => import('~/pages/account/AuthPages'), 'PhoneSignIn');
+const PhoneCode = page(() => import('~/pages/account/AuthPages'), 'PhoneCode');
+const PasswordSignIn = page(() => import('~/pages/account/AuthPages'), 'PasswordSignIn');
 const Forgot = page(() => import('~/pages/account/AuthPages'), 'Forgot');
 const Upload = page(() => import('~/pages/account/AuthPages'), 'Upload');
 const GoogleReturn = page(() => import('~/pages/account/AuthPages'), 'GoogleReturn');
@@ -101,7 +102,8 @@ export const studioRoutes: RouteObject[] = [
   { path: '/auth', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/auth/verify', element: <Verify /> },
-  { path: '/auth/phone', element: <PhoneSignIn /> },
+  { path: '/auth/phone', element: <PhoneCode /> },
+  { path: '/auth/password', element: <PasswordSignIn /> },
   { path: '/auth/forgot', element: <Forgot /> },
   { path: '/auth/upload', element: <Upload /> },
   { path: '/auth/google-return', element: <GoogleReturn /> },

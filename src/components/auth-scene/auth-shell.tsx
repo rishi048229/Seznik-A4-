@@ -22,7 +22,8 @@ import { BrandFonts, byScheme } from '@/constants/theme';
 import { syncController } from '@/lib/sync/manager';
 import { useUiPrefs } from '@/lib/ui-prefs';
 import { DOC_RATIO, SceneDoc, type SceneDocKind } from './doc-art';
-import { Plane, Seal, Stamp } from './marks';
+import { Flight, FLIGHT_MS } from './flight';
+import { Seal, Stamp } from './marks';
 import { sheetColors } from './scene-fields';
 
 /*
@@ -31,8 +32,8 @@ import { sheetColors } from './scene-fields';
  *   - a SEZNIK seal thumps onto the sheet's corner on arrival and on every step,
  *   - busy: the documents gather into a pile behind the sheet; the button writes a signature (scene-fields),
  *   - error: the sheet shakes, the documents shudder, a red REJECTED stamp lands,
- *   - done 'sent': a SENT stamp; done 'signed': SIGNED IN, the sheet folds away and a paper plane flies off
- *     while the documents fan out.
+ *   - done 'sent': a SENT stamp; done 'signed': SIGNED IN, the sheet shrinks to a page that folds into a paper
+ *     plane and flies off (flight.tsx) while the documents fan out.
  * Screens drive it with busy / error / done; it never touches the auth logic. Reduce motion (system or
  * Simple view) shows every state without movement.
  */
@@ -40,7 +41,7 @@ import { sheetColors } from './scene-fields';
 export type SceneDone = 'signed' | 'sent' | null;
 
 /** How long the finishes take, so a screen can wait before moving on. */
-export const SCENE_TIMING = { signed: 2400, sent: 1100, stillSigned: 700, stillSent: 450 } as const;
+export const SCENE_TIMING = { signed: FLIGHT_MS, sent: 1100, stillSigned: 700, stillSent: 450 } as const;
 
 type Phase = 'idle' | 'gather' | 'fan' | 'shudder';
 
@@ -49,7 +50,6 @@ type DocDef = { kind: SceneDocKind; x: number; y: number; depth: number; rot: nu
 const DOCS: DocDef[] = [
   { kind: 'worksheet', x: 0.27, y: 6, depth: 0.5, rot: -8, drift: [-4, 6, -1], dur: 10600 },
   { kind: 'certificate', x: -0.05, y: 14, depth: 0.78, rot: 13, drift: [5, 6, -1.2], dur: 9100 },
-  { kind: 'label', x: 0.13, y: 22, depth: 0.72, rot: -12, drift: [-5, -6, 1.5], dur: 8800 },
   { kind: 'invoice', x: -0.3, y: 30, depth: 1, rot: -9, drift: [6, -7, 1.6], dur: 7500 },
   { kind: 'resume', x: 0.31, y: 34, depth: 1, rot: 8, drift: [-7, 7, -1.4], dur: 8200 },
   { kind: 'biodata', x: 0.44, y: 62, depth: 0.62, rot: 6, drift: [-4, 7, -1.1], dur: 10000 },
@@ -63,7 +63,7 @@ function docLayout(def: DocDef, i: number, width: number, top: number, sheetTop:
   const h = w * DOC_RATIO[def.kind];
   const cx = width / 2 + def.x * width;
   const cy = top + def.y + h * 0.3;
-  const slot = [4, 1, 6, 0, 3, 5, 2][i];
+  const slot = [3, 1, 0, 4, 5, 2][i];
   const a = ((-70 + (140 * slot) / (DOCS.length - 1)) * Math.PI) / 180;
   return {
     w,
@@ -156,6 +156,13 @@ function Background() {
   );
 }
 
+/** The sheet draws together into the page that gets folded. */
+function shrink(ms: number) {
+  'worklet';
+  const t = Math.min(1, Math.max(0, (ms - 780) / 420));
+  return 1 - 0.56 * t * t;
+}
+
 /** When the scene was last on screen: moving between sign-in steps should not replay the whole entrance. */
 let lastSeenAt = 0;
 
@@ -185,7 +192,6 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
   const scrollY = useRef(0);
   const [keyboard, setKeyboard] = useState(0);
   const [warm] = useState(() => Date.now() - lastSeenAt < 20_000);
-  const [planeOn, setPlaneOn] = useState(false);
 
   // A new error: shake + REJECTED. Tracked while rendering (not in an effect) so every failed attempt counts.
   const [prevError, setPrevError] = useState(error);
@@ -203,7 +209,8 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
 
   const sheetShake = useSharedValue(0);
   const sheetIn = useSharedValue(still ? 1 : 0);
-  const fold = useSharedValue(0);
+  /** Milliseconds into the finish: the sheet, the stamp and the plane all follow this one clock. */
+  const clock = useSharedValue(0);
   const celebrate = done === 'signed' && !still;
 
   useEffect(
@@ -238,15 +245,8 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
   }, [rejectSeq, still, sheetShake]);
 
   useEffect(() => {
-    fold.value = celebrate ? withDelay(1250, withTiming(1, { duration: 700, easing: Easing.in(Easing.quad) })) : 0;
-    if (!celebrate) return;
-    const on = setTimeout(() => setPlaneOn(true), 1450);
-    const off = setTimeout(() => setPlaneOn(false), 3000);
-    return () => {
-      clearTimeout(on);
-      clearTimeout(off);
-    };
-  }, [celebrate, fold]);
+    clock.value = celebrate ? withTiming(FLIGHT_MS, { duration: FLIGHT_MS, easing: Easing.linear }) : 0;
+  }, [celebrate, clock]);
 
   // The window does not resize for the keyboard (edge-to-edge): lift the content and scroll the field into view.
   useEffect(() => {
@@ -274,21 +274,18 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
   const doneKind = done === 'sent' ? 'sent' : 'signed';
 
   const sheetStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(sheetIn.value, [0, 1], [0, 1]) * interpolate(fold.value, [0, 0.7, 1], [1, 0.9, 0]),
+    opacity: sheetIn.value * interpolate(clock.value, [900, 1200], [1, 0], 'clamp'),
     transform: [
-      { perspective: 1000 },
       { translateX: sheetShake.value },
-      { translateY: interpolate(sheetIn.value, [0, 1], [110, 0]) + interpolate(fold.value, [0, 1], [0, -70]) },
-      { rotateX: `${interpolate(fold.value, [0, 0.4, 1], [0, 30, 72])}deg` },
-      { rotate: `${interpolate(fold.value, [0, 1], [0, -18])}deg` },
-      { scale: interpolate(fold.value, [0, 0.5, 1], [1, 0.6, 0.1]) },
+      { translateY: interpolate(sheetIn.value, [0, 1], [110, 0]) },
+      { scale: shrink(clock.value) },
     ],
   }));
 
-  // The SIGNED IN stamp goes with the sheet as it folds away.
+  // The stamps go with the sheet.
   const doneStampStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(fold.value, [0, 0.5], [1, 0], 'clamp'),
-    transform: [{ scale: interpolate(fold.value, [0, 0.5], [1, 0.45], 'clamp') }, { rotate: `${interpolate(fold.value, [0, 0.5], [0, -12], 'clamp')}deg` }],
+    opacity: interpolate(clock.value, [800, 1080], [1, 0], 'clamp'),
+    transform: [{ scale: shrink(clock.value) }],
   }));
 
   return (
@@ -353,11 +350,7 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
                 <Stamp key={done} kind={doneKind} color={c.stampGreen} paper={c.paper} still={still} />
               </Animated.View>
             ) : null}
-            {planeOn ? (
-              <View style={styles.planeSlot}>
-                <Plane ink={c.greenInk} />
-              </View>
-            ) : null}
+            {celebrate ? <Flight clock={clock} ink={c.greenInk} right={width / 2 + 130} up={sheetTop + 330} /> : null}
           </View>
         </View>
       </ScrollView>
@@ -392,5 +385,4 @@ const styles = StyleSheet.create({
   sealSlot: { position: 'absolute', right: 8, top: -30 },
   rejectSlot: { position: 'absolute', right: 2, top: 46 },
   doneSlot: { position: 'absolute', left: 0, right: 0, top: 150, alignItems: 'center' },
-  planeSlot: { position: 'absolute', left: '50%', top: 220, width: 0, height: 0 },
 });

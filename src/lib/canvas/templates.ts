@@ -1,3 +1,4 @@
+import { LABEL_PAPER } from '../paper-features';
 import { makeCode, makeLine, makeShape } from './factory';
 import { newDoc, presetById } from './pages';
 import { EXTRA_TEMPLATES } from './templates-extra';
@@ -144,7 +145,7 @@ const CLASSIC: CanvasTemplate[] = [
   {
     id: 'business-card',
     label: 'Business card',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['shop', 'everyday'],
     presetId: 'card',
     blurb: 'Print 9 on a sheet and cut',
@@ -162,7 +163,7 @@ const CLASSIC: CanvasTemplate[] = [
   {
     id: 'name-tag',
     label: 'Name tag',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['everyday', 'teacher', 'kids'],
     presetId: 'id-card',
     blurb: 'Hello my name is…',
@@ -177,7 +178,7 @@ const CLASSIC: CanvasTemplate[] = [
   {
     id: 'price-tag',
     label: 'Price tag',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['shop'],
     presetId: 'label-75x50',
     blurb: 'Product name and big price',
@@ -192,7 +193,7 @@ const CLASSIC: CanvasTemplate[] = [
   {
     id: 'shipping-label',
     label: 'Shipping label',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['shop', 'everyday'],
     presetId: 'label-100x150',
     blurb: 'From / To with a barcode',
@@ -342,7 +343,11 @@ const CLASSIC: CanvasTemplate[] = [
   },
 ];
 
-export const TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC, ...EXTRA_TEMPLATES, ...EXTRA_STUDY_TEMPLATES];
+const ALL_TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC, ...EXTRA_TEMPLATES, ...EXTRA_STUDY_TEMPLATES];
+
+/** Label sheets on A4 go with the label sizes. */
+const LABEL_SHEETS = ['name-labels', 'file-label-sheet'];
+export const TEMPLATES = ALL_TEMPLATES.filter((tpl) => LABEL_PAPER || !(presetById(tpl.presetId)?.group === 'Labels' || LABEL_SHEETS.includes(tpl.id)));
 
 export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   'Notices & orders',
@@ -353,7 +358,7 @@ export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   'Kids',
   'Posters & invites',
   'Shop & offers',
-  'Cards & labels',
+  'Cards',
   'Letterheads & office',
 ];
 

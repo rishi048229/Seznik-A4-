@@ -38,7 +38,7 @@ const MAKES: { art: StoreArtKind; title: string; body: string; to: string; cta: 
   {
     art: 'sheets-box',
     title: 'Paper and refills',
-    body: 'A4 sheets and rolls, mini rolls and labels. The only thing you ever refill.',
+    body: 'A4 sheets and A4 rolls. The only thing you ever refill.',
     to: '/store',
     cta: 'Visit the shop',
   },

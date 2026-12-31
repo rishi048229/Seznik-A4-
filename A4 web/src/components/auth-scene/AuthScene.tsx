@@ -19,7 +19,8 @@ import { AnimatePresence, motion, useAnimationControls, useReducedMotion, useTra
 
 import { useScheme } from '~/lib/theme';
 import { DOC_RATIO, SceneDoc, type SceneDocKind } from './docs';
-import { ArrowLeft, Plane, Seal, SeznikMark, Stamp, rng, useContainerSize, usePageVisible, usePointerField } from './parts';
+import { Flight } from './Flight';
+import { ArrowLeft, Seal, SeznikMark, Stamp, rng, useContainerSize, usePageVisible, usePointerField } from './parts';
 import './auth-scene.css';
 
 export type SceneDone = 'signed' | 'sent' | null;
@@ -207,53 +208,6 @@ function Doc({ def, c, phase, fluttering, warm, fx, fy }: { def: DocDef; c: DocT
   );
 }
 
-/* ------------------------------------------------------------------ paper-bit confetti */
-
-const BIT_COLORS = ['#00b451', '#5bde93', '#ffb7a4', '#d9f1e3', '#141b18', '#ffffff', '#00b451', '#ffe2d9'];
-
-function Confetti({ sheet }: { sheet: Sheet }) {
-  const bits = useMemo(() => {
-    const r = rng(2026);
-    return Array.from({ length: 56 }, (_, i) => {
-      const ang = (-160 + r() * 140) * (Math.PI / 180);
-      const speed = 200 + r() * 360;
-      return {
-        i,
-        vx: Math.cos(ang) * speed,
-        peak: -Math.sin(-ang) * speed * 0.9 - 40,
-        drop: 120 + r() * 260,
-        rot: (r() - 0.5) * 900,
-        dur: 1.5 + r() * 0.9,
-        delay: 1.4 + r() * 0.25,
-        color: BIT_COLORS[i % BIT_COLORS.length],
-        w: 8 + r() * 9,
-        h: 5 + r() * 6,
-        round: r() > 0.7,
-      };
-    });
-  }, []);
-  return (
-    <div className="as-confetti" aria-hidden="true" style={{ left: `calc(50% + ${sheet.cx}px)`, top: `calc(50% + ${sheet.cy - sheet.h * 0.22}px)` }}>
-      {bits.map((b) => (
-        <motion.span
-          key={b.i}
-          className="as-bit"
-          style={{ width: b.w, height: b.h, background: b.color, borderRadius: b.round ? 99 : 1.5 }}
-          initial={{ x: 0, y: 0, rotate: 0, opacity: 0, scale: 0.4 }}
-          animate={{
-            x: [0, b.vx * 0.5, b.vx * 0.8, b.vx],
-            y: [0, b.peak, b.peak + b.drop * 0.4, b.peak + b.drop],
-            rotate: [0, b.rot * 0.5, b.rot],
-            opacity: [0, 1, 1, 0],
-            scale: [0.4, 1, 1, 1],
-          }}
-          transition={{ duration: b.dur, delay: b.delay, ease: 'easeOut', times: [0, 0.4, 0.7, 1] }}
-        />
-      ))}
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ the sheet's curled corner */
 
 function Curl() {
@@ -282,7 +236,7 @@ function Curl() {
 let lastSeenAt = 0;
 
 /** How long the finishes take, so the page can wait before moving on. */
-export const SCENE_TIMING = { signed: 2600, sent: 1100, reducedSigned: 700, reducedSent: 450 } as const;
+export const SCENE_TIMING = { signed: 2750, sent: 1100, reducedSigned: 700, reducedSent: 450 } as const;
 
 type Props = {
   /** Changing it turns the page: the sheet slides under the pile and the next one rises, and the seal re-stamps. */
@@ -316,7 +270,6 @@ export function AuthScene({ screenKey, title, sub, back = null, busy = false, er
   const [focused, setFocused] = useState(false);
   const [flutter, setFlutter] = useState(-1);
   const [sheet, setSheet] = useState<Sheet>({ w: 420, h: 600, cx: 0, cy: 0 });
-  const [planeOn, setPlaneOn] = useState(false);
 
   // A new error: shudder + REJECTED. Tracked while rendering (not in an effect) so every failed attempt counts.
   const [prevError, setPrevError] = useState(error);
@@ -381,18 +334,6 @@ export function AuthScene({ screenKey, title, sub, back = null, busy = false, er
   }, [reduced, visible]);
 
   const celebrate = done === 'signed' && !reduced;
-  // The plane leaves a beat after the stamp lands, while the sheet folds (auth-scene.css).
-  useEffect(() => {
-    if (!celebrate) return;
-    const on = setTimeout(() => setPlaneOn(true), 1500);
-    const off = setTimeout(() => setPlaneOn(false), 3100);
-    return () => {
-      clearTimeout(on);
-      clearTimeout(off);
-      setTimeout(() => setPlaneOn(false), 0);
-    };
-  }, [celebrate]);
-
   const phase = reduced ? 'idle' : celebrate ? 'fan' : busy || done === 'sent' ? 'gather' : shudder ? 'shudder' : 'idle';
   const targets = useMemo(() => (size.w ? computeTargets(size.w, size.h, sheet, narrow, reduced, entered) : []), [size.w, size.h, sheet, narrow, reduced, entered]);
 
@@ -505,14 +446,13 @@ export function AuthScene({ screenKey, title, sub, back = null, busy = false, er
                     <Stamp kind={doneKind} reduced={reduced} />
                   </div>
                 ) : null}
-                {planeOn ? <Plane /> : null}
               </div>
             </div>
           </motion.div>
         </motion.div>
       </div>
 
-      {celebrate ? <Confetti sheet={sheet} /> : null}
+      {celebrate ? <Flight sheet={sheet} /> : null}
     </div>
   );
 }

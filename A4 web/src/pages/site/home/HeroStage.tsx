@@ -4,7 +4,7 @@
  */
 import { memo, useEffect, useRef, useState, type RefObject } from 'react';
 
-import { A4Sheet, ArrowLeft, BlackMark, Check, ChevronLeft, Contrast, Copy, Image, Layers, MousePointer2, PaperRoll, Printer, QrCode, Ruler, Shapes, Tag, Type } from '~/components/icons/glyph';
+import { A4Sheet, ArrowLeft, BlackMark, Check, ChevronLeft, Contrast, Copy, Image, Layers, MousePointer2, PaperRoll, Printer, QrCode, Ruler, Shapes, Type } from '~/components/icons/glyph';
 
 import { useFitScale } from './engine';
 import { HERO_PAGES, pageSrc, type HeroDesk, type HeroPage } from './hero-pages';
@@ -21,7 +21,6 @@ const PAPERS = [
   { icon: PaperRoll, label: 'Roll' },
   { icon: A4Sheet, label: 'Sheets' },
   { icon: BlackMark, label: 'Black mark' },
-  { icon: Tag, label: 'Labels' },
 ];
 const TABS = [
   { icon: PaperRoll, label: 'Paper' },

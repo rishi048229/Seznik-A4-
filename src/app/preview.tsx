@@ -6,6 +6,7 @@ import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 
+import { LABEL_PAPER } from '@/lib/paper-features';
 import { Alert, showError, toast } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
@@ -351,7 +352,7 @@ export default function PreviewScreen() {
                 { id: 'sheet', icon: 'sheetA4', label: 'Sheets', on: normal && paper.kind === 'sheet', onPress: () => putIn('sheet') },
                 { id: 'mark', icon: 'blackMark', label: 'Black mark', on: normal && paper.kind === 'mark', onPress: () => putIn('mark') },
                 { id: 'tattoo', icon: 'stencil', label: 'Tattoo', on: now.paper === 'tattoo', onPress: () => update({ paper: 'tattoo' }) },
-                { id: 'label', icon: 'tag', label: 'Labels', on: now.paper === 'label', onPress: () => update({ paper: 'label' }) },
+                ...(LABEL_PAPER ? [{ id: 'label', icon: 'tag' as const, label: 'Labels', on: now.paper === 'label', onPress: () => update({ paper: 'label' }) }] : []),
               ]}
             />
             {!normal ? (

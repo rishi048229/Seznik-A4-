@@ -1,3 +1,4 @@
+import { LABEL_PAPER } from '@/lib/paper-features';
 import type { AppIconName } from '@/components/app-icon';
 import { SectionTemplates } from '@/components/section-templates';
 import { ToolPicker } from '@/components/tool-picker';
@@ -10,7 +11,7 @@ const TOOLS: Tool[] = [
   { icon: 'storefront', title: 'Shop signs', hint: 'Open, closed, no credit, in English and Hindi', href: '/shop/signs' },
   { icon: 'qr-code', title: 'UPI pay standee', hint: 'Your QR for the counter, any UPI app', href: '/shop/upi' },
   { icon: 'receipt', title: 'GST bills', hint: 'Tax invoices with your UPI QR', href: '/bills' },
-  { icon: 'pricetag', title: 'Labels', hint: 'Product and address labels on A4', href: '/labels' },
+  ...(LABEL_PAPER ? [{ icon: 'pricetag' as const, title: 'Labels', hint: 'Product and address labels on A4', href: '/labels' }] : []),
 ];
 const ITEMS = TOOLS.map((t) => ({ ...t, group: 'tools' }));
 

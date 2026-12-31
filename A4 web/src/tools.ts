@@ -1,3 +1,4 @@
+import { LABEL_PAPER } from '@/lib/paper-features';
 import { KIDS_TOOLS, STUDY_TOOLS } from '@/lib/tools/registry';
 import {
   Images as Albums,
@@ -47,7 +48,7 @@ export const TOOL_SECTIONS: ToolSection[] = [
       { key: 'print', label: 'PDF & photos', icon: FileText, path: '/print' },
       { key: 'poster', label: 'Big poster', icon: Maximize2, path: '/poster' },
       { key: 'collage', label: 'Collage', icon: Albums, path: '/collage' },
-      { key: 'labels', label: 'Labels', icon: Tag, path: '/labels' },
+      ...(LABEL_PAPER ? [{ key: 'labels', label: 'Labels', icon: Tag, path: '/labels' }] : []),
       { key: 'canvas', label: 'Canvas design', icon: Palette, path: '/canvas', tag: 'New' },
       { key: 'notes', label: 'Notes & QR', icon: QrCode, path: '/notes' },
     ],

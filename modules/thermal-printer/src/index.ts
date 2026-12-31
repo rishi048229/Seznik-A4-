@@ -267,3 +267,4 @@ export function unavailableMessage() {
 
 export * from './vision';
 export * from './share';
+export * from './sign-in';

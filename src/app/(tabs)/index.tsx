@@ -2,7 +2,7 @@
  * Home, built from the two chosen lab designs:
  *  - "Search First": date + greeting, the cloud (or Plus) and the shop, then a search field and space chips that pin to the top.
  *  - "Printer Card": one low green card with the printer, and four big actions under it.
- * Then: print inbox, continue editing, the shop, top tools, convert to PDF, spaces, templates for you, tattoo studio
+ * Then: print inbox, continue editing, the shop, top tools, designs, converters, folders, bills, spaces, templates for you, tattoo studio
  * and the thermal paper note.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +16,7 @@ import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { FadeIn } from '@/components/fade-in';
 import { A4Sheet, artForCategory, artForKind, type SheetArt } from '@/components/home/a4-sheet';
 import type { CloudState } from '@/components/home/header-buttons';
+import { BillsCard, ConvertCard, DesignsRow, FoldersRow, WeekAndDaily } from '@/components/home/home-board';
 import { HomeHeader, HomeSearch } from '@/components/home/home-header';
 import { ActionRow, PrinterCard } from '@/components/home/printer-card';
 import { SectionHeader } from '@/components/home/section-header';
@@ -50,7 +51,6 @@ const HOME_TOOLS: { key: string; label: string; icon: AppIconName; href: string 
   { key: 'convert', label: 'Convert', icon: 'swap-horizontal', href: '/pdf-tools' },
   { key: 'scan', label: 'Scan', icon: 'scan', href: '/scan' },
   { key: 'templates', label: 'Templates', icon: 'grid', href: '/templates' },
-  { key: 'labels', label: 'Labels', icon: 'pricetag', href: '/labels' },
   { key: 'photos', label: 'ID photos', icon: 'id-card', href: '/id-photos' },
   { key: 'extract', label: 'Extract', icon: 'text', href: '/extract' },
 ];
@@ -58,16 +58,6 @@ const HOME_TOOLS: { key: string; label: string; icon: AppIconName; href: string 
 /** Anything the person has opened can move up here; these come first until then. */
 const PICKS = HOME_TOOLS.map((t) => t.href);
 const SUGGESTABLE = [...HOME_TOOLS, ...CATALOG.filter((t) => !PICKS.includes(t.href))];
-
-const CONVERTERS: { key: string; label: string; icon: AppIconName; href: string }[] = [
-  { key: 'word', label: 'Word → PDF', icon: 'wordToPdf', href: '/pdf-tools/word' },
-  { key: 'images', label: 'Image → PDF', icon: 'jpgToPdf', href: '/pdf-tools/images' },
-  { key: 'markdown', label: 'Markdown → PDF', icon: 'mdToPdf', href: '/pdf-tools/markdown' },
-  { key: 'sheet', label: 'Excel → PDF', icon: 'excelToPdf', href: '/pdf-tools/sheet' },
-  { key: 'merge', label: 'Merge PDFs', icon: 'merge', href: '/pdf-tools/merge' },
-  { key: 'pdf-word', label: 'PDF → Word', icon: 'pdfToWord', href: '/pdf-tools/pdf-word' },
-  { key: 'unlock', label: 'Unlock PDF', icon: 'lock', href: '/pdf-tools/unlock' },
-];
 
 const SPACES: { key: string; label: string; blurb: string; art: SheetArt; tint: string; ink: string; href: string }[] = [
   { key: 'legal', label: 'Legal & govt', blurb: 'Affidavits, notices, agreements', art: 'legal', tint: '#E3F4EA', ink: '#0B7A3B', href: '/agreements' },
@@ -199,6 +189,10 @@ export default function HomeScreen() {
                 </FadeIn>
               ) : null}
 
+              <FadeIn delay={110}>
+                <WeekAndDaily times={(recents ?? []).map((item) => item.at)} />
+              </FadeIn>
+
               <FadeIn delay={130}>
                 <SectionHeader title="Continue editing" action={recents?.length ? 'Jobs' : undefined} onAction={go('/jobs')} />
               </FadeIn>
@@ -238,6 +232,11 @@ export default function HomeScreen() {
                 </View>
               ) : null}
 
+              <DesignsRow />
+              <ConvertCard />
+              <FoldersRow plus={plus} />
+              <BillsCard />
+
               <ShopShelf connected={printer.connected} />
 
               <SectionHeader title="Suggested for you" action="All tools" onAction={go('/search')} />
@@ -253,16 +252,6 @@ export default function HomeScreen() {
                   </AnimatedPressable>
                 ))}
               </View>
-
-              <SectionHeader title="Convert to PDF" caption="Word, images, Markdown and more, right on your phone" action="All" onAction={go('/pdf-tools')} />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.pills}>
-                {CONVERTERS.map((c) => (
-                  <AnimatedPressable key={c.key} accessibilityLabel={c.label} onPress={go(c.href)} style={styles.pill}>
-                    <StoryIcon name={c.icon} size={40} />
-                    <ThemedText style={styles.pillText}>{c.label}</ThemedText>
-                  </AnimatedPressable>
-                ))}
-              </ScrollView>
 
               <SectionHeader title="Explore by space" />
               <View style={styles.spaces}>
@@ -492,28 +481,6 @@ const styles = themedStyles(() =>
       lineHeight: 16,
       color: Colors.light.text,
       textAlign: 'center',
-    },
-    pills: {
-      gap: 8,
-      paddingHorizontal: Spacing.four,
-    },
-    pill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      height: 58,
-      paddingLeft: 12,
-      paddingRight: 16,
-      borderRadius: 999,
-      backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
-    },
-    pillText: {
-      fontFamily: BrandFonts.semibold,
-      fontSize: 14,
-      lineHeight: 18,
-      color: Colors.light.text,
     },
     spaces: {
       flexDirection: 'row',

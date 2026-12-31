@@ -186,7 +186,7 @@ export function SvgTilePanel({ onTile }: { onTile: (count: number, gap: number) 
       </View>
       <StepSlider label="Gap" value={gap} min={0} max={20} step={0.5} onChange={setGap} format={(v) => `${v} mm`} />
       <ThemedText type="caption" themeColor="textSecondary">
-        Lays copies out in a grid on this page, at this size: handy for stickers and labels.
+        Lays copies out in a grid on this page, at this size: handy for cards and tags.
       </ThemedText>
     </View>
   );

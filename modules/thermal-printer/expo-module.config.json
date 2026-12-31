@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["expo.modules.thermalprinter.ThermalPrinterModule", "expo.modules.thermalprinter.VisionModule", "expo.modules.thermalprinter.ShareModule"]
+    "modules": ["expo.modules.thermalprinter.ThermalPrinterModule", "expo.modules.thermalprinter.VisionModule", "expo.modules.thermalprinter.ShareModule", "expo.modules.thermalprinter.SignInModule"]
   }
 }

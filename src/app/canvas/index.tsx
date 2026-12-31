@@ -175,7 +175,7 @@ export default function CanvasHub() {
       <PickTabs tabs={TABS} value={tab} onChange={(id) => setTab(id as Tab)} />
 
       {tab === 'sizes' ? (
-      <Section title="Page size" caption="Pick the paper, label or card you are designing">
+      <Section title="Page size" caption="Pick the paper or card you are designing">
         <View style={styles.sizes}>
           {popular.map((preset) => (
             <Pressable key={preset.id} accessibilityRole="button" accessibilityLabel={`${preset.label}, ${preset.w} by ${preset.h} millimetres`} onPress={() => open(`preset=${preset.id}`)} style={styles.preset}>

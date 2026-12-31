@@ -454,7 +454,7 @@ export const EXTRA_STUDY_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'file-label-sheet',
     label: 'File label sheet (14 up)',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['government', 'advocate', 'teacher', 'shop'],
     premium: true,
     presetId: 'a4',
@@ -493,7 +493,7 @@ export const EXTRA_STUDY_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'book-label',
     label: 'Book name label 70×25',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['kids', 'student', 'teacher'],
     presetId: 'label-70x25',
     blurb: 'Small notebook label: name, class, roll no., subject and school',
@@ -512,7 +512,7 @@ export const EXTRA_STUDY_TEMPLATES: CanvasTemplate[] = [
   {
     id: 'address-label',
     label: 'Address label 99×38',
-    category: 'Cards & labels',
+    category: 'Cards',
     audience: ['shop', 'everyday', 'government'],
     presetId: 'label-99x38',
     blurb: 'To address with PIN and phone, and a small From line, for parcels and envelopes',
