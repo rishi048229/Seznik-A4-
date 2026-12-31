@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { PlanCards } from '~/components/plans/PlanCards';
+import { Reveal, SplitWords } from '~/components/motion';
+import { PeriodSwitch, PlanBars, PlanBill } from '~/components/plans/PlanBill';
 import { PlanCompare } from '~/components/plans/PlanCompare';
-import { PlanTour } from '~/components/plans/PlanTour';
+import { PlanFinder } from '~/components/plans/PlanFinder';
+import { PlanGuide } from '~/components/plans/PlanGuide';
 import { useAccountUser } from '~/lib/sync/status';
-import { CtaBand, PageHero } from './parts/PageBits';
+import { CtaBand } from './parts/PageBits';
 import { FAQ } from './home/content';
 import { Faq, Head } from './home/kit';
 import './home/home.css';
@@ -21,26 +23,32 @@ const QUESTIONS: typeof FAQ = [
   { q: 'Can I get my money back?', a: 'Payments are not refunded, so please try Starter first. You can stop autopay any time.' },
 ];
 
-/** /plans: both plans, what Professional does, every difference and the questions people ask before they pay. */
+/** /plans: which plan you need, the prices, every part explained, the exact cost, the comparison and the questions. */
 export function Plans() {
   const signedIn = useAccountUser() !== null;
   const [period, setPeriod] = useState<'month' | 'year'>('year');
+  const start = signedIn ? { to: '/workspace', label: 'Open Workspace' } : { to: '/auth/sign-up', label: 'Start free' };
   return (
     <>
-      <PageHero
-        eyebrow="Plans"
-        title="Free to start. Professional for every day."
-        accent={['Professional', 'for', 'every', 'day']}
-        lead="Printing on your own printer is always free. Professional adds far print, cloud files, premium templates and your own AI."
-      />
-      <section className="band band-tight pl-first">
-        <div className="container pl-wide">
-          <PlanCards
+      <section className="page-hero pl-hero">
+        <div className="container pl-top">
+          <div>
+            <SplitWords as="h1" text="Two plans. Every part explained." className="h-hero" accent={['explained']} immediate delay={0.1} />
+            <Reveal delay={0.3} y={16}>
+              <p className="lead">Printing on your own printer is free for always. Tick what you need and see if you should pay for more.</p>
+            </Reveal>
+          </div>
+          <Reveal delay={0.2} y={24}>
+            <PlanFinder />
+          </Reveal>
+        </div>
+        <div className="container pl-prices">
+          <PeriodSwitch period={period} onPeriod={setPeriod} name="pl-period" />
+          <PlanBars
             period={period}
-            onPeriod={setPeriod}
             starter={
-              <Link className="btn btn-ghost" to={signedIn ? '/workspace' : '/auth/sign-up'}>
-                {signedIn ? 'Open Workspace' : 'Start free'}
+              <Link className="btn btn-ghost" to={start.to}>
+                {start.label}
               </Link>
             }
             pro={
@@ -52,37 +60,49 @@ export function Plans() {
         </div>
       </section>
       <section className="band band-alt">
-        <div className="container pl-wide hm">
+        <div className="container hm">
           <Head
-            align="center"
-            eyebrow="Professional"
+            eyebrow="What you get"
             title={
               <>
-                See what it <em>does for you.</em>
+                Six parts, <em>one by one.</em>
               </>
             }
+            lead="What each part does, how it works, a real example, and what you have on each plan."
           />
-          <PlanTour />
+          <PlanGuide />
         </div>
       </section>
       <section className="band">
+        <div className="container hm">
+          <Head
+            eyebrow="What you pay"
+            title={
+              <>
+                The full amount, <em>on paper.</em>
+              </>
+            }
+          />
+          <PlanBill period={period} onPeriod={setPeriod} />
+        </div>
+      </section>
+      <section className="band band-alt">
         <div className="container pl-wide hm">
           <Head
-            align="center"
-            eyebrow="Compare"
+            eyebrow="Side by side"
             title={
               <>
                 Every difference, <em>line by line.</em>
               </>
             }
+            lead="Priority support means your message is answered first. HD PDF is still being made, so it is not part of what you pay for today."
           />
           <PlanCompare />
         </div>
       </section>
-      <section className="band band-alt">
+      <section className="band">
         <div className="container pl-narrow hm">
           <Head
-            align="center"
             eyebrow="Questions"
             title={
               <>
@@ -93,12 +113,7 @@ export function Plans() {
           <Faq items={QUESTIONS} />
         </div>
       </section>
-      <CtaBand
-        title="Start free today."
-        lead="One account for the phone app and the website."
-        primary={{ to: signedIn ? '/workspace' : '/auth/sign-up', label: signedIn ? 'Open Workspace' : 'Start free' }}
-        secondary={{ to: '/download', label: 'Get the app' }}
-      />
+      <CtaBand title="Start free today." lead="One account for the phone app and the website." primary={start} secondary={{ to: '/download', label: 'Get the app' }} />
     </>
   );
 }

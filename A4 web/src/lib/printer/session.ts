@@ -1,3 +1,4 @@
+import { holdPrintFiles } from '~/lib/print-files';
 import { useSyncExternalStore } from 'react';
 
 import { DEFAULT_PAPER, HEADS, placeOptions, readPaperSetup, type PaperSetup, type PlaceOptions } from '@/lib/printer/paper';
@@ -27,10 +28,11 @@ import {
   type PrinterFamily,
   type PrinterModel,
   type PrinterState,
+  batteryAnswer,
 } from './protocol';
 import { placeOnPaper } from './place';
 import type { ImageInput, PageSet } from './render';
-import { PrinterError, connectBle, connectSerial, errorText, sleep, type Transport, type TransportKind } from './transport';
+import { PrinterError, connectBle, connectSerial, errorText, sleep, type Transport, type TransportKind, canReconnectBle, forgetBle } from './transport';
 import { webBluetooth, webSerial } from './web-apis';
 
 /* ---------- Support ---------- */
@@ -137,7 +139,7 @@ export type PrintProgress = {
   copy: number;
   copies: number;
   /** 'waiting': A4 sheets, the next one is not in yet. */
-  phase: 'preparing' | 'waiting' | 'sending' | 'printing';
+  phase: 'preparing' | 'waiting' | 'cooling' | 'sending' | 'printing';
   /** 0–1 across the whole job. */
   fraction: number;
 };
@@ -149,6 +151,18 @@ export type PrinterSnapshot = {
   progress?: PrintProgress;
   /** Stop was pressed: the page that started is being finished. */
   cancelling?: boolean;
+  /** Which try to connect this is, from 2: the first one needs no words. */
+  tries?: { turn: number; of: number };
+  /** Battery in percent, when the printer tells. */
+  battery?: number;
+  /** The printer itself says its battery is nearly empty. */
+  batteryLow?: boolean;
+  /** This print shows no print window (calibration has its own). */
+  quiet?: boolean;
+  /** A print of several pages that ended early: `next` of `total` comes next. */
+  unfinished?: { next: number; total: number; why: 'part' | 'stopped' | 'fault'; message?: string };
+  /** The print that just ended well: its pages, for a few seconds. */
+  finished?: { pages: number };
 };
 
 const listeners = new Set<() => void>();
@@ -191,7 +205,16 @@ type Link = {
   /** TSPL: when the next label may be sent. */
   tsplReadyAt: number;
   offs: (() => void)[];
+  /** When the battery was asked last. */
+  batteryAt: number;
+  /** The battery is being asked right now: nothing else may talk to the printer until that is over. */
+  reading?: Promise<number | undefined>;
 };
+
+/** A print that can go on after a fault, a stop, or the first pages of it. */
+type Job = { html?: string; makePages: (active: Link) => Promise<PageSet>; options: PrintOptions; from: number; until?: number; release: () => void };
+let unfinishedJob: Job | null = null;
+let finishedTimer: ReturnType<typeof setTimeout> | undefined;
 
 let link: Link | null = null;
 let printing: AbortController | null = null;
@@ -214,7 +237,12 @@ export type ConnectOptions = {
   anyDevice?: boolean;
   /** The printer button pressed: A4 Lite or A4 HD. BLE lists only that printer's names; Web Serial assumes it. */
   family?: PrinterFamily;
+  /** BLE: open the printer picked last again, without the browser's list. */
+  again?: boolean;
 };
+
+/** The printer picked last can be opened again without the browser's list. */
+export const canConnectAgain = () => printerSupport().ble && canReconnectBle();
 
 /**
  * Opens the browser's device chooser and connects. Must be called from a click or tap.
@@ -247,6 +275,14 @@ export async function connectPrinter(kind?: TransportKind, options: ConnectOptio
 export async function ensureConnected(): Promise<void> {
   if (link) return;
   const support = printerSupport();
+  if (canConnectAgain()) {
+    try {
+      return void (await connectPrinter('ble', { again: true, family: settingsStore.get().family }));
+    } catch (error) {
+      forgetBle();
+      throw error;
+    }
+  }
   // Computers reach the printer as a paired Bluetooth serial port; Android Chrome only has Web Bluetooth.
   if (!(support.platform === 'desktop' && support.serial)) return void (await connectPrinter());
   // A serial port has no name, and the two printers need different page widths: ask which one it is.
@@ -265,10 +301,10 @@ export async function ensureConnected(): Promise<void> {
 
 async function openPrinter(chosen: TransportKind, options: ConnectOptions): Promise<PrinterDevice> {
   await disconnectPrinter();
-  update({ status: 'connecting', error: undefined, device: undefined, progress: undefined });
+  update({ status: 'connecting', error: undefined, device: undefined, progress: undefined, tries: undefined, battery: undefined, batteryLow: undefined });
   try {
     if (options.family) settingsStore.set((previous) => ({ ...previous, family: options.family as PrinterFamily, model: 'A80' }));
-    const transport = chosen === 'ble' ? await connectBle({ anyDevice: options.anyDevice, family: options.family }) : await connectSerial();
+    const transport = chosen === 'ble' ? await connectBle({ anyDevice: options.anyDevice, family: options.family, again: options.again, onTry: (turn, of) => update({ tries: turn > 1 ? { turn, of } : undefined }) }) : await connectSerial();
     // Both Seznik A4 printers use the A80 command set; the name (or the button pressed) says which one it is.
     // "Show every device" can pick another model than the button says: a TEJ or label printer keeps its own command set.
     const known = modelFor(transport.name).id;
@@ -276,7 +312,7 @@ async function openPrinter(chosen: TransportKind, options: ConnectOptions): Prom
       familyFor(transport.name) ??
       (transport.kind === 'serial' ? (options.family ?? settingsStore.get().family) : known === 'Y50' ? undefined : options.family);
     const model = MODELS[options.model ?? (transport.kind === 'serial' ? settingsStore.get().model : family ? 'A80' : known)];
-    const next: Link = { transport, model, family, heard: false, tsplReadyAt: 0, offs: [] };
+    const next: Link = { transport, model, family, heard: false, tsplReadyAt: 0, offs: [], batteryAt: 0 };
     next.offs.push(
       transport.onData(() => {
         next.heard = true;
@@ -291,11 +327,12 @@ async function openPrinter(chosen: TransportKind, options: ConnectOptions): Prom
     link = next;
     const device = deviceOf(next);
     settingsStore.set((previous) => ({ ...previous, family: family ?? previous.family, last: { name: device.name, label: device.modelLabel, family } }));
-    update({ status: 'connected', device, error: undefined });
+    update({ status: 'connected', device, error: undefined, tries: undefined });
+    void readBattery(next);
     return device;
   } catch (error) {
     const cancelled = error instanceof PrinterError && error.code === 'cancelled';
-    update({ status: cancelled ? 'idle' : 'error', error: cancelled ? undefined : errorText(error, 'Could not connect.') });
+    update({ status: cancelled ? 'idle' : 'error', tries: undefined, error: cancelled ? undefined : errorText(error, 'Could not connect.') });
     throw error instanceof PrinterError ? error : new PrinterError(errorText(error, 'Could not connect.'), 'connection');
   }
 }
@@ -341,6 +378,10 @@ export type PrintOptions = {
   labelLengthMm?: number;
   onProgress?: (progress: PrintProgress) => void;
   signal?: AbortSignal;
+  /** Nobody is there to answer (far print): no question about the battery. */
+  unattended?: boolean;
+  /** No print window: the caller shows its own. */
+  quiet?: boolean;
 };
 
 /** The connected printer's model with its own print head: 203 dpi on the A4 Lite, 300 dpi on the A4 HD. */
@@ -357,19 +398,46 @@ function requireLink(): Link {
 
 /** Renders the HTML on A4 (honouring its @page margins and page breaks) and prints every page. */
 export async function printHtmlToPrinter(html: string, options: PrintOptions = {}): Promise<void> {
-  const active = requireLink();
-  return runJob(active, options, async () => (await import('./render')).htmlPages(html, headModel(active)));
+  requireLink();
+  return startJob({ html, options, from: 1, release: holdPrintFiles(html), makePages: async (active) => (await import('./render')).htmlPages(html, headModel(active)) });
 }
 
 /** Prints an image or canvas scaled to the paper width (A4-high pages on the A80 and Y50). */
 export async function printImageToPrinter(image: ImageInput, options: PrintOptions = {}): Promise<void> {
-  const active = requireLink();
-  return runJob(active, options, async () => (await import('./render')).imagePages(image, headModel(active), { labelLengthMm: options.labelLengthMm }));
+  requireLink();
+  return startJob({ options, from: 1, release: () => undefined, makePages: async (active) => (await import('./render')).imagePages(image, headModel(active), { labelLengthMm: options.labelLengthMm }) });
+}
+
+function startJob(job: Job) {
+  dropUnfinished();
+  return runJob(requireLink(), job);
+}
+
+/** Prints the pages an unfinished print still has. Connects first if needed, so call it from a click or tap. */
+export async function continuePrint(): Promise<void> {
+  const job = unfinishedJob;
+  if (!job) return;
+  await ensureConnected();
+  if (unfinishedJob !== job) return;
+  return runJob(requireLink(), job);
+}
+
+/** Forgets the pages that were not printed. */
+export function dropUnfinished() {
+  unfinishedJob?.release();
+  unfinishedJob = null;
+  if (current().unfinished) update({ unfinished: undefined });
+}
+
+export function closeFinished() {
+  clearTimeout(finishedTimer);
+  if (current().finished) update({ finished: undefined });
 }
 
 /** The printer's own built-in self-test page. */
 export async function printSelfTest(): Promise<void> {
   const active = requireLink();
+  await active.reading;
   await active.transport.write(active.model.language === 'tspl' ? TSPL.selfTest : ESC.selfTest);
 }
 
@@ -387,7 +455,86 @@ function paperFor(model: PrinterModel, options: PrintOptions, saved: PaperType):
 
 type Payload = { raster: Raster; data: Uint8Array };
 
-async function runJob(active: Link, options: PrintOptions, makePages: () => Promise<PageSet>) {
+/** Below this the printer may switch off before a long print is out. */
+export const LOW_BATTERY = 30;
+/** Pages offered when the battery is low. */
+const FEW_PAGES = 10;
+/** A hot print head: how often to look, and when to give up. */
+const COOL_POLL_MS = 5000;
+const COOL_MAX_MS = 15 * 60_000;
+
+/** Reads the battery, asking again before believing a low one. Printers that do not tell leave it empty. */
+function readBattery(active: Link): Promise<number | undefined> {
+  active.reading ??= askBattery(active).finally(() => {
+    active.reading = undefined;
+  });
+  return active.reading;
+}
+
+async function askBattery(active: Link): Promise<number | undefined> {
+  if (active.model.language === 'tspl') return undefined;
+  const never = new AbortController().signal;
+  try {
+    let value = (await ask(active, ESC.battery, batteryAnswer, 1200, never, false)) ?? undefined;
+    if (value !== undefined && value < LOW_BATTERY && link === active) value = Math.max(value, (await ask(active, ESC.battery, batteryAnswer, 1200, never, false)) ?? value);
+    if (link !== active) return undefined;
+    active.batteryAt = Date.now();
+    update({ battery: value });
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Low battery: charge it, print a few pages now, or go on. Returns the last page to print, or null to stop. */
+async function askLowBattery(battery: number, from: number, total: number): Promise<number | null> {
+  const left = total - from + 1;
+  const { choose } = await import('~/lib/dialog');
+  const answer = await choose<'charge' | 'few' | 'all'>({
+    title: `Printer battery is at ${battery}%`,
+    message:
+      left > FEW_PAGES
+        ? `${left} pages need more battery than this. Plug the printer in first, or print fewer pages now.`
+        : 'The printer may switch off before the page is out. Plug it in first if you can.',
+    options: [
+      { value: 'charge', label: 'I will charge it first' },
+      ...(left > FEW_PAGES ? [{ value: 'few' as const, label: `Print ${FEW_PAGES} pages now`, hint: 'The rest can be printed after charging' }] : []),
+      { value: 'all', label: left > 1 ? `Print all ${left} pages anyway` : 'Print anyway' },
+    ],
+  });
+  if (answer === 'all') return total;
+  return answer === 'few' ? from + FEW_PAGES - 1 : null;
+}
+
+/** Keeps the computer or phone awake while it prints. Returns stop. */
+function stayAwake(): () => void {
+  type Lock = { release(): Promise<void> };
+  const wake = (navigator as Navigator & { wakeLock?: { request(kind: 'screen'): Promise<Lock> } }).wakeLock;
+  if (!wake) return () => undefined;
+  let lock: Lock | null = null;
+  let over = false;
+  const take = () => {
+    // The browser takes it away whenever the tab is hidden.
+    if (over || document.hidden) return;
+    wake.request('screen').then(
+      (value) => {
+        if (over) void value.release().catch(() => undefined);
+        else lock = value;
+      },
+      () => undefined
+    );
+  };
+  take();
+  document.addEventListener('visibilitychange', take);
+  return () => {
+    over = true;
+    document.removeEventListener('visibilitychange', take);
+    void lock?.release().catch(() => undefined);
+  };
+}
+
+async function runJob(active: Link, work: Job) {
+  const { options } = work;
   const controller = new AbortController();
   printing = controller;
   const outer = options.signal;
@@ -415,27 +562,46 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
   };
   const copies = Math.max(1, Math.min(99, Math.round(options.copies ?? 1)));
   let pages: PageSet | null = null;
+  /** The page being worked on, counted over all copies, and all there are. */
+  let job = 0;
+  let total = 0;
+  const awake = stayAwake();
 
   const report = (progress: PrintProgress) => {
     update({ progress });
     options.onProgress?.(progress);
   };
 
-  update({ status: 'printing', error: undefined, progress: undefined, cancelling: false });
+  closeFinished();
+  update({ status: 'printing', error: undefined, progress: undefined, cancelling: false, unfinished: undefined, batteryLow: undefined, quiet: options.quiet });
   try {
     report({ page: 1, pages: 1, copy: 1, copies, phase: 'preparing', fraction: 0 });
-    pages = await makePages();
+    await active.reading;
+    const battery = work.from === 1 && active.batteryAt && Date.now() - active.batteryAt < 60_000 ? current().battery : await readBattery(active);
+    pages = await work.makePages(active);
     const encode = await import('./encode');
     const { escPageJob, labelHeightMm, tsplLabelJob } = encode;
     if (signal.aborted) throw new PrinterError('Printing was cancelled.', 'cancelled');
     if (pages.count < 1) throw new PrinterError('There is nothing to print.');
-    const total = pages.count * copies;
+    total = pages.count * copies;
     const cache = new Map<number, Payload>();
-    let job = 0;
+    let until = total;
+    job = work.from;
+    if (battery !== undefined && battery < LOW_BATTERY && !options.unattended && !options.quiet) {
+      // The question stands alone: the print window comes back with the answer.
+      update({ quiet: true });
+      const answer = await askLowBattery(battery, work.from, total);
+      update({ quiet: false });
+      if (answer === null || signal.aborted) throw new PrinterError('Printing was cancelled.', 'cancelled');
+      until = Math.min(total, answer);
+    }
+    job = 0;
 
     for (let copy = 1; copy <= copies; copy++) {
       for (let page = 0; page < pages.count; page++) {
         job++;
+        if (job < work.from) continue;
+        if (job > until) break;
         const at = (phase: PrintProgress['phase'], within: number) =>
           report({ page: page + 1, pages: pages?.count ?? 1, copy, copies, phase, fraction: Math.min(1, (job - 1 + within) / total) });
 
@@ -443,7 +609,8 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         let payload = cache.get(page);
         if (!payload) {
           payload = await preparePage(encode, pages, page, model, settings);
-          if (copies > 1) cache.set(page, payload);
+          // A long document is drawn again for each copy: all its pages at once would fill the memory.
+          if (copies > 1 && pages.count <= 20) cache.set(page, payload);
         }
         // Stop works between pages only: the printer has been told how many bytes the page has, so a page cut short
         // would swallow the start of the next print.
@@ -467,9 +634,19 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         if (sheets && status === 'no-paper') status = await askStatus(active, signal);
         if (sheets && status === 'no-paper') {
           at('waiting', 0);
-          status = await nextSheet(active, job > 1, signal);
+          status = await nextSheet(active, job > 1, signal, Boolean(options.quiet));
           lineUp = true;
         }
+        // Many dark pages in a row heat the print head. It cools by itself: wait, and go on.
+        if (status === 'overheated') {
+          at('cooling', 0);
+          const giveUp = Date.now() + COOL_MAX_MS;
+          while (status === 'overheated' && Date.now() < giveUp) {
+            await sleep(COOL_POLL_MS, signal);
+            status = await askStatus(active, signal);
+          }
+        }
+        if (status !== null && (status === 'low-battery') !== Boolean(current().batteryLow)) update({ batteryLow: status === 'low-battery' });
         if (status !== null && !canPrintIn(status)) throw new PrinterError(stateMessage(status));
         // A printer that has answered before is only busy (feeding, waking up, taking a sheet): send the page, its own
         // reports decide. A serial port that never carried a reply is off or another port, and the page would be lost.
@@ -477,7 +654,7 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
           throw new PrinterError('The printer did not answer. Check that it is on and that you picked its port, then connect again.', 'timeout');
         }
 
-        const last = job === total;
+        const last = job === until;
         const bytes = escPageJob(model, payload.raster, payload.data, {
           paper: settings.paper,
           density: settings.place && settings.density !== null ? encode.safeDensity(payload.raster, settings.density) : settings.density,
@@ -526,12 +703,26 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
         at('printing', 1);
       }
     }
+    if (until < total) keepUnfinished(work, until + 1, total, 'part');
+    else {
+      if (unfinishedJob === work) unfinishedJob = null;
+      work.release();
+      if (!options.quiet) {
+        update({ finished: { pages: total } });
+        finishedTimer = setTimeout(closeFinished, 8000);
+      }
+    }
     update({ status: link === active ? 'connected' : 'idle', progress: undefined, error: undefined });
   } catch (error) {
     // Not signal.aborted: a print that broke after Stop was pressed still has to say so.
     const cancelled = error instanceof PrinterError && error.code === 'cancelled';
     const message = cancelled ? 'Printing was cancelled.' : errorText(error, 'Printing failed.');
     const connected = link === active;
+    if (total > 1 && !options.unattended && !options.quiet && (!cancelled || job > 1)) keepUnfinished(work, Math.max(work.from, job), total, cancelled ? 'stopped' : 'fault', cancelled ? undefined : message);
+    else {
+      if (unfinishedJob === work) unfinishedJob = null;
+      work.release();
+    }
     update({
       // Still connected after, say, an empty roll: the next print must not ask to pick the printer again.
       status: connected ? 'connected' : 'idle',
@@ -541,12 +732,21 @@ async function runJob(active: Link, options: PrintOptions, makePages: () => Prom
     });
     throw error instanceof PrinterError ? error : new PrinterError(message, cancelled ? 'cancelled' : 'printer');
   } finally {
+    awake();
     pages?.dispose();
     outer?.removeEventListener('abort', onOuterAbort);
     window.removeEventListener('beforeunload', onLeave);
     if (printing === controller) printing = null;
     update({ cancelling: false });
+    // How much a long print took, for the next one.
+    if (link === active && job > 1) void readBattery(active);
   }
+}
+
+function keepUnfinished(work: Job, next: number, total: number, why: 'part' | 'stopped' | 'fault', message?: string) {
+  work.from = next;
+  unfinishedJob = work;
+  update({ unfinished: { next, total, why, message } });
 }
 
 /**
@@ -598,10 +798,10 @@ const SHEET_SETTLE_MS = 1500;
 const SHEET_OUT_MS = 8000;
 
 /** Asks for a sheet and waits until it is in. Resolves with the printer's state then (which may be a fault). */
-async function nextSheet(active: Link, another: boolean, signal: AbortSignal): Promise<PrinterState> {
+async function nextSheet(active: Link, another: boolean, signal: AbortSignal, quiet: boolean): Promise<PrinterState> {
   const until = Date.now() + SHEET_WAIT_MS;
-  // On top of whatever page started the print, with its own Cancel.
-  const note = loading(another ? 'Put in the next sheet' : 'Put in a sheet', { delayMs: 0, onCancel: cancelPrint });
+  // The print window asks for the sheet itself; without one this does, on top of whatever page started the print.
+  const note = !quiet ? { close() {} } : loading(another ? 'Put in the next sheet' : 'Put in a sheet', { delayMs: 0, onCancel: cancelPrint });
   try {
     while (Date.now() < until) {
       await sleep(SHEET_POLL_MS, signal);
@@ -630,6 +830,7 @@ export async function findSheetEdge(): Promise<boolean> {
   update({ status: 'printing', error: undefined, progress: undefined, cancelling: false });
   let problem: string | undefined;
   try {
+    await active.reading;
     const mark = getPaperSetup().kind === 'mark';
     const { compressRaster, escPageJob } = await import('./encode');
     const state = await askStatus(active, controller.signal);

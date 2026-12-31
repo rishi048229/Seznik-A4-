@@ -11,6 +11,7 @@ import {
   FAMILY_NAME_HINT,
   PRINTER_FAMILIES,
   PrinterError,
+  canConnectAgain,
   cancelPrint,
   connectPrinter,
   disconnectPrinter,
@@ -154,8 +155,21 @@ export function PrinterSetup() {
               </p>
             ) : null}
             {via === 'ble' && support.ble ? <Toggle label="Not listed? Show every Bluetooth device nearby" checked={anyDevice} onChange={setAnyDevice} /> : null}
-            {printer.status === 'connecting' ? <p className="small muted">Pick the printer in the browser’s list…</p> : null}
-            {printer.error ? <div className="notice">{printer.error}</div> : null}
+            {printer.status === 'connecting' ? (
+              <p className="small muted" role="status">
+                {printer.tries ? `The printer let go. Trying again, ${printer.tries.turn} of ${printer.tries.of}. Keep it on and close…` : 'Pick the printer in the browser’s list…'}
+              </p>
+            ) : null}
+            {printer.error ? (
+              <div className="notice" role="alert">
+                <p style={{ margin: 0 }}>{printer.error}</p>
+                {!connected && !busy && canConnectAgain() ? (
+                  <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => run(() => connectPrinter('ble', { again: true, family: settings.family }), 'Printer connected')}>
+                    Try again
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </Group>
 
           {printer.device ? (
@@ -165,6 +179,7 @@ export function PrinterSetup() {
                   <b>{printer.device.name}</b>
                   <p className="small muted">
                     {printer.device.modelLabel} · {printer.device.transport === 'ble' ? 'Bluetooth' : 'Paired or USB cable'}
+                    {printer.battery !== undefined ? ` · Battery ${printer.battery}%` : ''}
                   </p>
                 </div>
                 <span className="pill">{STATUS_TEXT[printer.status]}</span>

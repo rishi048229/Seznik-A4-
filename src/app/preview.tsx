@@ -20,7 +20,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { useThermalNotice } from '@/components/thermal-notice';
-import { Colors, Spacing, themedStyles } from '@/constants/theme';
+import { Colors, themedStyles } from '@/constants/theme';
 import { saveFileToPhone } from '@/lib/extract/save';
 import { getPreview } from '@/lib/preview-session';
 import { printer } from '@/lib/printer';
@@ -42,6 +42,8 @@ import {
 } from '@/lib/printer/settings';
 import { A4_POINTS } from '@/lib/printer/test-page';
 import { isPrintableFile } from '@/lib/printer/thermal-driver';
+import { rangeOf } from '@/lib/printer/page-range';
+import { batteryPercent, beginWatch, COOL_TRIES, coolDown, endWatch, FEW_PAGES, lastPageTried, LOW_BATTERY, stopPrint } from '@/lib/printer/print-watch';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
 import {
   addPrintProgressListener,
@@ -66,10 +68,14 @@ const PRESET_SETTINGS: Record<Preset, Partial<PrintSettings>> = {
   tattoo: { content: 'text', quality: 'best', paper: 'tattoo', mirrored: true },
 };
 
+const clock = () => Date.now();
+
 export default function PreviewScreen() {
   const [payload] = useState(getPreview);
   const group: SettingsGroup = payload ? settingsGroup(payload.kind, payload.mimeType) : 'document';
   const [settings, setSettings] = useState<PrintSettings | null>(null);
+  /** The pages a print still had when the printer was lost. The next Print can go on from there. */
+  const [resume, setResume] = useState<{ pages: number[]; out: number; total: number } | null>(null);
   const [preset, setPreset] = useState<Preset>(group);
   const [fileUri, setFileUri] = useState<string | null>(payload?.uri ?? null);
   // Back from the photo editor: show and print the edited picture. The print choices stay as they are.
@@ -197,6 +203,7 @@ export default function PreviewScreen() {
 
   function update(patch: Partial<PrintSettings>) {
     setSettings((current) => (current ? { ...current, ...patch } : current));
+    if (patch.pageRange !== undefined) setResume(null);
   }
 
   function choosePreset(next: Preset) {
@@ -204,7 +211,37 @@ export default function PreviewScreen() {
     update(PRESET_SETTINGS[next]);
   }
 
-  async function printNow() {
+  function pressPrint() {
+    if (!resume) return void printNow();
+    const kept = resume;
+    Alert.alert('Continue the last print?', `${kept.out} of ${kept.total} pages came out before the printer disconnected.`, [
+      { text: `Continue from page ${kept.out + 1}`, onPress: () => void printNow(kept) },
+      { text: 'Print from the start', onPress: () => void printNow() },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  /** Low battery: charge it, print a few pages now, or go on. Null means do not print. */
+  function askLowBattery(percent: number, left: number) {
+    const many = left > FEW_PAGES;
+    return new Promise<number | null>((resolve) =>
+      Alert.alert(
+        `Printer battery is at ${percent}%`,
+        many
+          ? `${left} pages need more battery than this. Plug the printer in first, or print fewer pages now.`
+          : 'The printer may switch off before the page is out. Plug it in first if you can.',
+        [
+          { text: 'I will charge it first', style: 'cancel', onPress: () => resolve(null) },
+          ...(many ? [{ text: `Print ${FEW_PAGES} pages now`, onPress: () => resolve(FEW_PAGES) }] : []),
+          { text: many ? `Print all ${left} anyway` : 'Print anyway', onPress: () => resolve(left) },
+        ],
+        { onDismiss: () => resolve(null) }
+      )
+    );
+  }
+
+  /** `goOn`: the pages an earlier print still has, and how many of all are out. */
+  async function printNow(goOn?: { pages: number[]; out: number; total: number }) {
     if (!payload || !settings || printing || busy.current) return;
     if (!fileUri && previewError) {
       Alert.alert('Nothing to print', `This page could not be prepared. ${previewError}`, [
@@ -222,61 +259,98 @@ export default function PreviewScreen() {
       return;
     }
     busy.current = true;
-    // On a nearly empty battery the printer can switch off half way down the page.
-    if (lowBattery) {
-      const goOn = await new Promise<boolean>((resolve) =>
-        Alert.alert('Printer battery is low', `It is at ${battery}, so the printer may switch off before the page is out. Plug it in first.`, [
-          { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Print anyway', onPress: () => resolve(true) },
-        ], { onDismiss: () => resolve(false) })
-      );
-      if (!goOn) {
+    let left = goOn?.pages ?? pagesInRange(pageCount, settings.pageRange);
+    const total = goOn?.total ?? left.length;
+    let out = goOn?.out ?? 0;
+    // A long print empties the battery: ask the printer again rather than trust what it said when it connected.
+    const fresh = battery ? await thermalPrinter.getPrinterInfo().catch(() => null) : null;
+    const percent = batteryPercent(batteryLabel(fresh) ?? battery);
+    /** Pages for after charging. */
+    let later: number[] = [];
+    if (percent !== null && percent < LOW_BATTERY) {
+      const now = await askLowBattery(percent, left.length);
+      if (now === null) {
         busy.current = false;
         return;
       }
+      later = left.slice(now);
+      left = left.slice(0, now);
     }
     // Official papers (and the very first print) get the "thermal prints fade" notice first.
-    const agreed = await notice.ask(payload.official, payload.officialMeta).catch(() => false);
+    const agreed = goOn ? true : await notice.ask(payload.official, payload.officialMeta).catch(() => false);
     if (!agreed) {
       busy.current = false;
       return;
     }
     setStopping(false);
-    setPrinting({ page: 0, total: selectedPages });
+    setPrinting({ page: 0, total: left.length });
+    setResume(null);
     // Remembered under what it was printed as, so tattoo paper picked once does not become the default for bills.
     void savePrintSettings(preset, settings).catch(() => undefined);
     let failure: unknown = null;
-    try {
-      await printer.print(
-        {
-          id: `job-${Date.now()}`,
-          title: payload.title,
-          kind: payload.kind,
-          uriOrHtml: fileUri,
-          copies: settings.copies,
-          orientation: settings.orientation,
-          pageRange: settings.pageRange,
-          mirrored: settings.mirrored,
-          createdAt: Date.now(),
-          status: 'queued',
-        },
-        settings
-      );
-    } catch (error) {
-      failure = error ?? new Error('Try again.');
+    const id = `job-${clock()}`;
+    for (let turn = 0; turn <= COOL_TRIES; turn += 1) {
+      failure = null;
+      beginWatch(out, total, percent);
+      const part = left.join() === pagesInRange(pageCount, settings.pageRange).join() ? settings.pageRange : rangeOf(left);
+      try {
+        await printer.print(
+          {
+            id,
+            title: payload.title,
+            kind: payload.kind,
+            uriOrHtml: fileUri,
+            copies: settings.copies,
+            orientation: settings.orientation,
+            pageRange: part,
+            mirrored: settings.mirrored,
+            createdAt: clock(),
+            status: 'queued',
+          },
+          { ...settings, pageRange: part }
+        );
+        out += left.length;
+        left = [];
+      } catch (error) {
+        failure = error ?? new Error('Try again.');
+        // The page it was at prints again: it may be only half out.
+        const done = Math.min(left.length, lastPageTried()) - 1;
+        out += done;
+        left = left.slice(done);
+      }
+      // Many dark pages in a row heat the print head. It cools by itself: wait, and go on.
+      if (failure === null || !/too hot/i.test(failure instanceof Error ? failure.message : '') || turn === COOL_TRIES) break;
+      if (!(await coolDown())) {
+        failure = null;
+        later = [...left, ...later];
+        break;
+      }
     }
+    endWatch();
     busy.current = false;
     setPrinting(null);
     setStopping(false);
-    if (failure === null) {
-      Alert.alert('Printed', `${payload.title} is done. Tear it off gently.`);
+    const rest = failure === null ? later : [...left, ...later];
+    const more = () => void printNow({ pages: rest, out, total });
+    if (failure === null && rest.length) {
+      Alert.alert(`${out} of ${total} pages printed`, percent !== null && percent < LOW_BATTERY ? 'Charge the printer, then print the rest.' : 'The rest is not printed yet.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: `Print the other ${rest.length}`, onPress: more },
+      ]);
+    } else if (failure === null) {
+      Alert.alert('Printed', `${payload.title} is done. Tear it off gently. Thermal paper fades, so keep a photocopy if you need it for long.`);
       // The header's back button works while printing: only close this screen if it is still the one showing.
       if (navigation.isFocused()) router.back();
     } else if (isPrintStopped(failure)) {
-      Alert.alert('Printing stopped', 'The rest was not printed.');
+      Alert.alert(
+        'Printing stopped',
+        total > 1 ? `${out} of ${total} pages are out.` : 'The rest was not printed.',
+        total > 1 && rest.length ? [{ text: 'Close', style: 'cancel' }, { text: `Print the other ${rest.length}`, onPress: more }] : undefined
+      );
     } else {
       const error = failure;
       const message = error instanceof Error ? error.message : 'Try again.';
+      if (out > 0 && /connect/i.test(message)) setResume({ pages: rest, out, total });
       showError(
         'Could not print',
         error,
@@ -286,19 +360,25 @@ export default function PreviewScreen() {
               { text: 'Not now', style: 'cancel' },
               { text: 'Connect printer', onPress: () => router.push('/connect' as Href) },
             ]
-          : undefined
+          : total > 1
+            ? [
+                { text: 'Not now', style: 'cancel' },
+                { text: `Continue from page ${out + 1}`, onPress: more },
+              ]
+            : undefined
       );
     }
   }
 
   function stopPrinting() {
-    if (thermalPrinter.cancelPrint()) setStopping(true);
+    if (stopPrint()) setStopping(true);
     else Alert.alert('Cannot stop now', 'Nothing more is waiting to print, or the app needs an update to stop a print.');
   }
 
   const photo = isPhoto(payload.uri, payload.mimeType);
   const battery = batteryLabel(status.info);
-  const lowBattery = battery?.endsWith('%') && Number.parseInt(battery, 10) <= 20;
+  const percentNow = batteryPercent(battery);
+  const lowBattery = percentNow !== null && percentNow < LOW_BATTERY;
   const paperMm = settings ? estimatePaperMm(info, settings, paper, selectedPages) : 0;
   const onSheets = settings?.paper === 'roll' && paper.kind !== 'roll';
   const sheetCount = settings ? selectedPages * settings.copies : 0;
@@ -492,7 +572,7 @@ export default function PreviewScreen() {
           live={Boolean(printing)}
           compact
           disabled={!settings || Boolean(printing)}
-          onPress={() => (status.connected ? void printNow() : router.push('/connect' as Href))}
+          onPress={() => (status.connected ? pressPrint() : router.push('/connect' as Href))}
           style={styles.printButton}
         />
         {canStop ? (

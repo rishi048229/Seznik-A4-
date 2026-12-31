@@ -1,3 +1,4 @@
+import { freePrintFiles } from '~/lib/print-files';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 import { type TextRaster } from '@/lib/convert/pdf-tools';
@@ -41,7 +42,7 @@ export async function renderPdfPage(pdf: PDFDocumentProxy, index: number, opts: 
   const context = canvas.getContext('2d')!;
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvas, canvasContext: context, viewport }).promise;
+  await page.render({ canvas, canvasContext: context, viewport, ...(document.hidden ? { intent: 'print' } : {}) }).promise;
   page.cleanup();
   return { canvas, widthPt: base.width, heightPt: base.height };
 }
@@ -308,7 +309,7 @@ export async function pdfToPrintHtml(bytes: Uint8Array, title = 'Document', onPa
       const landscape = widthPt > heightPt;
       const url = URL.createObjectURL(await canvasBlob(canvas, 'image/jpeg', 0.9));
       canvas.width = canvas.height = 0;
-      parts.push(`<div class="pg"><img src="${url}" alt=""${landscape ? ' class="land"' : ''} /></div>`);
+      parts.push(`<div class="pg" data-a4-sheet><img src="${url}" alt=""${landscape ? ' class="land"' : ''} /></div>`);
       onPage?.(i + 1, pdf.numPages);
     }
     const esc = title.replace(/[<&>"]/g, '');
@@ -328,7 +329,7 @@ export async function pdfToPrintHtml(bytes: Uint8Array, title = 'Document', onPa
 
 /** Frees the page images of pdfToPrintHtml. */
 export function revokePrintHtml(html: string) {
-  for (const m of html.matchAll(/src="(blob:[^"]+)"/g)) URL.revokeObjectURL(m[1]);
+  freePrintFiles(html);
 }
 
 export function downloadBytes(bytes: Uint8Array | Blob, fileName: string, type = 'application/pdf') {

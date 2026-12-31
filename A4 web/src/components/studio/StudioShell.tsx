@@ -48,6 +48,8 @@ export function StudioShell({ children }: { children: ReactNode }) {
   const closeCreate = useCallback(() => setCreateOpen(false), []);
   const toggleCreate = useCallback(() => setCreateOpen((open) => !open), []);
   const { hold } = hover;
+  const side = useRef<HTMLElement>(null);
+  useOwnScroll(side);
   const toggleRail = useCallback(() => {
     hold();
     if (fill) setFillOpen((open) => !open);
@@ -76,7 +78,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`studio sx${fill ? ' is-fill' : ''}${rail ? ' is-rail' : ''} dock-${dock}`}>
-      <aside className={`sx-side${slim ? ' is-rail' : ''}${rail && hover.open ? ' is-over' : ''}`} aria-label="Workspace" onPointerEnter={hover.enter} onPointerLeave={hover.leave} onFocus={showTip} onBlur={hideTip}>
+      <aside ref={side} className={`sx-side${slim ? ' is-rail' : ''}${rail && hover.open ? ' is-over' : ''}`} aria-label="Workspace" onPointerEnter={hover.enter} onPointerLeave={hover.leave} onFocus={showTip} onBlur={hideTip}>
         <SideNav pathname={pathname} rail={slim} over={rail && hover.open} onToggle={toggleRail} onCreate={toggleCreate} createOpen={createOpen} />
       </aside>
       {tip ? (
@@ -101,6 +103,25 @@ export function StudioShell({ children }: { children: ReactNode }) {
       <SyncWatcher />
     </div>
   );
+}
+
+/** The wheel over the sidebar moves only the sidebar: not the page behind it, also at the end of the list or over its fixed parts. */
+function useOwnScroll(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || !event.deltaY) return;
+      for (let el = event.target as HTMLElement | null; el && box.contains(el); el = el.parentElement) {
+        const room = el.scrollHeight - el.clientHeight;
+        if (room < 1 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+        if (event.deltaY < 0 ? el.scrollTop > 0 : el.scrollTop < room - 1) return;
+      }
+      event.preventDefault();
+    };
+    box.addEventListener('wheel', onWheel, { passive: false });
+    return () => box.removeEventListener('wheel', onWheel);
+  }, [ref]);
 }
 
 /** Pages that fill the whole window (their own panes and tabs): no page padding, no dock. */

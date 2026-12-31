@@ -138,7 +138,11 @@ async function settle(doc: Document) {
   await Promise.all(images.map((image) => image.decode().catch(() => undefined)));
   await doc.fonts?.ready;
   const view = doc.defaultView ?? window;
-  await new Promise<void>((resolve) => view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve())));
+  // A hidden tab draws no frames: do not wait for one for ever.
+  await new Promise<void>((resolve) => {
+    view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve()));
+    if (document.hidden) setTimeout(resolve, 300);
+  });
 }
 
 type Band = { top: number; bottom: number };
@@ -417,7 +421,28 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
     const fullHeight = Math.ceil(Math.max(bodyBox.height, total - bodyTop));
     const withoutFixed = `[${FIXED_ATTR}] { visibility: hidden !important; }`;
     hide.textContent = withoutFixed;
-    const main = parts ? '' : serialize(await snapshot(fullWidth, fullHeight, '#ffffff'));
+    /** A picture that can no longer be read would print as a blank page: stop there and say so. */
+    const pictures = Array.from(body.querySelectorAll('img'))
+      .filter((image) => image.src.startsWith('blob:'))
+      .map((image) => ({ src: image.src, band: bandOf(image) }));
+    const needPictures = async (on: Slice[]) => {
+      for (const { src, band } of pictures) {
+        if (!band || !on.some((page) => band.bottom > page.top + 1 && band.top < page.bottom - 1)) continue;
+        const there = await view.fetch(src).then((answer) => answer.ok, () => false);
+        if (!there) throw new Error(PICTURE_GONE);
+      }
+    };
+    /**
+     * Pages that are one picture (a PDF: pdfToPrintHtml) are drawn straight from that picture. Copying each through a
+     * snapshot took gigabytes, and the tab closed at about page 80 of a long print.
+     */
+    const sheets = fixed.length || options.vector ? [] : Array.from(body.querySelectorAll<HTMLElement>('[data-a4-sheet]')).map((element) => ({ image: element.querySelector('img'), band: bandOf(element) }));
+    const pictureOf = pages.map((page) =>
+      page.heads.length || page.feet.length ? null : (sheets.find(({ image, band }) => image && band && Math.abs(band.top - page.top) < 1.5 && Math.abs(band.bottom - page.bottom) < 3)?.image ?? null)
+    );
+    const allPictures = pictureOf.length > 0 && pictureOf.every(Boolean);
+    if (!parts && !allPictures) await needPictures(pages);
+    const main = parts || allPictures ? '' : serialize(await snapshot(fullWidth, fullHeight, '#ffffff'));
     /**
      * A long document is copied a few pages at a time and only the last copy is kept: one copy of thousands of
      * rows, each with all its styles, takes more memory than a browser tab has.
@@ -427,6 +452,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
       const index = Math.floor(pageIndex / BLOCK_PAGES);
       if (block?.index === index) return block.svg;
       block = null;
+      await needPictures(pages.slice(index * BLOCK_PAGES, (index + 1) * BLOCK_PAGES));
       const bands = pages.slice(index * BLOCK_PAGES, (index + 1) * BLOCK_PAGES).flatMap((page) => [...page.heads, { top: page.top, bottom: page.bottom }, ...page.feet]);
       const needed = marked.map((part) => bands.some((band) => reaches(part, band)));
       const svg = await snapshot(fullWidth, fullHeight, '#ffffff', (node) => {
@@ -469,6 +495,25 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
       const top = margins.top * dotsPerMm;
       // Rounded once so stacked bands meet without gaps; content stays inside the page box.
       const maxBottom = Math.floor((paper.height - margins.bottom) * dotsPerMm);
+      const picture = pictureOf[index];
+      if (picture) {
+        const image = await loadImage(picture.src).catch(() => {
+          throw new Error(PICTURE_GONE);
+        });
+        const wide = fullWidth * scale;
+        const high = (page.bottom - page.top) * scale;
+        const turned = picture.classList.contains('land');
+        const [boxWidth, boxHeight] = turned ? [high, wide] : [wide, high];
+        const size = Math.min(boxWidth / image.naturalWidth, boxHeight / image.naturalHeight);
+        context.imageSmoothingQuality = 'high';
+        context.save();
+        context.translate(left + wide / 2, top + high / 2);
+        if (turned) context.rotate(Math.PI / 2);
+        context.drawImage(image, (-image.naturalWidth * size) / 2, (-image.naturalHeight * size) / 2, image.naturalWidth * size, image.naturalHeight * size);
+        context.restore();
+        image.src = '';
+        return canvas;
+      }
       for (const { band, at } of layoutOf(page)) {
         const y = Math.round(top + at * scale);
         const bottom = Math.min(maxBottom, Math.round(top + (at + band.bottom - band.top) * scale));
@@ -823,6 +868,7 @@ function hideWords(cloned: Node, hidden: Map<string, Map<number, [number, number
   }
 }
 
+const PICTURE_GONE = 'The rest of this file is not open any more. Open it again and choose the pages that are left.';
 /** Documents longer than this are drawn page by page from only what is on the page. */
 const LONG_PAGES = 6;
 /** How many pages of a long document are copied at once. */

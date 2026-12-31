@@ -1,0 +1,29 @@
+/* The print window (components/PrintWindow.tsx). Under the questions (.dlg-root is 1000), above everything else. */
+.pw-root { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 16px; overscroll-behavior: contain; overflow-y: auto; animation: pw-in 0.2s ease-out both; }
+.pw-scrim { position: fixed; inset: 0; background: rgba(8, 18, 12, 0.5); }
+:root[data-theme='dark'] .pw-scrim { background: rgba(0, 0, 0, 0.66); }
+.pw-card { position: relative; width: min(440px, 100%); display: grid; gap: 16px; padding: 18px; border-radius: 28px; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-strong); outline: 0; animation: pw-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pw-card:focus, .pw-card:focus-visible { outline: none; }
+.pw-x { position: absolute; top: 28px; right: 28px; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface); color: var(--text-2); cursor: pointer; }
+.pw-scene { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 18px; background: #dfe3da; }
+:root[data-theme='dark'] .pw-scene { background: #232422; }
+.pw-keep { display: grid; gap: 2px; text-align: center; }
+.pw-keep b { font-size: 19px; line-height: 1.25; letter-spacing: -0.01em; }
+.pw-keep span { font-size: 16px; color: var(--text); }
+.pw-job { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.pw-job h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pw-job p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.pw-job .pw-low { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--sun); color: var(--sun-text); font-weight: 600; }
+.pw-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.pw-bar i, .pw-corner i { display: block; height: 100%; background: var(--green-solid); transform-origin: 0 50%; transition: transform 0.4s ease-out; }
+.pw-actions { display: flex; gap: 10px; }
+.pw-actions .btn { flex: 1 1 0; justify-content: center; min-height: 48px; padding-inline: 12px; white-space: nowrap; }
+.pw-corner { position: fixed; right: 20px; bottom: 20px; z-index: 75; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: var(--shadow-strong); overflow: hidden; cursor: pointer; animation: pw-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pw-corner svg { color: var(--green-ink); }
+.pw-corner i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+@media (max-width: 999px) { .pw-corner { right: 16px; bottom: 96px; } }
+
+@keyframes pw-in { from { opacity: 0; } }
+@keyframes pw-up { from { opacity: 0; transform: translateY(18px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .pw-root, .pw-card, .pw-corner { animation: none; } }
+@media print { .pw-root, .pw-corner { display: none !important; } }

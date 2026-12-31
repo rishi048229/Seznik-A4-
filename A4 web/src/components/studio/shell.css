@@ -100,7 +100,7 @@
 .sx-search-btn { position: absolute; inset: 0; z-index: 1; border: 0; border-radius: 10px; background: none; cursor: pointer; }
 .sx-none { margin: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
-.sx-nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -12px; padding: 0 12px 6px; scrollbar-width: none; }
+.sx-nav { flex: 1; min-height: 0; overscroll-behavior: contain; overflow-y: auto; overflow-x: hidden; margin: 0 -12px; padding: 0 12px 6px; scrollbar-width: none; }
 .sx-nav::-webkit-scrollbar { display: none; }
 .sx-list { position: relative; display: grid; gap: 1px; }
 .sx-pill { position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: 36px; border-radius: 9px; opacity: 0; pointer-events: none; background: color-mix(in srgb, var(--green-solid) 12%, transparent); }

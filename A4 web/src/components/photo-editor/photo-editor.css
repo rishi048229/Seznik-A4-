@@ -22,7 +22,7 @@
 .pe-tabs { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--border); }
 .pe-tabs button { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 68px; padding: 6px 2px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .pe-tabs button[aria-selected='true'] { border-color: var(--green-solid); }
-.pe-panel { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: 18px; padding: 20px; }
+.pe-panel { flex: 1; overscroll-behavior: contain; overflow-y: auto; display: grid; align-content: start; gap: 18px; padding: 20px; }
 .pe-panel p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .pe-panel textarea { width: 100%; resize: vertical; }
 .pe-row, .pe-pills { display: flex; flex-wrap: wrap; gap: 8px; }

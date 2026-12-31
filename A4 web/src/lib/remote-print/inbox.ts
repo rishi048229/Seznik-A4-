@@ -152,7 +152,7 @@ export async function printJob(job: PrintJob): Promise<void> {
     html = await pdf.pdfToPrintHtml(file, job.title);
     await controller.setPrintJobStatus(job.id, 'printing');
     set({ active: { id: job.id, step: 'printing' } });
-    await printHtmlToPrinter(html, { copies: mine.copies });
+    await printHtmlToPrinter(html, { copies: mine.copies, unattended: true });
   } catch (error) {
     failure = error instanceof Error ? error : new Error('Could not print');
   }

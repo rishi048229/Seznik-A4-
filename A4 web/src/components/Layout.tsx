@@ -9,6 +9,7 @@ import { AccountGate } from '~/components/AccountGate';
 import { FooterMark } from '~/components/FooterMark';
 import { SeznikLogo } from '~/components/SeznikLogo';
 import { DialogHost } from '~/components/dialog/DialogHost';
+import { PrintWindow } from '~/components/PrintWindow';
 import { EASE, Magnetic, ScrollProgress } from '~/components/motion';
 import { StudioShell } from '~/components/studio/StudioShell';
 import { usePrinter } from '~/lib/printer';
@@ -44,7 +45,7 @@ export function Layout() {
   const farPrint = planAllows(useAccountUser()?.plan, 'print_anywhere');
   const scheme = useScheme();
   const printer = usePrinter();
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key } = useLocation();
   const marketing = MARKETING_PATHS.includes(pathname);
   const access = useStudioAccess();
   // Sign-in pages, and "page not found" for someone who is signed out: neither the site's frame nor the Studio's.
@@ -60,9 +61,16 @@ export function Layout() {
   useMotionValueEvent(scrollY, 'change', (v) => setScrolled(v > 24));
   const lenis = useSmoothScroll(marketing || pathname === '/account/plus');
 
+  const onPage = useRef('');
+  // Choosing the same #part again scrolls to it again.
+  const again = hash ? key : '';
   useEffect(() => {
-    if (lenis.current) lenis.current.scrollTo(0, { immediate: true });
-    else window.scrollTo({ top: 0 });
+    // From one part of a page to another it moves on from where the reader is.
+    if (onPage.current !== pathname || !hash) {
+      if (lenis.current) lenis.current.scrollTo(0, { immediate: true });
+      else window.scrollTo({ top: 0 });
+    }
+    onPage.current = pathname;
     if (!hash) return;
     // A link like /how-it-works#cloud: the page is lazy and animates in, so wait for the section to exist.
     let frame = 0;
@@ -82,7 +90,7 @@ export function Layout() {
     };
     frame = requestAnimationFrame(seek);
     return () => cancelAnimationFrame(frame);
-  }, [pathname, hash, lenis]);
+  }, [pathname, hash, again, lenis]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('menu-open', menuOpen);
@@ -102,6 +110,7 @@ export function Layout() {
     return (
       <AccountGate>
         <StudioShell>{page}</StudioShell>
+        <PrintWindow />
         <DialogHost />
         {farPrint ? (
           <Suspense fallback={null}>
@@ -114,6 +123,7 @@ export function Layout() {
 
   return (
     <>
+      <PrintWindow />
       <DialogHost />
       <ScrollProgress />
       <header className={`header ${pathname === '/' ? 'is-home' : ''} ${scrolled ? 'is-solid' : 'is-clear'}`}>

@@ -308,6 +308,13 @@ export function pageAnswered(chunk: Uint8Array, all: Uint8Array, last: boolean) 
   return last && classifyReply(chunk) === 'other' && !(chunk.length === 1 && chunk[0] < 0x20);
 }
 
+/** The answer to ESC.battery as a percentage: its last byte (as in the phone app). Undefined for anything else. */
+export function batteryAnswer(data: Uint8Array): number | undefined {
+  if (data.length === 0 || data.length > 4 || parseReport(data) || classifyReply(data) === 'error' || isPageDone(data, 'gap')) return undefined;
+  const value = data[data.length - 1];
+  return value >= 1 && value <= 100 ? value : undefined;
+}
+
 /** The answer to ESC.status, or undefined for bytes left over from an earlier page (0xAA, "OK"). */
 export function statusAnswer(data: Uint8Array): PrinterState | undefined {
   const report = parseReport(data);

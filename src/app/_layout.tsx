@@ -13,6 +13,7 @@ import { CrashScreen, useLastCrashReport } from '@/components/crash-screen';
 import { DialogHost } from '@/components/dialog/dialog-host';
 import { AppLockScreen } from '@/components/app-lock-screen';
 import { restIcons } from '@/components/icons/live-turns';
+import { PrintingWindow } from '@/components/printing-window';
 import { RemotePrintCard } from '@/components/remote-print-card';
 import { ThemeRippleHost } from '@/components/theme-ripple';
 import { BrandFonts, Colors, currentScheme, themedStyles } from '@/constants/theme';
@@ -92,6 +93,7 @@ export default function RootLayout() {
       />
       {/* Print from anywhere: a job sent from the website or another phone. Hidden unless Cloud is on. */}
       {gate === 'open' ? <RemotePrintCard /> : null}
+      {gate === 'open' ? <PrintingWindow /> : null}
       {/* Last, so our pop-ups sit above every screen, the splash and the theme ripple. */}
       <DialogHost />
       {gate === 'open' ? <AppLockScreen /> : null}

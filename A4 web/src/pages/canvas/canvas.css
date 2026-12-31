@@ -90,7 +90,7 @@
 
 .cv-body { display: grid; min-height: 0; grid-template-columns: 330px minmax(0, 1fr) 310px; grid-template-areas: 'left main right'; }
 .cv-left { grid-area: left; min-height: 0; overflow: hidden; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-.cv-right { grid-area: right; min-height: 0; overflow-y: auto; background: var(--surface); border-left: 1px solid var(--border); }
+.cv-right { grid-area: right; min-height: 0; overscroll-behavior: contain; overflow-y: auto; background: var(--surface); border-left: 1px solid var(--border); }
 .cv-main { grid-area: main; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .cv-stage-wrap { position: relative; min-height: 0; overflow: hidden; }
 .cv-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: repeating-conic-gradient(var(--surface-2) 0% 25%, var(--bg) 0% 50%) 0 0 / 22px 22px; }
@@ -172,7 +172,7 @@
 .cv-modal.wide { width: min(980px, 100%); }
 .cv-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .cv-modal-head h2 { font-size: 18px; }
-.cv-modal-body { padding: 16px; overflow-y: auto; display: grid; gap: 14px; }
+.cv-modal-body { padding: 16px; overscroll-behavior: contain; overflow-y: auto; display: grid; gap: 14px; }
 .cv-print { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
 .cv-print-opts { display: grid; gap: 12px; min-width: 0; }
 .cv-print-opts .cv-seg { flex-wrap: wrap; border-radius: 22px; }

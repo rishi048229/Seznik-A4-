@@ -26,18 +26,61 @@ export class PrinterError extends Error {
   }
 }
 
+/**
+ * Timers of a tab nobody looks at run once a second at most, which would turn the 10 ms between two writes into minutes
+ * per page: the printer gives up half way. A worker's timers keep their pace, so a hidden tab waits with one.
+ */
+let clock: Worker | null | undefined;
+let ticks = 0;
+const ticking = new Map<number, () => void>();
+function startClock(): Worker | null {
+  if (clock !== undefined) return clock;
+  try {
+    const url = URL.createObjectURL(new Blob(['onmessage=(e)=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    worker.onmessage = (event: MessageEvent<number>) => {
+      const tick = ticking.get(event.data);
+      ticking.delete(event.data);
+      tick?.();
+    };
+    worker.onerror = () => {
+      clock = null;
+      // Whoever waits on it goes on at once: a short wait lost is better than a print that hangs.
+      const waiting = [...ticking.values()];
+      ticking.clear();
+      waiting.forEach((tick) => tick());
+    };
+    clock = worker;
+  } catch {
+    clock = null;
+  }
+  return clock;
+}
+/** setTimeout that keeps its pace in a hidden tab. Returns stop. */
+function after(ms: number, run: () => void): () => void {
+  const worker = typeof document !== 'undefined' && document.hidden ? startClock() : null;
+  if (!worker) {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  }
+  const id = ++ticks;
+  ticking.set(id, run);
+  worker.postMessage([id, ms]);
+  return () => void ticking.delete(id);
+}
+
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new PrinterError('Printing was cancelled.', 'cancelled'));
       return;
     }
-    const timer = setTimeout(() => {
+    const stop = after(ms, () => {
       signal?.removeEventListener('abort', onAbort);
       resolve();
-    }, ms);
+    });
     const onAbort = () => {
-      clearTimeout(timer);
+      stop();
       reject(new PrinterError('Printing was cancelled.', 'cancelled'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -96,13 +139,35 @@ const CONFIRM_EVERY = 8;
 /** Android Chrome cannot raise the ATT MTU from the page, so its writes are 20 bytes at worst. */
 const BLE_MIN_CHUNK = 20;
 
-export async function connectBle(options: { anyDevice?: boolean; family?: PrinterFamily } = {}): Promise<Transport> {
+/** The printer picked last. The browser lets the page open it again without its list. */
+let lastDevice: BtDevice | null = null;
+export const canReconnectBle = () => Boolean(lastDevice?.gatt);
+/** It cannot be reached any more: the next connect shows the list again. */
+export const forgetBle = () => {
+  lastDevice = null;
+};
+
+/** How often a connection is tried, and the wait before each new try: many printers drop the first one or two. */
+const BLE_TRIES = 4;
+const BLE_RETRY_MS = [0, 700, 1500, 3000];
+const FIND_MS = 12_000;
+const NOTIFY_MS = 5_000;
+
+export type BleOptions = {
+  anyDevice?: boolean;
+  family?: PrinterFamily;
+  /** Open the printer picked last, without the browser's list. */
+  again?: boolean;
+  /** Called as each try starts, from 1. */
+  onTry?: (turn: number, of: number) => void;
+};
+
+async function pickDevice(options: BleOptions): Promise<BtDevice> {
+  if (options.again && lastDevice?.gatt) return lastDevice;
   const bluetooth = webBluetooth();
   if (!bluetooth) throw new PrinterError('This browser has no Web Bluetooth. Use Chrome or Edge on Android, Windows, macOS or ChromeOS.', 'unsupported');
-
-  let device: BtDevice;
   try {
-    device = await bluetooth.requestDevice(
+    return await bluetooth.requestDevice(
       options.anyDevice
         ? { acceptAllDevices: true, optionalServices: OPTIONAL_SERVICES }
         : { filters: (options.family ? FAMILY_BLE_PREFIXES[options.family] : BLE_NAME_PREFIXES).map((namePrefix) => ({ namePrefix })), optionalServices: OPTIONAL_SERVICES }
@@ -111,25 +176,44 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
     if (error instanceof DOMException && error.name === 'NotFoundError') throw new PrinterError('No printer was picked.', 'cancelled');
     throw new PrinterError(errorText(error, 'Could not open the Bluetooth chooser.'), 'connection');
   }
-  const gatt = device.gatt;
-  if (!gatt) throw new PrinterError('This device has no GATT server.', 'connection');
+}
+
+export async function connectBle(options: BleOptions = {}): Promise<Transport> {
+  const device = await pickDevice(options);
+  if (!device.gatt) throw new PrinterError('This device has no GATT server.', 'connection');
+  lastDevice = device;
+  let failure: unknown = null;
+  for (let turn = 0; turn < BLE_TRIES; turn++) {
+    if (turn > 0) await sleep(BLE_RETRY_MS[turn]);
+    options.onTry?.(turn + 1, BLE_TRIES);
+    try {
+      return await openBle(device, device.gatt);
+    } catch (error) {
+      failure = error;
+      // A half-open connection would refuse the next try.
+      device.gatt.disconnect();
+      // It answered and is no printer we know: once more in case its list was cut short, then stop.
+      if (error instanceof PrinterError && error.code === 'not-found' && turn >= 1) throw error;
+    }
+  }
+  if (failure instanceof PrinterError && failure.code === 'not-found') throw failure;
+  throw new PrinterError(
+    'The printer did not hold the Bluetooth connection. Close the Seznik app on any phone near it, turn the printer off and on, and press Try again.',
+    'connection'
+  );
+}
+
+async function openBle(device: BtDevice, gatt: BtGattServer): Promise<Transport> {
   const name = device.name ?? null;
 
-  const dropped = 'The printer disconnected while connecting. Keep it on and close, then try again.';
-  let server: BtGattServer;
-  try {
-    // Connecting later than this would hold the printer with no page using it.
-    server = await withTimeout(gatt.connect(), 20_000, 'The printer did not accept the Bluetooth connection.', () => gatt.disconnect());
-  } catch (error) {
-    gatt.disconnect();
-    throw error;
-  }
-  const found = await findChannel(server, name ?? '');
+  const dropped = 'The printer disconnected while connecting.';
+  // Connecting later than this would hold the printer with no page using it.
+  const server = await withTimeout(gatt.connect(), 15_000, 'The printer did not accept the Bluetooth connection.', () => gatt.disconnect());
+  const found = await withTimeout(findChannel(server, name ?? ''), FIND_MS, dropped);
   if (!found) {
     if (!gatt.connected) throw new PrinterError(dropped, 'connection');
-    server.disconnect();
     throw new PrinterError(
-      'Connected, but this device has none of the printer services the Seznik SDK knows. It may only speak classic Bluetooth: try "Bluetooth serial" instead.',
+      'Connected, but this device has none of the printer services the Seznik SDK knows. It may only speak classic Bluetooth: choose "Paired or USB cable" instead.',
       'not-found'
     );
   }
@@ -154,7 +238,7 @@ export async function connectBle(options: { anyDevice?: boolean; family?: Printe
     try {
       // Listening first: the first credits can come at once.
       characteristic.addEventListener('characteristicvaluechanged', listenerFor(characteristic));
-      await characteristic.startNotifications();
+      await withTimeout(characteristic.startNotifications(), NOTIFY_MS, dropped);
       notifiers.push(characteristic);
     } catch {
       // A printer without notifications can still print; replies just never come.
@@ -259,6 +343,7 @@ async function findChannel(server: BtGattServer, name: string): Promise<Channel 
       return { write, credit, notify: notify.filter((item, i, all) => all.indexOf(item) === i && (item.properties.notify || item.properties.indicate)) };
     } catch {
       // Not this layout: try the next.
+      if (!server.connected) return null;
     }
   }
   for (const uuid of FALLBACK_SERVICES) {
