@@ -186,53 +186,6 @@
 :root[data-theme='dark'] .sx-drawer { background: rgba(16, 16, 16, 0.98); }
 :root.sx-lock, :root.sx-lock body { overflow: hidden; }
 
-/* ------------------------------------------------------------- dock */
-.sx-dock-wrap {
-  position: fixed; z-index: 47; left: var(--side-w); right: 0; bottom: 16px; display: flex; justify-content: center; pointer-events: none;
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s, left 0.34s var(--sx-ease);
-}
-.sx-dock-wrap.is-peek:not(.is-up):not(:focus-within) { transform: translateY(calc(100% + 30px)); opacity: 0; }
-.sx-dock-handle {
-  position: fixed; z-index: 46; bottom: 6px; left: calc(var(--side-w) + (100vw - var(--side-w)) / 2 - 28px); width: 56px; height: 5px;
-  border-radius: 3px; background: var(--sx-hair-2); pointer-events: none; transition: opacity 0.3s;
-}
-.sx-dock-wrap.is-up ~ .sx-dock-handle, .sx-dock-wrap:focus-within ~ .sx-dock-handle { opacity: 0; }
-.sx-dock {
-  pointer-events: auto; display: flex; align-items: flex-end; gap: 9px; height: 70px; padding: 0 11px 10px; border-radius: 24px;
-  background: var(--surface); border: 1px solid var(--sx-line); box-shadow: var(--sx-shadow-lift);
-}
-.sx-dock-item { position: relative; display: grid; place-items: center; }
-.sx-dock-btn {
-  display: grid; place-items: center; border-radius: 15px; color: var(--text-2); cursor: pointer; padding: 0; font: inherit;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(243, 246, 244, 0.92)); border: 1px solid var(--sx-hair);
-  box-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 14px -8px rgba(20, 40, 30, 0.3); -webkit-tap-highlight-color: transparent;
-}
-:where(:root[data-theme='dark']) .sx-dock-btn { background: linear-gradient(180deg, #2a2a2a, #1f1f1f); }
-.sx-dock-btn:hover { color: var(--text); }
-.sx-dock-btn.is-on, .sx-dock-btn.is-plus.is-open { color: var(--on-green); background: var(--sx-green); border-color: rgba(0, 120, 50, 0.4); --li-accent: #fff; }
-.sx-dock-btn.is-plus:not(.is-open):not(.is-on) { color: var(--primary-text); }
-.sx-dock-ico { width: 48%; height: 48%; display: grid; place-items: center; }
-.sx-dock-ico svg, .sx-dock-ico > span { width: 100%; height: 100%; }
-.sx-dock-label { display: none; }
-.sx-dock-sep { width: 1px; height: 42px; background: var(--sx-hair-2); margin: 0 2px 3px; }
-.sx-dock-tip {
-  position: absolute; bottom: calc(100% + 12px); left: 50%; translate: -50% 4px; white-space: nowrap; pointer-events: none; opacity: 0;
-  padding: 5px 10px; border-radius: 9px; background: var(--sx-tip); color: #fff; font-size: 12.5px; font-weight: 600;
-  transition: opacity 0.14s, translate 0.14s;
-}
-.sx-dock-item:hover .sx-dock-tip { opacity: 1; translate: -50% 0; }
-.sx-dock-active { position: absolute; bottom: -7px; width: 4px; height: 4px; border-radius: 50%; background: var(--green); }
-.sx-dock-dot { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--sx-glass-strong); pointer-events: none; }
-.sx-dock-dot.is-connecting { background: #e0a100; }
-
-/* The page fades out behind the dock, so no tool name or badge shows through or right under it. */
-@media (min-width: 1000px) {
-  .sx-dock-wrap::before {
-    content: ''; position: absolute; z-index: -1; inset: -22px 0 -16px; pointer-events: none;
-    background: linear-gradient(transparent, var(--bg) 70%);
-  }
-}
-
 /* the + menu sits above the dock, centred on the workspace */
 @media (min-width: 1000px) {
   .studio.sx .create-panel {
@@ -257,29 +210,7 @@
   .studio.sx .studio-main { padding: 18px 16px 120px; }
   .studio.sx.is-fill .studio-main { padding: 0; }
 
-  .sx-dock-wrap { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); transform: none !important; opacity: 1 !important; }
-  .sx-dock-handle { display: none; }
-  /* The page fades out behind the tab bar, so nothing half shows around or under it. */
-  .sx-dock-wrap::before {
-    content: ''; position: absolute; z-index: -1; inset: -26px -10px calc(-1 * max(10px, env(safe-area-inset-bottom))); pointer-events: none;
-    background: linear-gradient(transparent, var(--bg) 62%);
-  }
-  .sx-dock { width: 100%; max-width: 520px; height: 64px; padding: 0 6px; align-items: center; justify-content: space-around; gap: 0; border-radius: 22px; }
-  .sx-dock-item { order: var(--o, 0); }
-  .sx-dock-item.is-desk, .sx-dock-sep, .sx-dock-tip, .sx-dock-active { display: none; }
-  .sx-dock-btn {
-    width: 62px !important; height: 54px !important; border-radius: 16px; background: none; border: 0; box-shadow: none;
-    align-content: center; gap: 2px; color: var(--text-2);
-  }
-  :where(:root[data-theme='dark']) .sx-dock-btn { background: none; }
-  .sx-dock-ico { width: 24px; height: 24px; }
-  .sx-dock-label { display: block; font-size: 11px; line-height: 13px; font-weight: 650; }
-  .sx-dock-btn.is-on { background: var(--mint); color: var(--primary-text); --li-accent: var(--green); }
-  .sx-dock-btn.is-plus, .sx-dock-btn.is-plus:not(.is-open):not(.is-on) { width: 54px !important; height: 54px !important; margin-top: -22px; border-radius: 19px; background: var(--sx-green); color: var(--on-green); box-shadow: 0 12px 24px -10px rgba(0, 120, 50, 0.75), 0 0 0 4px var(--sx-glass-strong); }
-  .sx-dock-btn.is-plus .sx-dock-ico { width: 26px; height: 26px; }
-  .sx-dock-btn.is-plus .sx-dock-label { display: none; }
   .studio.sx .jump-preview { bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 48; }
-  .studio.sx:has(.jump-preview:not(.is-reached), .form-page-actions) .sx-dock-wrap::before { top: -92px; background: linear-gradient(transparent, var(--bg) 46%); }
   .studio.sx .toast { bottom: 100px; }
   /* Typing in a tool's form: the tab bar steps aside so it never covers the field (and the keyboard has room). */
   .studio.sx:has(.editor-form :is(input, select, textarea):focus) .sx-dock-wrap { transform: translateY(calc(100% + 30px)) !important; opacity: 0 !important; pointer-events: none; }
@@ -291,7 +222,6 @@
 }
 @media (max-width: 380px) {
   .sx-top .sx-brand span { display: none; }
-  .sx-dock-btn { width: 56px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

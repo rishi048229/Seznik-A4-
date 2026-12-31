@@ -1,0 +1,83 @@
+/* The bar at the bottom of the studio (Dock.tsx). On phones it is the tab bar. */
+.sx-dock-wrap {
+  position: fixed; z-index: 47; left: var(--side-w); right: 0; bottom: 16px; display: flex; justify-content: center; pointer-events: none;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s, left 0.34s var(--sx-ease);
+}
+.sx-dock-wrap.is-peek:not(.is-up):not(:focus-within) { transform: translateY(calc(100% + 30px)); opacity: 0; }
+.sx-dock-handle {
+  position: fixed; z-index: 46; bottom: 6px; left: calc(var(--side-w) + (100vw - var(--side-w)) / 2 - 28px); width: 56px; height: 5px;
+  border-radius: 3px; background: var(--sx-hair-2); pointer-events: none; transition: opacity 0.3s;
+}
+.sx-dock-wrap.is-up ~ .sx-dock-handle, .sx-dock-wrap:focus-within ~ .sx-dock-handle { opacity: 0; }
+.sx-dock {
+  display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 26px;
+  background: var(--surface); border: 1px solid var(--sx-hair-2); box-shadow: var(--sx-shadow-lift);
+}
+.sx-dock-wrap.is-up .sx-dock, .sx-dock-wrap:focus-within .sx-dock { pointer-events: auto; }
+/* Buttons that belong together share one tray. */
+.sx-dock-group { position: relative; display: flex; border-radius: 19px; }
+.sx-dock-group.is-joined { background: var(--sx-hover); transition: background 0.2s; }
+.sx-dock-group.is-joined.is-open { background: var(--sx-hair-2); }
+.sx-dock-btn {
+  position: relative; width: 66px; height: 62px; display: grid; align-content: center; justify-items: center; gap: 4px; padding: 0; border: 0; border-radius: 19px;
+  background: none; color: var(--text-2); font: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.sx-dock-btn:hover, .sx-dock-btn.is-on { color: var(--text); }
+.sx-dock-btn:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.sx-dock-on { position: absolute; inset: 0; border-radius: 19px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--green), 0 6px 16px -8px rgba(0, 120, 50, 0.5); }
+/* Above the sliding outline, so it never covers an icon it passes. */
+.sx-dock-ico, .sx-dock-label { z-index: 1; }
+.sx-dock-ico { position: relative; width: 29px; height: 29px; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.sx-dock-ico svg { width: 100%; height: 100%; }
+.sx-dock-btn:hover .sx-dock-ico { transform: translateY(-2px) scale(1.08); }
+.sx-dock-btn:active .sx-dock-ico { transform: scale(0.9); }
+.sx-dock-label { position: relative; font-size: 11.5px; line-height: 14px; font-weight: 650; white-space: nowrap; }
+/* Create is the main action: always solid green. */
+.sx-dock-btn.is-plus { background: var(--sx-green); color: var(--on-green); }
+.sx-dock-plus { display: grid; place-items: center; width: 100%; height: 100%; }
+.sx-dock-dot { position: absolute; top: -2px; right: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--surface); }
+.sx-dock-dot.is-connecting { background: #e0a100; }
+
+/* A group's tools, above it. The padding under the card lets the pointer cross without closing it. */
+.sx-dock-panel { position: absolute; z-index: 2; bottom: 100%; left: 50%; translate: -50% 0; padding-bottom: 17px; transform-origin: 50% 100%; }
+.sx-dock-card { padding: 12px 10px 10px; border-radius: 22px; background: var(--surface); border: 1px solid var(--sx-hair-2); box-shadow: var(--sx-shadow-lift); }
+.sx-dock-card p { margin: 0 8px 6px; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.sx-dock-card > div { display: flex; gap: 2px; }
+.sx-dock-tool {
+  width: 98px; padding: 10px 4px 9px; display: grid; justify-items: center; gap: 7px; border-radius: 15px;
+  color: var(--text); font-size: 12.5px; line-height: 15px; font-weight: 600; text-align: center; text-decoration: none; white-space: nowrap;
+}
+.sx-dock-tool:hover { background: var(--sx-hover); }
+.sx-dock-tool:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+
+/* A page opening out of its button. */
+.sx-launch { position: fixed; z-index: 46; inset: 0 0 0 var(--side-w); display: grid; place-items: center; background: var(--surface); pointer-events: none; will-change: clip-path, opacity; }
+.sx-launch > span { display: block; will-change: transform; }
+
+/* The page fades out behind the bar, so no tool name or badge shows through or right under it. */
+@media (min-width: 1000px) {
+  .sx-dock-wrap::before {
+    content: ''; position: absolute; z-index: -1; inset: -22px 0 -16px; pointer-events: none;
+    background: linear-gradient(transparent, var(--bg) 70%);
+  }
+}
+
+@media (max-width: 999px) {
+  .sx-dock-wrap { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); transform: none !important; opacity: 1 !important; }
+  .sx-dock-handle, .sx-dock-btn.is-desk, .sx-dock-panel { display: none; }
+  .sx-dock-wrap::before {
+    content: ''; position: absolute; z-index: -1; inset: -26px -10px calc(-1 * max(10px, env(safe-area-inset-bottom))); pointer-events: none;
+    background: linear-gradient(transparent, var(--bg) 62%);
+  }
+  .sx-dock { width: 100%; max-width: 520px; padding: 5px; gap: 0; justify-content: space-around; pointer-events: auto; }
+  .sx-dock-group { display: contents; }
+  .sx-dock-btn { order: var(--o, 0); flex: 1 1 0; width: auto; max-width: 84px; height: 56px; gap: 3px; }
+  .sx-dock-ico { width: 26px; height: 26px; }
+  .sx-dock-label { font-size: 11px; line-height: 13px; }
+  .sx-dock-btn.is-plus { flex: none; width: 58px; height: 58px; margin-top: -24px; border-radius: 20px; box-shadow: 0 12px 24px -10px rgba(0, 120, 50, 0.75), 0 0 0 4px var(--surface); }
+  .sx-dock-btn.is-plus .sx-dock-label { display: none; }
+  .studio.sx:has(.jump-preview:not(.is-reached), .form-page-actions) .sx-dock-wrap::before { top: -92px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx-dock-wrap, .sx-dock-ico { transition: none !important; }
+}
