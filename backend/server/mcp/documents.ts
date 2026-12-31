@@ -147,7 +147,7 @@ export function billText(ctx: Ctx, bill: Bill, profile: BusinessProfile, totals:
     `Taxable value ${rupees(totals.taxable)}${tax.length ? ', ' + tax.join(', ') : ''}${totals.roundOff ? `, round off ${rupees(totals.roundOff)}` : ''}.`,
     `Total: ${rupees(totals.total)} (${bill.status}).`,
     profile.name ? `Seller: ${profile.name}${profile.gstin ? ` (GSTIN ${profile.gstin})` : ''}.` : 'Tip: add your shop name and GSTIN in Seznik A4 > Bills > Business so they print on bills.',
-    `Open it in Seznik A4 Studio: ${studioLink(ctx, bill.id)}`,
+    `Open it in Seznik A4 Workspace: ${studioLink(ctx, bill.id)}`,
   ].join('\n');
 }
 

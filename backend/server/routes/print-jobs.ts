@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { confirmBlob } from '../blobstore';
-import type { Ctx } from '../context';
+import type { AuthUser, Ctx } from '../context';
 import type { Queryable } from '../db';
-import { E } from '../errors';
+import { ApiError, E } from '../errors';
 import { requireFeature, requireSync, writeLimit } from '../gate';
+import { todayIndia } from '../mcp/documents';
+import { asPlan, FAR_PRINTS_PER_MONTH } from '../shared/plan';
 import { BLOB_KEY, DEVICE_ID } from '../util';
 import { parse } from '../validate';
 
@@ -113,6 +115,33 @@ export function jobJson(r: Row) {
 
 const COLS = 'id, source_device, source_name, target_device, title, page_count, pdf_sha256, pdf_size, copies, status, error, claimed_by, created_at, updated_at, expires_at, source';
 
+/** This calendar month in India, "2027-01", and when it is over. */
+export function monthIndia(now: number): { month: string; resetsAt: number } {
+  const month = todayIndia(now).slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  return { month, resetsAt: Date.parse(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01T00:00:00+05:30`) };
+}
+
+/** Far prints used this month and how many the plan gives. */
+export async function farPrints(ctx: Ctx, user: AuthUser) {
+  const { month, resetsAt } = monthIndia(ctx.now());
+  const r = await ctx.db.tx((q) => q.query<{ jobs: number }>('select jobs from far_print_usage where user_id = $1 and month = $2', [user.id, month]), { userId: user.id });
+  return { used: Number(r.rows[0]?.jobs ?? 0), limit: user.limits.far_prints_per_month ?? FAR_PRINTS_PER_MONTH[asPlan(user.plan)], resetsAt };
+}
+
+/** Counts one far print, in the same step that makes the job. Refuses it when the month is used up. */
+async function countFarPrint(ctx: Ctx, q: Queryable, userId: string) {
+  const plan = (await q.query<{ plan: string }>('select plan from users where id = $1', [userId])).rows[0]?.plan ?? 'free';
+  const limit = (await ctx.plans(q)).get(plan)?.far_prints_per_month ?? FAR_PRINTS_PER_MONTH[asPlan(plan)];
+  const { month } = monthIndia(ctx.now());
+  const r = await q.query(
+    `insert into far_print_usage (user_id, month, jobs) select $1::uuid, $2::text, 1 where $3::int > 0
+     on conflict (user_id, month) do update set jobs = far_print_usage.jobs + 1 where far_print_usage.jobs < $3::int returning jobs`,
+    [userId, month, limit],
+  );
+  if (!r.rows[0]) throw new ApiError(429, 'far_print_limit', `You have used all ${limit.toLocaleString('en-IN')} far prints of this month. They start again on the 1st. Printing on a printer connected here has no limit.`);
+}
+
 export function nudgePrintJob(ctx: Ctx, userId: string, deviceId: string, jobId: string, status: string) {
   void ctx.d.hub.publish(userId, { seq: 0, deviceId, kind: 'print-job', jobId, status }).catch((e) => ctx.logError(e, 'hub publish failed'));
 }
@@ -138,6 +167,7 @@ export async function createSourceJob(
       if (Number(sent.rows[0]?.jobs ?? 0) >= AI_JOBS_PER_DAY || Number(sent.rows[0]?.sheets ?? 0) + (j.pageCount ?? 1) * j.copies > AI_SHEETS_PER_DAY) {
         throw E.quota(`One AI app can print up to ${AI_JOBS_PER_DAY} documents and ${AI_SHEETS_PER_DAY} sheets a day. Print this one from the Seznik app or website instead.`);
       }
+      await countFarPrint(ctx, q, userId);
       const r = await q.query<Row>(
         `insert into print_jobs (user_id, id, source_device, source_name, title, page_count, copies, source, created_at, updated_at, expires_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9, $10)
@@ -209,7 +239,10 @@ export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }
            returning ${COLS}`,
           [user.id, b.id ?? ctx.d.ids.uuid(), b.deviceId, b.deviceName ?? null, b.targetDevice ?? null, b.title, b.pageCount, sha, Number(blob.size_bytes), b.copies ?? 1, now, new Date(ctx.now() + JOB_TTL_MS)],
         );
-        if (r.rows[0]) return r.rows[0];
+        if (r.rows[0]) {
+          await countFarPrint(ctx, q, user.id); // Refused: the whole step is undone, the job too.
+          return r.rows[0];
+        }
         return (await q.query<Row>(`select ${COLS} from print_jobs where user_id = $1 and id = $2`, [user.id, b.id])).rows[0];
       },
       { userId: user.id },

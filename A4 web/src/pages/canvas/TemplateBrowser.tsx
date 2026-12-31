@@ -92,9 +92,9 @@ export function TemplateCard({ tpl, locked, onPreview, onUse }: { tpl: CanvasTem
     <article className="tb-card">
       <button type="button" className="tb-art" onClick={() => onPreview(tpl)} aria-label={`Preview ${tpl.label}`}>
         <PageView doc={doc} width={width} lazy />
-        {tpl.premium ? (
+        {locked ? (
           <span className="tb-plus">
-            <Star size={10} fill="currentColor" /> PLUS
+            <Lock size={10} /> PLUS
           </span>
         ) : null}
         {doc.pages.length > 1 ? <span className="tb-pages">{doc.pages.length} pages</span> : null}
@@ -117,7 +117,7 @@ export function TemplateCard({ tpl, locked, onPreview, onUse }: { tpl: CanvasTem
         <button type="button" className="tb-btn-ghost" onClick={() => onPreview(tpl)}>
           <Eye size={15} /> Preview
         </button>
-        <button type="button" className="tb-btn-use" onClick={() => onUse(tpl)} title={locked ? 'A Plus template' : undefined}>
+        <button type="button" className="tb-btn-use" onClick={() => onUse(tpl)} title={locked ? 'A Professional template' : undefined}>
           {locked ? <Lock size={13} /> : null} Use
         </button>
       </div>

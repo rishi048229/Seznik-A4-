@@ -89,7 +89,7 @@ export default function PdfToolScreen() {
 }
 
 function ToolBody({ tool }: { tool: ConvertTool }) {
-  const usage = useToolsUsage();
+  const usage = useToolsUsage(tool.id);
   const pay = useChargeOnce(usage.charge, 'convert');
   const [files, setFiles] = useState<Picked[]>([]);
   const [pasted, setPasted] = useState('');

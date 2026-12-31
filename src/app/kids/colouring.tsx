@@ -103,7 +103,7 @@ export default function ColouringScreen() {
         <View style={controlStyles.card}>
           <ThemedText type="subheading">Update the app</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Colouring pages are drawn on your phone and need the latest A4 Print app. Install the new version and open this again.
+            Colouring pages are drawn on your phone and need the latest Seznik A4 app. Install the new version and open this again.
           </ThemedText>
         </View>
       ) : null}

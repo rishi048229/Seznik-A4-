@@ -103,7 +103,7 @@ export default function TattooDetailScreen() {
     const done = await attempt(async () => {
       let imageUri: string | undefined;
       if (lines !== 'drawn') {
-        if (!vision.isAvailable()) throw new Error('Bold and outline lines need the latest A4 Print app.');
+        if (!vision.isAvailable()) throw new Error('Bold and outline lines need the latest Seznik A4 app.');
         const source = await tattooFileUri(design);
         const made = await vision.makeStencil(source, {
           mode: lines === 'bold' ? 'solid' : 'outline',

@@ -44,10 +44,10 @@ const MAKES: { art: StoreArtKind; title: string; body: string; to: string; cta: 
   },
   {
     art: 'sheets',
-    title: 'The app and the Studio',
+    title: 'The app and the Workspace',
     body: 'Ready formats for bills, agreements, resumes, school sheets and more, on your phone or in your browser.',
-    to: '/studio',
-    cta: 'Open the Studio',
+    to: '/workspace',
+    cta: 'Open Workspace',
   },
 ];
 
@@ -55,7 +55,7 @@ const VALUES: { icon: LucideIcon; title: string; body: string; tone: string }[] 
   { icon: Smile, title: 'Simple first', body: 'Short forms, plain words, big buttons. If it needs a manual, we have not finished it.', tone: 'mint' },
   { icon: NoInk, title: 'No ink, ever', body: 'No cartridges to buy, dry out or throw away. Heat and paper, that is all.', tone: 'peach' },
   { icon: Languages, title: 'Made for India', body: 'GST bills, UPI QR codes, rupees, and formats in Hindi as well as English.', tone: 'sun' },
-  { icon: Lock, title: 'Your papers stay yours', body: 'The Studio makes documents in your browser. Your details are saved on your device.', tone: 'sky' },
+  { icon: Lock, title: 'Your papers stay yours', body: 'The Workspace makes documents in your browser. Your details are saved on your device.', tone: 'sky' },
   { icon: MessageCircle, title: 'Easy to order', body: 'Printers and paper come through Amazon, with its delivery and returns.', tone: 'lilac' },
   { icon: Sparkles, title: 'Useful, not fancy', body: 'We add tools for real jobs: a bill at the counter, a form for the bank, a sheet for school.', tone: 'mint' },
 ];
@@ -151,8 +151,8 @@ export function About() {
 
       <CtaBand
         title="Print your first page today"
-        lead="Open the Studio in your browser, or pick up a printer from the shop."
-        primary={{ to: '/studio', label: 'Open the Studio' }}
+        lead="Open Workspace in your browser, or pick up a printer from the shop."
+        primary={{ to: '/workspace', label: 'Open Workspace' }}
         secondary={{ to: '/printers', label: 'See the printers' }}
       />
     </>

@@ -10,7 +10,7 @@ import { holdGate, syncController } from '@/lib/sync/manager';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 /** A build without a sync server: nobody can sign in with it. */
-export const NO_SERVER = 'This version of the app was built without its account server, so nobody can sign in. Install the latest Seznik A4 Print from the Play Store or ask Seznik for help. Anything already on this phone is kept.';
+export const NO_SERVER = 'This version of the app was built without its account server, so nobody can sign in. Install the latest Seznik A4 from the Play Store or ask Seznik for help. Anything already on this phone is kept.';
 
 /** Plain words for whatever went wrong while signing in. */
 export function authMessage(error: unknown): string {

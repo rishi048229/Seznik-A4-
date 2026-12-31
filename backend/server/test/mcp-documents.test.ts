@@ -197,10 +197,10 @@ describe('MCP document tools', () => {
     const c2 = await mcpClient(k.key);
     const lapsed: any = await c2.callTool({ name: 'list_templates', arguments: { id: 'gov-office-notice' } });
     expect(lapsed.isError).toBe(true);
-    expect(textOf(lapsed)).toMatch(/Plus/);
+    expect(textOf(lapsed)).toMatch(/Professional/);
     const refused: any = await c2.callTool({ name: 'create_from_template', arguments: { templateId: 'gov-office-notice', fields: {} } });
     expect(refused.isError).toBe(true);
-    expect(textOf(refused)).toMatch(/Plus/);
+    expect(textOf(refused)).toMatch(/Professional/);
     await c2.close();
   });
 
@@ -210,7 +210,7 @@ describe('MCP document tools', () => {
     const user = { ...(await h.ctx.db.tx((q) => h.ctx.loadUser(q, s.user.id), { userId: s.user.id }))!, plan: 'free' };
     await expect(
       runCreateFromTemplate(h.ctx, { user, deviceId: 'mcp_x', connection: { id: '00000000-0000-4000-8000-000000000000', kind: 'key', name: 'Claude', clientId: null } }, { templateId: 'gov-office-notice', fields: {} }),
-    ).rejects.toMatchObject({ status: 402, code: 'plan_required', message: expect.stringContaining('Seznik Plus') });
+    ).rejects.toMatchObject({ status: 402, code: 'plan_required', message: expect.stringContaining('Seznik Professional') });
     // A free template works for the same user.
     const { TEMPLATES } = await import('../shared/canvas/templates');
     const free = TEMPLATES.find((t) => !t.premium)!;

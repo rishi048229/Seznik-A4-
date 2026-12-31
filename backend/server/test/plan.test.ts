@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { toolLimit } from '../routes/tools-usage';
-import { asPlan, FEATURE_ORDER, isPaid, PLAN_FEATURES, PLAN_NAMES, planAllows, PLANS, TOOL_LIMITS } from '../shared/plan';
+import { asPlan, FEATURE_ORDER, CLOUD_MB, FAR_PRINTS_PER_MONTH, isPaid, PLAN_FEATURES, PLAN_NAMES, planAllows, PLANS, priceOf, rupeesOf, TOOL_LIMITS } from '../shared/plan';
 import { Harness, type Session } from './helpers';
 
 let h: Harness;
@@ -98,7 +98,7 @@ describe('paid endpoints', () => {
     for (const [name, args] of calls) {
       const out = await tool(name, args);
       expect(out.isError, name).toBe(true);
-      expect(out.content[0].text).toContain('Plus plan');
+      expect(out.content[0].text).toContain('Professional plan');
     }
     // The person can still see and remove the connection.
     const list = await h.req('GET', '/v1/mcp/connections', undefined, s.accessToken);
@@ -123,6 +123,12 @@ describe('the shared plan table', () => {
     }
   });
 
+  test('prices: 18% GST on top, to the paisa', () => {
+    expect(priceOf('month')).toEqual({ base: 19900, gst: 3582, total: 23482 });
+    expect(priceOf('year')).toEqual({ base: 99900, gst: 17982, total: 117882 });
+    expect([19900, 23482, 117882, 12345600, 5, 100].map(rupeesOf)).toEqual(['₹199', '₹234.82', '₹1,178.82', '₹1,23,456', '₹0.05', '₹1']);
+  });
+
   test('the plans table in the database says the same', async () => {
     const plans = await h.ctx.plans();
     expect([...plans.keys()].sort()).toEqual([...PLANS].sort());
@@ -130,6 +136,8 @@ describe('the shared plan table', () => {
       const limits = plans.get(plan)!;
       expect(limits.sync, plan).toBe(planAllows(plan, 'cloud_sync'));
       expect({ convert: toolLimit({ plan, limits }, 'convert'), pdf_save: toolLimit({ plan, limits }, 'pdf_save') }, plan).toEqual(TOOL_LIMITS[plan]);
+      expect(limits.far_prints_per_month ?? 0, plan).toBe(FAR_PRINTS_PER_MONTH[plan]);
+      expect(Number(limits.storage_bytes), plan).toBe(CLOUD_MB[plan] * 1024 * 1024);
     }
   });
 });

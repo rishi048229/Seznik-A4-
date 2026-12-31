@@ -3,7 +3,7 @@
  * The tools run on the device; the server only counts. This file has the shared types, words and the
  * small "no connection" allowance; each app brings its own HTTP client and storage.
  */
-import { isPaid, isUnlimited, TOOL_LIMITS, type Plan } from '@/lib/plan';
+import { convertPerTool, isPaid, isUnlimited, TOOL_LIMITS, type Plan } from '@/lib/plan';
 
 export type ToolKind = 'convert' | 'pdf_save';
 
@@ -16,6 +16,8 @@ export type ToolUsage = {
   convert: Counter;
   pdf_save: Counter;
   plus: Record<ToolKind, number>;
+  /** Paid plans: `convert` is for one converter (`tool`), not for all of them together. */
+  tool?: string;
   /** Set by the apps when the numbers are the device's own count (server unreachable). */
   offline?: boolean;
   /** Set by the apps when there is no account and the device counts the Free numbers itself. */
@@ -41,17 +43,17 @@ export function noun(kind: ToolKind, n: number) {
   return NOUN[kind][n === 1 ? 0 : 1];
 }
 
-/** "3 of 5 conversions left today" / "No daily limit" */
+/** "3 of 5 conversions left today" */
 export function leftText(c: Counter, kind: ToolKind) {
   return isUnlimited(c.limit) ? 'No daily limit' : `${c.remaining} of ${c.limit} ${noun(kind, c.limit)} left today`;
 }
 
-/** "Plus has no daily limit" / "Plus gives 500 conversions a day" */
+/** "Professional gives 500 a day for each converter" */
 export function plusText(usage: ToolUsage, kind: ToolKind) {
-  return isUnlimited(usage.plus[kind]) ? 'Plus has no daily limit' : `Plus gives ${usage.plus[kind]} ${noun(kind, 2)} a day`;
+  return `Professional gives ${usage.plus[kind]} ${kind === 'convert' ? 'a day for each converter' : `${noun(kind, 2)} a day`}`;
 }
 
-/** "3 of 5 conversions left today · Plus has no daily limit" */
+/** "3 of 5 conversions left today · Professional gives 500 a day for each converter" */
 export function usageLine(usage: ToolUsage, kind: ToolKind) {
   const c = usage[kind];
   const left = leftText(c, kind);
@@ -63,6 +65,7 @@ export function usageLine(usage: ToolUsage, kind: ToolKind) {
 export function usageLines(usage: ToolUsage): string[] {
   const free = (kind: ToolKind) => isUnlimited(usage[kind].limit);
   if (free('convert') && free('pdf_save')) return ['No daily limit on conversions or PDF saves'];
+  if (convertPerTool(usage.plan)) return [`${usage.convert.limit} a day for each converter`, `${usage.pdf_save.limit} edited PDF saves a day`];
   return (['convert', 'pdf_save'] as const).map((kind) => (free(kind) ? `No daily limit on ${noun(kind, 2)}` : usageLine(usage, kind)));
 }
 
@@ -97,10 +100,12 @@ export function offlineUsage(count: OfflineCount | null, now = Date.now(), plan:
 
 /**
  * A signed-in person's numbers to start from without the server: the last ones it gave today, or the limits of the
- * plan in the saved sign-in (Plus stays Plus without a connection). `last` from before an upgrade gets the new limits.
+ * plan in the saved sign-in (Professional stays Professional without a connection). `last` from before an upgrade gets the new limits.
  */
-export function accountUsage(last: ToolUsage | null, plan: Plan, now = Date.now()): ToolUsage {
-  const today = last && last.day === todayIndia(now) ? last : null;
+export function accountUsage(last: ToolUsage | null, plan: Plan, now = Date.now(), tool?: string): ToolUsage {
+  const known = last && last.day === todayIndia(now) ? last : null;
+  // Paid plans count each converter on its own: what is known of another one says nothing about this one.
+  const today = known && convertPerTool(known.plan) && known.tool !== tool ? { ...known, tool, convert: { used: 0, limit: known.convert.limit, remaining: known.convert.limit } } : known;
   if (today && (isPaid(today.plan) || !isPaid(plan))) return today;
   return offlineUsage(today ? { day: today.day, convert: today.convert.used, pdf_save: today.pdf_save.used } : null, now, plan);
 }
@@ -172,7 +177,7 @@ export function deviceCounter(storage: CounterStorage, key = DEVICE_COUNT_KEY) {
 
 /* ------------------------------------------------------------------ signed in, server unreachable (phone) */
 
-type PendingUse = { id: string; day: string; kind: ToolKind; count: number };
+type PendingUse = { id: string; day: string; kind: ToolKind; count: number; tool?: string };
 type AccountNotes = { account: string; usage: ToolUsage | null; pending: PendingUse[] };
 
 /** The key of the phone's notes about the signed-in account's numbers. */
@@ -213,46 +218,47 @@ export function accountCounter(storage: CounterStorage, account: () => string, p
       // A full disk only loses the note.
     }
   }
-  function numbers(notes: AccountNotes): ToolUsage {
-    const base = accountUsage(notes.usage, plan());
+  function numbers(notes: AccountNotes, tool?: string): ToolUsage {
+    const base = accountUsage(notes.usage, plan(), Date.now(), tool);
+    const each = convertPerTool(base.plan);
     const one = (kind: ToolKind): Counter => {
-      const used = base[kind].used + notes.pending.filter((p) => p.kind === kind).reduce((n, p) => n + p.count, 0);
+      const used = base[kind].used + notes.pending.filter((p) => p.kind === kind && (kind !== 'convert' || !each || p.tool === tool)).reduce((n, p) => n + p.count, 0);
       return { used, limit: base[kind].limit, remaining: Math.max(0, base[kind].limit - used) };
     };
     return { ...base, convert: one('convert'), pdf_save: one('pdf_save'), offline: true };
   }
   return {
     /** The best numbers without the server. */
-    usage: async () => numbers(await read()),
+    usage: async (tool?: string) => numbers(await read(), tool),
     /** Remembers what the server said. */
-    remember: (usage: ToolUsage) => next(async () => write({ ...(await read()), usage: { ...usage, offline: undefined } })),
+    remember: (usage: ToolUsage, tool?: string) => next(async () => write({ ...(await read()), usage: { ...usage, tool, offline: undefined } })),
     waiting: async () => (await read()).pending.length > 0,
     /** Counts a use the server could not be told about yet. */
-    consume: (kind: ToolKind, count: number, limitMessage: string): Promise<ConsumeResult> =>
+    consume: (kind: ToolKind, count: number, limitMessage: string, tool?: string): Promise<ConsumeResult> =>
       next(async () => {
         const notes = await read();
-        const now = numbers(notes);
+        const now = numbers(notes, tool);
         if (now[kind].remaining < count) return { ok: false, reason: 'limit', usage: now, message: limitMessage };
         seq += 1;
-        notes.pending.push({ id: `${Date.now().toString(36)}-${seq}`, day: todayIndia(), kind, count });
+        notes.pending.push({ id: `${Date.now().toString(36)}-${seq}`, day: todayIndia(), kind, count, tool });
         await write(notes);
-        return { ok: true, usage: numbers(notes) };
+        return { ok: true, usage: numbers(notes, tool) };
       }),
     /**
      * Sends the waiting uses. `send` returns the server's numbers, 'drop' when the server will never take this one
      * (over the limit: it already happened), or null to try again later.
      */
-    async settle(send: (kind: ToolKind, count: number) => Promise<ToolUsage | 'drop' | null>) {
+    async settle(send: (kind: ToolKind, count: number, tool?: string) => Promise<ToolUsage | 'drop' | null>) {
       if (sending) return;
       sending = true;
       try {
         const who = account();
         for (const p of (await read()).pending) {
-          const answer = await send(p.kind, p.count);
+          const answer = await send(p.kind, p.count, p.tool);
           if (!answer || account() !== who) return;
           await next(async () => {
             const notes = await read();
-            await write({ ...notes, usage: answer === 'drop' ? notes.usage : answer, pending: notes.pending.filter((x) => x.id !== p.id) });
+            await write({ ...notes, usage: answer === 'drop' ? notes.usage : { ...answer, tool: p.tool }, pending: notes.pending.filter((x) => x.id !== p.id) });
           });
         }
       } finally {
@@ -274,6 +280,7 @@ export function parseUsage(json: unknown): ToolUsage | null {
     plan: typeof o.plan === 'string' ? o.plan : 'free',
     convert: counter(o.convert),
     pdf_save: counter(o.pdf_save),
+    ...(typeof o.tool === 'string' ? { tool: o.tool } : {}),
     plus: { convert: Number(o.plus?.convert) || PLUS_LIMITS.convert, pdf_save: Number(o.plus?.pdf_save) || PLUS_LIMITS.pdf_save },
   };
 }

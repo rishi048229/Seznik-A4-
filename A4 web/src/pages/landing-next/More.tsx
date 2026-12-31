@@ -67,7 +67,7 @@ export function Convert() {
         <div className="ln-convert-copy">
           <h2 ref={title}>Any file in. A clean A4 page out.</h2>
           <p>{CONVERT_TOOLS.length} tools turn files into PDFs and back, on your own device. Merge, split, compress and number the pages too.</p>
-          <p>Free gives you {FREE_LIMITS.convert} conversions a day. Plus has no daily limit.</p>
+          <p>Free gives you {FREE_LIMITS.convert} conversions a day. Professional gives 500 a day for each converter.</p>
           <Link to="/pdf" className="ln-link">
             See all PDF tools
           </Link>
@@ -227,7 +227,7 @@ export function Templates() {
     <section ref={root} id="templates" className="ln-templates" data-section>
       <div className="ln-wrap">
         <h2 ref={title}>{TEMPLATES.length} pages, already laid out.</h2>
-        <p>Change the words and print. {TEMPLATES.filter((t) => t.premium).length} of them are premium and come with Plus.</p>
+        <p>Change the words and print. {TEMPLATES.filter((t) => t.premium).length} of them are premium and come with Professional.</p>
         <div className="ln-tabs" role="group" aria-label="Templates for">
           {TABS.map((a) => (
             <button key={a.key} type="button" aria-pressed={a.key === tab} onClick={() => setTab(a.key)}>
@@ -409,7 +409,7 @@ function AnywhereScene({ map }: { map: typeof WIDE }) {
             </li>
           ))}
         </ol>
-        <p>Needs Seznik Plus, the same account on both, and the app on the phone paired with the printer. If that phone is away, the job waits in its inbox.</p>
+        <p>Needs Seznik Professional, the same account on both, and the app on the phone paired with the printer. If that phone is away, the job waits in its inbox.</p>
       </div>
     </section>
   );
@@ -418,9 +418,9 @@ function AnywhereScene({ map }: { map: typeof WIDE }) {
 /* ================================================================ Safety */
 
 const SAFE = [
-  { shot: 'home', title: 'It stays on your device', text: 'On the Free plan, what you make is saved on your own phone or computer. We never see it.' },
+  { shot: 'home', title: 'It stays on your device', text: 'On Starter, what you make is saved on your own phone or computer. We never see it.' },
   { shot: 'preview', title: 'It works without internet', text: 'Sign in once. After that make, convert and print with no network at all.' },
-  { shot: 'files', title: 'Cloud is your choice', text: 'Your work goes to the cloud only with Plus, to show it on your other devices. No Plus, no upload.' },
+  { shot: 'files', title: 'Cloud is your choice', text: 'Your work goes to the cloud only with Professional, to show it on your other devices. Turn sync off and nothing is uploaded.' },
   { shot: 'lock', title: 'You hold the keys', text: 'App lock, a list of every signed-in device, download everything, delete everything. No ads, no selling data.' },
 ];
 const HOLD: Pose = { az: 0, el: 2, dist: 2.75, tx: 0, ty: 0, tz: 0, lx: 0, ly: 0, lz: 0, lr: 0, lid: 0, px: 0, py: 0, pz: 0, prx: -5, pry: 30, prz: -4 };

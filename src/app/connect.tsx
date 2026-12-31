@@ -574,7 +574,7 @@ function RemotePrintSettings() {
   if (sync.user && !planAllows(sync.user.plan, 'print_anywhere')) {
     return (
       <AnimatedPressable
-        accessibilityLabel="Print from anywhere, a Plus feature. See Plus"
+        accessibilityLabel="Print from anywhere, a Professional feature. See Professional"
         onPress={() => router.push('/plus' as Href)}
         style={controlStyles.card}>
         <View style={styles.remoteHead}>
@@ -582,7 +582,7 @@ function RemotePrintSettings() {
           <View style={styles.flex}>
             <ThemedText type="smallBold">Print from anywhere</ThemedText>
             <ThemedText type="caption" themeColor="textSecondary">
-              With Plus, your other phones and browsers can print here.
+              With Professional, your other phones and browsers can print here.
             </ThemedText>
           </View>
           <PlusTag />

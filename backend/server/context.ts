@@ -26,9 +26,11 @@ export interface Deps {
   dev?: { emails: EmailMessage[]; sms: { to: string; text: string }[]; store: MemoryStore };
   /** Tests only: replace a Seznik Assistant provider adapter (the real ones call the user's AI provider). */
   assistantProviders?: Partial<Record<ProviderId, ProviderAdapter>>;
+  /** Tests only: answers instead of Razorpay. */
+  paymentFetch?: typeof fetch;
 }
 
-export interface PlanLimits { sync: boolean; storage_bytes: number; items: number; devices: number; assistant_messages_month?: number }
+export interface PlanLimits { sync: boolean; storage_bytes: number; items: number; devices: number; assistant_messages_month?: number; far_prints_per_month?: number }
 
 export interface AuthUser {
   id: string;
@@ -100,6 +102,9 @@ export class Ctx {
       if (!res.ok) throw Object.assign(new Error('alert webhook failed'), { code: `http_${res.status}` });
     });
   }
+
+  /** Set by the payment routes: ends a person's autopay at once. Throws when Razorpay cannot be asked. */
+  stopAutopay: (userId: string) => Promise<void> = async () => {};
 
   private failures = new Map<string, number[]>();
   /** A sign-in code (or other mail) could not be sent: alert when 3 or more fail within 5 minutes. */

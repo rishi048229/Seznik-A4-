@@ -188,7 +188,7 @@ export function PhotoInput({
 export function PageHead({
   title,
   caption,
-  back = '/studio',
+  back = '/workspace',
   right,
   eyebrow,
 }: {

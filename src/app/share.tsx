@@ -154,7 +154,7 @@ export default function ShareScreen() {
   return (
     <Screen
       title={payload ? 'Ready to print' : 'Print from WhatsApp'}
-      eyebrow={payload ? (fromWhatsApp(payload.source) ? 'From WhatsApp' : 'Shared with A4 Print') : 'Share to print'}
+      eyebrow={payload ? (fromWhatsApp(payload.source) ? 'From WhatsApp' : 'Shared with Seznik A4') : 'Share to print'}
       tabBar={false}
       backdrop="quiet"
       footer={footer}>
@@ -257,7 +257,7 @@ function HowTo() {
   const steps: { icon: AppIconName; title: string; hint: string }[] = [
     { icon: 'chatbubbles', title: 'Open the chat', hint: 'In WhatsApp, find the photo, PDF or document' },
     { icon: 'share-social', title: 'Tap Share', hint: 'Long-press it, then the share arrow (or ⋮ → Share)' },
-    { icon: 'print', title: 'Pick A4 Print', hint: 'It opens here, ready to print' },
+    { icon: 'print', title: 'Pick Seznik A4', hint: 'It opens here, ready to print' },
   ];
   return (
     <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
@@ -308,7 +308,7 @@ function HowTo() {
         }
       />
       <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>
-        Works the same from Gmail, Files, Drive and any app with a Share button. On a PDF in WhatsApp you can also tap ⋮ → Open with → A4 Print.
+        Works the same from Gmail, Files, Drive and any app with a Share button. On a PDF in WhatsApp you can also tap ⋮ → Open with → Seznik A4.
       </ThemedText>
     </Animated.View>
   );

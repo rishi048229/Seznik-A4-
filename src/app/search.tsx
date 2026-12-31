@@ -22,6 +22,7 @@ import { openRecent } from '@/lib/open-recent';
 import { loadRecents, type RecentItem } from '@/lib/storage/recents';
 import { CATALOG, searchCatalog, TOOL_GROUP_ORDER } from '@/lib/tool-catalog';
 import { noteOpened } from '@/lib/tools/suggest';
+import { usePlus } from '@/lib/use-plus';
 
 /** With nothing typed: every tool, one group at a time. */
 const ITEMS = CATALOG.map((t) => ({ href: t.href, title: t.label, icon: t.icon, group: t.group as string }));
@@ -64,6 +65,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function SearchScreen() {
+  const plus = usePlus();
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<string>(TABS[0].id);
   const suggested = useSuggested(ITEMS, PICKS);
@@ -156,12 +158,12 @@ export default function SearchScreen() {
             </ThemedText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tplBleed} contentContainerStyle={styles.tplRow}>
               {templates.map((tpl) => (
-                <AnimatedPressable key={tpl.id} accessibilityLabel={`Template: ${tpl.label}${tpl.premium ? ', Plus' : ''}`} onPress={() => go(`/canvas?preview=${tpl.id}`)} style={styles.tpl}>
+                <AnimatedPressable key={tpl.id} accessibilityLabel={`Template: ${tpl.label}${tpl.premium && !plus ? ', Professional' : ''}`} onPress={() => go(`/canvas?preview=${tpl.id}`)} style={styles.tpl}>
                   <View style={styles.tplArt}>
                     <A4Sheet art={artForCategory(tpl.category)} width={74} />
-                    {tpl.premium ? (
+                    {tpl.premium && !plus ? (
                       <View style={styles.plus}>
-                        <ThemedText style={styles.plusText}>Plus</ThemedText>
+                        <ThemedText style={styles.plusText}>Pro</ThemedText>
                       </View>
                     ) : null}
                   </View>

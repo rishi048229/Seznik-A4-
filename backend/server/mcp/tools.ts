@@ -41,7 +41,7 @@ export const WORKSPACE_URI = 'ui://seznik/workspace.html';
 
 const PLACEHOLDER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seznik A4</title>
 <style>body{font:14px system-ui,sans-serif;margin:16px;color:#1d1d1f}h1{font-size:16px;margin:0 0 8px}</style></head>
-<body><h1>Seznik A4</h1><p>The Seznik workspace view is not installed on this server yet. Your bill was saved: the reply above has its details and a link to open it in Seznik A4 Studio.</p></body></html>`;
+<body><h1>Seznik A4</h1><p>The Seznik workspace view is not installed on this server yet. Your bill was saved: the reply above has its details and a link to open it in Seznik A4 Workspace.</p></body></html>`;
 
 let cachedHtml: string | undefined;
 /** The MCP App widget the website build writes to backend/server/mcp-app/workspace.html (copied to dist by the build). */
@@ -92,7 +92,7 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
       if (e instanceof ApiError) {
         summary = summary || `failed: ${e.code}`;
         if (e.code === 'plan_required') {
-          return errorResult(`Seznik A4 AI connections need the Plus plan of the Seznik account. See ${ctx.cfg.websiteUrl}/account/plus.`);
+          return errorResult(`Seznik A4 AI connections need the Professional plan of the Seznik account. See ${ctx.cfg.websiteUrl}/account/plus.`);
         }
         return errorResult(e.message);
       }
@@ -166,7 +166,7 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
     {
       title: 'Browse templates',
       description:
-        "Seznik's ready-made A4 designs: government notices, circulars and office orders, police and legal formats, affidavit and court covers, certificates, school worksheets and kids' sheets, posters and more. Returns id, name, category, audience and whether it is premium (Seznik Plus). With an id (or when few match) it also lists the template's text fields (f1, f2, ...) with their sample text, for create_from_template.",
+        "Seznik's ready-made A4 designs: government notices, circulars and office orders, police and legal formats, affidavit and court covers, certificates, school worksheets and kids' sheets, posters and more. Returns id, name, category, audience and whether it is premium (Seznik Professional). With an id (or when few match) it also lists the template's text fields (f1, f2, ...) with their sample text, for create_from_template.",
       inputSchema: listTemplatesInput,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -178,7 +178,7 @@ export function buildMcpServer(ctx: Ctx, p: Principal): McpServer {
     {
       title: 'Fill a template',
       description:
-        'Make a document from a Seznik template with your text in its fields (field ids from list_templates). The layout, frames and emblems stay; text boxes grow to fit. Saved as an editable design in the Seznik app and website, ready to print. Premium templates need Seznik Plus or Business.',
+        'Make a document from a Seznik template with your text in its fields (field ids from list_templates). The layout, frames and emblems stay; text boxes grow to fit. Saved as an editable design in the Seznik app and website, ready to print. Premium templates need Seznik Professional or Business.',
       inputSchema: createFromTemplateInput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

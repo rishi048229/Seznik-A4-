@@ -99,7 +99,7 @@ export function SignInPanel() {
           <Check size={17} /> {TOOL_LIMITS.free.convert} conversions and {TOOL_LIMITS.free.pdf_save} edited PDFs a day, free
         </li>
         <li>
-          <Check size={17} /> No daily limit with Seznik Plus
+          <Check size={17} /> {TOOL_LIMITS.plus.convert} a day for each converter with Seznik Professional
         </li>
         <li>
           <ShieldCheck size={17} /> Nothing is uploaded. A free account does not sync your files.
@@ -488,7 +488,7 @@ export function PdfResult({ file, charge, onReset, title = 'Your PDF is ready', 
   const prepareSend = () =>
     once(async () => {
       if (!syncController().canPrintRemotely()) {
-        say('Print from anywhere (send to your phone) comes with Seznik Plus. Download the PDF instead, or print it here.', 'error');
+        say('Print from anywhere (send to your phone) comes with Seznik Professional. Download the PDF instead, or print it here.', 'error');
         return;
       }
       const html = await asHtml();

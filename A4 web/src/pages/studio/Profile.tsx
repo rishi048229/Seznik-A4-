@@ -9,20 +9,23 @@ import {
   Cloud,
   Download,
   Globe,
-  Info,
+  FileText,
   LifeBuoy,
   Monitor,
   Moon,
   Printer,
   ShoppingBag,
   Sun,
+  Trash2,
   type LucideIcon,
 } from '~/components/icons/glyph';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { LEGAL_PAGES } from '@/lib/help';
 import { isPaid, PLAN_NAMES } from '@/lib/plan';
 import { PlusTag } from '~/components/PlusTag';
+import { SeznikLogo } from '~/components/SeznikLogo';
 import { Rise } from '~/components/studio/SectionCard';
 import { WhereKept } from '~/components/studio/WhereKept';
 import { FreePlanNote } from '~/components/studio/FreePlanNote';
@@ -34,6 +37,7 @@ import { cloudConfigured } from '~/lib/sync/config';
 import { useAccountUser } from '~/lib/sync/status';
 import { setThemeMode, useScheme, type ThemeMode } from '~/lib/theme';
 import { readBusiness } from '~/pages/business/shared';
+import { APP_VERSION } from '~/site';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 function Row({ icon: Icon, title, subtitle, value, to, href }: { icon: LucideIcon; title: string; subtitle?: string; value?: ReactNode; to?: string; href?: string }) {
@@ -91,13 +95,13 @@ export function Profile() {
 
       <Rise>
         <div className="glass-card me-brand">
-          <img src="/favicon.svg" alt="" width={52} height={52} />
+          <SeznikLogo height={44} />
           <div className="grow" style={{ display: 'grid', gap: 3 }}>
             <b>
-              Seznik <span style={{ color: 'var(--primary-text)' }}>A4</span> Studio
+              Your workspace
             </b>
             {user ? <span className="small me-who">{user.name ?? user.email ?? user.phone}</span> : null}
-            <span className="caption">{user && plus ? `${PLAN_NAMES[user.plan]} · in step with your other devices` : user ? 'Free plan · your work is kept in this browser' : 'Your work is kept in this browser'}</span>
+            <span className="caption">{user && plus ? `${PLAN_NAMES[user.plan]} · in step with your other devices` : user ? 'Starter · your work is kept in this browser' : 'Your work is kept in this browser'}</span>
           </div>
         </div>
       </Rise>
@@ -134,9 +138,9 @@ export function Profile() {
       />
 
       <p className="me-section-label">Account</p>
-      <Row icon={Cloud} title={plus ? 'Account & sync' : 'Account & plan'} subtitle={plus ? 'Sync, devices, password, sign out' : 'Seznik Plus, devices, password, sign out'} to="/account" />
+      <Row icon={Cloud} title={plus ? 'Account & sync' : 'Account & plan'} subtitle={plus ? 'Sync, devices, password, sign out' : 'Seznik Professional, devices, password, sign out'} to="/account" />
       {FEATURES.assistant && cloudConfigured ? <Row icon={MessageSquareText} title="Seznik Assistant" subtitle="Make and print GST bills by chatting, with your own Claude, Gemini or ChatGPT key" to="/assistant" /> : null}
-      {user ? <Row icon={Bot} title="Connect an AI app" subtitle="Part of Plus: it can make and print documents in your account" value={plus ? undefined : <PlusTag />} to="/account/ai" /> : null}
+      {user ? <Row icon={Bot} title="Connect an AI app" subtitle="Claude or ChatGPT can make and print documents in your account" value={plus ? undefined : <PlusTag />} to="/account/ai" /> : null}
 
       <p className="me-section-label">Look</p>
       <div className="glass-card" style={{ padding: 16, display: 'grid', gap: 10 }}>
@@ -171,26 +175,12 @@ export function Profile() {
       <Row icon={Download} title="Get the phone app" subtitle="Scanning, WhatsApp sharing and more" to="/download" />
       <Row icon={Globe} title="Seznik website" to="/" />
 
-      <details className="glass-card me-details" onToggle={(event) => event.currentTarget.open && event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
-        <summary className="me-row" style={{ boxShadow: 'none', border: 0, background: 'none' }}>
-          <StoryBox className="me-row-icon">
-            <Info size={21} />
-          </StoryBox>
-          <span className="grow">
-            <b className="small">Quick help</b>
-          </span>
-          <ChevronRight size={18} className="muted" />
-        </summary>
-        <div className="me-details-body">
-          <ol>
-            <li>Turn the printer on, then open Printer to connect (Chrome or Edge).</li>
-            <li>Tap + to print a PDF, photo, scan, label or site plan.</li>
-            <li>Check the preview: it shows exactly what will print.</li>
-            <li>Tattoos for transfer paper print mirrored by themselves.</li>
-          </ol>
-          <p>A4 Print by Seznik. Print documents, photos, site plans and temporary tattoos on A4. No ink, no cables.</p>
-        </div>
-      </details>
+      <p className="me-section-label">Policies</p>
+      {LEGAL_PAGES.map((page) => (
+        <Row key={page.path} icon={page.path === '/contact' ? LifeBuoy : page.path === '/delete-account' ? Trash2 : FileText} title={page.label} subtitle={page.text} to={page.path} />
+      ))}
+
+      <p className="caption me-version">Seznik A4 · Version {APP_VERSION} · Here for you.</p>
     </div>
   );
 }

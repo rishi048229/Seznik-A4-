@@ -56,7 +56,7 @@ function emit() {
 
 function current(): View {
   const snap = controller.getSnapshot();
-  if (!view || view.mode !== snap.mode || view.sync !== snap.sync || view.user !== snap.user || view.signedIn !== snap.signedIn || view.otherData !== snap.otherData || view.chosen !== snap.chosen || view.configured !== snap.configured || view.live !== snap.live || view.ready !== ready || view.conflicts !== conflicts) {
+  if (!view || view.mode !== snap.mode || view.sync !== snap.sync || view.user !== snap.user || view.signedIn !== snap.signedIn || view.otherData !== snap.otherData || view.chosen !== snap.chosen || view.configured !== snap.configured || view.live !== snap.live || view.syncOff !== snap.syncOff || view.ready !== ready || view.conflicts !== conflicts) {
     view = { ...snap, ready, conflicts, devUser: config?.devUser ?? null, googleConfigured: googleHost !== null };
   }
   return view;
@@ -200,9 +200,10 @@ export function useCapabilities(): { caps: AuthCapabilities | null; google: bool
 }
 
 /** One line for the sync indicator. */
-export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured' | 'live'>): string {
+export function describeSync(v: Pick<View, 'mode' | 'sync' | 'configured' | 'live' | 'syncOff'>): string {
   if (v.mode === 'offline') return 'On this phone only';
   if (v.mode === 'connecting') return 'Signing in…';
+  if (v.syncOff && v.sync.status !== 'signed-out' && v.sync.status !== 'plan-required') return 'Sync is off · on this phone only';
   switch (v.sync.status) {
     case 'syncing':
       return 'Syncing…';

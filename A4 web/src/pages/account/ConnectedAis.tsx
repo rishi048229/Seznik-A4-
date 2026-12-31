@@ -228,7 +228,7 @@ export function ConnectedAis() {
 
   return (
     <div className="ai-page">
-      <PageHead title="Connect an AI app" caption="Part of Plus. An AI app you already use can make notices, letters, worksheets and bills in your account, ready to print." back="/profile" eyebrow="Me" />
+      <PageHead title="Connect an AI app" caption="An AI app you already use can make notices, letters, worksheets and bills in your account, ready to print." back="/profile" eyebrow="Me" />
 
       {account.state === 'not-configured' ? (
         <div className="glass-card auth-card">
@@ -247,10 +247,10 @@ export function ConnectedAis() {
                   <Sparkles size={20} />
                 </StoryBox>
                 <div>
-                  <b>Connecting an AI app is a Plus feature</b>
-                  <p>Your account is on the free plan. With Seznik Plus you can connect Claude, ChatGPT, Cursor or Gemini.</p>
+                  <b>Connecting an AI app is a Professional feature</b>
+                  <p>Your account is on Starter. With Seznik Professional you can connect Claude, ChatGPT, Cursor or Gemini.</p>
                   <Link to="/account/plus" className="ai-btn ai-btn-primary">
-                    See Plus
+                    See Professional
                   </Link>{' '}
                   <button type="button" className="ai-btn" onClick={() => void checkPlan()}>
                     <RefreshCw size={14} /> Check again

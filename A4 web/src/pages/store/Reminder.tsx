@@ -52,7 +52,7 @@ export function Reminder({ start }: { start?: ReminderPaper }) {
         ))}
       </div>
       <p className="caption">
-        Shows here and on your Studio home in this browser. The phone app can send it as a notification.
+        Shows here and on your Workspace home in this browser. The phone app can send it as a notification.
         {reminder.on ? (
           <button type="button" className="shop-off" onClick={stopPaperReminder}>
             Turn off

@@ -1,0 +1,30 @@
+/* Sizes are in cqw of the stage, so one drawing works at every size. */
+.ps { position: relative; }
+.ps-stage { position: relative; container-type: inline-size; aspect-ratio: 360 / 210; overflow: hidden; border-radius: 22px; background: radial-gradient(90% 120% at 50% 0%, color-mix(in srgb, #00b451 20%, var(--surface)), color-mix(in srgb, #00b451 8%, var(--surface))); }
+.ps-thing { position: absolute; left: 0; top: 0; display: block; will-change: transform; }
+.ps-thing img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ps-phone { padding: 0.75cqw; border-radius: 2.6cqw; background: #14211a; box-shadow: 0 2.4cqw 4cqw -1.4cqw rgba(0, 16, 8, 0.45); }
+.ps-phone img { border-radius: 1.9cqw; }
+.ps-laptop { padding: 0.75cqw 0.75cqw 2.2cqw; }
+.ps-laptop::before { content: ''; position: absolute; inset: 0 0 1.4cqw; border-radius: 1.5cqw 1.5cqw 0 0; background: #14211a; box-shadow: 0 2.4cqw 4cqw -1.4cqw rgba(0, 16, 8, 0.45); }
+.ps-laptop::after { content: ''; position: absolute; left: -2.4cqw; right: -2.4cqw; bottom: 0; height: 1.7cqw; border-radius: 0.3cqw 0.3cqw 1.4cqw 1.4cqw; background: linear-gradient(#c9d0cc, #8c9690); }
+.ps-laptop img { position: relative; border-radius: 0.6cqw; object-position: top; }
+.ps-page img, .ps-file { border-radius: 0.5cqw; background: #fff; box-shadow: 0 1.4cqw 3cqw -0.8cqw rgba(0, 16, 8, 0.4), 0 0.2cqw 0.6cqw rgba(0, 16, 8, 0.16); }
+.ps-print { overflow: hidden; }
+.ps-print img { background: #fff; }
+.ps-printer img { object-fit: contain; filter: drop-shadow(0 1.2cqw 1.6cqw rgba(0, 16, 8, 0.35)); }
+.ps-path { border-top: 0.55cqw dashed color-mix(in srgb, #00b451 50%, transparent); }
+.ps-file { display: grid; align-content: start; justify-items: start; gap: 0.8cqw; padding: 1.2cqw; }
+.ps-file em { padding: 0 0.7cqw; border-radius: 0.5cqw; color: #fff; font-size: 1.9cqw; line-height: 1.55; font-style: normal; font-weight: 700; }
+.ps-file i { width: 100%; height: 0.7cqw; border-radius: 1cqw; background: #cfd7d2; }
+.ps-file i:last-child { width: 60%; }
+.ps-swap { display: grid; place-items: center; border-radius: 50%; background: #00b451; color: #fff; box-shadow: 0 0 0 1.4cqw color-mix(in srgb, #00b451 22%, transparent), 0 1.4cqw 3cqw -0.6cqw rgba(0, 60, 26, 0.5); }
+.ps-swap svg { width: 54%; height: 54%; }
+.ps-bubble span, .ps-tag span { display: block; text-align: center; font-weight: 600; color: #14211a; background: #fff; box-shadow: 0 1.2cqw 3cqw -1cqw rgba(0, 16, 8, 0.35); }
+.ps-bubble span { padding: 2cqw 2.6cqw; border-radius: 3.4cqw 3.4cqw 3.4cqw 0.8cqw; font-size: 3.1cqw; line-height: 1.3; text-align: left; }
+.ps-bubble span.is-mine { border-radius: 3.4cqw 3.4cqw 0.8cqw; background: #00b451; color: #04140a; }
+.ps-tag span { padding: 1.1cqw 1.6cqw; border-radius: 9cqw; font-size: 2.7cqw; line-height: 1.35; white-space: nowrap; }
+.ps-tag span.is-strong { background: #00b451; color: #04140a; }
+.ps-again { position: absolute; right: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; animation: ps-in 0.3s; }
+.ps-again:hover { border-color: #00b451; }
+@keyframes ps-in { from { opacity: 0; transform: translateY(6px); } }

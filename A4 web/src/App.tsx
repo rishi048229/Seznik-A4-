@@ -11,6 +11,7 @@ import { studioRoutes } from '~/studio-routes';
 const Landing = page(() => import('~/pages/site/Landing'), 'Landing');
 const Features = page(() => import('~/pages/site/Features'), 'Features');
 const Printers = page(() => import('~/pages/site/Printers'), 'Printers');
+const Plans = page(() => import('~/pages/site/Plans'), 'Plans');
 const UseCases = page(() => import('~/pages/site/UseCases'), 'UseCases');
 const HowItWorks = page(() => import('~/pages/site/HowItWorks'), 'HowItWorks');
 const Download = page(() => import('~/pages/site/Download'), 'Download');
@@ -75,6 +76,7 @@ export const router = createBrowserRouter([
               { path: '/', element: <Landing /> },
               { path: '/features', element: <Features /> },
               { path: '/printers', element: <Printers /> },
+              { path: '/plans', element: <Plans /> },
               { path: '/use-cases', element: <UseCases /> },
               { path: '/how-it-works', element: <HowItWorks /> },
               { path: '/download', element: <Download /> },

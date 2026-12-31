@@ -320,7 +320,7 @@ export default function ExtractScreen() {
         <View style={controlStyles.card}>
           <ThemedText type="subheading">Update the app</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Reading text runs on your phone and needs the latest A4 Print app. Excel and CSV files still work.
+            Reading text runs on your phone and needs the latest Seznik A4 app. Excel and CSV files still work.
           </ThemedText>
         </View>
       ) : null}

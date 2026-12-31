@@ -79,13 +79,22 @@ verified email).
 | plan | cloud sync | storage | items | notes |
 |---|---|---|---|---|
 | `free` | no | 0 | 0 | Offline mode is free forever. |
-| `plus` | yes | 200 MB | 20 000 | |
+| `plus` | yes | 300 MB | 20 000 | Shown to people as **Professional** (`free` is **Starter**). 500 files a day for each converter, 500 PDF saves a day, 3,000 far prints a month. |
 | `business` | yes | 10 GB | 100 000 | |
 
-(Prices are not set yet; the numbers above are the limits in the `plans` table.)
+(The numbers above are the limits in the `plans` table; prices and GST are in `src/lib/plan.ts`.)
+
+### Billing (website only)
+
+- `GET /v1/billing/offer` (no sign-in) -> `{ onSale, currency, monthly, yearly, gstPercent, renews }`. `onSale` is false until the three `RAZORPAY_*` settings are there.
+- `GET /v1/billing/me` -> `{ plan, until, autopay: { period, amount, status: "on" | "late" | "stopped" } | null, payments }`. Amounts are paise, GST included.
+- `POST /v1/billing/subscribe { period: "month" | "year" }` -> `{ subscriptionId, keyId, amount, currency, period }` for Razorpay Checkout.
+- `POST /v1/billing/confirm { subscriptionId, paymentId, signature }` -> `{ status: "active", until }` or `{ status: "pending" }`.
+- `POST /v1/billing/cancel {}` -> `{ until }`. Stops autopay; the plan stays until its end.
+- `POST /v1/billing/razorpay/webhook`: signed by Razorpay, every `subscription.*` event.
 
 - A free account calling a sync route gets **`402 { "error": { "code": "plan_required" } }`**. Clients show "Cloud sync
-  is part of Plus" and stay in Offline mode. `GET /v1/me`, `GET /v1/export`, `DELETE /v1/me` and the `/v1/auth/*`
+  is part of Professional" and stay in Offline mode. `GET /v1/me`, `GET /v1/export`, `DELETE /v1/me` and the `/v1/auth/*`
   calls always work.
 - A plan that **lapsed** (paid plan past its end date) counts as Free: `push`, `upload-url`, `confirm`, the stream, print jobs
   (sending, listing, taking) and AI connections answer `402 plan_required`. `pull`, `download-url` and `export` still
@@ -247,7 +256,7 @@ stored files. Irreversible. `204`.
 ## Seznik Assistant (in-app AI chat on the user's own key)
 
 The website and the phone app have a chat that makes and edits bills and looks up customers and documents, using the
-user's **own** Claude, Gemini or ChatGPT API key (Seznik has no AI key). Plus and Business: 200 messages a month.
+user's **own** Claude, Gemini or ChatGPT API key (Seznik has no AI key). Professional and Business: 200 messages a month.
 Routes: `GET`/`PATCH /v1/assistant`, `PUT`/`DELETE /v1/assistant/key`, `GET /v1/assistant/threads`,
 `GET`/`DELETE /v1/assistant/threads/:id`, `POST /v1/assistant/chat` (server-sent events). The full contract, with
 bodies, events and error codes, is [ASSISTANT.md](ASSISTANT.md). Off (`configured: false`, writes `503 assistant_off`)
@@ -256,8 +265,8 @@ until the server has `ASSISTANT_KEY_SECRET`.
 ## MCP: connect your AI (Claude, ChatGPT, Cursor, Gemini CLI, Claude Code)
 
 The API is also an MCP server, so an AI app can use the user's Seznik A4 account: find bills, make a GST bill, print
-it. Same plan rule as sync: **Plus** (Free accounts get `402 plan_required` when they try to connect, and a connected
-AI gets a clear "needs Plus" tool error if the plan lapses).
+it. Same plan rule as sync: **Professional** (Free accounts get `402 plan_required` when they try to connect, and a connected
+AI gets a clear "needs Professional" tool error if the plan lapses).
 
 **Server URL**: `<PUBLIC_API_URL>/mcp` (live: `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`), Streamable HTTP,
 stateless. Serves the 2026-07-28 protocol and 2025-era clients (each request stands alone; `GET`/`DELETE` answer
@@ -305,7 +314,7 @@ yearly counter (only if the shop profile is synced) and saves a new customer and
   `400` page, no redirect.
 - Website consent page (normal Seznik session, website CORS):
   - `GET /v1/oauth/requests/:id` -> `{ id, client: { name, uri?, redirectHost }, scopes, scopeText, expiresAt }`
-  - `POST /v1/oauth/requests/:id/approve { scopes }` (a subset of what was asked; Plus only) -> `{ redirect }`
+  - `POST /v1/oauth/requests/:id/approve { scopes }` (a subset of what was asked; Professional only) -> `{ redirect }`
   - `POST /v1/oauth/requests/:id/deny` -> `{ redirect }` (`error=access_denied`)
   The page then sends the browser to `redirect`. Expired/used requests answer `404`.
 - `POST /oauth/token` (form or JSON): `authorization_code` (5-minute single-use code, PKCE S256, same client and
@@ -316,7 +325,7 @@ yearly counter (only if the shop profile is synced) and saves a new customer and
 ### Connected AIs (website, normal session)
 
 - `GET /v1/mcp/connections` -> `{ serverUrl, connections: [{ id, kind: "oauth"|"key", name, scopes, createdAt, lastUsedAt, keyPreview? }] }`
-- `POST /v1/mcp/keys { name, scopes }` (Plus) -> `201 { id, key, name, scopes, createdAt }`. The key is shown once.
+- `POST /v1/mcp/keys { name, scopes }` (Professional) -> `201 { id, key, name, scopes, createdAt }`. The key is shown once.
   Up to 25 keys.
 - `DELETE /v1/mcp/connections/:id` -> `204`: removes the app or key; its tokens stop working at once.
 - `GET /v1/mcp/activity?limit=50` (1-200) -> `{ items: [{ at, connectionId, connectionName, tool, summary, ok }] }`.
@@ -421,7 +430,7 @@ are the same.
 `cd backend && npm install && npm run dev:server` starts the real server on `http://127.0.0.1:8787` with an in-process
 Postgres (restart = empty database). Dev conveniences, refused outside `NODE_ENV=development`:
 
-- `Authorization: Bearer dev-<name>` is user `<name>` with the Plus plan (the old dev server's shortcut; the phone
+- `Authorization: Bearer dev-<name>` is user `<name>` with the Professional plan (the old dev server's shortcut; the phone
   dev build uses it).
 - Codes are printed in the terminal and listed at `GET /dev/outbox?to=<email or phone>`.
 - `POST /dev/plan { email, plan }` changes a plan.

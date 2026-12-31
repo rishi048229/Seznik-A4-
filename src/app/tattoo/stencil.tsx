@@ -103,7 +103,7 @@ export default function StencilScreen() {
     try {
       let input = uri;
       if (cut) {
-        if (!vision.isAvailable()) throw new Error('Background removal needs the latest A4 Print app.');
+        if (!vision.isAvailable()) throw new Error('Background removal needs the latest Seznik A4 app.');
         input = (await vision.removeBackground(uri, { background: '#FFFFFF' })).uri;
       }
       const px = await photoPixels(input, WORK_PX);

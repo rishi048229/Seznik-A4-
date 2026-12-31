@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Defs, LinearGradient, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 
 import { AppIcon } from '@/components/app-icon';
-import { SeznikMark } from '@/components/brand-logo';
+import { SeznikPill } from '@/components/brand-logo';
 import { ScreenErrorBoundary } from '@/components/screen-error-boundary';
 import { BrandFonts, byScheme } from '@/constants/theme';
 import { syncController } from '@/lib/sync/manager';
@@ -308,8 +308,7 @@ export function AuthShell({ title, subtitle, back = true, screenKey, busy = fals
         <View style={styles.wrap}>
           <Animated.View style={[styles.sheet, { backgroundColor: c.paper, borderColor: byScheme('rgba(0,122,54,0.1)', 'rgba(255,255,255,0.12)') }, sheetStyle]}>
             <View style={[styles.brand, { borderBottomColor: c.line }]}>
-              <SeznikMark size={24} />
-              <Text style={[styles.brandText, { color: c.ink }]}>Seznik A4</Text>
+              <SeznikPill height={30} />
             </View>
             <Animated.View key={key} entering={still ? undefined : FadeInDown.duration(380)} style={done ? styles.hidden : undefined} pointerEvents={done ? 'none' : 'auto'}>
               {back ? (
@@ -373,7 +372,6 @@ const styles = StyleSheet.create({
     boxShadow: '0 18px 40px -16px rgba(8, 40, 22, 0.45)',
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingBottom: 12, borderBottomWidth: 1.5 },
-  brandText: { fontFamily: BrandFonts.bold, fontSize: 15 },
   hidden: { opacity: 0 },
   back: { width: 36, height: 36, marginTop: 10, marginLeft: -6, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   title: { marginTop: 8, fontFamily: BrandFonts.black, fontSize: 27, lineHeight: 31, letterSpacing: -0.6 },

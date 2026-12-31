@@ -105,7 +105,7 @@ export function Authorize() {
             S
           </span>
           <b>Seznik</b>
-          <span>A4 Print</span>
+          <span>Seznik A4</span>
         </header>
 
         {account.state === 'not-configured' ? (
@@ -318,9 +318,9 @@ function ProblemView({ problem, onRetry }: { problem: Problem; onRetry: () => vo
 
 function PlanNotice() {
   return (
-    <Notice icon={Sparkles} tone="warn" title="AI apps are a Plus feature" text="Your account is on the free plan. Connecting an AI app is part of Seznik Plus.">
+    <Notice icon={Sparkles} tone="warn" title="AI apps are a Professional feature" text="Your account is on Starter. Connecting an AI app is part of Seznik Professional.">
       <Link className="cz-btn" to="/account/plus">
-        See Plus
+        See Professional
       </Link>
     </Notice>
   );
@@ -332,7 +332,7 @@ function ActionProblem({ problem }: { problem: Problem }) {
       <div className="cz-alert" data-tone="warn" role="alert">
         <Sparkles size={16} />
         <span>
-          <b>Connecting AI apps is part of Seznik Plus.</b> <Link to="/account/plus">See Plus</Link>
+          <b>Connecting AI apps is part of Seznik Professional.</b> <Link to="/account/plus">See Professional</Link>
         </span>
       </div>
     );

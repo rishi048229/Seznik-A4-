@@ -8,8 +8,8 @@ export function NotFound() {
       <h1 className="title">Page not found</h1>
       <p className="small muted">This page isn’t here. It may have moved, or the link has a typo.</p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <Link to="/studio" className="btn btn-primary">
-          Open the Studio
+        <Link to="/workspace" className="btn btn-primary">
+          Open Workspace
         </Link>
         <Link to="/" className="btn btn-ghost">
           Seznik website

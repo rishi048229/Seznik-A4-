@@ -118,7 +118,7 @@ export default function CanvasHub() {
     } else if (me) {
       // The sheet is a window of its own and would hide the message.
       setUpgradeFor(null);
-      Alert.alert('Still on the Free plan', 'Your account does not have Plus yet.');
+      Alert.alert('Still on Starter', 'Your account does not have Professional yet.');
     } else {
       setUpgradeFor(null);
       Alert.alert('Could not check', 'Check your internet connection and try again.');
@@ -229,7 +229,7 @@ export default function CanvasHub() {
       {tab === 'you' ? <ForYou provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} /> : null}
 
       {tab === 'all' ? (
-      <Section title="Templates" caption={premiumOk ? 'Your plan opens every template, premium included' : 'Preview any template. Premium ones (★ Plus) open on Seznik Plus'}>
+      <Section title="Templates" caption={premiumOk ? 'Every one is yours to use and change' : 'Look at any of them. Those with a lock open with Professional.'}>
         <TemplateBrowser provider={provider} premiumOk={premiumOk} onPreview={setPreviewing} onUse={startTemplate} />
       </Section>
       ) : null}

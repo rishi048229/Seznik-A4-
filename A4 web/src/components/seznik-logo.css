@@ -1,0 +1,21 @@
+/* The Seznik A4 pill (components/SeznikLogo). The colours are the brand's own and stay the same in dark mode. */
+.szl { position: relative; display: inline-block; flex: none; border-radius: 999px; line-height: 0; vertical-align: middle; }
+.szl-in { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.szl svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.szl-dry .szl-name { fill: #00b451; }
+.szl-dry .szl-a4 { fill: var(--text); }
+.szl-wet path { fill: #fff; }
+.szl-rise { position: absolute; inset: 0; overflow: hidden; background: #00b451; }
+.szl-hold { position: absolute; inset: 0; }
+.szl .szl-crest { inset: auto auto calc(100% - 1px) 0; width: 200%; height: 34%; fill: #00b451; }
+.szl.is-ink::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px #00b451; pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .szl.is-ink .szl-rise { animation: szl-rise 1.15s cubic-bezier(0.6, 0, 0.3, 1) 0.15s backwards; }
+  .szl.is-ink .szl-hold { animation: szl-hold 1.15s cubic-bezier(0.6, 0, 0.3, 1) 0.15s backwards; }
+  .szl.is-ink .szl-crest { animation: szl-crest 1.15s cubic-bezier(0.6, 0, 0.3, 1) 0.15s backwards; }
+}
+@keyframes szl-rise { from { transform: translateY(136%); } to { transform: none; } }
+@keyframes szl-hold { from { transform: translateY(-136%); } to { transform: none; } }
+/* The crest is 34% as high as the pill, so 400% of itself is 136% of the pill. It sits right on top of the ink. */
+@keyframes szl-crest { from { transform: translate(0, 400%); } to { transform: translate(-50%, 0); } }

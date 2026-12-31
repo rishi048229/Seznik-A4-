@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { bleed } from '@/constants/layout';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { sectionTemplates, templatePreviewDoc, type TemplateCategory } from '@/lib/canvas/templates';
+import { usePlus } from '@/lib/use-plus';
 
 const CARD_W = 112;
 const ART_H = 150;
@@ -19,16 +20,16 @@ const ART_H = 150;
  */
 export function SectionTemplates({ categories, title = 'Ready-made templates', caption }: { categories: readonly TemplateCategory[]; title?: string; caption?: string }) {
   const provider = useCanvasFonts();
+  const plus = usePlus();
   const list = sectionTemplates(categories);
   if (list.length === 0) return null;
-  const plus = list.filter((tpl) => tpl.premium).length;
   return (
     <View style={styles.block}>
       <View style={styles.head}>
         <View style={styles.flex}>
           <ThemedText type="subheading">{title}</ThemedText>
           <ThemedText type="caption" themeColor="textSecondary">
-            {caption ?? `Filled with sample text to change · ${plus ? `${plus} Plus designs · ` : ''}edit anything in Canvas`}
+            {caption ?? 'Filled with sample text. Change anything in Canvas.'}
           </ThemedText>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="See every template" onPress={() => router.push('/canvas' as Href)} hitSlop={8} style={styles.all}>
@@ -44,14 +45,14 @@ export function SectionTemplates({ categories, title = 'Ready-made templates', c
             <Pressable
               key={tpl.id}
               accessibilityRole="button"
-              accessibilityLabel={`${tpl.label}. ${tpl.blurb}${tpl.premium ? '. Plus template' : ''}`}
+              accessibilityLabel={`${tpl.label}. ${tpl.blurb}${tpl.premium && !plus ? '. Professional template' : ''}`}
               onPress={() => router.push(`/canvas?preview=${tpl.id}` as Href)}
               style={styles.card}>
               <View style={styles.art}>
                 <View style={styles.page}>
                   <PageCanvas doc={doc} width={pageW} provider={provider} />
                 </View>
-                {tpl.premium ? (
+                {tpl.premium && !plus ? (
                   <View style={styles.plus}>
                     <AppIcon name="star" size={9} color="#3B2500" />
                     <Text style={styles.plusText}>PLUS</Text>

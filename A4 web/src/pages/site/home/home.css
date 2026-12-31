@@ -49,7 +49,8 @@
 .hm .band-dark .hm-demo { background: radial-gradient(120% 120% at 20% 0%, #1c1c1c 0%, #0f0f0f 100%); border-color: #2c2c2c; }
 
 /* ================================================================ Hero */
-.hm .hm-hero { position: relative; isolation: isolate; padding: clamp(18px, 3vw, 36px) 0 clamp(26px, 4vw, 44px); overflow: clip; }
+/* It starts at the very top, behind the clear header, so the two are one surface. */
+.hm .hm-hero { position: relative; isolation: isolate; margin-top: calc(-1 * var(--header-h)); padding: calc(var(--header-h) + clamp(18px, 3vw, 36px)) 0 clamp(26px, 4vw, 44px); overflow: clip; }
 .hm .hm-hero-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .hm .hm-hero-bg::before { content: ''; position: absolute; width: 980px; height: 760px; right: -240px; top: -300px; border-radius: 50%; background: var(--tint); filter: blur(50px); opacity: 0.9; transition: background 0.7s; }
 .hm .hm-hero-bg::after {
@@ -322,19 +323,7 @@
 .hm .hm-note-fade i.c::after { opacity: 0.18; }
 
 /* ================================================================ Plans, FAQ, CTA */
-.hm .hm-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: 920px; margin: 0 auto; }
-.hm .hm-plan { position: relative; display: flex; flex-direction: column; padding: 28px; border-radius: 26px; background: var(--surface); border: 1px solid var(--border); }
-.hm .hm-plan.is-plus { background: radial-gradient(120% 90% at 100% 0%, rgba(0, 180, 81, 0.28), transparent 60%), #0a0a0a; color: #e6eeea; border-color: #2c2c2c; box-shadow: 0 30px 60px -30px rgba(0, 40, 18, 0.7); }
-.hm .hm-plan-ribbon { position: absolute; top: 22px; right: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: #f6c35b; color: #3b2a00; font-size: 12px; font-weight: 800; }
-.hm .hm-plan-top b { font-size: 18px; }
 .hm .hm-price { display: block; margin-top: 6px; font-size: clamp(32px, 3.6vw, 42px); font-weight: 900; letter-spacing: -0.03em; }
-.hm .hm-plan-top small { color: var(--text-2); }
-.hm .hm-plan.is-plus .hm-plan-top small { color: #ababab; }
-.hm .hm-plan ul { display: grid; gap: 10px; margin: 22px 0 26px; }
-.hm .hm-plan li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
-.hm .hm-plan li svg { flex: none; margin-top: 3px; color: var(--green); }
-.hm .hm-plan.is-plus li svg { color: #00b451; }
-.hm .hm-plan .btn { margin-top: auto; }
 .hm .hm-faq-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(24px, 5vw, 72px); align-items: start; }
 .hm .hm-faq { display: grid; gap: 10px; }
 .hm .hm-faq-item { border-radius: 18px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; transition: border-color 0.25s, box-shadow 0.25s; }
@@ -375,7 +364,7 @@
   .hm .hm-hero-copy { min-height: 0; }
   .hm .hm-hero-art { width: 100%; max-width: 440px; margin: 0 auto; }
   .hm .pr-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hm .pr-grid, .hm .hm-plans { grid-template-columns: minmax(0, 1fr); }
+  .hm .pr-grid { grid-template-columns: minmax(0, 1fr); }
   .hm .hm-note { grid-template-columns: auto minmax(0, 1fr); }
   .hm .hm-note-fade { display: none; }
   .hm .hm-cta-art { height: 200px; }
@@ -422,3 +411,4 @@
 
 /* Dark mode is plain black. */
 :root[data-theme='dark'] .hm .hm-hero-bg::before { display: none; }
+.hm .hm-plans { display: grid; gap: 18px; max-width: 1040px; margin: 0 auto; }

@@ -8,7 +8,7 @@
  *
  * Environment (same as app.config.js): A4_OTA_URL=https://…, A4_OTA=lan (developer / test build
  * only), A4_OTA=off, A4_RELEASE=1; and A4_ABIS (see plugins/with-windows-build.js).
- * With nothing set the result is store-safe: updates off, cleartext off.
+ * With nothing set: signed updates from the website over https, cleartext off.
  *
  * It syncs: versionCode / versionName (build.gradle), expo_runtime_version (strings.xml, the
  * "appVersion" runtime policy), the update URL / enabled flag / cleartext allowance, allowBackup,
@@ -85,6 +85,18 @@ edit(files.manifest, `AndroidManifest.xml updates (${updates.enabled === false ?
   const set = (name, value) => {
     out = out.replace(new RegExp(`(<meta-data android:name="expo\\.modules\\.updates\\.${name}" android:value=")[^"]*("/>)`), `$1${value}$2`);
   };
+  // The app takes only updates signed with our key. Line breaks of the certificate are kept as &#xA;.
+  for (const name of ['CODE_SIGNING_CERTIFICATE', 'CODE_SIGNING_METADATA']) out = out.replace(meta(name), '');
+  if (updates.enabled !== false) {
+    const certificate = fs.readFileSync(path.join(root, updates.codeSigningCertificate), 'utf8').replace(/\r/g, '').replace(/\n/g, '&#xA;');
+    const metadata = JSON.stringify(updates.codeSigningMetadata).replace(/"/g, '&quot;');
+    out = out.replace(
+      /(\s*)(<meta-data android:name="expo\.modules\.updates\.ENABLED")/,
+      (_, space, tag) =>
+        `${space}<meta-data android:name="expo.modules.updates.CODE_SIGNING_CERTIFICATE" android:value="${certificate}"/>` +
+        `${space}<meta-data android:name="expo.modules.updates.CODE_SIGNING_METADATA" android:value="${metadata}"/>${space}${tag}`
+    );
+  }
   if (updates.enabled === false) {
     set('ENABLED', 'false');
     set('EXPO_UPDATES_CHECK_ON_LAUNCH', 'NEVER');

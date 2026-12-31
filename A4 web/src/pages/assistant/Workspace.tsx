@@ -663,8 +663,8 @@ function Threads({
         <span className="asst-meter-f">Billed to your own {ai} account</span>
       </div>
       {showBack ? (
-        <Link to="/studio" className="asst-side-back">
-          <ArrowLeft size={14} /> Back to Studio
+        <Link to="/workspace" className="asst-side-back">
+          <ArrowLeft size={14} /> Back to Workspace
         </Link>
       ) : null}
     </aside>

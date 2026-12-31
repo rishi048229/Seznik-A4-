@@ -95,7 +95,7 @@ export function TattooClients() {
       <PageHead
         eyebrow="Tattoo studio"
         title="Clients & sessions"
-        caption={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'} · saved in this browser, and on your phone with Plus`}
+        caption={`${data.items.length} ${data.items.length === 1 ? 'session' : 'sessions'} · saved in this browser`}
         back="/tattoos"
         right={
           <button type="button" className="btn btn-primary" onClick={() => void startNew()}>

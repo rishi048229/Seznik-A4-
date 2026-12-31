@@ -35,13 +35,13 @@ npm run db:check       # schema rules and query plans on 100 000 rows
 npm run typecheck
 ```
 
-`Authorization: Bearer dev-alice` signs in as a Plus user (the phone dev build uses this). Email/SMS codes are printed
+`Authorization: Bearer dev-alice` signs in as a Professional user (the phone dev build uses this). Email/SMS codes are printed
 and listed at `GET /dev/outbox`. See the end of [API.md](API.md).
 
 ## MCP: connect your AI
 
 The API is also an MCP server at `<PUBLIC_API_URL>/mcp` (live: `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`).
-Claude, ChatGPT, Cursor, Gemini CLI and Claude Code can find bills, make GST bills and print them for a Plus user.
+Claude, ChatGPT, Cursor, Gemini CLI and Claude Code can find bills, make GST bills and print them for a Professional user.
 Code: `server/mcp/` (OAuth server, tokens, tools), `db/005_mcp.sql`, widget HTML in `server/mcp-app/workspace.html`.
 Full contract and setup snippets: [API.md, "MCP"](API.md).
 
@@ -60,7 +60,7 @@ run `node scripts/sync-shared.mjs` (a test fails until you do).
 ## Seznik Assistant (in-app AI chat)
 
 The website and the phone app have a chat that makes and edits bills with the user's **own** Claude, Gemini or ChatGPT
-API key; Seznik never has or pays for an AI key. Plus and Business, 200 messages a month. Keys are stored encrypted
+API key; Seznik never has or pays for an AI key. Professional and Business, 200 messages a month. Keys are stored encrypted
 with `ASSISTANT_KEY_SECRET` (unset = assistant off). Contract: [ASSISTANT.md](ASSISTANT.md). Code: `server/assistant/`,
 `server/routes/assistant.ts`, `db/006_assistant.sql`; the tools reuse `server/mcp/documents.ts` and the MCP schemas in
 `server/mcp/schemas.ts` (no print tool: bill cards have a Print button). Tests use fake providers and local servers

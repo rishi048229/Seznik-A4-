@@ -197,7 +197,7 @@ export default function ScanScreen() {
         <View style={controlStyles.card}>
           <ThemedText type="subheading">Update the app</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            The scanner needs the latest A4 Print app. Install the new version and open this again.
+            The scanner needs the latest Seznik A4 app. Install the new version and open this again.
           </ThemedText>
         </View>
       ) : null}

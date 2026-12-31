@@ -4,6 +4,7 @@
  * Everything animates with transforms and opacity only; the speckled ink is an SVG filter (web only; the
  * phone uses plain strokes).
  */
+import { A4_PATHS, A4_WIDTH, LOGO_HEIGHT } from '@/lib/brand-paths';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { motion, useAnimationFrame, useMotionValue, useSpring } from 'motion/react';
 
@@ -89,17 +90,13 @@ export function usePointerField(ref: RefObject<HTMLElement | null>, still: boole
 
 type IconProps = { size?: number; className?: string };
 
-export function SeznikMark({ size = 28, className }: IconProps) {
+/** A4 in the logo's own letters; the seal already spells the full name around its edge. */
+function A4Mark({ width = 28 }: { width?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 336 336" className={className} aria-hidden="true">
-      <path
-        fill="#00B451"
-        d="M68.34 0.08C30.58 0.08 -0.04 30.70 -0.04 68.47L-0.04 267.53C-0.04 305.30 30.58 335.91 68.34 335.91L267.41 335.91C305.17 335.91 335.79 305.30 335.79 267.53L335.79 68.47C335.79 30.70 305.17 0.08 267.41 0.08 Z"
-      />
-      <path
-        fill="#FFFFFF"
-        d="M242.99 197.23C235.52 189.13 226.95 181.86 218.92 174.32C208.48 164.52 198.04 154.72 187.61 144.92C177.94 135.84 168.26 126.76 158.59 117.68C154.54 113.88 150.49 110.08 146.44 106.27L253.99 106.27L253.99 54.08L253.72 54.08L145.96 54.08L127.02 54.08C111.93 54.08 98.03 61.61 89.85 74.23C81.62 86.93 80.37 102.68 86.50 116.37C88.79 121.47 92.45 125.92 96.67 130.36L202.50 229.73L79.49 229.73L79.49 230.31L79.49 281.93L205.24 281.93C222.16 281.93 237.91 273.60 247.37 259.66C256.92 245.59 258.90 227.88 252.68 212.28C250.44 206.65 247.09 201.66 242.99 197.23"
-      />
+    <svg width={width} viewBox={`0 0 ${A4_WIDTH} ${LOGO_HEIGHT}`} fill="currentColor" fillRule="evenodd" aria-hidden="true">
+      {A4_PATHS.map((d) => (
+        <path key={d} d={d} />
+      ))}
     </svg>
   );
 }
@@ -242,7 +239,7 @@ export function Seal({ reduced, delay }: { reduced: boolean; delay: number }) {
           </g>
         </svg>
         <span className="as-seal-mark">
-          <SeznikMark size={26} />
+          <A4Mark width={26} />
         </span>
       </motion.div>
       {!reduced && (

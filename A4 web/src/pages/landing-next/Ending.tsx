@@ -7,7 +7,8 @@ import { FREE_LIMITS } from '@/lib/convert/usage';
 import wordmark from '@/assets/brand/seznik-wordmark.svg';
 import { FOOTER_COLUMNS } from '~/site';
 
-import { FAQ, FREE, PLUS } from '../site/home/content';
+import { PRO_NUMBERS, PRO_POINTS, STARTER_POINTS } from '@/lib/plus-tour';
+import { FAQ, } from '../site/home/content';
 import { calm, gsap, useRise, useScroll } from './motion';
 
 export function Plans() {
@@ -18,13 +19,13 @@ export function Plans() {
   useRise(ask);
   return (
     <section id="plans" className="ln-plans ln-wrap" data-section>
-      <h2 ref={title}>Printing is free. Plus is for every day.</h2>
+      <h2 ref={title}>Printing is free. Professional is for every day.</h2>
       <div className="ln-plan-grid">
         <div className="ln-plan">
           <h3>Free</h3>
           <p>₹0, with one account for the phone and the website.</p>
           <ul>
-            {FREE.map((x) => (
+            {STARTER_POINTS.map((x) => (
               <li key={x}>{x}</li>
             ))}
             <li>
@@ -33,10 +34,10 @@ export function Plans() {
           </ul>
         </div>
         <div className="ln-plan is-plus">
-          <h3>Seznik Plus</h3>
+          <h3>Seznik Professional</h3>
           <p>Everything in Free, and more. Price coming soon.</p>
           <ul>
-            {PLUS.map((x) => (
+            {[...PRO_NUMBERS.map((n) => `${n.big} ${n.text}`), ...PRO_POINTS.map((p) => (p.soon ? `${p.text} (coming soon)` : p.text))].map((x) => (
               <li key={x}>{x}</li>
             ))}
           </ul>

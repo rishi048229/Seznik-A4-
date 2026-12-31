@@ -254,7 +254,7 @@ describe('personal keys and /mcp auth', () => {
     const client = await mcpClient(k.key);
     const out = await client.callTool({ name: 'create_bill', arguments: { type: 'tax', customer: { name: 'A' }, lines: [{ name: 'x', qty: 1, rate: 10 }] } });
     expect(out.isError).toBe(true);
-    expect(textOf(out)).toContain('Plus plan');
+    expect(textOf(out)).toContain('Professional plan');
     await client.close();
   });
 });

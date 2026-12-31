@@ -57,6 +57,8 @@ export interface Config {
   workerIntervalSeconds: number;
   /** AES-256-GCM key for users' own AI keys (Seznik Assistant). Unset: the assistant is off. */
   assistantKeySecret?: Buffer;
+  /** Selling Professional on the website. Set only when both Razorpay keys and the webhook secret are there. */
+  billing?: { keyId: string; keySecret: string; webhookSecret: string };
   argon2: { memoryCost: number; timeCost: number };
   limits: {
     accessTtlSec: number;
@@ -170,6 +172,10 @@ export function loadConfig(env: Env = process.env): Config {
     if (raw.length === 32) cfg.assistantKeySecret = raw;
     else problems.push('ASSISTANT_KEY_SECRET must be base64 of exactly 32 random bytes (or unset to turn the assistant off)');
   }
+
+  // Professional on the website (prices: shared/plan.ts): everything or nothing, so a half-filled setting never takes money it cannot confirm.
+  const bill = [env.RAZORPAY_KEY_ID, env.RAZORPAY_KEY_SECRET, env.RAZORPAY_WEBHOOK_SECRET].map((v) => (v ?? '').trim());
+  if (bill.every(Boolean)) cfg.billing = { keyId: bill[0], keySecret: bill[1], webhookSecret: bill[2] };
 
   if (cfg.devAuth && nodeEnv !== 'development') problems.push('DEV_AUTH is only allowed when NODE_ENV=development');
   if (prod) {

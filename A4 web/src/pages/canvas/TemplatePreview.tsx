@@ -8,7 +8,6 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 
 import { PREMIUM_PERKS } from '@/lib/canvas/plan';
-import { PLUS_ON_SALE } from '@/lib/plan';
 import { templatePreviewDoc, type CanvasTemplate } from '@/lib/canvas/templates';
 
 import { PageView } from './PageView';
@@ -64,9 +63,9 @@ export function TemplatePreview({ tpl, locked, onClose, onUse }: { tpl: CanvasTe
             {tpl.category} · {Math.round(doc.w)} × {Math.round(doc.h)} mm{doc.pages.length > 1 ? ` · ${doc.pages.length} pages` : ''}
           </small>
         </div>
-        {tpl.premium ? (
+        {locked ? (
           <span className="tb-plus" style={{ position: 'static' }}>
-            <Star size={11} fill="currentColor" /> PLUS
+            <Lock size={11} /> PLUS
           </span>
         ) : null}
         <div className="tp-zoom" aria-label="Zoom">
@@ -110,7 +109,7 @@ export function TemplatePreview({ tpl, locked, onClose, onUse }: { tpl: CanvasTe
       <div className="tp-bottom">
         <p className="tp-blurb">{tpl.blurb}. Every word, line and box can be changed in the editor; it prints black on white, sharp on the thermal printer.</p>
         <button type="button" className={`tp-use${locked ? ' locked' : ''}`} onClick={() => onUse(tpl)}>
-          <Morph when={locked} on={Lock} off={Sparkles} size={16} /> {locked ? 'Use this template · Plus' : 'Use this template'}
+          <Morph when={locked} on={Lock} off={Sparkles} size={16} /> {locked ? 'Use this template · Pro' : 'Use this template'}
         </button>
       </div>
     </div>,
@@ -156,7 +155,7 @@ export function UpgradePanel({
           “{tpl.label}” is a premium {noun}
         </h2>
         <p>
-          You can preview every {noun} for free. Premium {noun}s open on the Plus and Business plans.
+          You can look at every {noun} for free. Premium ones open with Professional.
         </p>
         <ul>
           {PREMIUM_PERKS.map((perk) => (
@@ -167,11 +166,13 @@ export function UpgradePanel({
         </ul>
         {signedIn ? (
           <>
-            <p className="tu-fine">Your account is on the Free plan. {PLUS_ON_SALE ? 'After upgrading, check again here.' : 'Plus is coming soon.'} <Link to="/account/plus">About Seznik Plus</Link></p>
             {note ? <p className="tu-fine" role="status">{note}</p> : null}
             <div className="tu-row">
-              <button type="button" className="btn btn-primary" disabled={checking} onClick={onCheck}>
-                <RefreshCw size={16} /> {checking ? 'Checking…' : 'I have upgraded, check again'}
+              <Link className="btn btn-primary" to="/account/plus">
+                See Professional
+              </Link>
+              <button type="button" className="btn btn-ghost" disabled={checking} onClick={onCheck}>
+                <RefreshCw size={16} /> {checking ? 'Checking…' : 'I have Professional, check again'}
               </button>
               <button type="button" className="btn btn-ghost" onClick={onClose}>
                 Not now

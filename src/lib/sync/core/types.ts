@@ -76,6 +76,8 @@ export type MeResponse = {
   plan: Plan;
   planStatus: PlanStatus;
   usage: { items: number; bytes: number; quotaBytes: number };
+  /** Pages sent to a printer on another device this month. Only on plans that have it. */
+  farPrints?: { used: number; limit: number; resetsAt: number };
 };
 
 /** Shows the account's owner is asking: its password, or the code from `sendConfirmCode`. */
@@ -123,3 +125,15 @@ export type AuthCapabilities = { email: boolean; google: boolean; phone: boolean
 
 /** A local record the cloud refused or that could not be read. Not retried until it is edited. */
 export type SyncFailure = { collection: Collection; id: string; title?: string; reason: string };
+
+export type BillingPeriod = 'month' | 'year';
+export interface BillingInfo {
+  plan: string;
+  /** When the plan ends. Null: no end date, or no paid plan. */
+  until: number | null;
+  /** The website's autopay. `late`: the last payment failed and is tried again. `stopped`: it ends at `until`. Null: none. */
+  autopay?: { period: BillingPeriod; amount: number; status: 'on' | 'late' | 'stopped' } | null;
+  /** Amounts in paise; `gst` is part of `amount`. */
+  payments: { id: string; period: BillingPeriod; amount: number; gst: number; paidAt: number; until: number }[];
+}
+export interface BillingOrder { subscriptionId: string; keyId: string; amount: number; currency: string; period: BillingPeriod }

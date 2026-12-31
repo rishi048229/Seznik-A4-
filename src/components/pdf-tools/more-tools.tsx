@@ -367,7 +367,7 @@ export const MAX_READ_PAGES = 200;
  * cancelled, and says so when the file is longer than the cap (the rest of the pages are not read).
  */
 async function readPages(uri: string, script: OcrScript, progress?: ReadProgress) {
-  if (!vision.isAvailable()) throw new Error('Reading text needs the latest A4 Print app. Install the new version and try again.');
+  if (!vision.isAvailable()) throw new Error('Reading text needs the latest Seznik A4 app. Install the new version and try again.');
   const first = await vision.recognizeText(uri, { script, page: 0 });
   const total = Math.min(first.pageCount, MAX_READ_PAGES);
   const results = [first];

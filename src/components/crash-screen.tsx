@@ -11,7 +11,7 @@ import { thermalPrinter } from 'thermal-printer';
 
 /** Shown instead of closing the app when a screen throws while drawing. */
 export function CrashScreen({ error, retry }: { error: Error; retry: () => Promise<void> }) {
-  const report = `A4 Print screen error\n${error.name}: ${error.message}\n\n${error.stack ?? ''}`;
+  const report = `Seznik A4 screen error\n${error.name}: ${error.message}\n\n${error.stack ?? ''}`;
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.inner}>
@@ -51,7 +51,7 @@ export function useLastCrashReport() {
   useEffect(() => {
     const report = thermalPrinter.takeLastCrash();
     if (!report) return;
-    Alert.alert('A4 Print closed unexpectedly', 'Last time the app closed because of an error. Share the report so we can fix it?', [
+    Alert.alert('Seznik A4 closed unexpectedly', 'Last time the app closed because of an error. Share the report so we can fix it?', [
       { text: 'Not now', style: 'cancel' },
       { text: 'Share report', onPress: () => void Share.share({ message: report }) },
     ]);

@@ -47,7 +47,7 @@ export function apiErrorText(error: unknown, ai = 'your AI'): string {
   if (error instanceof AssistantApiError) {
     switch (error.code) {
       case 'plan_required':
-        return 'The assistant is part of Seznik Plus.';
+        return 'The assistant is part of Seznik Professional.';
       case 'limit_reached':
         return `You have used all your assistant messages for this month. They start again on ${nextMonth()}.`;
       case 'rate_limited':

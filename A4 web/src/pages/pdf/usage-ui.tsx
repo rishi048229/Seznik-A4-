@@ -130,7 +130,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
         </StoryBox>
         <h2 id="pdf-limit-title">That’s today’s {noun(kind, 2)}</h2>
         <p>
-          {message.replace(/\.$/, '')}. Your file is still here: {guest ? 'sign in (free) and it is ready straight away, ' : ''}it will be ready the moment the count resets{free ? ', or right away with Plus' : ''}.
+          {message.replace(/\.$/, '')}. Your file is still here: {guest ? 'sign in (free) and it is ready straight away, ' : ''}it will be ready the moment the count resets{free ? ', or right away with Professional' : ''}.
         </p>
         <div className="pdf-stats">
           <div>
@@ -141,7 +141,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           </div>
           {free ? (
             <div className="plus">
-              <b>{isUnlimited(usage.plus[kind]) ? '∞' : usage.plus[kind]}</b>a day on Plus
+              <b>{isUnlimited(usage.plus[kind]) ? '∞' : usage.plus[kind]}</b>a day{kind === 'convert' ? ' each' : ''} on Professional
             </div>
           ) : null}
           <div>
@@ -149,7 +149,7 @@ export function LimitPanel({ kind, usage, message, onClose }: { kind: ToolKind; 
           </div>
         </div>
         {guest ? <p className="small">You are not signed in, so this browser counts the free uses. A free Seznik account has its own daily numbers on every device; sign-in opens in a new tab and this page keeps your file.</p> : null}
-        {free ? <p className="small">{plusText(usage, kind)}, and it keeps your phone and browsers in sync. Plus is coming soon.</p> : null}
+        {free ? <p className="small">{plusText(usage, kind)}, and it keeps your phone and browsers in sync.</p> : null}
         <div className="pdf-row">
           {guest ? (
             <a href={signInHref()} target="_blank" rel="noopener" className="btn btn-primary">

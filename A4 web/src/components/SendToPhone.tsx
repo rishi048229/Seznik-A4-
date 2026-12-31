@@ -57,7 +57,7 @@ export function SendToPhone({
       await sync.startSync();
       const controller = sync.syncController();
       if (!controller.getSnapshot().user) return setPhase({ kind: 'error', message: 'Sign in to print on your other devices.', action: 'signin' });
-      if (!controller.canPrintRemotely()) return setPhase({ kind: 'error', message: 'Printing on another device is part of Plus.', action: 'plan' });
+      if (!controller.canPrintRemotely()) return setPhase({ kind: 'error', message: 'Printing on another device is part of Professional.', action: 'plan' });
       setPhase({ kind: 'idle' });
       setPicking(controller);
     } catch (error) {
@@ -105,7 +105,7 @@ export function SendToPhone({
           <span className="dot" aria-hidden />
           <span>{phase.kind === 'job' ? statusText(phase.job, phase.to) : phase.message}</span>
           {phase.kind === 'error' && phase.action === 'signin' ? <Link to="/auth">Sign in</Link> : null}
-          {phase.kind === 'error' && phase.action === 'plan' ? <Link to="/account/plus">See Plus</Link> : null}
+          {phase.kind === 'error' && phase.action === 'plan' ? <Link to="/account/plus">See Professional</Link> : null}
           {phase.kind === 'job' && phase.job.status === 'failed' ? (
             <button type="button" className="linkish" onClick={() => void change(phase.job, 'queued', phase.to)}>
               Send again
@@ -197,7 +197,7 @@ function DevicePicker({ controller, onPick, onClose }: { controller: Controller;
 /** The same button on the free plan. `newTab` keeps a page whose file is only in memory. */
 export function SendToPhoneLocked({ newTab }: { newTab?: boolean }) {
   return (
-    <Link className="btn btn-ghost send-phone" to="/account/plus" target={newTab ? '_blank' : undefined} title="Print from anywhere is part of Seznik Plus">
+    <Link className="btn btn-ghost send-phone" to="/account/plus" target={newTab ? '_blank' : undefined} title="Print from anywhere is part of Seznik Professional">
       <MonitorSmartphone size={18} /> Print on another device <PlusTag />
     </Link>
   );
@@ -222,7 +222,7 @@ function statusText(job: PrintJob, to: string): string {
 
 function friendly(error: unknown): string {
   const code = (error as { code?: string })?.code;
-  if (code === 'plan_required') return 'Printing on another device is part of Plus.';
+  if (code === 'plan_required') return 'Printing on another device is part of Professional.';
   if (code === 'too_large') return 'This document is too large to send. Try fewer pages or smaller photos.';
   if (code === 'quota') return (error as Error).message || 'Your cloud storage is full.';
   if ((error as Error)?.name === 'NetworkError') return 'No connection. Check the internet and try again.';

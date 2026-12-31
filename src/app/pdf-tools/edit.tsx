@@ -103,7 +103,7 @@ async function previewOptions() {
 
 export default function PdfEditScreen() {
   const insets = useSafeAreaInsets();
-  const usage = useToolsUsage();
+  const usage = useToolsUsage('edit');
   const pay = useChargeOnce(usage.charge, 'pdf_save');
   // /pdf-tools/edit?tool=sign (the Sign PDF tool) opens the signature pad first.
   const { tool: asked } = useLocalSearchParams<{ tool?: string }>();

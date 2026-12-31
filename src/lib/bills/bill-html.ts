@@ -197,7 +197,7 @@ function onePage(bill: Bill, profile: BusinessProfile, totals: BillTotals, copy:
         <div class="line">Authorised signatory</div>
       </div>
     </div>
-    <div class="generated">Thank you for your business · Made with A4 Print</div>
+    <div class="generated">Thank you for your business · Made with Seznik A4</div>
   </section>`;
 }
 

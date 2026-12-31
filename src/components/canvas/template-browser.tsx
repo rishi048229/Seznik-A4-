@@ -14,7 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppIcon } from '@/components/app-icon';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
-import { PLUS_ON_SALE } from '@/constants/plus';
+import { PLUS_ON_SALE } from '@/lib/plan';
 import { bleed } from '@/constants/layout';
 import { BrandFonts, Colors, currentScheme, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { PREMIUM_PERKS } from '@/lib/canvas/plan';
@@ -115,7 +115,7 @@ export function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }:
         <View style={styles.pageShadow}>
           <PageCanvas doc={doc} width={pageW} provider={provider} />
         </View>
-        {tpl.premium ? (
+        {locked ? (
           <View style={styles.plusBadge}>
             <AppIcon name="star" size={10} color="#3B2500" />
             <Text style={styles.plusText}>PLUS</Text>
@@ -186,7 +186,7 @@ function PreviewBody({ tpl, provider, locked, onClose, onUse }: { tpl: CanvasTem
             {tpl.category} · {Math.round(doc.w)}×{Math.round(doc.h)} mm{doc.pages.length > 1 ? ` · ${doc.pages.length} pages` : ''}
           </Text>
         </View>
-        {tpl.premium ? (
+        {locked ? (
           <View style={styles.plusBadgeInline}>
             <AppIcon name="star" size={11} color="#3B2500" />
             <Text style={styles.plusText}>PLUS</Text>
@@ -198,7 +198,7 @@ function PreviewBody({ tpl, provider, locked, onClose, onUse }: { tpl: CanvasTem
       </View>
       <View style={styles.previewBottom}>
         <Text style={styles.previewHint}>Pinch to zoom · drag to move · double-tap to zoom in</Text>
-        <PrimaryButton label={locked ? 'Use this template (Plus)' : 'Use this template'} icon={locked ? 'lock-closed' : 'arrow-forward-circle'} onPress={() => onUse(tpl)} />
+        <PrimaryButton label={locked ? 'Use this template (Professional)' : 'Use this template'} icon={locked ? 'lock-closed' : 'arrow-forward-circle'} onPress={() => onUse(tpl)} />
       </View>
     </SafeAreaView>
   );
@@ -313,7 +313,7 @@ export function UpgradeSheet({
             </View>
             <ThemedText type="subheading">{tpl ? `“${tpl.label}” is a premium ${noun}` : `Premium ${noun}`}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              You can preview every {noun} for free. Premium {noun}s open on the Plus and Business plans.
+              {PLUS_ON_SALE ? `You can look at every ${noun} for free. Premium ones open with Professional.` : `You can look at every ${noun} for free. Premium ones open with Professional, which is coming soon.`}
             </ThemedText>
             <View style={styles.perks}>
               {PREMIUM_PERKS.map((perk) => (
@@ -325,18 +325,14 @@ export function UpgradeSheet({
                 </View>
               ))}
             </View>
-            <PrimaryButton label="About Seznik Plus" icon="star" onPress={seePlus} />
+            <PrimaryButton label="See what Professional has" icon="star" onPress={seePlus} />
             {signedIn ? (
-              <>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  {PLUS_ON_SALE ? 'Your account is on the Free plan. After upgrading, come back here and check again.' : 'Your account is on the Free plan. Plus is coming soon: see what it includes.'}
-                </ThemedText>
-                <PrimaryButton label={checking ? 'Checking…' : 'I have upgraded, check again'} icon="refresh" variant="secondary" disabled={checking} onPress={onCheck} />
-              </>
+              // Before Plus is on sale there is nothing to check for.
+              PLUS_ON_SALE ? <PrimaryButton label={checking ? 'Checking…' : 'I have upgraded, check again'} icon="refresh" variant="secondary" disabled={checking} onPress={onCheck} /> : null
             ) : (
               <>
                 <ThemedText type="caption" themeColor="textSecondary">
-                  Already on Plus? Sign in with your Seznik account so we can see your plan.
+                  Already on Professional? Sign in with your Seznik account so we can see your plan.
                 </ThemedText>
                 <PrimaryButton label="Sign in" icon="log-in" variant="secondary" onPress={onSignIn} />
               </>

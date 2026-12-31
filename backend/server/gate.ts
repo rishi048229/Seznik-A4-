@@ -14,7 +14,7 @@ export async function requireSync(ctx: Ctx, q: Queryable, user: AuthUser, mode: 
     const r = await q.query<{ seq: string }>('select seq from user_sync where user_id = $1', [user.id]);
     if (r.rows[0] && Number(r.rows[0].seq) > 0) return;
   }
-  throw E.planRequired(mode === 'write' ? 'Cloud sync needs a paid plan. Your data stays on this device.' : 'Cloud sync needs a paid plan');
+  throw E.planRequired(mode === 'write' ? 'Cloud sync needs the Professional plan. Your data stays on this device.' : 'Cloud sync needs a paid plan');
 }
 
 /**
@@ -23,7 +23,7 @@ export async function requireSync(ctx: Ctx, q: Queryable, user: AuthUser, mode: 
  */
 export function requireFeature(user: AuthUser, feature: PlanFeature): void {
   if (user.limits.sync && planAllows(user.plan, feature)) return;
-  throw E.planRequired(`${PLAN_FEATURES[feature].title} is part of the Plus plan`);
+  throw E.planRequired(`${PLAN_FEATURES[feature].title} is part of the Professional plan`);
 }
 
 /** Newest devices kept per account. Clients choose their own device ids, so without a cap the list could grow forever. */

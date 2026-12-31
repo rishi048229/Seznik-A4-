@@ -4,7 +4,10 @@ import { Link } from 'react-router';
 
 import { liveIconFor } from '~/components/icons/live';
 import { EASE } from '~/components/motion';
-import type { StudioSection } from '~/studio/data';
+import { templateById, templatePreviewDoc } from '@/lib/canvas/templates';
+import { DocPage } from '~/components/scenes/DocArt';
+import { PageView } from '~/pages/canvas/PageView';
+import type { SectionLead, StudioSection } from '~/studio/data';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
 /** Fades and lifts a block in as it scrolls into view (once). Off when the person prefers less motion. */
@@ -22,7 +25,28 @@ export function Rise({ children, delay = 0, className }: { children: ReactNode; 
   );
 }
 
-/** A titled group of small round icons, four to a row on phones (the app's SectionGrid). */
+const LEAD_W = 112;
+const LEAD_WIDE_W = 142;
+
+/** The page a section starts with, drawn for real. */
+function Lead({ lead }: { lead: SectionLead }) {
+  const template = 'template' in lead.art ? templateById(lead.art.template) : undefined;
+  const doc = template ? templatePreviewDoc(template) : undefined;
+  const wide = !!doc && doc.w > doc.h;
+  return (
+    <Link to={lead.to} className={`section-lead${wide ? ' is-wide' : ''}`}>
+      <span className="section-lead-art" aria-hidden>
+        <span className="section-lead-sheet">{doc ? <PageView doc={doc} width={wide ? LEAD_WIDE_W : LEAD_W} lazy /> : 'doc' in lead.art ? <DocPage kind={lead.art.doc} /> : null}</span>
+      </span>
+      <span className="section-lead-text">
+        <b>{lead.title}</b>
+        <small>{lead.text}</small>
+      </span>
+    </Link>
+  );
+}
+
+/** A titled group: the page people start with, then its other tools as icons, four to a row. */
 export function SectionCard({ section, delay = 0 }: { section: StudioSection; delay?: number }) {
   return (
     <Rise delay={delay} className="section-card-wrap">
@@ -32,8 +56,10 @@ export function SectionCard({ section, delay = 0 }: { section: StudioSection; de
           <h2>{section.title}</h2>
           <span className="caption">{section.caption}</span>
         </header>
+        <div className="section-card-body">
+        <Lead lead={section.lead} />
         <div className="section-card-grid">
-          {section.items.map((item) => {
+          {section.items.filter((item) => item.to !== section.lead.to).map((item) => {
             const Icon = liveIconFor(item);
             return (
               <Link key={item.key} to={item.to} className="round-tile">
@@ -45,6 +71,7 @@ export function SectionCard({ section, delay = 0 }: { section: StudioSection; de
               </Link>
             );
           })}
+        </div>
         </div>
       </section>
     </Rise>

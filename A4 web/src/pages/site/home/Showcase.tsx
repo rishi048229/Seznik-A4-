@@ -106,7 +106,7 @@ export function ConvertSection() {
               lead="Turn files into PDFs and back, on your own device. Merge, split, compress and number the pages too."
             />
             <p className="cv-free">
-              Free: {FREE_LIMITS.convert} conversions a day. Plus: no daily limit.
+              Starter: {FREE_LIMITS.convert} conversions a day. Professional: 500 a day for each converter.
             </p>
             <MoreLink to="/pdf">See all PDF tools</MoreLink>
           </div>
@@ -161,7 +161,7 @@ function Wall({ audience, columns }: { audience: Audience; columns: number }) {
                     <PageView doc={templatePreviewDoc(t)} width={wide} lazy />
                     <span className="tw-name">
                       {t.label}
-                      <small>{t.premium ? 'Plus' : 'Free'}</small>
+                      <small>{t.premium ? 'Pro' : 'Free'}</small>
                     </span>
                   </Link>
                 )),
@@ -195,7 +195,7 @@ export function TemplateWall() {
               Ready-made pages for <em>every desk.</em>
             </>
           }
-          lead="Government notices, legal covers, certificates, worksheets and posters, already filled with sample text. Change the words and print. Premium templates come with Plus."
+          lead="Government notices, legal covers, certificates, worksheets and posters, already filled with sample text. Change the words and print. Premium templates come with Professional."
         />
         <div className="tp-tabs" role="group" aria-label="Templates for">
           {TABS.map((a) => (

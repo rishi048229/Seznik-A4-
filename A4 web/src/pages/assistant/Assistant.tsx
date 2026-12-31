@@ -76,8 +76,8 @@ export function Assistant() {
           </StoryBox>
           <h1>The assistant is not switched on yet</h1>
           <p>Seznik has not turned the assistant on for this server. Everything else works as usual. Check back soon.</p>
-          <Link to="/studio" className="asst-btn">
-            Back to Studio
+          <Link to="/workspace" className="asst-btn">
+            Back to Workspace
           </Link>
         </div>
       </Center>
@@ -125,12 +125,12 @@ function Upgrade({ onCheck }: { onCheck: () => void }) {
         <StoryBox className="asst-panel-ico asst-ico-sun">
           <Sparkles size={22} />
         </StoryBox>
-        <span className="asst-eyebrow">Seznik Plus</span>
-        <h1>The assistant is a Plus feature</h1>
+        <span className="asst-eyebrow">Seznik Professional</span>
+        <h1>The assistant is a Professional feature</h1>
         <p>Chat in plain words and the assistant makes and edits your GST bills, finds customers and past bills, and shows each bill ready to print.</p>
         <ul className="asst-perks">
           <li>
-            <MessageSquareText size={17} /> <span><b>200 messages a month</b> on Plus and Business</span>
+            <MessageSquareText size={17} /> <span><b>200 messages a month</b> on Professional and Business</span>
           </li>
           <li>
             <KeyRound size={17} /> <span><b>Your own AI</b>: connect Claude, Gemini or ChatGPT with your API key</span>
@@ -142,7 +142,7 @@ function Upgrade({ onCheck }: { onCheck: () => void }) {
             <Printer size={17} /> <span><b>One-tap print</b> on your Seznik printer</span>
           </li>
         </ul>
-        <p className="asst-fine">Upgrade to Seznik Plus in the phone app (Me → Plan), then come back here.</p>
+        <p className="asst-fine">Upgrade to Seznik Professional in the phone app (Me → Plan), then come back here.</p>
         <div className="asst-row">
           <button type="button" className="asst-btn" onClick={onCheck}>
             <RefreshCw size={15} /> Check again

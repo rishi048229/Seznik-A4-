@@ -1,4 +1,5 @@
 import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,46 +10,20 @@ import { ChromeGlass } from '@/components/chrome-glass';
 import { type GlassTarget } from '@/components/glass-card';
 import { A4Sheet, artForCategory } from '@/components/home/a4-sheet';
 import { SectionHeader } from '@/components/home/section-header';
-import { TileTints, TintedToolGrid, TintedToolTile } from '@/components/home/tinted-tool-tile';
 import { ThemedText } from '@/components/themed-text';
 import { StoryIcon } from '@/components/story-icon';
 import { Motion } from '@/constants/motion';
 import { BrandFonts, Colors, Glass, Gradients, Spacing, themedStyles, byScheme } from '@/constants/theme';
 import { TEMPLATES, type CanvasTemplate } from '@/lib/canvas/templates';
+import { MAKE_GROUPS, type MakeItem } from '@/lib/create-menu';
 import { useQuickActions } from '@/lib/quick-actions';
 import { useUiPrefs } from '@/lib/ui-prefs';
+import { usePlus } from '@/lib/use-plus';
 
 type Props = {
   open: boolean;
   onClose: () => void;
   target: GlassTarget;
-};
-
-/** A pastel tile colour per action, so the grid reads like Home's Top tools. */
-const TINTS: Record<string, string> = {
-  document: TileTints.blue,
-  photo: TileTints.pink,
-  whatsapp: TileTints.green,
-  bills: TileTints.yellow,
-  shop: TileTints.peach,
-  office: TileTints.violet,
-  biodata: TileTints.pink,
-  agreements: TileTints.green,
-  canvas: TileTints.teal,
-  cards: TileTints.peach,
-  kids: TileTints.yellow,
-  scan: TileTints.yellow,
-  extract: TileTints.grey,
-  id: TileTints.pink,
-  paper: TileTints.grey,
-  text: TileTints.blue,
-  map: TileTints.teal,
-  tattoo: TileTints.violet,
-  collage: TileTints.pink,
-  poster: TileTints.peach,
-  label: TileTints.teal,
-  web: TileTints.blue,
-  store: TileTints.green,
 };
 
 /** A spread of templates, one per category, free ones first (the same picks as Home without a profession). */
@@ -66,9 +41,11 @@ function popularTemplates(): CanvasTemplate[] {
 
 /** The panel that opens from the + button: a blank A4 canvas, every way to start a print, then templates. */
 export function QuickCreate({ open, onClose, target }: Props) {
+  const plus = usePlus();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { actions } = useQuickActions();
+  const [tab, setTab] = useState(MAKE_GROUPS[0].id);
   const { reduceMotion } = useUiPrefs();
   if (!open) return null;
 
@@ -82,6 +59,12 @@ export function QuickCreate({ open, onClose, target }: Props) {
   const go = (href: string) => () => {
     onClose();
     router.push(href as Href);
+  };
+
+  const start = (item: MakeItem) => {
+    onClose();
+    if (item.do) actions.find((action) => action.key === item.do)?.run();
+    else router.push(item.app as Href);
   };
 
   return (
@@ -133,37 +116,42 @@ export function QuickCreate({ open, onClose, target }: Props) {
               </AnimatedPressable>
             </Animated.View>
 
-            <SectionHeader title="Start from" />
-            <TintedToolGrid columns={3}>
-              {actions.map((action, index) => (
-                <Animated.View key={action.key} entering={enter(index + 1)} style={styles.flex}>
-                  <TintedToolTile
-                    label={action.label}
-                    hint={action.hint}
-                    icon={action.icon}
-                    tint={TINTS[action.key] ?? TileTints.grey}
-                    onPress={() => {
-                      onClose();
-                      action.run();
-                    }}
-                  />
-                </Animated.View>
-              ))}
-            </TintedToolGrid>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.tabs}>
+              {MAKE_GROUPS.map((group) => {
+                const on = group.id === tab;
+                return (
+                  <AnimatedPressable key={group.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setTab(group.id)} style={[styles.tab, on && styles.tabOn]}>
+                    <ThemedText style={[styles.tabText, on && styles.tabTextOn]}>{group.title}</ThemedText>
+                  </AnimatedPressable>
+                );
+              })}
+            </ScrollView>
+            <Animated.View key={tab} entering={FadeIn.duration(180)} style={styles.tools}>
+              {(MAKE_GROUPS.find((group) => group.id === tab) ?? MAKE_GROUPS[0]).items
+                .filter((item) => item.app || item.do)
+                .map((item) => (
+                  <AnimatedPressable key={item.label} accessibilityRole="button" onPress={() => start(item)} style={styles.tool}>
+                    <StoryIcon story={item.icon} size={34} />
+                    <ThemedText style={styles.toolText} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+                      {item.label}
+                    </ThemedText>
+                  </AnimatedPressable>
+                ))}
+            </Animated.View>
 
             <SectionHeader title="Popular templates" action="All" onAction={go('/canvas')} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.tplRow}>
               {templates.map((tpl) => (
                 <AnimatedPressable
                   key={tpl.id}
-                  accessibilityLabel={`Template: ${tpl.label}${tpl.premium ? ', Plus' : ''}`}
+                  accessibilityLabel={`Template: ${tpl.label}${tpl.premium && !plus ? ', Professional' : ''}`}
                   onPress={go(`/canvas?preview=${tpl.id}`)}
                   style={styles.tpl}>
                   <View style={styles.tplArt}>
                     <A4Sheet art={artForCategory(tpl.category)} width={60} />
-                    {tpl.premium ? (
+                    {tpl.premium && !plus ? (
                       <View style={styles.plusBadge}>
-                        <ThemedText style={styles.plusBadgeText}>Plus</ThemedText>
+                        <ThemedText style={styles.plusBadgeText}>Pro</ThemedText>
                       </View>
                     ) : null}
                   </View>
@@ -282,6 +270,14 @@ const styles = themedStyles(() =>
     blankSheet: {
       transform: [{ rotate: '7deg' }],
     },
+    tabs: { gap: 6, paddingHorizontal: 12 },
+    tab: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 13, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    tabOn: { backgroundColor: '#00B451', borderColor: '#00B451' },
+    tabText: { fontFamily: BrandFonts.semibold, fontSize: 14, lineHeight: 19, color: Colors.light.text },
+    tabTextOn: { color: '#04140A' },
+    tools: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 },
+    tool: { width: '25%', minHeight: 84, alignItems: 'center', gap: 6, paddingTop: 10, paddingHorizontal: 3 },
+    toolText: { fontFamily: BrandFonts.semibold, fontSize: 12, lineHeight: 15, textAlign: 'center', color: Colors.light.text },
     bleed: {
       marginHorizontal: -12,
     },

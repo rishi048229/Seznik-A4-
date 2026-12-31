@@ -76,11 +76,11 @@ function PlusButton() {
   }, [at, reduceMotion]);
   const gleam = useAnimatedStyle(() => ({ transform: [{ translateX: -40 + at.get() * 150 }, { rotate: '18deg' }] }));
   return (
-    <AnimatedPressable accessibilityLabel="See what Plus adds" onPress={() => router.push('/plus' as Href)} style={styles.plus}>
+    <AnimatedPressable accessibilityLabel="See what Professional adds" onPress={() => router.push('/plus' as Href)} style={styles.plus}>
       <Animated.View pointerEvents="none" style={[styles.gleam, gleam]} />
       <AppIcon name="sparkles" size={17} color={Colors.light.onPrimary} accent={Colors.light.onPrimary} />
       <Text maxFontSizeMultiplier={1.15} style={styles.plusText}>
-        Plus
+        Pro
       </Text>
     </AnimatedPressable>
   );

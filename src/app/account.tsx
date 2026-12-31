@@ -14,7 +14,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing, themedStyles } from '@/constants/theme';
 import { saveToPhone } from '@/lib/extract/save';
 import { isPaid, PLAN_NAMES } from '@/lib/plan';
-import { cloudHost, LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
+import { LEGAL_PAGES } from '@/lib/help';
+import { cloudHost, websiteUrl } from '@/lib/sync/config';
 import { exportLocalData, removeLocalData } from '@/lib/sync/local-data';
 import type { MeResponse } from '@/lib/sync/core/types';
 import { describeSync, syncController, useSync } from '@/lib/sync/manager';
@@ -55,12 +56,6 @@ export default function AccountScreen() {
     const items = await controller.exportAll();
     const ok = await saveToPhone('a4-print-my-account.json', 'application/json', JSON.stringify({ exportedAt: new Date().toISOString(), items }, null, 2));
     if (ok) Alert.alert('Saved', `${items.length} items from your account saved in ${ok}. Photos are not inside the file.`);
-  }
-
-  async function checkPlan() {
-    const me = await controller.me();
-    if (isPaid(me.plan)) toast({ message: 'You have Plus. Everything in it is turned on.', tone: 'success' });
-    else Alert.alert('Still on the Free plan', 'Your account does not have Plus yet.');
   }
 
   function showFailures() {
@@ -142,17 +137,19 @@ export default function AccountScreen() {
       <SyncBanner />
 
       <GlassCard radius={22} style={styles.card}>
-        <ThemedText type="subheading">{synced ? 'Cloud sync is on' : 'On this phone only'}</ThemedText>
+        <ThemedText type="subheading">{synced && !sync.syncOff ? 'Cloud sync is on' : 'On this phone only'}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {synced
+          {synced && sync.syncOff
+            ? 'Sync is off. New work stays on this phone. Turn sync on and it goes to your account and your other devices.'
+            : synced
             ? 'Your work is saved to your account and shows on the website and your other devices.'
-            : 'Plus shows your work on your other devices and the website. On the Free plan everything stays here and works without internet.'}
+            : 'Professional shows your work on your other devices and the website. On Starter everything stays here and works without internet.'}
         </ThemedText>
         <View style={styles.lines}>
           <ThemedText type="smallBold">{sync.user?.email ?? sync.user?.phone ?? 'Signed in'}</ThemedText>
           <ThemedText type="caption" themeColor="textSecondary">
             {synced && me && me.planStatus !== 'free'
-              ? `${PLAN_NAMES[me.plan]} · ${me.usage.items} items · ${megabytes(me.usage.bytes)} of ${megabytes(me.usage.quotaBytes)} used`
+              ? `${PLAN_NAMES[me.plan]} · ${me.usage.items} ${me.usage.items === 1 ? 'item' : 'items'} · ${megabytes(me.usage.bytes)} of ${megabytes(me.usage.quotaBytes)} used`
               : PLAN_NAMES[sync.user?.plan ?? 'free']}
           </ThemedText>
           {synced ? (
@@ -161,7 +158,7 @@ export default function AccountScreen() {
               {sync.sync.pending > 0 ? ` · ${sync.sync.pending} waiting` : ''}
             </ThemedText>
           ) : null}
-          {synced && host ? (
+          {__DEV__ && synced && host ? (
             <ThemedText type="caption" themeColor="textSecondary">
               Connected to {host}
             </ThemedText>
@@ -172,11 +169,11 @@ export default function AccountScreen() {
             </ThemedText>
           ) : null}
         </View>
+        {synced && !signedOut ? (
+          <PrimaryButton label={sync.syncOff ? 'Turn sync on' : 'Work offline: turn sync off'} icon={sync.syncOff ? 'cloud' : 'cloud-offline'} variant={sync.syncOff ? undefined : 'secondary'} disabled={busy} onPress={() => void run(() => controller.setSyncOn(sync.syncOff))} />
+        ) : null}
         {synced ? null : (
-          <View style={styles.stack}>
-            <PrimaryButton label="See Plus" icon="star" onPress={() => router.push('/plus' as Href)} />
-            <PrimaryButton label={busy ? 'Checking…' : 'Check my plan again'} icon="refresh" variant="secondary" disabled={busy} onPress={() => void run(checkPlan)} />
-          </View>
+          <PrimaryButton label="See Professional" icon="star" onPress={() => router.push('/plus' as Href)} />
         )}
       </GlassCard>
 
@@ -204,7 +201,7 @@ export default function AccountScreen() {
 
       {signedOut ? (
         <PrimaryButton label="Sign in again" icon="log-in" disabled={busy} onPress={() => void run(() => controller.signInAgain())} />
-      ) : synced ? (
+      ) : synced && !sync.syncOff ? (
         <PrimaryButton label={sync.sync.status === 'syncing' ? 'Syncing…' : 'Sync now'} icon="sync" live={sync.sync.status === 'syncing'} disabled={busy || sync.sync.status === 'syncing'} onPress={() => void run(() => controller.syncNow({ manual: true }))} />
       ) : null}
 

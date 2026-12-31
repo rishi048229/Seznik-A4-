@@ -212,7 +212,7 @@ export function Labels() {
       title="Labels"
       eyebrow="Print on A4"
       caption="Pick a label size, fill it in, print on A4. Sticker sheets or plain paper."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName={labelTitle(job)}
       kind="label"

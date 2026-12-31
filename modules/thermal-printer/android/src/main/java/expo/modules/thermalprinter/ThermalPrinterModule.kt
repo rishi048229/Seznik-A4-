@@ -465,9 +465,9 @@ class ThermalPrinterModule : Module() {
             promise.reject(
               "ERR_PERMISSION",
               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                "Allow Nearby devices for A4 Print in Settings so it can reach the printer."
+                "Allow Nearby devices for Seznik A4 in Settings so it can reach the printer."
               } else {
-                "Allow Location for A4 Print in Settings so it can find nearby printers."
+                "Allow Location for Seznik A4 in Settings so it can find nearby printers."
               },
               null
             )
@@ -490,7 +490,7 @@ class ThermalPrinterModule : Module() {
         try {
           block()
         } catch (error: SecurityException) {
-          promise.reject("ERR_PERMISSION", "Allow Nearby devices for A4 Print in Settings.", error)
+          promise.reject("ERR_PERMISSION", "Allow Nearby devices for Seznik A4 in Settings.", error)
         } catch (error: Throwable) {
           promise.reject("ERR_PRINTER", error.message ?: "The printer did not answer.", error)
         }
@@ -506,7 +506,7 @@ class ThermalPrinterModule : Module() {
     } catch (error: IllegalStateException) {
       promise.reject("ERR_BLUETOOTH", error.message ?: "Bluetooth is not available.", error)
     } catch (error: SecurityException) {
-      promise.reject("ERR_PERMISSION", "Allow Nearby devices for A4 Print in Settings.", error)
+      promise.reject("ERR_PERMISSION", "Allow Nearby devices for Seznik A4 in Settings.", error)
     } catch (error: RuntimeException) {
       // Anything else from the vendor SDK or the phone's Bluetooth must not close the app.
       promise.reject("ERR_BLUETOOTH", error.message ?: "Bluetooth did not respond. Try again.", error)

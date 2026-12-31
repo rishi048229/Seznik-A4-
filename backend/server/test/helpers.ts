@@ -10,8 +10,9 @@ export class Harness {
   ip = '10.0.0.1';
   constructor(public kit: Kit, public app: FastifyInstance, public ctx: Ctx) {}
 
-  static async create(o: Parameters<typeof makeKit>[0] & { logStream?: { write(s: string): void } } = {}) {
+  static async create(o: Parameters<typeof makeKit>[0] & { logStream?: { write(s: string): void }; paymentFetch?: typeof fetch } = {}) {
     const kit = await makeKit({ ...o, env: { TRUST_PROXY: '1', ...o.env } });
+    kit.deps.paymentFetch = o.paymentFetch;
     const { app, ctx } = await buildApp(kit.deps, o.logStream ? { logStream: o.logStream } : { logger: false });
     await app.ready();
     return new Harness(kit, app, ctx);

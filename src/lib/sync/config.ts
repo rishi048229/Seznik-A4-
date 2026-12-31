@@ -53,11 +53,3 @@ export function websiteUrl(): string | null {
   const url = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim().replace(/\/+$/, '');
   return url && /^https:\/\//i.test(url) ? url : null;
 }
-
-export const LEGAL_PAGES = [
-  { path: '/privacy', label: 'Privacy policy' },
-  { path: '/terms', label: 'Terms and conditions' },
-  { path: '/user-policy', label: 'User policy' },
-  { path: '/refunds', label: 'Refunds and cancellation' },
-  { path: '/delete-account', label: 'Delete my account and data' },
-] as const;

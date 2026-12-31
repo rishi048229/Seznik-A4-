@@ -72,8 +72,8 @@ export function Privacy() {
     <LegalPage eyebrow="Privacy" title="Privacy policy" lead="What we keep, where it lives, and how you stay in control.">
       <h2>The short version</h2>
       <ul>
-        <li>The {APP_NAME} app and the Studio need a Seznik account. This website&apos;s other pages do not.</li>
-        <li>On the free plan, what you make stays on the phone or in the browser you made it on, and we never see it.</li>
+        <li>The {APP_NAME} app and the Workspace need a Seznik account. This website&apos;s other pages do not.</li>
+        <li>On Starter, what you make stays on the phone or in the browser you made it on, and we never see it.</li>
         <li>On a paid plan, your saved work is stored in your account so it appears on your other devices.</li>
         <li>We do not sell your data and we do not show ads.</li>
         <li>You can download everything or delete your account at any time, from the app or the website.</li>
@@ -81,12 +81,12 @@ export function Privacy() {
 
       <h2>Who we are</h2>
       <p>
-        This policy covers the {APP_NAME} app, the website and the Studio, run by <Company />, <Address />. Questions: <Contact />.
+        This policy covers the {APP_NAME} app, the website and the Workspace, run by <Company />, <Address />. Questions: <Contact />.
       </p>
 
       <h2>What stays on your device</h2>
       <p>
-        Bills, shop details, designs, form entries, recent prints and settings are saved on your device. On the free plan they are
+        Bills, shop details, designs, form entries, recent prints and settings are saved on your device. On Starter they are
         saved there only. If different people sign in on the same browser, each one sees only their own work there. Printing happens directly between your
         device and your printer over Bluetooth (or USB on a computer). Reading text from photos (the Extract tool) runs on your device: on Android
         through Google&apos;s on-device text recognition, and in the browser through an engine that is downloaded once from a public content network
@@ -171,10 +171,10 @@ export function Privacy() {
 
 export function Terms() {
   return (
-    <LegalPage eyebrow="Terms" title="Terms and conditions" lead={`The rules for using the ${APP_NAME} app, the Studio, your account and paid plans.`}>
+    <LegalPage eyebrow="Terms" title="Terms and conditions" lead={`The rules for using the ${APP_NAME} app, the Workspace, your account and paid plans.`}>
       <h2>1. Agreement</h2>
       <p>
-        By making an account or using the {APP_NAME} app, this website or the Studio, you agree to these terms, the <Link to="/user-policy">User policy</Link>{' '}
+        By making an account or using the {APP_NAME} app, this website or the Workspace, you agree to these terms, the <Link to="/user-policy">User policy</Link>{' '}
         and the <Link to="/privacy">Privacy policy</Link>. The agreement is between you and <Company />, <Address />.
       </p>
 
@@ -183,9 +183,9 @@ export function Terms() {
 
       <h2>3. The service</h2>
       <ul>
-        <li>The app and the Studio help you make, edit and print documents on supported thermal printers. Using them needs a free account.</li>
-        <li>On the free plan your work is kept on your device only, and it is not on your other devices. Keep your own copies of anything important.</li>
-        <li>Cloud sync, printing from anywhere, connecting an AI app, Plus designs and higher daily limits need a paid plan.</li>
+        <li>The app and the Workspace help you make, edit and print documents on supported thermal printers. Using them needs a free account.</li>
+        <li>On Starter your work is kept on your device only, and it is not on your other devices. Keep your own copies of anything important.</li>
+        <li>Cloud sync, printing from anywhere, connecting an AI app, Professional designs and higher daily limits need a paid plan.</li>
         <li>We may add, change or remove features. If we plan to remove a paid feature, we will tell you in good time.</li>
       </ul>
 
@@ -197,12 +197,14 @@ export function Terms() {
 
       <h2>5. Paid plans</h2>
       <ul>
-        <li>Plus is available monthly or yearly. The price, taxes and what you get are shown before you pay.</li>
+        <li>Professional is available monthly or yearly. The price, 18% GST, the full amount and what you get are shown before you pay.</li>
         <li>In the Android app, payment is taken by Google Play. On this website it is taken by Razorpay.</li>
-        <li>If a plan renews by itself, that is stated before you buy. You can stop the renewal at any time, and the plan keeps working until the end of the time you paid for.</li>
-        <li>If we change a price, we tell you first. The new price applies only from your next renewal, and you can cancel before it.</li>
-        <li>When a paid plan ends you go back to the free plan. What you saved can still be downloaded and exported.</li>
-        <li>Payments are final and not refunded, but you can cancel the next one at any time. See <Link to="/refunds">Refunds and cancellation</Link>.</li>
+        <li>Professional renews by itself (autopay) for the same period until you stop it. On this website you approve autopay once, with UPI, a card or your bank, and you can stop it any time on the Plans page of your account. If you bought it in the Android app, you stop it in Google Play.</li>
+        <li>If a renewal payment fails, it is tried again and your plan stays on for 3 more days. After that you go back to Starter.</li>
+        <li>Professional has fair limits: 500 files a day for each converter, 500 edited PDF saves a day, 3,000 far prints a calendar month and 300 MB of cloud storage.</li>
+        <li>If we change a price, we tell you first. The new price applies only from your next payment or renewal.</li>
+        <li>When a paid plan ends you go back to Starter. What you saved can still be downloaded and exported.</li>
+        <li>Payments are final and not refunded. No further payment is taken after you stop autopay. See <Link to="/refunds">Refunds and cancellation</Link>.</li>
       </ul>
 
       <h2>6. Your content</h2>
@@ -253,7 +255,7 @@ export function Terms() {
 
 export function UserPolicy() {
   return (
-    <LegalPage eyebrow="User policy" title="User policy" lead="What is fine, and what is not allowed, when you use the app, the Studio and our templates.">
+    <LegalPage eyebrow="User policy" title="User policy" lead="What is fine, and what is not allowed, when you use the app, the Workspace and our templates.">
       <h2>Use it for</h2>
       <p>Your own documents, office and court work, school and kids&apos; sheets, shop bills, photos and designs that you have the right to print.</p>
 
@@ -293,31 +295,31 @@ export function Refunds() {
     <LegalPage eyebrow="Paid plans" title="Refunds and cancellation" lead="Please take a moment to read this before you buy a paid plan.">
       <h2>Try it first</h2>
       <p>
-        The free plan has no time limit, so you can use the app and be sure it suits you before you pay. Plus can be taken monthly or yearly. If you
+        Starter is free and has no time limit, so you can use the app and be sure it suits you before you pay. Professional can be taken monthly or yearly. If you
         are not sure, a month is a gentle way to begin.
       </p>
 
       <h2>Our refund policy</h2>
       <p>
-        Plus opens fully as soon as you pay, so payments are final and we do not offer refunds, for monthly or yearly plans or for time left
+        Professional opens fully as soon as you pay, so payments are final and we do not offer refunds, for monthly or yearly plans or for time left
         unused. We say this openly here so that you can choose with a clear mind.
       </p>
 
       <h2>You can cancel at any time</h2>
-      <p>Cancelling stops the next payment. Your plan stays with you until the end of the month or year you paid for, and then you move to the free plan. Your work remains yours, and you can still download it.</p>
+      <p>You decide about every next payment. Your plan stays with you until the end of the month or year you paid for, and then you move to Starter. Your work remains yours, and you can still download it.</p>
       <ul>
         <li><b>Bought in the Android app:</b> open Google Play &gt; your profile &gt; Payments and subscriptions &gt; Subscriptions, choose the app and tap Cancel. Removing the app from your phone does not cancel the plan.</li>
-        <li><b>Bought on this website:</b> write to us from the email or mobile number on your account: <Contact />.</li>
+        <li><b>Bought on this website:</b> sign in, open Account &gt; Plans and choose Stop autopay. You can also stop it in your UPI app or bank. No more money is taken after that.</li>
       </ul>
 
       <h2>If something goes wrong with a payment</h2>
       <p>
-        If you were charged twice by mistake, or you paid and Plus did not turn on, please write to us. We will look into it and put it right.
+        If you were charged twice by mistake, or you paid and Professional did not turn on, please write to us. We will look into it and put it right.
       </p>
       <p>Payments made in the Android app are handled by Google, and Google Play&apos;s own rules apply to them. Nothing here takes away the rights you have by law.</p>
 
       <h2>Delivery</h2>
-      <p>Plus is digital. It turns on in your account once the payment is confirmed, normally within a few minutes, and nothing is shipped.</p>
+      <p>Professional is digital. It turns on in your account once the payment is confirmed, normally within a few minutes, and nothing is shipped.</p>
 
       <h2>Printers and paper</h2>
       <p>Printers and paper follow the delivery, return and warranty terms the seller gives with your order.</p>

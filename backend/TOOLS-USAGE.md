@@ -3,7 +3,7 @@
 The converters (Images, Word, Markdown, Text, CSV/Excel, HTML → PDF; PDF → images) and the PDF tools (merge, split,
 reorder, rotate, delete, compress, page numbers, watermark) and the PDF editor all run **on the user's phone or in
 their browser**. No file is ever uploaded for them and no paid service is used. The server only **counts** what was
-done, per user per day, so a free account gets a fair daily allowance and Plus gets a very high one.
+done, per user per day, so a free account gets a fair daily allowance and Professional gets 500 a day for each converter (`tool` names it).
 
 Migration: `db/007_tools_usage.sql`. Route: `server/routes/tools-usage.ts`. Tests: `server/test/tools-usage.test.ts`.
 
@@ -52,8 +52,8 @@ them to sign in or create a free account.
 }
 ```
 
-`resetsAt` is the next midnight in India (epoch ms). `plus` is what Plus would give, for the upgrade note
-("2 of 5 conversions left today · Plus has no daily limit"). Rate limit: 120 requests a minute per user.
+`resetsAt` is the next midnight in India (epoch ms). `plus` is what Professional would give, for the upgrade note
+("2 of 5 conversions left today · Professional gives 500 a day for each converter"). Rate limit: 120 requests a minute per user.
 
 ### `POST /v1/usage/tools/consume`
 
@@ -88,10 +88,10 @@ Both apps use it the same way, with the shared rules in `src/lib/convert/usage.t
 
 1. Show the counter from `GET` on the PDF & Convert screens.
 2. Call `consume` on the first download / print / share / send of a result (see "When it is counted"); on `429` show
-   the "limit reached" panel (with the Plus number and the reset time) and do not hand the file over.
+   the "limit reached" panel (with the Professional number and the reset time) and do not hand the file over.
 3. **Signed out**: ask to sign in or create a free account before converting. In the phone's "this device only"
    (local) mode, when the build has cloud sign-in, the app also asks for a free account for these tools: signing in on
-   the Free plan does not upload anything (cloud sync is a Plus feature), and all conversions stay on the device.
+   the Free plan does not upload anything (cloud sync is a Professional feature), and all conversions stay on the device.
    A phone build with no cloud configured at all counts the Free numbers on the device instead (AsyncStorage
    `a4.tools.offline.v1`).
 4. **No connection** (signed in, server unreachable): the apps allow up to the Free daily numbers counted on the

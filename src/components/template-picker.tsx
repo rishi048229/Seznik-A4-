@@ -96,7 +96,7 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
     } else if (me) {
       // The sheet is a window of its own and would hide the message.
       setUpgradeFor(null);
-      Alert.alert('Still on the Free plan', 'Your account does not have Plus yet.');
+      Alert.alert('Still on Starter', 'Your account does not have Professional yet.');
     } else {
       setUpgradeFor(null);
       Alert.alert('Could not check', 'Check your internet connection and try again.');
@@ -115,7 +115,7 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
               key={option.value}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${option.label}${option.hint ? `. ${option.hint}` : ''}${option.premium ? '. Plus design' : ''}`}
+              accessibilityLabel={`${option.label}${option.hint ? `. ${option.hint}` : ''}${locked ? '. Professional design' : ''}`}
               onPress={() => (locked && kind ? setPreviewing(option) : choose(option))}
               style={styles.item}>
               <View style={[styles.frame, selected && styles.frameOn]}>
@@ -129,9 +129,9 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
                     <AppIcon name="checkmark" size={14} color={Colors.light.onPrimary} accent={Colors.light.onPrimary} />
                   </View>
                 ) : null}
-                {option.premium ? (
+                {locked ? (
                   <View style={styles.plus}>
-                    <AppIcon name={locked ? 'lock-closed' : 'star'} size={9} color={PLUS_INK} />
+                    <AppIcon name="lock-closed" size={9} color={PLUS_INK} />
                     <Text style={styles.plusText}>PLUS</Text>
                   </View>
                 ) : option.tag ? (
@@ -241,7 +241,7 @@ function DesignPreview<T extends string>({
               {option?.hint ? `${option.hint} · ` : ''}Sample details, yours go in their place
             </Text>
           </View>
-          {option?.premium ? (
+          {locked ? (
             <View style={styles.plusInline}>
               <AppIcon name="star" size={11} color={PLUS_INK} />
               <Text style={styles.plusText}>PLUS</Text>
@@ -254,7 +254,7 @@ function DesignPreview<T extends string>({
         <View style={styles.previewBottom}>
           {option ? (
             <PrimaryButton
-              label={locked ? 'Use this design · Plus' : selected ? 'Chosen · close' : 'Use this design'}
+              label={locked ? 'Use this design · Pro' : selected ? 'Chosen · close' : 'Use this design'}
               icon={locked ? 'lock-closed' : 'checkmark-circle'}
               onPress={() => (selected ? onClose() : onUse(option))}
             />

@@ -2,15 +2,15 @@ import { Morph, Cloud, Download, KeyRound, LogOut, MonitorSmartphone, Plug, Refr
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { FEATURE_ORDER, isPaid, PLAN_FEATURES, PLUS_ON_SALE } from '@/lib/plan';
+import { FEATURE_ORDER, isPaid, PLAN_FEATURES } from '@/lib/plan';
 import { passwordProblem } from '@/lib/sync/core/identity';
 import type { DeviceInfo, MeResponse } from '@/lib/sync/core/types';
 import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { Rise } from '~/components/studio/SectionCard';
 import { PageHead, TextField } from '~/components/ui';
 import { confirm, toast } from '~/lib/dialog';
-import { cloudConfigured, cloudHost } from '~/lib/sync/config';
-import { describeSync, dismissConflicts, startSync, syncController, syncNowEverywhere, useSync } from '~/lib/sync/manager';
+import { cloudConfigured } from '~/lib/sync/config';
+import { describeSync, dismissConflicts, startSync, setSyncEverywhere, syncController, syncNowEverywhere, useSync } from '~/lib/sync/manager';
 import { hasOtherWork, releaseBrowser } from '~/lib/sync/owner';
 import { ErrorText, NotSetUp, useAction } from './authUi';
 import { DevicesCard } from './DevicesCard';
@@ -163,8 +163,8 @@ export function Account() {
                 </p>
                 {sync.sync.error ? <p className="auth-error">{sync.sync.error}</p> : null}
                 {free ? <FreePlanNote /> : null}
+                {!free && sync.syncOff ? <p className="small muted">New work stays in this browser only. Turn sync on and it goes to your account and your other devices.</p> : null}
                 {otherWork ? <p className="caption">Work made here with another account is kept in this browser and shows again when that account signs in.</p> : null}
-                {cloudHost() && !free ? <p className="caption muted">Cloud: connected to {cloudHost()}</p> : null}
                 {sync.sync.rejected > 0 ? (
                   <details className="caption">
                     <summary>
@@ -185,8 +185,13 @@ export function Account() {
                 ) : null}
                 {!free ? (
                   <div className="account-actions">
-                    <button type="button" className="btn btn-primary btn-sm" disabled={sync.sync.status === 'syncing'} onClick={() => syncNowEverywhere()}>
-                      <RefreshCw size={16} /> Sync now
+                    {sync.syncOff ? null : (
+                      <button type="button" className="btn btn-primary btn-sm" disabled={sync.sync.status === 'syncing'} onClick={() => syncNowEverywhere()}>
+                        <RefreshCw size={16} /> Sync now
+                      </button>
+                    )}
+                    <button type="button" className={`btn btn-sm ${sync.syncOff ? 'btn-primary' : 'btn-ghost'}`} disabled={action.busy} onClick={() => void action.run(() => setSyncEverywhere(sync.syncOff))}>
+                      {sync.syncOff ? 'Turn sync on' : 'Work offline: turn sync off'}
                     </button>
                   </div>
                 ) : null}
@@ -201,16 +206,16 @@ export function Account() {
                   <Sparkles size={22} />
                 </StoryBox>
                 <div className="grow">
-                  <b>Seznik Plus</b>
+                  <b>Seznik Professional</b>
                   <ul className="account-perks">
                     {FEATURE_ORDER.map((feature) => (
                       <li key={feature}>{PLAN_FEATURES[feature].title}</li>
                     ))}
                   </ul>
-                  <p className="caption">{PLUS_ON_SALE ? '' : 'Coming soon. '}When Plus starts, what is in this browser is uploaded and your other devices’ work appears here.</p>
+                  <p className="caption">When Professional starts, what is in this browser is uploaded and your other devices’ work appears here.</p>
                   <div className="account-actions">
                     <Link to="/account/plus" className="btn btn-primary btn-sm">
-                      See Plus
+                      See Professional
                     </Link>
                     <button
                       type="button"
@@ -220,7 +225,7 @@ export function Account() {
                         void action.run(async () => {
                           const next = await syncController().me();
                           setMe(next);
-                          toast(!isPaid(next.plan) ? { message: 'Your account is on the free plan' } : { message: 'Plus is on. Syncing your work now.', tone: 'success' });
+                          toast(!isPaid(next.plan) ? { message: 'Your account is on Starter' } : { message: 'Professional is on. Syncing your work now.', tone: 'success' });
                         })
                       }>
                       <RefreshCw size={16} /> Check my plan again
@@ -237,7 +242,7 @@ export function Account() {
                 </StoryBox>
                 <div className="grow">
                   <b>Connect an AI app</b>
-                  <p className="small muted">Part of Plus. An AI app you already use can make and print documents in your account (MCP). You choose what it may do and can remove it any time.</p>
+                  <p className="small muted">An AI app you already use can make and print documents in your account (MCP). You choose what it may do and can remove it any time.</p>
                   <div className="account-actions">
                     <Link to="/account/ai" className="btn btn-ghost btn-sm">
                       Set it up
@@ -379,7 +384,7 @@ export function Account() {
               </StoryBox>
               <div className="grow">
                 <b>Sign out</b>
-                <p className="small muted">The Studio closes in this browser until someone signs in. Your work here is kept and shows again when you sign in with this account.</p>
+                <p className="small muted">The Workspace closes in this browser until someone signs in. Your work here is kept and shows again when you sign in with this account.</p>
                 <div className="account-actions">
                   <button
                     type="button"

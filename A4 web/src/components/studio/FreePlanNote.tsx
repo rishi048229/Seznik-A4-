@@ -11,7 +11,7 @@ export function FreePlanNote({ className }: { className?: string }) {
   return (
     <p className={`free-note${className ? ` ${className}` : ''}`}>
       <MonitorSmartphone size={18} aria-hidden />
-      <span>Work from your phone doesn’t show here on the free plan. Plus keeps your devices in sync. <Link to="/account/plus">See Plus</Link></span>
+      <span>Work from your phone doesn’t show here on Starter. Professional keeps your devices in sync. <Link to="/account/plus">See Professional</Link></span>
     </p>
   );
 }

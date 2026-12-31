@@ -67,7 +67,7 @@ export function LiveAffidavit() {
   });
   return (
     <span ref={ref} className="lv">
-      <RealLaptop screens={['agree']} alts={['Agreements and letters in the Studio']}>
+      <RealLaptop screens={['agree']} alts={['Agreements and letters in the Workspace']}>
         <Later names={['web-affidavit-1', 'web-affidavit-2', 'web-affidavit-3']} width={1280} height={800} />
         <Hand />
       </RealLaptop>

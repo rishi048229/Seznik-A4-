@@ -5,9 +5,13 @@
  *   node dist/server/admin.js set-plan <account> <free|plus|business> [days]   # days omitted = no expiry
  *   node dist/server/admin.js show <account>
  *   node dist/server/admin.js stats
+ *   node dist/server/admin.js add-tester <email> <file>   # a verified Plus account; its password is written to <file>
  * <account> is an email address, a phone number (+91...) or the account id: phone sign-ups have no email.
  * (locally: npx tsx server/admin.ts ...)
  */
+import { randomInt } from 'node:crypto';
+import { unlink, writeFile } from 'node:fs/promises';
+import { createArgon2Hasher } from './adapters/hasher';
 import { loadConfig } from './config';
 import { PLANS } from './shared/plan';
 import { accountWhere } from './util';
@@ -46,6 +50,31 @@ async function main() {
         [w.value],
       );
       console.log(r.rows[0] ?? 'no such account');
+    } else if (cmd === 'add-tester') {
+      // For store reviewers and testers: signs in with email and password, no code by email or SMS.
+      const [email, file] = args;
+      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !file) throw new Error('usage: add-tester <email> <file for the password>');
+      const letters = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      const password = Array.from({ length: 14 }, () => letters[randomInt(letters.length)]).join('');
+      const hash = await (await createArgon2Hasher(cfg.argon2)).hash(password);
+      // The file first: an account must never exist with a password nobody knows. `wx` refuses to overwrite.
+      await writeFile(file, `Email: ${email.toLowerCase()}\nPassword: ${password}\n`, { flag: 'wx', mode: 0o600 });
+      try {
+        await c.query('begin');
+        const r = await c.query<{ id: string }>(
+          `insert into users (email, email_verified_at, password_hash, display_name, plan, storage_quota_bytes)
+           values ($1, now(), $2, 'App reviewer', 'plus', (select (limits->>'storage_bytes')::bigint from plans where id = 'plus')) returning id`,
+          [email.toLowerCase(), hash],
+        );
+        await c.query('insert into user_sync (user_id) values ($1) on conflict do nothing', [r.rows[0].id]);
+        await c.query('insert into audit_log (user_id, action) values ($1, $2)', [r.rows[0].id, 'tester_added']);
+        await c.query('commit');
+      } catch (e) {
+        await c.query('rollback');
+        await unlink(file);
+        throw (e as { code?: string }).code === '23505' ? new Error('an account with this email already exists') : e;
+      }
+      console.log(`ok: ${email.toLowerCase()} is a Professional account with no end date. The password is in ${file}`);
     } else if (cmd === 'stats') {
       const r = await c.query(
         `select (select count(*) from users where deleted_at is null) as users,
@@ -56,7 +85,7 @@ async function main() {
       );
       console.log(r.rows[0]);
     } else {
-      console.log('commands: set-plan <email|phone|id> <plan> [days] | show <email|phone|id> | stats');
+      console.log('commands: set-plan <email|phone|id> <plan> [days] | show <email|phone|id> | add-tester <email> <file> | stats');
     }
   } finally {
     await c.end();

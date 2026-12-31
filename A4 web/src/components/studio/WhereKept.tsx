@@ -8,8 +8,8 @@ export function WhereKept({ plus }: { plus: boolean }) {
     { icon: Monitor, title: 'On this computer', text: 'What you make is saved in this browser. Clearing the browser’s data removes it.' },
     { icon: WifiOff, title: 'Works without internet', text: 'After you sign in once, make and print with no network.' },
     plus
-      ? { icon: Cloud, title: 'Copied to your cloud', text: 'Plus keeps a copy in your own account, so your other devices show it too.' }
-      : { icon: Cloud, title: 'Nothing is uploaded', text: 'We keep only your sign-in details, signed-in devices and daily tool counts. Cloud comes with Plus.' },
+      ? { icon: Cloud, title: 'Copied to your cloud', text: 'Professional keeps a copy in your own account, so your other devices show it too.' }
+      : { icon: Cloud, title: 'Nothing is uploaded', text: 'We keep only your sign-in details, signed-in devices and daily tool counts.' },
     { icon: Download, title: 'Files you download', text: 'They go to your Downloads folder and stay yours.' },
   ];
   return (

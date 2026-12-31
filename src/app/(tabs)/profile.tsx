@@ -6,14 +6,13 @@
 import Constants from 'expo-constants';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import * as Updates from 'expo-updates';
-import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
-import { SeznikMark, SeznikWordmark } from '@/components/brand-logo';
+import { SeznikPill } from '@/components/brand-logo';
 import { FadeIn } from '@/components/fade-in';
 import { initialsOf } from '@/components/home/home-header';
 import { SectionHeader } from '@/components/home/section-header';
@@ -34,7 +33,7 @@ import { isPaid, PLAN_NAMES, type Plan } from '@/lib/plan';
 import { familyLabel, printerFamily } from '@/lib/printer/models';
 import { turnNoticesBackOn } from '@/lib/printer/notice-store';
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
-import { LEGAL_PAGES, websiteUrl } from '@/lib/sync/config';
+import { websiteUrl } from '@/lib/sync/config';
 import type { MeResponse } from '@/lib/sync/core/types';
 import { describeSync, syncController, useSync } from '@/lib/sync/manager';
 import type { ThemeMode } from '@/lib/theme-store';
@@ -133,23 +132,25 @@ export default function ProfileScreen() {
                 <CloudCard plus={plus} line={syncLine} storage={storage} />
               </FadeIn>
 
+              {/* Everything that belongs to Plus, in one place: open on Plus, with a lock on Free. */}
+              <View style={styles.listCard}>
+                <Row icon="folder-open" title="Cloud files" subtitle="PDFs, documents and photos in folders" onPress={go('/files')} right={plus ? undefined : <PlusTag />} first />
+                <Row
+                  icon="sparkles"
+                  title="Connect an AI"
+                  subtitle="Claude or ChatGPT can make pages that print here"
+                  onPress={go(plus ? '/ai' : '/plus')}
+                  right={plus ? undefined : <PlusTag />}
+                />
+                {plus ? <Row icon="star" title="Your plan" subtitle="What is in it and until when" onPress={go('/plus')} /> : null}
+              </View>
+
               <FadeIn delay={80}>
                 <SectionHeader title="Your printer" />
               </FadeIn>
               <FadeIn delay={100}>
                 <PrinterBlock printer={printer} />
               </FadeIn>
-
-              <View style={styles.listCard}>
-                <Row
-                  icon="sparkles"
-                  title="Connect an AI"
-                  subtitle={plus ? 'Claude or ChatGPT can make pages that print here' : 'With Plus, Claude or ChatGPT can make pages that print here'}
-                  onPress={go(plus ? '/ai' : '/plus')}
-                  right={plus ? undefined : <PlusTag />}
-                  first
-                />
-              </View>
 
               <AnimatedPressable accessibilityLabel="Seznik paper and rolls. Shop from us, delivered." onPress={go('/store')} style={styles.paperCard}>
                 <View style={styles.paperIcon}>
@@ -167,9 +168,7 @@ export default function ProfileScreen() {
 
               <SectionHeader title="Settings" />
               <View style={styles.listCard}>
-                <Row icon={plus ? 'cloud' : 'phone-portrait'} title="Storage & sync" subtitle={syncLine} onPress={go('/account')} first />
-                <Row icon="folder-open" title="Cloud files" subtitle={plus ? 'Your PDFs, documents and photos' : 'Keep files in your account, with Plus'} onPress={go('/files')} />
-                <Row icon="contrast-outline" title="Appearance" subtitle={THEME_LABEL[currentThemeMode()]} onPress={pickTheme} right={<ThemeToggleButton />} />
+                <Row icon="contrast-outline" title="Appearance" subtitle={THEME_LABEL[currentThemeMode()]} onPress={pickTheme} right={<ThemeToggleButton />} first />
                 <View style={[styles.toggleWrap, styles.rowDivider]}>
                   <View style={styles.rowIcon}>
                     <StoryIcon name="contrast" size={34} />
@@ -225,32 +224,22 @@ export default function ProfileScreen() {
                   onPress={() => void checkForAppUpdate()}
                   first
                 />
-                <Row
-                  icon="help-circle"
-                  title="Help"
-                  onPress={() =>
-                    Alert.alert(
-                      'Quick help',
-                      '1. Turn the printer on, then open Printer to connect.\n2. Tap + to print a PDF, photo, scan or site plan.\n3. Check the preview: it shows exactly what will print.\n4. Tattoos print mirrored on tattoo paper by themselves.'
-                    )
-                  }
-                />
-                {websiteUrl() ? <Row icon="shield-checkmark" title="Privacy & terms" subtitle="Privacy policy, terms, deleting your data" onPress={() => void openLegal()} /> : null}
+                <Row icon="help-circle" title="Help & support" subtitle="Printer help, questions, contact" onPress={go('/help')} />
+                {websiteUrl() ? <Row icon="shield-checkmark" title="Privacy, terms & policies" subtitle="Also refunds and deleting your account" onPress={go('/policies')} /> : null}
                 <Row
                   icon="information-circle"
                   title="About"
                   onPress={() =>
-                    Alert.alert('A4 Print by Seznik', 'Print documents, photos, site plans and temporary tattoos on A4. No ink, no cables. Here for you.')
+                    Alert.alert('Seznik A4', 'Print documents, photos, site plans and temporary tattoos on A4. No ink, no cables. Here for you.')
                   }
                 />
               </View>
 
               <View style={styles.brand}>
-                <SeznikMark size={36} />
+                <SeznikPill height={34} />
                 <View style={styles.brandText}>
-                  <SeznikWordmark height={14} />
                   <ThemedText type="caption" themeColor="textSecondary">
-                    A4 Print · version {Constants.expoConfig?.version ?? '—'} · Here for you.
+                    Version {Constants.expoConfig?.version ?? '—'} · Here for you.
                   </ThemedText>
                 </View>
               </View>
@@ -309,8 +298,8 @@ function WhereKept({ plus }: { plus: boolean }) {
   const lines: { icon: AppIconName; title: string; text: string }[] = [
     { icon: 'phone-portrait', title: 'On this phone', text: 'What you make is saved inside the app. After you sign in once it works without internet.' },
     plus
-      ? { icon: 'cloud', title: 'Copied to your cloud', text: 'Plus keeps a copy in your own account, so your other devices show it too.' }
-      : { icon: 'shield-checkmark', title: 'Nothing is uploaded', text: 'We keep only your sign-in details, signed-in devices and daily tool counts. Cloud comes with Plus.' },
+      ? { icon: 'cloud', title: 'Copied to your cloud', text: 'Professional keeps a copy in your own account, so your other devices show it too.' }
+      : { icon: 'shield-checkmark', title: 'Nothing is uploaded', text: 'We keep only your sign-in details, signed-in devices and daily tool counts.' },
     { icon: 'folder-open', title: 'Files you save', text: 'Find them in your phone’s Download folder, inside “A4 Seznik”.' },
   ];
   return (
@@ -343,17 +332,11 @@ function CloudCard({
   storage: { used: number; quota: number } | null;
 }) {
   const share = storage && storage.quota > 0 ? Math.min(1, storage.used / storage.quota) : 0;
-  const action = plus ? { label: 'Manage', href: '/account' } : { label: 'See Plus', href: '/plus' };
+  const action = plus ? { label: 'Manage', href: '/account' } : { label: 'See Professional', href: '/plus' };
   return (
     <View style={styles.cloud}>
       <View style={styles.cloudTop}>
         <ThemedText style={styles.cloudEyebrow}>Seznik Cloud</ThemedText>
-        {plus ? (
-          <View style={styles.plusTag}>
-            <AppIcon name="star" size={11} color={Colors.light.onPrimary} />
-            <ThemedText style={styles.plusTagText}>Plus</ThemedText>
-          </View>
-        ) : null}
       </View>
 
       {storage ? (
@@ -370,7 +353,7 @@ function CloudCard({
       ) : (
         <View style={styles.cloudPitch}>
           <ThemedText style={styles.cloudTitle}>{plus ? 'Your pages, everywhere' : 'On this phone only'}</ThemedText>
-          {plus ? null : <ThemedText style={styles.tickText}>Plus shows your work on your other devices and the website.</ThemedText>}
+          {plus ? null : <ThemedText style={styles.tickText}>Professional shows your work on your other devices and the website.</ThemedText>}
           {(plus ? ['Synced across phone and website', 'All premium templates', 'Print from anywhere'] : []).map((item) => (
             <View key={item} style={styles.tick}>
               <AppIcon name="checkmark" size={16} color="#7CF5B0" />
@@ -526,26 +509,10 @@ function Row({
   );
 }
 
-/** Privacy policy, terms and account deletion live on the website (one source of truth for app and web). */
-async function openLegal() {
-  const site = websiteUrl();
-  if (!site) return;
-  const picked = await choose<string>({
-    title: 'Privacy & terms',
-    options: LEGAL_PAGES.map((p) => ({ value: p.path, label: p.label, icon: 'document-text' as const })),
-  });
-  if (!picked) return;
-  try {
-    await openBrowserAsync(`${site}${picked}`, { presentationStyle: WebBrowserPresentationStyle.AUTOMATIC });
-  } catch (error) {
-    showError('Could not open the page', error, `Open ${site}${picked} in your browser.`);
-  }
-}
-
 /** Checks the configured update server (see app.config.js) and restarts into a new update. */
 async function checkForAppUpdate() {
   if (!Updates.isEnabled) {
-    Alert.alert('App updates', 'New versions of A4 Print arrive through the Play Store. Open the Play Store and update the app there.');
+    Alert.alert('App updates', 'New versions of Seznik A4 arrive through the Play Store. Open the Play Store and update the app there.');
     return;
   }
   try {
@@ -696,21 +663,6 @@ const styles = themedStyles(() =>
       letterSpacing: 1,
       textTransform: 'uppercase',
       color: 'rgba(255,255,255,0.72)',
-    },
-    plusTag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      height: 24,
-      paddingHorizontal: 10,
-      borderRadius: 999,
-      backgroundColor: Colors.light.primarySolid,
-    },
-    plusTagText: {
-      fontFamily: BrandFonts.bold,
-      fontSize: 12,
-      lineHeight: 16,
-      color: Colors.light.onPrimary,
     },
     meterBlock: {
       gap: 8,

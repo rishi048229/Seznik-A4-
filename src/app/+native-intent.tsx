@@ -1,5 +1,5 @@
 /**
- * "Open with A4 Print" from WhatsApp or Files arrives as a content:// link.
+ * "Open with Seznik A4" from WhatsApp or Files arrives as a content:// link.
  * The file itself is read by the native share module; here we only send the
  * app to the Share screen instead of an unknown route.
  */

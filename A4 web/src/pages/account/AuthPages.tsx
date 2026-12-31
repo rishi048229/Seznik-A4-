@@ -75,7 +75,7 @@ export function PasswordSignIn() {
   const nextParam = params.get('next');
   useEffect(() => rememberNext(nextParam), [nextParam]);
 
-  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/studio'} replace />;
+  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/workspace'} replace />;
 
   const submit = () =>
     void action.run(async () => {
@@ -248,7 +248,7 @@ export function SignIn() {
   const nextParam = params.get('next');
   useEffect(() => rememberNext(nextParam), [nextParam]);
 
-  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/studio'} replace />;
+  if (sync.ready && sync.mode === 'cloud' && sync.user && !done && !action.busy) return <Navigate to={safeNext(nextParam) ?? '/workspace'} replace />;
   // This server cannot send SMS codes: the password page is the way in.
   if (caps && !caps.phone) return <PasswordSignIn />;
 

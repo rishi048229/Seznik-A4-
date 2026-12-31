@@ -132,7 +132,7 @@ export function Tattoos() {
         }}
       />
 
-      <section className="ink-tools" aria-label="Studio tools">
+      <section className="ink-tools" aria-label="Workspace tools">
         {TOOLS.map((tool, index) => {
           const body = (
             <>

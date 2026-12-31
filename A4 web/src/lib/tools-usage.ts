@@ -6,6 +6,7 @@ import {
   type ConsumeResult,
   DEVICE_COUNT_KEY,
   FREE_LIMITS,
+  PLUS_LIMITS,
   offlineUsage,
   type OfflineCount,
   parseUsage,
@@ -13,7 +14,7 @@ import {
   type ToolUsage,
   todayIndia,
 } from '@/lib/convert/usage';
-import { asPlan } from '@/lib/plan';
+import { asPlan, convertPerTool } from '@/lib/plan';
 import { errorParts } from '@/lib/sync/core/auth-client';
 import { AuthError } from '@/lib/sync/core/errors';
 import { mcpMockActive } from '~/lib/mcp/api';
@@ -152,7 +153,7 @@ function browserUsage(guest: boolean, count = readCount(OFFLINE_KEY)): ToolUsage
 function consumeInBrowser(kind: ToolKind, count: number): ConsumeResult {
   const next = consumeOffline(readCount(OFFLINE_KEY), kind, count);
   if (!next) {
-    const message = `You have used today’s ${FREE_LIMITS[kind]} free ${kind === 'convert' ? 'conversions' : 'edited PDF saves'} in this browser. Plus has no daily limit`;
+    const message = `You have used today’s ${FREE_LIMITS[kind]} free ${kind === 'convert' ? 'conversions' : 'edited PDF saves'} in this browser. Professional gives ${PLUS_LIMITS[kind]} ${kind === 'convert' ? 'a day for each converter' : 'a day'}`;
     return { ok: false, reason: 'limit', usage: browserUsage(true), message };
   }
   writeCount(OFFLINE_KEY, next);
@@ -171,7 +172,11 @@ const PENDING_KEY = 'a4.tools.pending.v1';
 /** How long a Download / Print waits for the count before going ahead anyway. */
 const DEADLINE_MS = 6_000;
 
-type Pending = { id: string; day: string; kind: ToolKind; count: number };
+type Pending = { id: string; day: string; kind: ToolKind; count: number; tool?: string };
+
+/** The converter on screen ("word-to-pdf"): paid plans count each one on its own. */
+const toolHere = () => /^\/pdf\/([a-z0-9-]{1,40})/.exec(window.location.pathname)?.[1];
+const useBody = (kind: ToolKind, count: number, tool?: string) => ({ kind, ...(kind === 'convert' && tool ? { tool } : {}), ...(count === 1 ? {} : { count: Math.min(100, count) }) });
 
 function readJson<T>(key: string): T | null {
   try {
@@ -201,8 +206,8 @@ function setPending(list: Pending[]) {
   writeJson(PENDING_KEY, list.length ? list : null);
 }
 
-function rememberServer(usage: ToolUsage) {
-  writeJson(SERVER_KEY, usage);
+function rememberServer(usage: ToolUsage, tool = toolHere()) {
+  writeJson(SERVER_KEY, { ...usage, tool });
 }
 
 /** The plan in the saved sign-in, known without a connection. */
@@ -210,10 +215,12 @@ const savedPlan = () => asPlan(syncController().session.user()?.plan);
 
 /** The last server numbers (today's) or the saved plan's own limits, plus the uses not yet sent. */
 function fallbackUsage(): ToolUsage {
-  const base = accountUsage(parseUsage(readJson<unknown>(SERVER_KEY)), savedPlan());
+  const tool = toolHere();
+  const base = accountUsage(parseUsage(readJson<unknown>(SERVER_KEY)), savedPlan(), Date.now(), tool);
+  const each = convertPerTool(base.plan);
   const extra = pendingList();
   const counter = (kind: ToolKind) => {
-    const used = base[kind].used + extra.filter((p) => p.kind === kind).reduce((s, p) => s + p.count, 0);
+    const used = base[kind].used + extra.filter((p) => p.kind === kind && (kind !== 'convert' || !each || p.tool === tool)).reduce((s, p) => s + p.count, 0);
     return { used, limit: base[kind].limit, remaining: Math.max(0, base[kind].limit - used) };
   };
   return { ...base, convert: counter('convert'), pdf_save: counter('pdf_save'), offline: true };
@@ -231,8 +238,8 @@ async function reconcile() {
     for (const p of pendingList()) {
       if (inFlight.has(p.id)) continue;
       try {
-        const usage = parseUsage(await request('POST', '/v1/usage/tools/consume', p.count === 1 ? { kind: p.kind } : { kind: p.kind, count: Math.min(100, p.count) }));
-        if (usage) rememberServer(usage);
+        const usage = parseUsage(await request('POST', '/v1/usage/tools/consume', useBody(p.kind, p.count, p.tool)));
+        if (usage) rememberServer(usage, p.tool);
       } catch (error) {
         // Over the limit: the use already happened, so it is simply dropped. Anything else: try later.
         if (!(error instanceof UsageHttpError && (error.code === 'limit_reached' || error.status === 400))) break;
@@ -274,7 +281,8 @@ export async function fetchToolUsage(guest = false): Promise<ToolUsage> {
   if (import.meta.env.DEV && mcpMockActive()) return mockUsage();
   if (guest) return browserUsage(true);
   try {
-    const usage = parseUsage(await request('GET', '/v1/usage/tools'));
+    const tool = toolHere();
+    const usage = parseUsage(await request('GET', `/v1/usage/tools${tool ? `?tool=${tool}` : ''}`));
     if (!usage) return fallbackUsage();
     rememberServer(usage);
     if (pendingList().length) {
@@ -293,7 +301,7 @@ function consumeFallback(kind: ToolKind, count: number, id: string): ConsumeResu
   if (usage[kind].remaining < count) {
     return { ok: false, reason: 'limit', usage, message: `You have used today’s ${usage[kind].limit} ${kind === 'convert' ? 'conversions' : 'edited PDF saves'}` };
   }
-  setPending([...pendingList(), { id, day: todayIndia(), kind, count }]);
+  setPending([...pendingList(), { id, day: todayIndia(), kind, count, tool: toolHere() }]);
   return { ok: true, usage: fallbackUsage() };
 }
 
@@ -309,7 +317,7 @@ export async function consumeTool(kind: ToolKind, count = 1, guest = false): Pro
   if (import.meta.env.DEV && mcpMockActive()) return mockConsume(kind, count);
   if (guest) return consumeInBrowser(kind, count);
   const id = `${Date.now().toString(36)}-${(seq += 1)}`;
-  const body = count === 1 ? { kind } : { kind, count: Math.min(100, count) };
+  const body = useBody(kind, count, toolHere());
   type Outcome = { usage: ToolUsage | null } | { error: unknown } | { late: true };
   inFlight.add(id);
   const call: Promise<Outcome> = request('POST', '/v1/usage/tools/consume', body).then(

@@ -429,7 +429,7 @@ export function UseCases() {
         eyebrow="Use cases"
         title="One small printer, so many jobs"
         accent={['many', 'jobs']}
-        lead="From the shop counter to the classroom to the tattoo chair. See how people use Seznik A4, then try it in the Studio.">
+        lead="From the shop counter to the classroom to the tattoo chair. See how people use Seznik A4, then try it in the Workspace.">
         <Reveal delay={0.35} y={20}>
           <MorphSheet />
         </Reveal>
@@ -497,7 +497,7 @@ export function UseCases() {
             eyebrow="Phone app"
             title="Some jobs need the phone"
             accent={['phone']}
-            lead="Tattoo stencils, camera scans, drawn signatures and plans to scale live in the A4 Print app. Everything else works right here."
+            lead="Tattoo stencils, camera scans, drawn signatures and plans to scale live in the Seznik A4 app. Everything else works right here."
           />
           <Reveal className="uc-phone-panel">
             <div className="panel uc-phone-card">
@@ -530,8 +530,8 @@ export function UseCases() {
 
       <CtaBand
         title="Try your use case now"
-        lead="Open the Studio, fill in a form and print. Nothing to install."
-        primary={{ to: '/studio', label: 'Open the Studio' }}
+        lead="Open Workspace, fill in a form and print. Nothing to install."
+        primary={{ to: '/workspace', label: 'Open Workspace' }}
         secondary={{ to: '/printers', label: 'See the printers' }}
       />
     </>

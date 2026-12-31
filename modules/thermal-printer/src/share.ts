@@ -49,7 +49,7 @@ export const shareBridge = {
   isAvailable() {
     return native != null;
   },
-  /** Files or text another app (WhatsApp, Files, Gmail…) sent to A4 Print; each share once. */
+  /** Files or text another app (WhatsApp, Files, Gmail…) sent to Seznik A4; each share once. */
   async takeShared(): Promise<SharedPayload | null> {
     if (!native) return null;
     return native.takeShared();
@@ -60,7 +60,7 @@ export const shareBridge = {
     return emitter.addListener('onShare', listener);
   },
   async shareFile(options: ShareOutOptions) {
-    if (!native) throw new Error('Sharing needs the latest A4 Print app.');
+    if (!native) throw new Error('Sharing needs the latest Seznik A4 app.');
     return native.shareFile({ mimeType: 'application/pdf', target: 'any', ...options });
   },
   /**

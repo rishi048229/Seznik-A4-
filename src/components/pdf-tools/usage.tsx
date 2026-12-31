@@ -16,15 +16,15 @@ import { useSync } from '@/lib/sync/manager';
  * Today's PDF & Convert numbers on a phone screen, and `charge()`: counts one use the first time a result is
  * printed or shared (looking at it is free). Without a connection the uses are counted on this phone; limit reached → a dialog with the Plus numbers.
  */
-export function useToolsUsage() {
+export function useToolsUsage(tool?: string) {
   const sync = useSync();
   const access = sync.ready ? toolsAccess(sync) : 'loading';
   const [usage, setUsage] = useState<ToolUsage | null>(null);
 
   const refresh = useCallback(async () => {
-    const result = await attempt(fetchToolUsage);
+    const result = await attempt(() => fetchToolUsage(tool));
     if (result.ok) setUsage(result.value);
-  }, []);
+  }, [tool]);
 
   useFocusEffect(
     useCallback(() => {
@@ -33,7 +33,7 @@ export function useToolsUsage() {
   );
 
   const charge = useCallback(async (kind: ToolKind, count = 1): Promise<boolean> => {
-    const r = await consumeTool(kind, count);
+    const r = await consumeTool(kind, count, tool);
     if (r.ok) {
       setUsage(r.usage);
       return true;
@@ -51,7 +51,7 @@ export function useToolsUsage() {
       const upgrade = await confirm({
         title: `That’s today’s ${noun(kind, 2)}`,
         message: `${r.message} (${c.used} of ${c.limit} used). ${resetText(r.usage)}.${plus} Your file is still here.`,
-        confirmLabel: free ? 'See Plus' : 'OK',
+        confirmLabel: free ? 'See Professional' : 'OK',
         cancelLabel: 'Later',
       });
       if (upgrade && free) router.push('/plus' as Href);
@@ -59,7 +59,7 @@ export function useToolsUsage() {
     }
     await confirm({ title: 'Could not continue', message: r.message, confirmLabel: 'OK', cancelLabel: 'Close' });
     return false;
-  }, []);
+  }, [tool]);
 
   return { access, usage, refresh, charge };
 }

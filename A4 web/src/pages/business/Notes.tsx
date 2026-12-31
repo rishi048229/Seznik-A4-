@@ -83,7 +83,7 @@ export function Notes() {
     <EditorPage
       title="Notes & QR"
       caption="Add text, a QR code, a barcode, stickers or the date, then print."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName="Notes"
       kind="canvas"

@@ -1,0 +1,46 @@
+.lk { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 20px; align-items: stretch; }
+.lk-files, .lk-why { padding: 26px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
+.lk-files { display: flex; flex-direction: column; }
+.lk-files header { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+.lk-files h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+.lk-files header p { margin: 3px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--text-2); }
+.lk-big { --lk-hole: #00b451; flex: none; width: 62px; height: 62px; display: grid; place-items: center; border-radius: 20px; background: #00b451; color: #fff; }
+.lk-files ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 24px; flex: 1; align-content: space-evenly; }
+.lk-files li, .lk-files .fl-folder { position: relative; }
+.lk-files .fl-folder:hover .lk-lock { transform: scale(1.1); }
+.lk-lock { --lk-hole: #fffdf6; position: absolute; right: 5%; bottom: 8%; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #fffdf6; color: #1b2420; box-shadow: 0 1px 4px rgba(20, 30, 24, 0.28); transition: transform 0.2s; }
+.lk-lock.is-shaking { animation: lk-shake 0.5s; }
+
+/* The shackle drops into the body, then the lock settles. */
+.lk-shackle { animation: lk-shut 0.55s var(--wait, 200ms) cubic-bezier(0.5, 0, 0.3, 1.5) backwards; }
+.lk-pad { overflow: visible; transform-origin: 50% 80%; animation: lk-settle 0.4s calc(var(--wait, 200ms) + 420ms) backwards; }
+@keyframes lk-shut { from { transform: translateY(-3.4px); } }
+@keyframes lk-settle { 35% { transform: scale(1.12, 0.88); } 70% { transform: scale(0.96, 1.05); } }
+@keyframes lk-shake { 15%, 55% { transform: rotate(-16deg); } 35%, 75% { transform: rotate(16deg); } }
+
+.lk-why { display: flex; flex-direction: column; }
+.lk-why > p { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--text-2); }
+.lk-why > .btn { width: 100%; justify-content: center; }
+.lk-why ol { list-style: none; margin: 14px 0 18px; padding: 0; display: grid; gap: 4px; }
+.lk-why li button { width: 100%; display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 0; border-radius: 14px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background 0.3s; }
+.lk-why li button.on, .lk-why li button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.lk-why li b { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--text) 10%, transparent); font-size: 13px; }
+.lk-why li .on b { background: #00b451; color: #04140a; }
+.lk-why li strong { display: block; font-size: 15px; line-height: 1.6; }
+.lk-why li small { display: block; font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
+
+@media (max-width: 1080px) { .lk { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .lk { gap: 14px; }
+  .lk-files, .lk-why { padding: 18px 16px; }
+  .lk-files { display: flex; flex-direction: column; }
+.lk-files header { gap: 12px; margin-bottom: 18px; }
+  .lk-big { width: 52px; height: 52px; border-radius: 16px; }
+  .lk-files ul { gap: 14px 12px; }
+  .lk-lock { width: 24px; height: 24px; left: 6%; right: auto; top: 44%; bottom: auto; }
+  .lk-files .fl-folder .fd-label { max-width: 90%; }
+  .lk-lock svg { width: 14px; height: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lk *, .lk *::after { animation: none !important; transition: none !important; }
+}

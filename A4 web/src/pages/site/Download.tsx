@@ -26,7 +26,7 @@ import { SITE_TOOL_SECTIONS } from './tools';
 import './site-pages.css';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
-const APP_TEXT = 'Hi Seznik, please tell me when the A4 Print Android app is on Google Play.';
+const APP_TEXT = 'Hi Seznik, please tell me when the Seznik A4 Android app is on Google Play.';
 
 /** Tiles on the drawn phone: the first tools of each home section, as in the app. */
 const PHONE_TILES = SITE_TOOL_SECTIONS.flatMap((section) => section.tools.slice(0, 2).map((tool) => ({ tool, tone: section.tone }))).slice(0, 9);
@@ -37,7 +37,7 @@ const APP_EXTRAS: { icon: LucideIcon; title: string; body: string; tone: string 
   { icon: Signature, title: 'Drawn signatures', body: 'Sign agreements, bills and receipts with your finger.', tone: 'peach' },
   { icon: Palette, title: 'Photo to colouring page', body: 'Turn any photo into an outline for kids to colour.', tone: 'sun' },
   { icon: Brush, title: 'Tattoo stencils', body: 'Flash designs and photo-to-stencil, mirrored and true to size.', tone: 'lilac' },
-  { icon: Share2, title: 'Share from WhatsApp', body: 'Share a PDF or photo to A4 Print and it is ready to print.', tone: 'mint' },
+  { icon: Share2, title: 'Share from WhatsApp', body: 'Share a PDF or photo to Seznik A4 and it is ready to print.', tone: 'mint' },
   { icon: Globe, title: 'Print a website', body: 'Open any web page inside the app and print it.', tone: 'sky' },
   { icon: HardHat, title: 'Plans to scale', body: 'Site drawings printed to scale across A4 sheets.', tone: 'peach' },
 ];
@@ -58,7 +58,7 @@ function PhoneMockup() {
           </div>
           <div className="dl-app-head">
             <span className="dl-app-logo">S</span>
-            <b>A4 Print</b>
+            <b>Seznik A4</b>
             <span className="dl-app-dot" />
           </div>
           <motion.div
@@ -117,8 +117,8 @@ function GetButtons() {
             <DownloadIcon size={18} aria-hidden /> Get it on Google Play
           </a>
         </Magnetic>
-        <Link to="/studio" className="btn btn-ghost btn-lg">
-          Use the web Studio
+        <Link to="/workspace" className="btn btn-ghost btn-lg">
+          Use the web Workspace
         </Link>
       </div>
     );
@@ -129,8 +129,8 @@ function GetButtons() {
         <span className="dl-soon-dot" aria-hidden /> Coming soon to Google Play
       </span>
       <div className="site-actions">
-        <Link to="/studio" className="btn btn-primary btn-lg">
-          Use the web Studio now <ArrowRight size={18} className="arrow" aria-hidden />
+        <Link to="/workspace" className="btn btn-primary btn-lg">
+          Use the web Workspace now <ArrowRight size={18} className="arrow" aria-hidden />
         </Link>
         <Magnetic>
           <a href={whatsappUrl(APP_TEXT)} className="btn btn-ghost btn-lg" target="_blank" rel="noopener noreferrer">
@@ -138,7 +138,7 @@ function GetButtons() {
           </a>
         </Magnetic>
       </div>
-      <p className="muted dl-soon-note">The web Studio works in your browser today. Send us a message and we’ll tell you when the app is live.</p>
+      <p className="muted dl-soon-note">The web Workspace works in your browser today. Send us a message and we’ll tell you when the app is live.</p>
     </div>
   );
 }
@@ -148,9 +148,9 @@ export function Download() {
     <>
       <PageHero
         eyebrow="Android app"
-        title="A4 Print, in your pocket"
+        title="Seznik A4, in your pocket"
         accent={['pocket']}
-        lead="The phone app connects to your Seznik printer over Bluetooth and adds the camera, your finger and WhatsApp to the Studio.">
+        lead="The phone app connects to your Seznik printer over Bluetooth and adds the camera, your finger and WhatsApp to the Workspace.">
         <Reveal delay={0.4} y={14}>
           <GetButtons />
         </Reveal>
@@ -167,7 +167,7 @@ export function Download() {
             eyebrow="Only in the app"
             title="What the app adds"
             accent={['adds']}
-            lead="Everything in the web Studio, plus the things that need a phone."
+            lead="Everything in the web Workspace, plus the things that need a phone."
           />
           <Stagger className="grid-4" gap={0.06}>
             {APP_EXTRAS.map((item) => {
@@ -193,7 +193,7 @@ export function Download() {
           <SectionHead
             align="left"
             eyebrow="No waiting"
-            title="Or use the web Studio now"
+            title="Or use the web Workspace now"
             accent={['now']}
             lead="Bills, agreements, resumes, posters and kids sheets work right here in your browser, on your phone or computer."
           />
@@ -217,8 +217,8 @@ export function Download() {
                 );
               })}
             </Stagger>
-            <Link to="/studio" className="btn btn-primary btn-lg dl-studio-btn">
-              Open the Studio <ArrowRight size={18} className="arrow" aria-hidden />
+            <Link to="/workspace" className="btn btn-primary btn-lg dl-studio-btn">
+              Open Workspace <ArrowRight size={18} className="arrow" aria-hidden />
             </Link>
           </Reveal>
         </div>

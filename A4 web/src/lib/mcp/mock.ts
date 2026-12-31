@@ -45,7 +45,7 @@ export async function mockCall(method: string, path: string, body?: unknown): Pr
       return { id, client: { name: id === 'cursor' ? 'Cursor' : 'Claude', uri: 'https://claude.ai' }, scopes: ['documents.read', 'documents.write', 'print', 'photos'], expiresAt: Date.now() + 10 * MIN };
     }
     if (parts[4] === 'approve') {
-      if (id === 'plan') throw new ApiError(402, 'plan_required', 'Plus plan required');
+      if (id === 'plan') throw new ApiError(402, 'plan_required', 'Professional plan required');
       return { redirect: '/account/ai?mock=1' };
     }
     return { redirect: '/account/ai?mock=1' };

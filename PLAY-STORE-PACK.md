@@ -1,12 +1,12 @@
 # Play Console answers
 
-Copy these into Play Console. Everything here describes what version 1.28 does. Parts marked **OWNER** need you.
+Copy these into Play Console. Everything here describes version 1.0.0. Parts marked **OWNER** need you.
 
 ## 0. Before anything is sent to Google
 
-1. **OWNER** Fill in `A4 web/src/legal-details.ts`: company name, address, city, phone, grievance officer, date. Set the support email as `VITE_SUPPORT_EMAIL` in Vercel. `npm run check:legal` (in `A4 web`) must pass.
+1. The company name, address, phone, grievance officer and support email are filled in. `npm run check:legal` (in `A4 web`) passes. **OWNER** Read them once and tell me if anything is wrong.
 2. **OWNER** Have the legal pages read by a lawyer or your CA. They are written from what the app does; they are not legal advice.
-3. **OWNER** Pick the new app name. The listing below uses `{APP NAME}`.
+3. The app name is **Seznik A4**. The name can be changed later in Play Console. The package name `com.a4print.app` can never be changed.
 4. Deploy the website, so Google can open the links in section 1.
 5. **OWNER** Find the upload key (`.jks` or `.keystore` file, its alias and passwords) used for the version already in Play. Put it on this computer with a `keystore.properties` file in the project folder. Without it the build is signed with a test key and Google refuses it. If the key is lost, the Play account owner can ask for a new one: Play Console, App integrity, Request upload key reset.
 
@@ -27,10 +27,11 @@ If you move to your own domain, change them here and in Play Console.
 
 Answer: **All or some functionality is restricted.** The app cannot be used without signing in, so Google needs a working login or it will reject the app.
 
-- **OWNER** Make one demo account with an **email and password** (no SMS code). Ask me to set it to Plus, so the reviewer can see the paid features.
+- The account is made and tested on the live server: **playreview@seznik.in**, Professional with no end date, no code needed. The password is in `C:\Users\rishi\seznik-a4-keys\play-reviewer.txt`, on this computer only. Copy both into Play Console, App content, App access.
+- Do not change its password or delete it while the app is in the store: Google signs in again for later reviews.
 - Text for the instructions box:
 
-> Open the app, tap "Sign in", close the phone number box if it opens, tap "Use email and password", and enter the email and password above. No code is needed. All tools work without a printer: open any tool, then "Preview & print" to see the page. Printing itself needs a Seznik Bluetooth thermal printer. Paid (Plus) features are already on for this account.
+> Open the app, tap "Sign in", close the phone number box if it opens, tap "Use email and password", and enter the email and password above. No code is needed. All tools work without a printer: open any tool, then "Preview & print" to see the page. Printing itself needs a Seznik Bluetooth thermal printer. Paid (Professional) features are already on for this account.
 
 ## 3. Ads
 
@@ -56,7 +57,7 @@ Category: **Utility, productivity, communication or other.**
 | Gambling, or simulated gambling | No |
 | Users can interact or exchange content with each other | No |
 | Shares the user's location with others | No |
-| Lets users buy digital goods | Yes, once Plus is on sale in the app |
+| Lets users buy digital goods | Yes, once Professional is on sale in the app |
 
 ## 6. Data safety form
 
@@ -77,10 +78,10 @@ Category: **Utility, productivity, communication or other.**
 | Email address | Yes | Optional (or phone) | Account management |
 | Phone number | Yes | Optional (or email) | Account management |
 | User IDs | Yes | Required | Account management, app functionality |
-| Purchase history | Yes, once Plus is on sale | Optional | App functionality (which plan is on) |
-| Photos | Yes, Plus sync only | Optional | App functionality |
-| Files and docs | Yes, Plus sync only | Optional | App functionality |
-| Other user-generated content | Yes, Plus sync only | Optional | App functionality |
+| Purchase history | Yes, once Professional is on sale | Optional | App functionality (which plan is on) |
+| Photos | Yes, Professional sync only | Optional | App functionality |
+| Files and docs | Yes, Professional sync only | Optional | App functionality |
+| Other user-generated content | Yes, Professional sync only | Optional | App functionality |
 | App interactions (daily count of conversions and PDF saves) | Yes | Required | App functionality |
 | Diagnostics (from Google's on-device text recognition) | Yes | Required | Analytics |
 | Device or other IDs (a random id per signed-in device) | Yes | Required | App functionality, security |
@@ -113,7 +114,7 @@ Do not use a government emblem, the word "official", or a court or police logo i
 
 ## 9. Store listing
 
-**Name (30 letters at most):** `{APP NAME}`
+**Name (30 letters at most):** Seznik A4
 
 **Short description (80 letters at most):**
 
@@ -156,10 +157,29 @@ Do not use a government emblem, the word "official", or a court or police logo i
 
 **Category:** Productivity. **Tags:** Document editor, PDF, Printing.
 
-**Pictures needed:** icon 512 × 512; feature graphic 1024 × 500; at least 4 phone screenshots (Home, Edit PDF, a template, print preview). I make these after the new name and icons are chosen.
+**Pictures** (all in `store/google-play/`, in the sizes Google asks for). Upload them in this order. The text is the alt text for each one.
 
-Say "Claude", "ChatGPT" or "Plus" in the listing only when that feature can be bought and used.
+| File | Alt text |
+|---|---|
+| `icon-512.png` | App icon, 512 x 512 |
+| `feature-graphic-1024x500.png` | Seznik A4, pages coming out of an A4 thermal printer |
+| `phone-1-print-without-ink.png` | Home screen of the app and a page printing on an A4 thermal printer without ink |
+| `phone-2-edit-pdf.png` | Editing the words inside a PDF on the phone |
+| `phone-3-word-to-pdf.png` | Changing a Word file to PDF |
+| `phone-4-agreements.png` | Ready agreement and affidavit formats |
+| `phone-5-every-page.png` | Previewing every page before printing |
+| `phone-8-homework-to-tattoos.png` | Study sheets, worksheets for parents and tattoo stencils |
+
+**Keep back for now:** `phone-6-far-print.png` and `phone-7-cloud-files.png`. They show Professional features, and Professional cannot be bought in the app yet. Add them when it can.
+
+Say "Claude", "ChatGPT" or "Professional" in the listing only when that feature can be bought and used.
 
 ## 10. Upload
 
-Google takes an app bundle (`.aab`), not the APK, signed with the same upload key as the version already in Play. The new build must have a higher version code than the last one uploaded.
+Google takes an app bundle (`.aab`), not the APK, signed with the same upload key as the version already in Play. The new build must have a higher version code than the last one uploaded. This build is version 1.0.0 with version code 54. **OWNER** Look in Play Console, App bundle explorer: if the last code there is 54 or more, tell me the number and I raise it.
+
+## 11. Selling Professional
+
+- **Price:** 199 rupees a month or 999 rupees a year, plus 18% GST: 234.82 or 1,178.82 rupees are taken. The prices are in `src/lib/plan.ts`; the server makes the plans at Razorpay itself.
+- **Website:** Razorpay Subscriptions with autopay (UPI, card, bank). It goes on sale when the server has three settings: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`. In the Razorpay dashboard, **Subscriptions** and **Flash Checkout** must be turned on. Webhook address: `https://seznik-a4-api-d2d6s.ondigitalocean.app/v1/billing/razorpay/webhook`, with every event that starts with `subscription.`
+- **Phone app:** Google allows only Google Play Billing for this. The products can be made in Play Console only after the first bundle is uploaded, so version 1.0.0 explains Professional and says it is coming soon. The app must never link to the website's payment page. Professional bought on the website does work in the app after signing in.

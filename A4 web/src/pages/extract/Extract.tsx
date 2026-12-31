@@ -313,7 +313,7 @@ export function Extract() {
     }} onDragLeave={(event) => {
       if (event.currentTarget === event.target) setOver(false);
     }} onDrop={onDrop}>
-      <PageHead title="Extract text" caption="Photograph or upload a page, edit the text it finds, then print it as a clean A4 page." back="/studio" />
+      <PageHead title="Extract text" caption="Photograph or upload a page, edit the text it finds, then print it as a clean A4 page." back="/workspace" />
 
       <div className="ocr-note" role="note">
         <AlertTriangle size={18} />

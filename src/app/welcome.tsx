@@ -13,7 +13,7 @@ import { syncController, useSync } from '@/lib/sync/manager';
 const POINTS: { icon: AppIconName; title: string; body: string }[] = [
   { icon: 'person-circle', title: 'A free account', body: 'Sign in once with internet. After that the app opens and prints offline.' },
   { icon: 'phone-portrait', title: 'Your work stays on this phone', body: 'Bills, designs and photos are not uploaded. Anything already here is kept.' },
-  { icon: 'cloud', title: 'Plus adds your other devices', body: 'See your work on the website and your other phones when you get Plus.' },
+  { icon: 'cloud', title: 'Professional adds your other devices', body: 'See your work on the website and your other phones when you get Professional.' },
 ];
 
 /** The first screen while nobody is signed in: an account is needed to use the app. */
@@ -29,7 +29,7 @@ export default function WelcomeScreen() {
   );
 
   return (
-    <AuthShell title="Welcome to A4 Print" subtitle="Sign in or create an account to start." back={false}>
+    <AuthShell title="Welcome to Seznik A4" subtitle="Sign in or create an account to start." back={false}>
       <View style={styles.points}>
         {POINTS.map((point) => (
           <View key={point.title} style={styles.point}>

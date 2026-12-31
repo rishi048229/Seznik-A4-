@@ -1,4 +1,5 @@
 import { Morph, ArrowUpRight, ChevronDown, Menu, Search, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Sun, X } from '~/components/icons/glyph';
+import { SeznikLogo } from '~/components/SeznikLogo';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, matchRoutes, useLocation, useNavigate } from 'react-router';
@@ -75,7 +76,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`studio sx${fill ? ' is-fill' : ''}${rail ? ' is-rail' : ''} dock-${dock}`}>
-      <aside className={`sx-side${slim ? ' is-rail' : ''}${rail && hover.open ? ' is-over' : ''}`} aria-label="Studio" onPointerEnter={hover.enter} onPointerLeave={hover.leave} onFocus={showTip} onBlur={hideTip}>
+      <aside className={`sx-side${slim ? ' is-rail' : ''}${rail && hover.open ? ' is-over' : ''}`} aria-label="Workspace" onPointerEnter={hover.enter} onPointerLeave={hover.leave} onFocus={showTip} onBlur={hideTip}>
         <SideNav pathname={pathname} rail={slim} over={rail && hover.open} onToggle={toggleRail} onCreate={toggleCreate} createOpen={createOpen} />
       </aside>
       {tip ? (
@@ -114,7 +115,7 @@ function preloadPage(to: string) {
 
 /** How far down the sidebar a page sits. */
 function placeOf(pathname: string) {
-  const list = ['/studio', '/files', ...STUDIO_TABS.slice(1).map((tab) => tab.to), ...SPACES.map((space) => space.to), '/store'];
+  const list = ['/workspace', '/files', ...STUDIO_TABS.slice(1).map((tab) => tab.to), ...SPACES.map((space) => space.to), '/store'];
   const at = list.indexOf(activeOf(pathname, list));
   return at < 0 ? list.length : at;
 }
@@ -318,11 +319,9 @@ function SideNav({
   return (
     <div className="sx-side-in">
       <div className="sx-side-top">
-        <Link to="/studio" className="sx-brand" aria-label="Seznik A4 Studio, home">
-          <img src="/favicon.svg" alt="" width={32} height={32} />
-          <span className="sx-label">
-            Seznik <b>A4</b>
-          </span>
+        <Link to="/workspace" className="sx-brand" aria-label="Seznik A4 Workspace, home">
+          <SeznikLogo height={34} ink />
+          <img className="sx-tile" src="/icon.svg" alt="" width={36} height={36} />
         </Link>
         <button type="button" className="sx-toggle" onClick={onToggle} aria-label={drawer ? 'Close menu' : over ? 'Keep the sidebar open' : rail ? 'Expand the sidebar' : 'Collapse the sidebar'} title={over ? 'Keep open' : undefined} aria-expanded={drawer ? true : !rail} data-tip={rail ? 'Expand' : undefined}>
           {drawer ? <X size={19} /> : rail || over ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
@@ -355,7 +354,7 @@ function SideNav({
           {drawer ? null : <kbd>Ctrl K</kbd>}
         </label>
 
-      <nav className="sx-nav" aria-label="Studio sections">
+      <nav className="sx-nav" aria-label="Workspace sections">
         <div ref={list} className="sx-list">
         <span ref={pill} className="sx-pill" aria-hidden />
         {typed && !rail ? (
@@ -465,11 +464,8 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
       <button type="button" className="sx-menu" onClick={onMenu} aria-label="Open menu" aria-haspopup="dialog">
         <Menu size={21} />
       </button>
-      <Link to="/studio" className="sx-brand" aria-label="Seznik A4 Studio, home">
-        <img src="/favicon.svg" alt="" width={30} height={30} />
-        <span>
-          Seznik <b>A4</b>
-        </span>
+      <Link to="/workspace" className="sx-brand" aria-label="Seznik A4 Workspace, home">
+        <SeznikLogo height={32} />
       </Link>
       <div className="sx-top-right">
         <SyncChip compact />
@@ -515,7 +511,7 @@ function Drawer({ open, onClose, children }: { open: boolean; onClose: () => voi
             className="sx-drawer"
             role="dialog"
             aria-modal="true"
-            aria-label="Studio menu"
+            aria-label="Workspace menu"
             initial={reduce ? { opacity: 0 } : { x: '-104%' }}
             animate={reduce ? { opacity: 1 } : { x: 0 }}
             exit={reduce ? { opacity: 0 } : { x: '-104%' }}

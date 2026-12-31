@@ -166,7 +166,7 @@ function Film({ narrow }: { narrow: boolean }) {
 
   return (
     <div ref={ref} className="fr">
-      <div ref={stage} className="fr-stage" role="img" aria-label="An affidavit is sent from the Studio on a laptop, goes through Seznik cloud to a phone at the office, and prints on the Seznik A4 Lite next to it">
+      <div ref={stage} className="fr-stage" role="img" aria-label="An affidavit is sent from the Workspace on a laptop, goes through Seznik cloud to a phone at the office, and prints on the Seznik A4 Lite next to it">
         <div ref={desk} className="fr-desk" style={{ width: DESK.w, height: DESK.h }} aria-hidden>
           <svg className="fr-lines" viewBox={`0 0 ${DESK.w} ${DESK.h}`} fill="none">
             <path className="fr-track" d={FLIGHT} />

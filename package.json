@@ -73,8 +73,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "ota:publish": "node scripts/ota/publish.js",
-    "ota:serve": "node scripts/ota/server.js",
+    "ota:publish": "node scripts/ota/publish-web.js",
+    "ota:serve": "node scripts/ota/serve.js",
     "web:a4": "npm --prefix \"A4 web\" run dev",
     "web:a4:build": "npm --prefix \"A4 web\" run build"
   },

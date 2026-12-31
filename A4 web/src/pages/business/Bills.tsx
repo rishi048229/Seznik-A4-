@@ -193,7 +193,7 @@ export function Bills() {
     <EditorPage
       title="GST bills"
       caption="Tax invoices, bills of supply and estimates, with CGST/SGST or IGST worked out for you."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName={fileName}
       kind="invoice"

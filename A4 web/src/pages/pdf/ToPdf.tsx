@@ -371,7 +371,7 @@ function HtmlActions({ html, name, charge, say, onReset }: { html: string; name:
   const prepareSend = () =>
     once(async () => {
       if (!syncController().canPrintRemotely()) {
-        say('Print from anywhere (send to your phone) comes with Seznik Plus. Download the PDF instead, or print it here.', 'error');
+        say('Print from anywhere (send to your phone) comes with Seznik Professional. Download the PDF instead, or print it here.', 'error');
         return;
       }
       if (await charge()) setSendFor(html);

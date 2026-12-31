@@ -29,7 +29,7 @@ export type WidgetHost = {
 /** Plain words for a failed tool call. */
 export function toolErrorText(result: Pick<ToolResult, 'text'> | null, fallback = 'Seznik could not do that. Try again.'): string {
   const text = result?.text?.trim() ?? '';
-  if (/plan_required|plus plan|\b402\b/i.test(text)) return 'This needs Seznik Plus. Upgrade in the Seznik app, then try again.';
+  if (/plan_required|professional plan|\b402\b/i.test(text)) return 'This needs Seznik Professional. Upgrade in the Seznik app, then try again.';
   if (/unauthori[sz]ed|sign in again|\b401\b/i.test(text)) return 'Your Seznik sign-in has ended. Reconnect Seznik in this app’s connector settings.';
   if (/forbidden|scope|not allowed|\b403\b/i.test(text)) return text.length < 160 ? text : 'This connection is not allowed to do that. Change its permissions in Seznik → Connected AIs.';
   if (text && text.length < 160) return text;

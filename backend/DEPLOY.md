@@ -108,14 +108,14 @@ npm run verify:deploy -- https://api.yourdomain.in --origin https://yourdomain.i
 
 The second run creates a real account, asks for the code from the email (proves Resend works), checks the free-plan
 gate, and deletes the account. To test sync + realtime too, keep the account (`--password <pw>` and no `--delete`),
-give it Plus (next section), and run again with the same `--email --password`.
+give it Professional (next section), and run again with the same `--email --password`.
 
 `TRUST_PROXY=1` assumes one proxy hop (App Platform's edge). Rate limits are per client IP, so confirm the logged
 IP is the client's and not a DigitalOcean address: runtime logs show `remoteAddress` per request.
 
 ## 8. Plans (until payments exist)
 
-Accounts start on **free** (works offline, no cloud sync). To give someone Plus, open the app -> **Console** tab
+Accounts start on **free** (works offline, no cloud sync). To give someone Professional, open the app -> **Console** tab
 of the `api` component and run:
 
 ```

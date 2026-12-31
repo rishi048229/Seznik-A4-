@@ -138,8 +138,8 @@ export function Hero() {
           </AnimatePresence>
 
           <div className="hm-ctas">
-            <Link className="btn btn-primary btn-lg" to="/studio">
-              Open the Studio, free <ArrowRight size={18} className="arrow" />
+            <Link className="btn btn-primary btn-lg" to="/workspace">
+              Open Workspace, free <ArrowRight size={18} className="arrow" />
             </Link>
             <Link className="btn btn-ghost btn-lg" to="/download">
               <Smartphone size={18} /> Get the app

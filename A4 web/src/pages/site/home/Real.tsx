@@ -87,9 +87,9 @@ export function RealApp() {
 /* ================================================================ 2. Safe with Seznik */
 
 export const SAFE: { title: string; text: string; icon: LucideIcon }[] = [
-  { icon: Smartphone, title: 'It stays on your device', text: 'On the Free plan, what you make is saved on your own phone or computer. We never see it.' },
-  { icon: WifiOff, title: 'It works without internet', text: 'Sign in once. After that make, convert and print with no network at all, on Free and on Plus.' },
-  { icon: Cloud, title: 'Cloud is your choice', text: 'Your work goes to the cloud only with Plus, to show it on your other devices. No Plus, no upload.' },
+  { icon: Smartphone, title: 'It stays on your device', text: 'On Starter, what you make is saved on your own phone or computer. We never see it.' },
+  { icon: WifiOff, title: 'It works without internet', text: 'Sign in once. After that make, convert and print with no network at all, on Starter and on Professional.' },
+  { icon: Cloud, title: 'Cloud is your choice', text: 'Your work goes to the cloud only with Professional, to show it on your other devices. Turn sync off and nothing is uploaded.' },
   { icon: ShieldCheck, title: 'You hold the keys', text: 'App lock, a list of every signed-in device, download everything, delete everything. No ads, no selling data.' },
 ];
 const SAFE_SECONDS = 5;
@@ -98,7 +98,7 @@ export const SAFE_SHOTS: AppShot[] = ['home', 'preview', 'files', 'lock'];
 const SAFE_BADGES: { icon: LucideIcon; text: string }[] = [
   { icon: Check, text: 'Saved on this phone' },
   { icon: WifiOff, text: 'No internet. Still prints.' },
-  { icon: Cloud, text: 'Your own cloud, with Plus' },
+  { icon: Cloud, text: 'Your own cloud, with Professional' },
   { icon: Lock, text: 'App lock is on' },
 ];
 

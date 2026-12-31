@@ -1,7 +1,7 @@
 import { errorParts, retryAfter } from './auth-client';
 import { ApiError, type ApiErrorCode, NetworkError, OfflineModeError } from './errors';
 import type { Clock, FetchLike, ResponseLike, Sleep } from './ports';
-import type { AccountActivity, AuthSessionTokens, DeviceInfo, DevicePrinter, Item, MeResponse, OwnerProof, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
+import type { AccountActivity, BillingInfo, BillingOrder, BillingPeriod, AuthSessionTokens, DeviceInfo, DevicePrinter, Item, MeResponse, OwnerProof, PullResponse, PushItem, PushResult, UploadUrlResponse } from './types';
 import { parsePrintJob, parsePrintJobs, type PrintJob, type PrintJobStatus } from './print-jobs';
 import { parseActivity, parseAuthSession, parseDevices, parseDownload, parseExport, parseMe, parsePull, parsePush, parseTicket, parseUpload } from './validate';
 
@@ -149,6 +149,25 @@ export class ApiClient {
 
   async reportPrinter(body: { deviceId: string; printer: DevicePrinter | null; auto: boolean }): Promise<void> {
     await this.call('PUT', '/v1/devices/me/printer', body);
+  }
+
+  /** The plan's end and the payments of this account. */
+  billing(): Promise<BillingInfo> {
+    return this.call('GET', '/v1/billing/me') as Promise<BillingInfo>;
+  }
+
+  /** Website only: the app sells Plus through Google Play. */
+  billingOrder(period: BillingPeriod): Promise<BillingOrder> {
+    return this.call('POST', '/v1/billing/subscribe', { period }) as Promise<BillingOrder>;
+  }
+
+  billingConfirm(body: { subscriptionId: string; paymentId: string; signature: string }): Promise<{ status: 'active' | 'pending' }> {
+    return this.call('POST', '/v1/billing/confirm', body) as Promise<{ status: 'active' | 'pending' }>;
+  }
+
+  /** Stops autopay; the plan stays until the end of the paid time. */
+  billingCancel(): Promise<{ until: number | null }> {
+    return this.call('POST', '/v1/billing/cancel', {}) as Promise<{ until: number | null }>;
   }
 
   activity(): Promise<AccountActivity[]> {

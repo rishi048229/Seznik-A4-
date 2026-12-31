@@ -26,7 +26,7 @@ export const monthIndia = (now: number) => todayIndia(now).slice(0, 7);
 export const assistantLimit = (u: AuthUser) => Math.max(0, Number(u.limits.assistant_messages_month) || 0);
 
 const off = () => new ApiError(503, 'assistant_off', 'The Seznik Assistant is not available right now');
-const planRequired = () => E.planRequired('The Seznik Assistant needs the Plus or Business plan');
+const planRequired = () => E.planRequired('The Seznik Assistant needs the Professional plan');
 const noKey = (m = 'Connect your AI first (Claude, Gemini or ChatGPT) with your own API key') => new ApiError(409, 'no_key', m);
 const limitReached = (limit: number) => new ApiError(429, 'limit_reached', `You have used all ${limit} assistant messages for this month`);
 

@@ -141,7 +141,7 @@ export function CanvasHub() {
       // Refreshes the saved plan, so an upgrade made in the app shows up here.
       const me = await syncController().me();
       if (canUsePremium(me.plan)) navigate(`/canvas/new?template=${upgradeFor.id}`);
-      else setNote('Still on the Free plan. Your account does not have Plus yet.');
+      else setNote('Still on Starter. Your account does not have Professional yet.');
     } catch {
       setNote('Could not check. Check your internet connection and try again.');
     }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
 import react from '@vitejs/plugin-react';
@@ -37,6 +38,7 @@ export default defineConfig({
   plugins: [flashRequires(), react()],
   // Shared phone-app constants read Expo's public env vars (src/constants/store.ts); the browser has no `process`.
   define: {
+    __APP_VERSION__: JSON.stringify((JSON.parse(readFileSync(`${appRoot}app.json`, 'utf8')) as { expo: { version: string } }).expo.version),
     'process.env.EXPO_PUBLIC_STORE_EMAIL': JSON.stringify(process.env.EXPO_PUBLIC_STORE_EMAIL ?? ''),
   },
   resolve: {

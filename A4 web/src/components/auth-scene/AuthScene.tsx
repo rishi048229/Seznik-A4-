@@ -20,7 +20,8 @@ import { AnimatePresence, motion, useAnimationControls, useReducedMotion, useTra
 import { useScheme } from '~/lib/theme';
 import { DOC_RATIO, SceneDoc, type SceneDocKind } from './docs';
 import { Flight } from './Flight';
-import { ArrowLeft, Seal, SeznikMark, Stamp, rng, useContainerSize, usePageVisible, usePointerField } from './parts';
+import { SeznikLogo } from '~/components/SeznikLogo';
+import { ArrowLeft, Seal, Stamp, rng, useContainerSize, usePageVisible, usePointerField } from './parts';
 import './auth-scene.css';
 
 export type SceneDone = 'signed' | 'sent' | null;
@@ -400,8 +401,7 @@ export function AuthScene({ screenKey, title, sub, back = null, busy = false, er
                       <div className="as-face">
                         <div className="as-brand">
                           <span className="as-brand-l">
-                            <SeznikMark size={26} />
-                            <b>Seznik A4</b>
+                            <SeznikLogo height={30} ink />
                           </span>
                           <span className="as-chip">A4 · 210 × 297 mm</span>
                         </div>

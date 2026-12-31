@@ -80,9 +80,9 @@ export function takeNext(): string {
   try {
     const next = safeNext(sessionStorage.getItem(NEXT_KEY));
     sessionStorage.removeItem(NEXT_KEY);
-    return next ?? '/studio';
+    return next ?? '/workspace';
   } catch {
-    return '/studio';
+    return '/workspace';
   }
 }
 
@@ -161,7 +161,7 @@ export function AuthCard({ title, caption, back = '/auth', screenKey, busy, erro
         <p className="as-trust">
           <ShieldCheck size={14} />
           <span>
-          You sign in over an encrypted connection. On the free plan your work stays on the device you made it on.
+          You sign in over an encrypted connection. On Starter your work stays on the device you made it on.
           <br />
           By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms and conditions</a>, <a href="/user-policy" target="_blank" rel="noreferrer">User policy</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy policy</a>.
           </span>
@@ -178,7 +178,7 @@ export function NotSetUp() {
       <CloudOff size={30} />
       <b>Sign-in is not available on this site right now</b>
       <p className="small muted">Please try again later. Work saved in this browser is safe.</p>
-      <GhostButton to={import.meta.env.DEV ? '/studio' : '/'}>{import.meta.env.DEV ? 'Open the Studio (development)' : 'Seznik website'}</GhostButton>
+      <GhostButton to={import.meta.env.DEV ? '/workspace' : '/'}>{import.meta.env.DEV ? 'Open Workspace (development)' : 'Seznik website'}</GhostButton>
     </div>
   );
 }

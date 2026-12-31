@@ -189,7 +189,7 @@ const BENTO: BentoItem[] = [
   },
   {
     title: 'Phone or computer',
-    body: 'The Studio works in the browser on your phone, tablet or computer. Nothing to install.',
+    body: 'The Workspace works in the browser on your phone, tablet or computer. Nothing to install.',
     span: 'span-4',
     tone: 'peach',
     art: 'devices',
@@ -243,7 +243,7 @@ function BentoCard({ item }: { item: BentoItem }) {
 type CompareRow = { label: string; note?: string; web: boolean; app: boolean };
 
 const COMPARE: CompareRow[] = [
-  { label: 'All the Studio tools', note: 'Bills, agreements, resume, posters, kids sheets and more', web: true, app: true },
+  { label: 'All the Workspace tools', note: 'Bills, agreements, resume, posters, kids sheets and more', web: true, app: true },
   { label: 'Live A4 preview', web: true, app: true },
   { label: 'Connect to the printer directly', note: 'On the web: Chrome or Edge', web: true, app: true },
   { label: 'Nothing to install', web: true, app: false },
@@ -266,7 +266,7 @@ function Compare() {
               </th>
               <th scope="col">
                 <span className="fx-col-head">
-                  <Laptop size={18} aria-hidden /> Web Studio
+                  <Laptop size={18} aria-hidden /> Web Workspace
                 </span>
               </th>
               <th scope="col">
@@ -316,7 +316,7 @@ export function Features() {
             <span className="stat-value gradient-text">
               <Counter to={SITE_TOOL_COUNT} />
             </span>
-            <span className="stat-label">tools in the Studio</span>
+            <span className="stat-label">tools in the Workspace</span>
           </StaggerItem>
           <StaggerItem className="stat">
             <span className="stat-value gradient-text">
@@ -354,7 +354,7 @@ export function Features() {
           <div className="fx-tools-intro">
             <SectionHead
               align="left"
-              eyebrow="The Studio"
+              eyebrow="The Workspace"
               title="Every tool, grouped"
               accent={['grouped']}
               lead="The same groups as the phone app. Pick one and start typing. Your details are saved in this browser for next time."
@@ -399,7 +399,7 @@ export function Features() {
         <div className="container fx-compare-wrap">
           <SectionHead
             eyebrow="Web or phone"
-            title="Web Studio vs phone app"
+            title="Web Workspace vs phone app"
             accent={['phone', 'app']}
             lead="Use whichever is in your hand. The phone app adds a few things that need a camera or a finger."
           />
@@ -421,7 +421,7 @@ export function Features() {
             eyebrow="Your data, your choice"
             title="On this device, or on all of them"
             accent={['all']}
-            lead="One free account opens the phone app and the Studio. The plan decides where your saved work shows."
+            lead="One free account opens the phone app and the Workspace. The plan decides where your saved work shows."
           />
           <div className="fx-data">
             <Reveal>
@@ -438,7 +438,7 @@ export function Features() {
                 <StoryBox start className="fx-data-icon is-cloud">
                   <Cloud size={24} aria-hidden />
                 </StoryBox>
-                <h3>Plus: your devices in sync</h3>
+                <h3>Professional: your devices in sync</h3>
                 <p>Saved bills, Canvas designs, shop details and settings follow you between the phone app and this website. You can download or delete it all.</p>
               </div>
             </Reveal>
@@ -447,9 +447,9 @@ export function Features() {
       </section>
 
       <CtaBand
-        title="Open the Studio and print"
+        title="Open Workspace and print"
         lead="It runs in your browser with a free account. Nothing to install."
-        primary={{ to: '/studio', label: 'Open the Studio' }}
+        primary={{ to: '/workspace', label: 'Open Workspace' }}
         secondary={{ to: '/download', label: 'Get the phone app' }}
       />
     </>

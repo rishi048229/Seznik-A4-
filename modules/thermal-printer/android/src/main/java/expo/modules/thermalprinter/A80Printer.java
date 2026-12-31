@@ -517,7 +517,7 @@ public class A80Printer {
         finishScan(op, "Couldn't start a Bluetooth search. Turn Bluetooth off and on, then try again.");
       }
     } catch (SecurityException error) {
-      finishScan(op, "Allow Nearby devices for A4 Print in Settings so it can find printers.");
+      finishScan(op, "Allow Nearby devices for Seznik A4 in Settings so it can find printers.");
     } catch (RuntimeException error) {
       finishScan(op, "Bluetooth search failed. Try again.");
     }

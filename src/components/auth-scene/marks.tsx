@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, G, Path, Rect, Svg, Text as SvgText, TextPath, TSpan } from 'react-native-svg';
 
-import { SeznikMark } from '@/components/brand-logo';
+import { A4Glyph } from '@/components/brand-logo';
 
 /*
  * The sign-in scene's marks: rubber stamps (SIGNED IN / REJECTED / SENT) and the round SEZNIK seal
@@ -118,7 +118,7 @@ export function Seal({ color, paper, still, delay, size = 72 }: { color: string;
           </G>
         </Svg>
         <View style={[styles.sealMark, { left: size / 2 - size * 0.15, top: size / 2 - size * 0.15, transform: [{ rotate: '14deg' }] }]}>
-          <SeznikMark size={size * 0.3} />
+          <A4Glyph width={size * 0.3} color={color} />
         </View>
       </Animated.View>
     </View>

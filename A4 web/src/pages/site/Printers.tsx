@@ -181,7 +181,7 @@ export function Printers() {
             eyebrow="Specs"
             title="Printers the app works with"
             accent={['app']}
-            lead="These printer families connect to the A4 Print app and the web Studio."
+            lead="These printer families connect to the Seznik A4 app and the web Workspace."
           />
           <Reveal>
             <SpecTable />
@@ -250,7 +250,7 @@ export function Printers() {
             eyebrow="New"
             title="Connect from your browser"
             accent={['browser']}
-            lead="In Chrome or Edge, the web Studio can talk to your printer directly. Nothing to install."
+            lead="In Chrome or Edge, the web Workspace can talk to your printer directly. Nothing to install."
           />
           <Reveal scale={0.94} y={0} className="pr-connect">
             <PairingArt device="laptop" />

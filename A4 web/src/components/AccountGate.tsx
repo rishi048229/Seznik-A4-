@@ -24,8 +24,8 @@ function Closed() {
     <main className="gate-closed">
       <div className="card empty">
         <CloudOff size={34} aria-hidden />
-        <h1 className="title">The Studio is closed right now</h1>
-        <p className="small muted">You need to sign in to use the Studio, and sign-in is not available on this site at the moment. Please try again later. Work saved in this browser is safe.</p>
+        <h1 className="title">The Workspace is closed right now</h1>
+        <p className="small muted">You need to sign in to use the Workspace, and sign-in is not available on this site at the moment. Please try again later. Work saved in this browser is safe.</p>
         <div className="gate-actions">
           <Link to="/" className="btn btn-primary">
             Seznik website

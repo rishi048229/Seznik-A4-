@@ -3,7 +3,7 @@
 The website and the phone app have a chat assistant that makes and edits bills, looks up customers and documents, and shows bills as cards with an A4 preview and a Print button.
 
 - **The user's own AI only.** Each user connects their own API key for Claude (Anthropic), Gemini (Google) or ChatGPT (OpenAI). Seznik has no AI key and never pays for a model call. There is no fallback to a server key.
-- **Plus and Business only**: 200 user messages per calendar month (India time), the same for both plans. Free users see an upgrade prompt.
+- **Professional and Business only**: 200 user messages per calendar month (India time), the same for both plans. Free users see an upgrade prompt.
 - **Keys** are encrypted at rest (AES-256-GCM, key from `ASSISTANT_KEY_SECRET`, base64 of 32 bytes). They are never returned to clients; clients see only a preview like `sk-…abcd`. If `ASSISTANT_KEY_SECRET` is not set, the assistant is off: `configured: false`, and writes return 503 `assistant_off`.
 - **Models.** When a key is saved, the server lists that provider's models with the key. Only chat models that can call tools are kept. The server picks a default: for Anthropic `claude-haiku-5-5` if listed; for the others the cheapest fast family (a "flash" model for Gemini, a "mini" model for OpenAI) or else the first model. Users can change the model.
 - **Threads** are bound to the provider and model they started with. History is stored in that provider's native message format, so Anthropic thinking blocks are passed back unchanged. If the user changes provider or model, the next message starts a new thread.

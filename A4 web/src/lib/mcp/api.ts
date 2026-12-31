@@ -144,7 +144,7 @@ export function mcpErrorText(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'plan_required':
-        return 'Connecting AI apps is part of Seznik Plus.';
+        return 'Connecting AI apps is part of Seznik Professional.';
       case 'expired':
         return 'This request has expired. Start connecting again from your AI app.';
       case 'not_found':

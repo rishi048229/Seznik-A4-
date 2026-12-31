@@ -41,8 +41,8 @@ export function RouteError({ full = false }: { full?: boolean }) {
             <RefreshCw size={17} aria-hidden /> Reload
           </button>
           {/* Plain links (not the router's): a full page load also fetches the newest build. */}
-          <a href="/studio" className="btn btn-ghost">
-            Open the Studio
+          <a href="/workspace" className="btn btn-ghost">
+            Open Workspace
           </a>
           {full ? (
             <a href="/" className="btn btn-ghost">

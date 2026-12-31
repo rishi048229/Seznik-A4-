@@ -33,7 +33,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
 }
 
 function Fallback({ error, reset }: { error: Error; reset: () => void }) {
-  const report = `A4 Print screen error\n${error.name}: ${error.message}\n\n${error.stack ?? ''}`;
+  const report = `Seznik A4 screen error\n${error.name}: ${error.message}\n\n${error.stack ?? ''}`;
   return (
     <View style={styles.card} accessibilityRole="alert">
       <ThemedText type="subheading">Something went wrong</ThemedText>

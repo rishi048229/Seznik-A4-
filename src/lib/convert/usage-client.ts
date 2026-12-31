@@ -10,7 +10,7 @@ import { syncController } from '@/lib/sync/manager';
  * The phone's client for backend/TOOLS-USAGE.md: today's PDF & Convert numbers and "count one use".
  *
  * Who counts (a missing connection never blocks anyone):
- * - Cloud mode and signed in: the server counts (Free 5 conversions / 5 edited-PDF saves a day, Plus no limit).
+ * - Cloud mode and signed in: the server counts (Starter 5 conversions / 5 edited-PDF saves a day, Professional 500 for each converter).
  * - Signed in but the server cannot be reached, is slow or rejects the session: the last numbers it gave plus
  *   the uses made since, which are sent once it answers again. A weak connection never blocks a print.
  * - The account has to sign in again ('guest'): the Free numbers, counted on this phone.
@@ -55,12 +55,13 @@ const account = accountCounter(
   () => asPlan(syncController().session.user()?.plan)
 );
 
-const consumeOnServer = async (kind: ToolKind, count: number) => parseUsage(await request('POST', '/v1/usage/tools/consume', count === 1 ? { kind } : { kind, count: Math.min(100, count) }));
+const consumeOnServer = async (kind: ToolKind, count: number, tool?: string) =>
+  parseUsage(await request('POST', '/v1/usage/tools/consume', { kind, ...(kind === 'convert' && tool ? { tool } : {}), ...(count === 1 ? {} : { count: Math.min(100, count) }) }));
 
 /** Sends the uses made while the server could not be reached. Never throws. */
 function settle() {
-  return account.settle((kind, count) =>
-    consumeOnServer(kind, count).catch((error: unknown) => (error instanceof HttpError && (error.code === 'limit_reached' || error.status === 400) ? ('drop' as const) : null))
+  return account.settle((kind, count, tool) =>
+    consumeOnServer(kind, count, tool).catch((error: unknown) => (error instanceof HttpError && (error.code === 'limit_reached' || error.status === 400) ? ('drop' as const) : null))
   );
 }
 
@@ -102,19 +103,19 @@ async function request(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 }
 
 /** Today's numbers. Never throws for a missing account: the phone's own count is used instead. */
-export async function fetchToolUsage(): Promise<ToolUsage> {
+export async function fetchToolUsage(tool?: string): Promise<ToolUsage> {
   const access = toolsAccess();
   if (access !== 'ready') return device.usage(access === 'guest');
   try {
-    const usage = parseUsage(await request('GET', '/v1/usage/tools'));
-    if (!usage) return account.usage();
-    await account.remember(usage);
+    const usage = parseUsage(await request('GET', `/v1/usage/tools${tool ? `?tool=${tool}` : ''}`));
+    if (!usage) return account.usage(tool);
+    await account.remember(usage, tool);
     if (!(await account.waiting())) return usage;
     await settle();
-    return { ...(await account.usage()), offline: await account.waiting() };
+    return { ...(await account.usage(tool)), offline: await account.waiting() };
   } catch {
     // No signal, a slow or failing server, or an expired session: the last known numbers, never a block.
-    return account.usage();
+    return account.usage(tool);
   }
 }
 
@@ -125,26 +126,26 @@ const usedUp = (kind: ToolKind) => `You have used today’s free ${kind === 'con
  * ('limit' → the limit panel, 'error' → show the message). Without an account the phone counts against the Free
  * numbers (usage.ts FREE_LIMITS); when the server cannot be reached the use is noted and sent later.
  */
-export async function consumeTool(kind: ToolKind, count = 1): Promise<ConsumeResult> {
+export async function consumeTool(kind: ToolKind, count = 1, tool?: string): Promise<ConsumeResult> {
   const access = toolsAccess();
   if (access !== 'ready') return device.consume(kind, count, access === 'guest', usedUp(kind));
   const offlineMessage = 'You are offline and have used today’s allowance. Connect to the internet to continue.';
   try {
-    const usage = await consumeOnServer(kind, count);
-    if (!usage) return account.consume(kind, count, offlineMessage);
-    await account.remember(usage);
+    const usage = await consumeOnServer(kind, count, tool);
+    if (!usage) return account.consume(kind, count, offlineMessage, tool);
+    await account.remember(usage, tool);
     void settle();
     return { ok: true, usage };
   } catch (error) {
     if (error instanceof HttpError && error.code === 'limit_reached') {
-      const usage = parseUsage((error.body as { usage?: unknown } | null)?.usage) ?? (await account.usage());
-      await account.remember(usage);
+      const usage = parseUsage((error.body as { usage?: unknown } | null)?.usage) ?? (await account.usage(tool));
+      await account.remember(usage, tool);
       return { ok: false, reason: 'limit', usage, message: error.message };
     }
     if (error instanceof HttpError && error.code === 'rate_limited') {
       return { ok: false, reason: 'error', message: 'Too many at once. Wait a few seconds and try again.' };
     }
     // Offline, timed out, server error or an expired session: never block the user, note it for later.
-    return account.consume(kind, count, offlineMessage);
+    return account.consume(kind, count, offlineMessage, tool);
   }
 }

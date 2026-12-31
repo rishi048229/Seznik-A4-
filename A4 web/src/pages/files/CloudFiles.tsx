@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { kindOfFile, pickFiles, sizeText, type CloudFile, type FileSort } from '@/lib/cloud-files';
 import { filesByFolder, foldersOf, type Folder } from '@/lib/cloud-folders';
@@ -15,6 +15,7 @@ import { useAccountUser } from '~/lib/sync/status';
 import { CloudFolder } from './CloudFolder';
 import { FileTable } from './FileTable';
 import { FolderEditor } from './FolderEditor';
+import { LockedFiles } from './LockedFiles';
 import './files.css';
 
 /** The tool that prints each kind here. Kinds without one can still be downloaded. */
@@ -39,25 +40,12 @@ export function CloudFiles() {
   return (
     <div className="fl-page">
       <PageHead title="Cloud files" caption="Your PDFs, documents and photos, on every device." />
-      {planAllows(user?.plan, 'cloud_sync') ? <Files /> : <Locked signedIn={!!user} />}
+      {planAllows(user?.plan, 'cloud_sync') ? <Files /> : <LockedFiles signedIn={!!user} />}
     </div>
   );
 }
 
 const SAMPLES = ['Notice.pdf', 'Letter.docx', 'Accounts.xlsx', 'Photo.jpg'];
-
-function Locked({ signedIn }: { signedIn: boolean }) {
-  return (
-    <div className="fl-empty">
-      <Samples />
-      <h2>Cloud files come with Plus</h2>
-      <p>Keep PDFs, Word, Excel and photos in your account and print them from your phone or any computer. On the Free plan your work stays on this device.</p>
-      <Link to={signedIn ? '/account/plus' : '/auth'} className="btn btn-primary">
-        {signedIn ? 'See Plus' : 'Sign in'}
-      </Link>
-    </div>
-  );
-}
 
 const Samples = () => (
   <div className="fl-samples" aria-hidden>

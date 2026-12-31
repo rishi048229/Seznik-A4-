@@ -10,7 +10,7 @@ import { AuthSession, DEV_REFRESH } from './session';
 import { countPdfPages, MAX_PRINT_PDF_BYTES, type PrintJob, type PrintJobHint, type PrintJobStatus, uuidV4 } from './print-jobs';
 import { bytesToHex } from './base64';
 import { defaultScheduler, type Scheduler, StreamClient, streamUrl } from './stream';
-import type { AccountActivity, AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, DevicePrinter, Item, MeResponse, OwnerProof, SyncMode, SyncSnapshot } from './types';
+import type { AccountActivity, BillingInfo, BillingOrder, BillingPeriod, AuthCapabilities, AuthSessionTokens, AuthUser, ConflictInfo, DeviceInfo, DevicePrinter, Item, MeResponse, OwnerProof, SyncMode, SyncSnapshot } from './types';
 
 /** Build-time settings. None of it is secret. */
 export type CloudConfig = {
@@ -57,6 +57,8 @@ export type ControllerSnapshot = {
   sync: SyncSnapshot;
   /** The realtime socket is open: changes elsewhere arrive within a second or two. */
   live: boolean;
+  /** The person turned sync off on this device: nothing is sent or brought in until they turn it on again. */
+  syncOff: boolean;
 };
 
 export type AuthNext =
@@ -68,6 +70,8 @@ export type AuthNext =
   | { next: 'code'; destination?: string };
 
 const MODE_KEY = 'a4.sync.mode.v1';
+/** "off": this device keeps its work to itself although the plan has sync. */
+const CHOICE_KEY = 'a4.sync.choice.v1';
 const CAPS_TTL_MS = 5 * 60_000;
 /** Polling while the socket is down; a long safety poll while it is up. */
 const POLL_DOWN_MS = 45_000;
@@ -102,6 +106,7 @@ export class SyncController {
   private readonly printListeners = new Set<(hint: PrintJobHint) => void>();
   private caps: { at: number; value: AuthCapabilities } | null = null;
   private live = false;
+  private syncOff = false;
   private stream: StreamClient | null = null;
   private realtimeOn = false;
   private cancelPoll: (() => void) | null = null;
@@ -179,6 +184,11 @@ export class SyncController {
       this.chosen = false;
     }
     try {
+      this.syncOff = (await this.deps.kv.get(CHOICE_KEY)) === 'off';
+    } catch {
+      this.syncOff = false;
+    }
+    try {
       await this.session.load();
     } catch {
       // A broken saved session must not stop the local engine from starting.
@@ -216,6 +226,7 @@ export class SyncController {
       otherData: this.engine.hasOtherData(),
       sync: this.engine.getSnapshot(),
       live: this.live && this.mode === 'cloud',
+      syncOff: this.syncOff,
     };
   }
 
@@ -230,7 +241,8 @@ export class SyncController {
       next.signedIn === prev.signedIn &&
       next.otherData === prev.otherData &&
       next.sync === prev.sync &&
-      next.live === prev.live
+      next.live === prev.live &&
+      next.syncOff === prev.syncOff
     )
       return;
     this.snapshot = next;
@@ -440,7 +452,19 @@ export class SyncController {
     this.engine.claimAll();
     this.refresh();
     await this.engine.enqueueAll();
-    await this.engine.sync({ manual: true });
+    if (!this.syncOff) await this.engine.sync({ manual: true });
+  }
+
+  /** Sync on this device, on or off. Work made while it is off waits here and is sent when it is turned on. */
+  async setSyncOn(on: boolean, now = on): Promise<void> {
+    this.syncOff = !on;
+    this.refresh();
+    try {
+      await this.deps.kv.set(CHOICE_KEY, on ? 'on' : 'off');
+    } catch {
+      // Kept until the app is closed.
+    }
+    if (now) await this.syncNow({ manual: true });
   }
 
   async syncNow(opts: { manual?: boolean } = { manual: true }): Promise<void> {
@@ -451,6 +475,7 @@ export class SyncController {
       await this.me().catch(() => undefined);
       return;
     }
+    if (this.syncOff) return;
     await this.engine.sync(opts);
     void this.reportProgress();
   }
@@ -765,6 +790,26 @@ export class SyncController {
     } catch {
       this.printerSent = ''; // Offline, or a server without far print: told again when the connection is back.
     }
+  }
+
+  async billing(): Promise<BillingInfo> {
+    this.requireCloud();
+    return this.api.billing();
+  }
+
+  async billingOrder(period: BillingPeriod): Promise<BillingOrder> {
+    this.requireCloud();
+    return this.api.billingOrder(period);
+  }
+
+  async billingConfirm(body: { subscriptionId: string; paymentId: string; signature: string }): Promise<{ status: 'active' | 'pending' }> {
+    this.requireCloud();
+    return this.api.billingConfirm(body);
+  }
+
+  async billingCancel(): Promise<{ until: number | null }> {
+    this.requireCloud();
+    return this.api.billingCancel();
   }
 
   async accountActivity(): Promise<AccountActivity[]> {

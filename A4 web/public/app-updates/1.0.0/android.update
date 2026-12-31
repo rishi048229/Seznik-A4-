@@ -1,0 +1,7 @@
+--seznik-a4-update
+Content-Disposition: form-data; name="directive"
+Content-Type: application/json; charset=utf-8
+expo-signature: sig="g8lCkB0JrrCnsPKXCDyir78HUgRrcPEUZaFcOChg/W0p/5gzdJ/xjX+g0F7FCSEKiYeEm6Xin+5L3DjvC8pKl5A7h6XSxvkpxYFHE9FKmrTGmpVe0wUa2xJa8Lj1THpVKngD2q73v9wy5wYE6Me479v9pRnronAnGfifNDg5iuhCP0hUv6w+Ca+uVjR3/73VLF4E/R3Lnm6Xgop4mC/LNekejF3ojAcph2LEzUvnDYNollyd7Oyn+svz6M77U0KKAeHIEYfpNgP1IdU9o7m/K4gWlwv37W18ytAvjL6YH/tomkoGBLNW9ljIP+MTWm4g54SnE+zWvbf1WwMuvd/lNg==", keyid="main"
+
+{"type":"noUpdateAvailable"}
+--seznik-a4-update--

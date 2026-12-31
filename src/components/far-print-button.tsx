@@ -92,7 +92,7 @@ export function FarPrintRow({ uri, title, copies, pages, disabled, before, offer
         {children}
         {offer && !sent ? (
           <PrimaryButton
-            label={allowed ? 'Other device' : 'Other device · Plus'}
+            label={allowed ? 'Other device' : 'Other device · Pro'}
             accessibilityLabel="Print on another device"
             icon="phone-portrait"
             variant="secondary"

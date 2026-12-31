@@ -99,7 +99,7 @@ function PaperEditor({ initial }: { initial: PaperTypeId }) {
     <EditorPage
       title="Paper & worksheets"
       caption="Ruled, grid, practice and planner pages, true to size on A4."
-      back="/studio"
+      back="/workspace"
       html={paperHtml(type, opts)}
       fileName={paperDocTitle(type, opts)}
       kind="template">

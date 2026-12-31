@@ -1,0 +1,5 @@
+.pl-first { padding-top: 0; }
+.pl-wide { max-width: 1120px; }
+.pl-narrow { max-width: 820px; }
+.pl-wide .pp-tour { border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
+.pl-wide .pp-tabs button { display: grid; place-items: center; align-content: center; gap: 4px; min-height: 58px; padding: 6px 4px; }

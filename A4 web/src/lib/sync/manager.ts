@@ -58,6 +58,7 @@ type Message =
   | { t: 'deleted'; c: Collection; id: string }
   | { t: 'reload' }
   | { t: 'syncnow' }
+  | { t: 'syncchoice'; on: boolean }
   | { t: 'designs' }
   | { t: 'status'; sync: SyncSnapshot; live?: boolean }
   | { t: 'conflicts'; list: ConflictInfo[] }
@@ -121,6 +122,7 @@ function current(): SyncView {
     view.mode !== snap.mode ||
     view.sync !== sync ||
     view.live !== live ||
+    view.syncOff !== snap.syncOff ||
     view.user !== snap.user ||
     view.chosen !== snap.chosen ||
     view.configured !== snap.configured ||
@@ -245,6 +247,9 @@ if (channel) {
       case 'syncnow':
         if (isLeader) trySync(true);
         break;
+      case 'syncchoice':
+        void controller.setSyncOn(message.on, false);
+        break;
       case 'reload':
         // Signed in/out, or switched mode, in another tab.
         void reloadFromStorage();
@@ -314,7 +319,7 @@ function react() {
   const plan = snap.user ? `${snap.user.sub}|${snap.user.plan}` : '';
   const upgraded = snap.mode === 'cloud' && !!snap.user && isPaid(snap.user.plan) && lastPlan === `${snap.user.sub}|free`;
   lastPlan = plan;
-  const key = `${snap.mode}|${plan}|${snap.chosen}`;
+  const key = `${snap.mode}|${plan}|${snap.chosen}|${snap.syncOff}`;
   if (key !== lastKey) {
     lastKey = key;
     modeChanged();
@@ -482,6 +487,13 @@ export function dismissConflicts() {
 }
 
 /** "Sync now": the leader tab does it (this tab, if it is the leader). */
+/** Sync on this browser, on or off, in every open tab. */
+export async function setSyncEverywhere(on: boolean) {
+  await controller.setSyncOn(on, false);
+  send({ t: 'syncchoice', on });
+  if (on) syncNowEverywhere();
+}
+
 export function syncNowEverywhere() {
   if (isLeader) trySync(true);
   else send({ t: 'syncnow' });
@@ -558,17 +570,18 @@ export function useCapabilities(): { caps: AuthCapabilities | null; google: bool
 }
 
 /** One line for the sync chip. */
-export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured' | 'live' | 'user'>): string {
+export function describeSync(v: Pick<SyncView, 'mode' | 'sync' | 'configured' | 'live' | 'user' | 'syncOff'>): string {
   if (v.mode === 'offline') return v.configured ? 'This browser only' : 'This browser only · cloud not set up';
   if (v.mode === 'connecting') return 'Signing in…';
-  if (v.user && !isPaid(v.user.plan)) return 'Free plan · this browser only';
+  if (v.user && !isPaid(v.user.plan)) return 'Starter · this browser only';
+  if (v.syncOff && v.sync.status !== 'signed-out') return 'Sync is off · this browser only';
   switch (v.sync.status) {
     case 'syncing':
       return 'Syncing…';
     case 'signed-out':
       return 'Sign in again to sync';
     case 'plan-required':
-      return 'Cloud sync is a Plus feature';
+      return 'Cloud sync is part of Professional';
     case 'waiting':
       return 'Offline – will sync later';
     case 'error':

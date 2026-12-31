@@ -62,7 +62,7 @@ export function VisitingCard() {
     <EditorPage
       title="Visiting cards"
       caption="10 standard cards (90 × 50 mm) on one A4 sheet, with cut lines. Print on thick paper and cut."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName={`${card.name.trim() || card.business.trim() || 'Visiting'} cards`}
       kind="card"
@@ -163,7 +163,7 @@ export function RentReceipt() {
     <EditorPage
       title="Rent receipts"
       caption="One receipt for each month, ready for the landlord to sign. Useful for HRA claims."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName={`Rent receipts ${form.tenant.trim()}`.trim()}
       kind="receipt"
@@ -272,7 +272,7 @@ export function SalarySlip() {
     <EditorPage
       title="Salary slip"
       caption="A monthly pay slip with earnings, deductions and net pay in words."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName={`Salary slip ${person.employee.trim()} ${month}`.replace(/\s+/g, ' ').trim()}
       kind="payslip"
@@ -424,7 +424,7 @@ export function Certificate() {
     <EditorPage
       title="Certificate"
       caption="A landscape certificate on one A4 sheet, in six designs."
-      back="/studio"
+      back="/workspace"
       html={html}
       fileName={`Certificate ${form.recipient.trim()}`.trim()}
       kind="certificate">

@@ -7,6 +7,7 @@ import { Link, NavLink, Outlet, useLocation, useMatches } from 'react-router';
 import { planAllows } from '@/lib/plan';
 import { AccountGate } from '~/components/AccountGate';
 import { FooterMark } from '~/components/FooterMark';
+import { SeznikLogo } from '~/components/SeznikLogo';
 import { DialogHost } from '~/components/dialog/DialogHost';
 import { EASE, Magnetic, ScrollProgress } from '~/components/motion';
 import { StudioShell } from '~/components/studio/StudioShell';
@@ -57,7 +58,7 @@ export function Layout() {
   const [scrolled, setScrolled] = useState(false);
   const { scrollY } = useScroll();
   useMotionValueEvent(scrollY, 'change', (v) => setScrolled(v > 24));
-  const lenis = useSmoothScroll(marketing);
+  const lenis = useSmoothScroll(marketing || pathname === '/account/plus');
 
   useEffect(() => {
     if (lenis.current) lenis.current.scrollTo(0, { immediate: true });
@@ -117,10 +118,7 @@ export function Layout() {
       <ScrollProgress />
       <header className={`header ${pathname === '/' ? 'is-home' : ''} ${scrolled ? 'is-solid' : 'is-clear'}`}>
         <Link to="/" className="brand" aria-label="Seznik home">
-          <img src="/favicon.svg" alt="" width={32} height={32} />
-          <span>
-            Seznik <b>A4</b>
-          </span>
+          <SeznikLogo height={36} ink />
         </Link>
         <nav className="nav" aria-label="Main">
           {SITE_NAV.map((item) => (
@@ -164,8 +162,8 @@ export function Layout() {
             <ShoppingBag size={19} />
           </Link>
           <Magnetic className="hide-sm">
-            <Link to="/studio" className="btn btn-primary btn-sm">
-              Open Studio
+            <Link to="/workspace" className="btn btn-primary btn-sm">
+              Open Workspace
             </Link>
           </Magnetic>
           <button className="icon-btn menu-btn" onClick={() => setMenuOpenOn((open) => (open === here ? null : here))} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
@@ -187,7 +185,7 @@ export function Layout() {
               initial="hidden"
               animate="show"
               variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05, delayChildren: 0.15 } } }}>
-              {[{ to: '/', label: 'Home' }, ...SITE_NAV, { to: '/studio', label: 'Open Studio' }, { to: '/printer', label: 'Connect printer' }].map((item) => (
+              {[{ to: '/', label: 'Home' }, ...SITE_NAV, { to: '/workspace', label: 'Open Workspace' }, { to: '/printer', label: 'Connect printer' }].map((item) => (
                 <motion.div key={item.to} variants={{ hidden: { opacity: 0, y: 30 }, show: { opacity: 1, y: 0, transition: { ease: EASE, duration: 0.5 } } }}>
                   <NavLink to={item.to} end={item.to === '/'}>
                     {item.label}
@@ -221,10 +219,7 @@ function PlainFrame({ children }: { children: ReactNode }) {
     <div className="plain-frame">
       <header className="plain-top">
         <Link to="/" className="brand" aria-label="Seznik website">
-          <img src="/favicon.svg" alt="" width={32} height={32} />
-          <span>
-            Seznik <b>A4</b>
-          </span>
+          <SeznikLogo height={36} ink />
         </Link>
         <button type="button" className="icon-btn" onClick={toggleTheme} aria-label={scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
           <Morph when={scheme === 'dark'} on={Sun} off={Moon} size={19} />
@@ -251,9 +246,9 @@ function SiteFooter() {
     <footer className="site-footer">
       <div className="footer-inner">
         <div className="footer-brand">
-          <img src="/favicon.svg" alt="" width={40} height={40} />
+          <SeznikLogo height={44} ink />
           <p className="footer-tag">Print anything on A4. No ink, ever.</p>
-          <Link to="/studio" className="btn btn-primary btn-sm">
+          <Link to="/workspace" className="btn btn-primary btn-sm">
             Start printing
           </Link>
         </div>

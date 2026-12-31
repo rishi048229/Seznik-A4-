@@ -7,7 +7,8 @@ import { Link } from 'react-router';
 import { FREE_LIMITS } from '@/lib/convert/usage';
 import { EASE, Reveal, Stagger, StaggerItem } from '~/components/motion';
 
-import { FAQ, FREE, PLUS } from './content';
+import { PlanCards } from '~/components/plans/PlanCards';
+import { FAQ } from './content';
 import { useOpenLetters } from './scene';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
@@ -78,58 +79,34 @@ export function FadeNote() {
 }
 
 export function Plans() {
+  const [period, setPeriod] = useState<'month' | 'year'>('year');
   return (
-    <Stagger className="hm-plans" gap={0.12}>
-      <StaggerItem className="hm-plan">
-        <div className="hm-plan-top">
-          <b>Free</b>
-          <span className="hm-price">₹0</span>
-          <small>One free account for the phone and the website</small>
-        </div>
-        <ul>
-          {FREE.map((x) => (
-            <li key={x}>
-              <Check size={16} aria-hidden /> {x}
-            </li>
-          ))}
-          <li>
-            <Check size={16} aria-hidden /> {FREE_LIMITS.convert} conversions and {FREE_LIMITS.pdf_save} PDF saves a day
-          </li>
-        </ul>
-        <Link className="btn btn-ghost btn-lg" to="/studio">
-          Open the Studio, free
-        </Link>
-      </StaggerItem>
-      <StaggerItem className="hm-plan is-plus">
-        <span className="hm-plan-ribbon">
-          <Crown size={13} /> For daily work
-        </span>
-        <div className="hm-plan-top">
-          <b>Seznik Plus</b>
-          <span className="hm-price">Price soon</span>
-          <small>No daily limits, premium templates and sync</small>
-        </div>
-        <ul>
-          {PLUS.map((x) => (
-            <li key={x}>
-              <Check size={16} aria-hidden /> {x}
-            </li>
-          ))}
-        </ul>
-        <Link className="btn btn-light btn-lg" to="/auth/sign-up">
-          Create an account
-        </Link>
-      </StaggerItem>
-    </Stagger>
+    <div className="hm-plans">
+      <PlanCards
+        period={period}
+        onPeriod={setPeriod}
+        starter={
+          <Link className="btn btn-ghost btn-lg" to="/workspace">
+            Open Workspace, free
+          </Link>
+        }
+        pro={
+          <Link className="btn btn-primary btn-lg" to="/plans">
+            See Professional
+          </Link>
+        }
+      />
+      <MoreLink to="/plans">Compare the plans</MoreLink>
+    </div>
   );
 }
 
-export function Faq() {
+export function Faq({ items = FAQ }: { items?: typeof FAQ }) {
   const [open, setOpen] = useState<number | null>(0);
   const reduce = useReducedMotion();
   return (
     <div className="hm-faq">
-      {FAQ.map((f, i) => (
+      {items.map((f, i) => (
         <Reveal key={f.q} delay={i * 0.04} y={14} className={`hm-faq-item ${open === i ? 'is-open' : ''}`}>
           <button type="button" aria-expanded={open === i} aria-controls={`hm-faq-${i}`} onClick={() => setOpen(open === i ? null : i)}>
             <span>{f.q}</span>

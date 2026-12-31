@@ -98,6 +98,7 @@ export function parsePush(value: unknown, expected: number): PushResult[] {
 export function parseMe(value: unknown): MeResponse {
   const o = obj(value) ?? bad('me');
   const usage = obj(o.usage) ?? {};
+  const far = obj(o.farPrints);
   if (typeof o.userId !== 'string') bad('userId');
   const plan = asPlan(o.plan);
   const planStatus: PlanStatus = o.planStatus === 'active' || o.planStatus === 'lapsed' ? o.planStatus : plan === 'free' ? 'free' : 'active';
@@ -114,6 +115,7 @@ export function parseMe(value: unknown): MeResponse {
       bytes: Number(usage.bytes) || 0,
       quotaBytes: Number(usage.quotaBytes) || 0,
     },
+    ...(far && Number(far.limit) > 0 ? { farPrints: { used: Number(far.used) || 0, limit: Number(far.limit), resetsAt: Number(far.resetsAt) || 0 } } : {}),
   };
 }
 

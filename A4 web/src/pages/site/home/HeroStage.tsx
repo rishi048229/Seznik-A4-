@@ -269,7 +269,7 @@ export function HeroStage({ desk, narrow, pace }: { desk: HeroDesk; narrow: bool
   }, [pace, measured]);
 
   return (
-    <div ref={box} className={`hs ${narrow ? 'is-narrow' : ''} ${landed ? 'is-landed' : ''}`} style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`The Seznik A4 app on a phone${narrow ? '' : ' and the Studio on a laptop'}, printing a ${page.name.toLowerCase()} on the Seznik A4 Lite`}>
+    <div ref={box} className={`hs ${narrow ? 'is-narrow' : ''} ${landed ? 'is-landed' : ''}`} style={{ aspectRatio: `${w} / ${h}` }} role="img" aria-label={`The Seznik A4 app on a phone${narrow ? '' : ' and the Workspace on a laptop'}, printing a ${page.name.toLowerCase()} on the Seznik A4 Lite`}>
       {scale ? (
         <div className="hs-in" style={{ width: w, height: h, zoom: scale }} aria-hidden>
           {narrow ? null : (

@@ -100,7 +100,7 @@ export const USE_CASES: UseCase[] = [
     id: 'whatsapp',
     title: 'Print from WhatsApp',
     who: 'Everyone',
-    pitch: 'Got a PDF or photo on WhatsApp? Share it to A4 Print and it prints.',
+    pitch: 'Got a PDF or photo on WhatsApp? Share it to Seznik A4 and it prints.',
     bullets: [
       'Photos, PDFs, Word and Excel files',
       'Many photos at once, 1, 2 or 4 a page',

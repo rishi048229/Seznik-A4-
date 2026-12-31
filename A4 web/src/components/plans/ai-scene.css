@@ -1,0 +1,19 @@
+/* Three AI apps, the wires, and the page they make. The card around it is always black. */
+.ais { margin-top: 12px; }
+.ais-say { position: relative; height: 40px; border: 1px solid #2c2c2c; border-radius: 13px; background: #141414; color: #f2f2f2; font-size: 14px; }
+.ais-say span { position: absolute; inset: 0; padding: 0 13px; line-height: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ais-say span:not(:first-child), .ais-doc:not(:first-child) { visibility: hidden; }
+.ais-stage { position: relative; height: 132px; margin-top: 12px; }
+.ais-stage > svg { position: absolute; left: 42px; top: 0; width: calc(100% - 42px - 92px); height: 132px; overflow: visible; }
+.ais-stage > svg path { fill: none; stroke: #333; stroke-width: 1.6; }
+.ais-stage > svg .ais-pulse { stroke: #00b451; stroke-width: 3.4; stroke-linecap: round; stroke-dasharray: 0.22 2; stroke-dashoffset: 0.24; opacity: 0; filter: drop-shadow(0 0 5px #00b451); }
+.ais-ai { position: absolute; left: 0; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #3d3d3d; border-radius: 13px; background: #141414; color: #f2f2f2; }
+.ais-ai.n0 { top: 2px; } .ais-ai.n1 { top: 46px; } .ais-ai.n2 { top: 90px; }
+.ais-page { position: absolute; right: 0; top: 6px; width: 92px; height: 120px; border-radius: 9px; background: #fff; box-shadow: 0 0 34px rgba(0, 180, 81, 0.35); }
+.ais-doc { position: absolute; inset: 0; display: grid; align-content: start; gap: 8px; padding: 13px 11px; }
+.ais-doc > * { transform-origin: 0 50%; }
+.ais-doc b { color: #0a0a0a; font-size: 11.5px; line-height: 1.15; white-space: nowrap; }
+.ais-doc i { height: 4px; border-radius: 4px; background: #cfd6d2; }
+.ais-doc .is-short { width: 62%; }
+.ais-doc .is-green { width: 46%; height: 9px; margin-top: 5px; background: #00b451; }
+.ais-ok { position: absolute; right: -7px; bottom: -7px; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: #00b451; color: #04140a; border: 3px solid #0a0a0a; }

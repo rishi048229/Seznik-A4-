@@ -62,8 +62,12 @@
 .sx-side-top .sx-brand { white-space: nowrap; }
 .sx-side-top .sx-toggle { position: absolute; right: 0; top: 4px; transition: right 0.34s var(--sx-ease), top 0.34s var(--sx-ease), background 0.15s, color 0.15s; }
 .sx-brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; color: var(--text); }
-.sx-brand img { border-radius: 10px; flex: none; }
-.sx-brand b { color: var(--primary-text); }
+.sx-side-top .sx-brand { position: relative; height: 36px; }
+.sx-side-top .szl { transition: opacity 0.2s; }
+/* The narrow rail has no room for the pill: the square icon takes its place. */
+.sx-tile { position: absolute; left: 0; top: 0; border-radius: 9px; opacity: 0; transition: opacity 0.2s; }
+.sx-side.is-rail .sx-side-top .szl { opacity: 0; }
+.sx-side.is-rail .sx-tile { opacity: 1; }
 .sx-toggle, .sx-menu, .sx-theme {
   width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--text-2);
   border: 0; background: transparent; cursor: pointer; transition: background 0.15s, color 0.15s;
@@ -221,7 +225,7 @@
   .studio.sx .jump-preview { left: auto; right: 28px; bottom: 24px; padding-inline: 22px; }
 }
 @media (max-width: 380px) {
-  .sx-top .sx-brand span { display: none; }
+  .sx-top .szl { height: 28px !important; width: 113px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

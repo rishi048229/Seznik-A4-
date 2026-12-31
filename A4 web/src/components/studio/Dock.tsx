@@ -17,7 +17,7 @@ type Tool = { label: string; icon: StoryName; to: string };
 type Group = { id: string; title?: string; items: Item[]; tools?: Tool[] };
 
 const GROUPS: Group[] = [
-  { id: 'home', items: [{ id: 'home', label: 'Home', icon: 'home', to: '/studio', order: 1 }] },
+  { id: 'home', items: [{ id: 'home', label: 'Home', icon: 'home', to: '/workspace', order: 1 }] },
   {
     id: 'make',
     title: 'Make a page',

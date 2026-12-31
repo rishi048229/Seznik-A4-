@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { canPickAccount, pickEmail } from 'thermal-printer';
 
@@ -8,7 +8,7 @@ import { AgreeNote, FootText, GhostButton, OrDivider, SceneButton, SceneField, S
 import { ErrorText, goNext, NO_SERVER, nextKind, useAction, useFinish } from '@/components/auth-ui';
 import { signInWithGoogle, syncController, useCapabilities, useSync } from '@/lib/sync/manager';
 
-/** Email or mobile number and a password. The phone's own email addresses are offered once, when the page opens. */
+/** Email or mobile number and a password. "Choose an email" lists the phone's own addresses. */
 export default function PasswordScreen() {
   const sync = useSync();
   const { busy, error, run } = useAction();
@@ -18,17 +18,11 @@ export default function PasswordScreen() {
   const controller = syncController();
   // Asks the server which sign-in methods it has set up, so a button never leads to "not available".
   const { caps, google } = useCapabilities();
-  const { configured } = sync;
+  // Only on a tap: on a phone without a Google account this window asks to add one, over the sign-in page.
   const choose = () =>
     void pickEmail().then((picked) => {
       if (picked) setEmail(picked);
     });
-  useEffect(() => {
-    if (!configured) return;
-    // After the page has arrived, so the list does not cover its entrance.
-    const timer = setTimeout(() => void pickEmail().then((picked) => picked && setEmail((typed) => typed || picked)), 900);
-    return () => clearTimeout(timer);
-  }, [configured]);
 
   if (!sync.configured) {
     return (

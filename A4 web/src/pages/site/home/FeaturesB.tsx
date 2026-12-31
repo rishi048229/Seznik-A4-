@@ -98,7 +98,7 @@ export function TemplatesFeature() {
               Ready-made pages for <em>every desk.</em>
             </>
           }
-          lead="Government notices, legal covers, certificates, worksheets and posters, already filled with sample text. Change the words and print. Premium templates come with Plus."
+          lead="Government notices, legal covers, certificates, worksheets and posters, already filled with sample text. Change the words and print. Premium templates come with Professional."
         />
         <div ref={ref}>
           <div className="tp-tabs" role="tablist" aria-label="Templates for">

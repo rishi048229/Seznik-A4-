@@ -6,6 +6,7 @@ import { Ctx, type Deps } from './context';
 import { ApiError, E } from './errors';
 import { assistantRoutes } from './routes/assistant';
 import { authRoutes } from './routes/auth';
+import { billingRoutes } from './routes/billing';
 import { blobRoutes } from './routes/blobs';
 import { devRoutes } from './routes/dev';
 import { meRoutes } from './routes/me';
@@ -161,6 +162,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   await app.register(printJobRoutes, { ctx });
   await app.register(assistantRoutes, { ctx });
   await app.register(toolUsageRoutes, { ctx });
+  await app.register(billingRoutes, { ctx, fetchFn: deps.paymentFetch });
   await app.register(oauthRoutes, { ctx });
   await app.register(mcpConnectionRoutes, { ctx });
   await app.register(mcpRoutes, { ctx });

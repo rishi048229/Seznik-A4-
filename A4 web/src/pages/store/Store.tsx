@@ -11,7 +11,7 @@ import { ProductCard } from '~/pages/store/StoreUi';
 import './store.css';
 
 const SLIDES = [
-  { id: 'a4-lite', title: 'A4 prints, no ink', text: 'The slim printer the Studio is made for.' },
+  { id: 'a4-lite', title: 'A4 prints, no ink', text: 'The slim printer the Workspace is made for.' },
   { id: 'a4-rolls', title: 'Keep a spare roll', text: 'A4 rolls for your printer, two in a pack.' },
   { id: 'a4-sheets', title: '200 sheets ready', text: 'Joined A4 sheets for longer print runs.' },
   { id: 'minix', title: 'Small prints, big fun', text: 'Notes, photos and stickers from your pocket.' },

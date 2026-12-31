@@ -115,10 +115,10 @@ export function PlansSection() {
           eyebrow="Plans"
           title={
             <>
-              Free to start. <em>Plus for every day.</em>
+              Free to start. <em>Professional for every day.</em>
             </>
           }
-          lead="Printing is always free. Editors and converters are free with a few uses a day. Plus removes the daily limits and adds premium templates, and your phone and the website in sync."
+          lead="Printing is always free. Editors and converters are free with a few uses a day. Professional is for work that happens every day."
         />
         <Plans />
       </div>
@@ -154,10 +154,10 @@ export function FinalCta() {
               <h2 ref={title}>
                 Your desk, <em>with a printer in the bag.</em>
               </h2>
-              <p>Open the Studio in your browser, or get the app on your phone. Both are free to start, with one account.</p>
+              <p>Open Workspace in your browser, or get the app on your phone. Both are free to start, with one account.</p>
               <div className="hm-ctas">
-                <Link to="/studio" className="btn btn-light btn-lg">
-                  Open the Studio, free <ArrowRight size={18} className="arrow" />
+                <Link to="/workspace" className="btn btn-light btn-lg">
+                  Open Workspace, free <ArrowRight size={18} className="arrow" />
                 </Link>
                 <Link to="/download" className="btn btn-outline-light btn-lg">
                   <Smartphone size={18} /> Get the app

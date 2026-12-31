@@ -34,7 +34,7 @@ object CrashReport {
         }
         file?.writeText(
           buildString {
-            appendLine("A4 Print $version crashed")
+            appendLine("Seznik A4 $version crashed")
             appendLine("Time: ${Date()}")
             appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Thread: ${thread.name}")

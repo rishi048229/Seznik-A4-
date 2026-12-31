@@ -449,12 +449,12 @@ function TattooRow() {
 function UseCaseStrip() {
   return (
     <div className="usecase-strip">
-      <SectionTitle title="What people print" action="See all" to="/studio/use-cases" />
+      <SectionTitle title="What people print" action="See all" to="/workspace/use-cases" />
       <div className="h-scroll usecase-row">
         {USE_CASES.map((item) => {
           const Icon = liveIconFor({ key: item.id, to: item.actions[0]?.to, label: item.title });
           return (
-            <Link key={item.id} to={`/studio/use-cases?focus=${item.id}`} className="usecase-mini" aria-label={`${item.title}. ${item.pitch}`}>
+            <Link key={item.id} to={`/workspace/use-cases?focus=${item.id}`} className="usecase-mini" aria-label={`${item.title}. ${item.pitch}`}>
               <StoryBox start className={`usecase-icon tint-${item.tint}`}>
                 <Icon size={23} />
               </StoryBox>

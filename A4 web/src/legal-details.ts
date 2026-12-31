@@ -27,4 +27,4 @@ export const LEGAL_DETAILS: {
 };
 
 /** The app's name as the legal pages write it. */
-export const APP_NAME = 'A4 Print';
+export const APP_NAME = 'Seznik A4';

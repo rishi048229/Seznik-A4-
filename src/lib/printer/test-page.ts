@@ -68,7 +68,7 @@ function testPageHtml(printerName: string | null) {
     <div class="corner" style="bottom:4mm;right:4mm"></div>
 
     <div class="ruler">${ticks}</div>
-    <h1>A4 Print — printer test</h1>
+    <h1>Seznik A4 — printer test</h1>
     <div class="meta">Printer: <b>${escapeHtml(printerName ?? 'Bluetooth printer')}</b> · ${escapeHtml(stamp)}<br/>
       Page: A4 210 × 297 mm · Roll: 216 mm · 8 dots/mm (200 dpi)</div>
 

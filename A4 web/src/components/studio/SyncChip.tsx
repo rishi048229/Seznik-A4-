@@ -33,7 +33,7 @@ function WaitChip({ compact, name, free }: { compact?: boolean; name: string; fr
       {free ? <UserRound size={compact ? 19 : 21} /> : <LiveCloud size={compact ? 19 : 21} />}
       <span className="sync-chip-text">
         <b>{name}</b>
-        <span>{free ? 'Free plan · this browser only' : 'Cloud on'}</span>
+        <span>{free ? 'Starter · this browser only' : 'Cloud on'}</span>
       </span>
     </Link>
   );

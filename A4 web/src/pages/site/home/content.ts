@@ -98,22 +98,6 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
-export const FREE = [
-  'Canvas designer with free templates',
-  'PDF editor and every converter',
-  'Every printable: worksheets, notices, resumes, agreements',
-  'Print on your Seznik over Bluetooth',
-  'Works offline; your work stays on the device you made it on',
-];
-
-export const PLUS = [
-  'No daily limit on editors and converters',
-  'Premium templates in every section',
-  'Your phone and the website in sync, with 200 MB of storage',
-  'Print from anywhere to your phone',
-  'Connect an AI app you already use to make and print documents (MCP)',
-];
-
 export const FAQ: { q: string; a: string }[] = [
   { q: 'Do I need ink or toner?', a: 'No. Seznik printers print with heat on thermal paper, so there is nothing to refill and nothing to spill.' },
   {
@@ -122,20 +106,24 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Do I need an account?',
-    a: 'Yes, a free one. You sign in once on the phone app or in the Studio, and the same account works on both. After that it keeps working without internet.',
+    a: 'Yes, a free one. You sign in once on the phone app or in the Workspace, and the same account works on both. After that it keeps working without internet.',
   },
   {
     q: 'Will my work show on both my phone and the website?',
-    a: 'With Plus, yes: your phone and every browser stay in sync. On the free plan each device shows only the work made on it. When Plus starts, what you already made is uploaded and appears on your other devices.',
+    a: 'With Professional, yes: your phone and every browser stay in sync, and you can turn sync off on any device. On Starter each device shows only the work made on it.',
   },
   {
     q: 'How does printing from anywhere work?',
-    a: 'It is part of Plus. Make a page on the website and tap Send to phone. Your phone with the Seznik A4 app receives the job and prints it on the Seznik it is connected to. Jobs wait in the app until the phone is connected.',
+    a: 'It is part of Professional. Make a page on the website and tap Send to phone. Your phone with the Seznik A4 app receives the job and prints it on the Seznik it is connected to. Jobs wait in the app until the phone is connected.',
   },
   {
-    q: 'What is free and what is Plus?',
-    a: 'Free includes the Canvas designer, the PDF editor and the converters with a few uses a day, and every printable. Your work stays on the device you made it on. Plus has no daily limits, and gives premium templates, your phone and the website in sync with 200 MB of storage, printing from anywhere, and connecting an AI app you already use (MCP). The Plus price is coming soon.',
+    q: 'What is free and what is Professional?',
+    a: 'Starter is free: every tool, free templates and printing on your own printer, with 5 conversions and 5 edited PDF saves a day. Professional adds 500 files a day for every converter, 3,000 far prints a month, 300 MB of cloud with live sync, premium templates, priority support, and connecting Claude, ChatGPT or Gemini.',
   },
-  { q: 'Can I print from a computer?', a: 'Yes. In Chrome or Edge on a computer, pair the printer once and connect from the website. With Plus you can also tap Send to phone and your phone prints it.' },
-  { q: 'Does it work on iPhone?', a: 'iPhone browsers cannot reach Bluetooth printers. You can make pages on the website and save them as a PDF, or with Plus send them to an Android phone with the app.' },
+  {
+    q: 'What does Professional cost?',
+    a: '₹199 a month or ₹999 a year, plus 18% GST. That is ₹234.82 a month or ₹1,178.82 a year in all. It renews by itself until you stop autopay, and what you paid for stays yours until its end.',
+  },
+  { q: 'Can I print from a computer?', a: 'Yes. In Chrome or Edge on a computer, pair the printer once and connect from the website. With Professional you can also tap Send to phone and your phone prints it.' },
+  { q: 'Does it work on iPhone?', a: 'iPhone browsers cannot reach Bluetooth printers. You can make pages on the website and save them as a PDF, or with Professional send them to an Android phone with the app.' },
 ];

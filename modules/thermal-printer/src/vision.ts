@@ -61,7 +61,7 @@ const native = requireOptionalNativeModule<NativeVision>('A4Vision');
 
 function need() {
   if (!native) {
-    throw new Error('Text reading and scanning need the latest A4 Print app. Install the new version and try again.');
+    throw new Error('Text reading and scanning need the latest Seznik A4 app. Install the new version and try again.');
   }
   return native;
 }

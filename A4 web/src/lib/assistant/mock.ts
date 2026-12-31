@@ -203,7 +203,7 @@ export async function mockFetch(method: string, path: string, body: unknown, sig
     if (method === 'PUT') {
       await wait(700, signal);
       const input = body as { provider: ProviderId; key: string; model?: string };
-      if (plan === 'free') return fail(402, 'plan_required', 'Plus plan required');
+      if (plan === 'free') return fail(402, 'plan_required', 'Professional plan required');
       const key = (input.key ?? '').trim();
       if (/down/i.test(key)) return fail(502, 'provider_unreachable', 'Could not reach the provider');
       if (key.length < 8 || /bad|invalid/i.test(key)) return fail(400, 'invalid_key', 'The provider rejected this key');
@@ -240,7 +240,7 @@ export async function mockFetch(method: string, path: string, body: unknown, sig
 
 function chat(input: { threadId?: string; message: string }, signal?: AbortSignal): Response {
   const message = (input.message ?? '').trim();
-  if (plan === 'free') return fail(402, 'plan_required', 'Plus plan required');
+  if (plan === 'free') return fail(402, 'plan_required', 'Professional plan required');
   if (!connection) return fail(409, 'no_key', 'No AI connected');
   if (!message || message.length > 4000) return fail(400, 'bad_request', 'Message must be 1 to 4000 characters');
   if (/limit/i.test(message) || used >= 200) return fail(429, 'limit_reached', 'Monthly limit reached');

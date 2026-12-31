@@ -55,6 +55,7 @@ import {
 import { SIGNED_IN_ROUTES } from '../../src/lib/app-routes';
 import { rememberedDesign } from '../../src/lib/canvas/plan';
 import { accountUsage, offlineUsage } from '../../src/lib/convert/usage';
+import { UNLIMITED } from '../../src/lib/plan';
 
 // ---- tiny test runner -------------------------------------------------------------------
 
@@ -1263,13 +1264,32 @@ test('development sign-in (local dev server only)', async () => {
   const out = await d.controller.signInDevelopment();
   eq(out.next, 'done', 'signed in');
   eq(d.controller.getSnapshot().user?.sub, 'dev-alice', 'dev user');
-  eq(d.controller.getSnapshot().user?.plan, 'plus', 'dev users are on Plus');
+  eq(d.controller.getSnapshot().user?.plan, 'plus', 'dev users are on Professional');
   const plain = await device(cloud);
   await rejects(plain.controller.signInDevelopment(), AuthError, 'disabled without devUser');
 });
 
 
 const ODD_IDS = ['bill:INV/2025/001', 'name with spaces', 'नमस्ते-बिल', 'ünï:cödé 🚀', 'x'.repeat(80), '', 'x_616263', 'h_abc', 'a'.repeat(31) + '/'];
+
+test('sync turned off on this device: nothing goes out or comes in until it is turned on again', async () => {
+  const cloud = new FakeCloud();
+  const a = await signedIn(cloud);
+  const b = await signedIn(cloud);
+  await a.controller.setSyncOn(false);
+  eq(a.controller.getSnapshot().syncOff, true, 'said in the snapshot');
+  a.docs.data.set('mine', { label: 'made offline' });
+  a.controller.localChanged('documents', 'mine');
+  b.docs.data.set('theirs', { label: 'made on B' });
+  b.controller.localChanged('documents', 'theirs');
+  await b.controller.syncNow();
+  await a.controller.syncNow({ manual: true });
+  await b.controller.syncNow();
+  eq([a.docs.data.has('theirs'), b.docs.data.has('mine')], [false, false], 'both keep their own work');
+  await a.controller.setSyncOn(true);
+  await b.controller.syncNow();
+  eq([a.docs.data.get('theirs'), b.docs.data.get('mine')], [{ label: 'made on B' }, { label: 'made offline' }], 'both have everything');
+});
 
 test('odd local ids (spaces, slash, unicode, 80 chars, empty) round-trip between two devices', async () => {
   const cloud = new FakeCloud();
@@ -2067,9 +2087,11 @@ test('Plus ends: /me says lapsed, the device goes on like Free, nothing is lost,
 test('daily limits without a connection follow the saved plan', async () => {
   const now = Date.UTC(2026, 11, 20, 6);
   const free = offlineUsage(null, now);
-  eq([free.plan, free.convert.limit, free.pdf_save.limit], ['free', 10, 5], 'Free');
-  eq([accountUsage(null, 'plus', now).plan, accountUsage(null, 'plus', now).convert.limit], ['plus', 500], 'Plus stays Plus offline');
-  eq(accountUsage(null, 'business', now).convert.limit, 2000, 'Business too');
+  eq([free.plan, free.convert.limit, free.pdf_save.limit], ['free', 5, 5], 'Free');
+  eq([accountUsage(null, 'plus', now).plan, accountUsage(null, 'plus', now).convert.limit], ['plus', 500], 'Professional stays Professional offline');
+  const word = { ...accountUsage(null, 'plus', now), tool: 'word', convert: { used: 7, limit: 500, remaining: 493 } };
+  eq([accountUsage(word, 'plus', now, 'word').convert.used, accountUsage(word, 'plus', now, 'merge').convert.used], [7, 0], 'each converter has its own count');
+  eq(accountUsage(null, 'business', now).convert.limit, UNLIMITED, 'Business too');
   const used = offlineUsage({ day: free.day, convert: 9, pdf_save: 1 }, now);
   eq(accountUsage(used, 'free', now), used, 'the numbers of today are kept');
   const upgraded = accountUsage(used, 'plus', now);

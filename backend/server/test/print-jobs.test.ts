@@ -193,6 +193,22 @@ describe('print jobs', () => {
     expect(h.kit.store.objects.has(`${s.user.id}/b/${pdf.slice(2)}`)).toBe(false);
   });
 
+  test('Professional: 3,000 far prints a month; the same job counts once; the next month starts again', async () => {
+    const s = await h.plusUser('pj-month@example.com', 'web1');
+    const pdf = await uploadPdf(s, 'month');
+    const far = async () => (await h.req('GET', '/v1/me', undefined, s.accessToken)).json.farPrints;
+    expect(await far()).toMatchObject({ used: 0, limit: 3000 });
+    expect((await create(s, { pdf, id: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c51' })).status).toBe(201);
+    await create(s, { pdf, id: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c51' });
+    expect((await far()).used).toBe(1);
+    await h.kit.deps.db.tx((q) => q.query('update far_print_usage set jobs = 3000'), { privileged: true });
+    const over = await create(s, { pdf, id: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c52' });
+    expect([over.status, over.json.error.code]).toEqual([429, 'far_print_limit']);
+    await h.kit.deps.db.tx((q) => q.query("update far_print_usage set month = '2020-01'"), { privileged: true });
+    expect((await create(s, { pdf, id: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c53' })).status).toBe(201);
+    expect((await far()).used).toBe(1);
+  });
+
   test('at most 50 open jobs per account', async () => {
     const s = await h.plusUser('pj-cap@example.com', 'web1');
     const pdf = await uploadPdf(s, 'cap');

@@ -6,7 +6,7 @@ import { shareBridge, type SharedPayload } from 'thermal-printer';
 import { Alert } from '@/lib/dialog';
 
 /*
- * What other apps (WhatsApp first) sent to A4 Print. The native side hands each
+ * What other apps (WhatsApp first) sent to Seznik A4. The native side hands each
  * share over once; it waits here until the Share screen is done with it.
  */
 

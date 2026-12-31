@@ -148,16 +148,16 @@ export default function UseWithAiScreen() {
 
   if (!plus) {
     return (
-      <Screen title="Connect an AI" eyebrow="Seznik Plus" tabBar={false}>
-        <Panel icon="star" title="Part of Seznik Plus" body="With Plus, Claude or ChatGPT can make and print documents through your account.">
-          <PrimaryButton label="See Plus" icon="star" onPress={() => router.replace('/plus' as Href)} />
+      <Screen title="Connect an AI" eyebrow="Seznik Professional" tabBar={false}>
+        <Panel icon="star" title="Part of Seznik Professional" body="With Professional, Claude or ChatGPT can make and print documents through your account.">
+          <PrimaryButton label="See Professional" icon="star" onPress={() => router.replace('/plus' as Href)} />
         </Panel>
       </Screen>
     );
   }
 
   return (
-    <Screen title="Connect an AI" eyebrow="Seznik Plus" tabBar={false}>
+    <Screen title="Connect an AI" tabBar={false}>
       <FadeIn delay={20}>
         <GlassCard tint="green" radius={28} style={styles.hero}>
           <AppIcon name="sparkles" size={30} color={Colors.light.onPrimary} />

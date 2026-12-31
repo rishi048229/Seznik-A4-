@@ -27,7 +27,7 @@ export default function UploadScreen() {
         onPress={() =>
           void run(async () => {
             await syncController().uploadLocalAndSync();
-            if (!isPaid(syncController().getSnapshot().user?.plan)) toast({ message: 'Added. It is uploaded to your account when you have Plus.', tone: 'success' });
+            if (!isPaid(syncController().getSnapshot().user?.plan)) toast({ message: 'Added. It is uploaded to your account when you have Professional.', tone: 'success' });
             leave();
           })
         }

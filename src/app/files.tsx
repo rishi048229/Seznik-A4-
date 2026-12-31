@@ -9,6 +9,7 @@ import { AppIcon } from '@/components/app-icon';
 import { CloudFolder, FOLDER_OPENING_MS } from '@/components/cloud-folder';
 import { FileMark } from '@/components/file-mark';
 import { FolderEditor } from '@/components/folder-editor';
+import { LockedFiles } from '@/components/locked-files';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -27,20 +28,11 @@ import { cloudFiles } from '@/lib/storage/cloud-files';
 import { cloudFolders } from '@/lib/storage/cloud-folders';
 import { syncController, useSync } from '@/lib/sync/manager';
 
-const SAMPLES = ['Notice.pdf', 'Letter.docx', 'Accounts.xlsx', 'Photo.jpg'];
 /** Kinds the phone can turn into printed pages (lib/documents/convert.ts). */
 const PRINTABLE = /\.(pdf|jpe?g|png|webp|gif|heic|txt|docx|xlsx|pptx)$/i;
 const day = (at: number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 const countText = (count: number, bytes = 0) => (count ? `${count} ${count === 1 ? 'file' : 'files'}${bytes ? ` · ${sizeText(bytes)}` : ''}` : 'Empty');
-
-const Samples = () => (
-  <View style={styles.samples}>
-    {SAMPLES.map((name) => (
-      <FileMark key={name} title={name} size={56} />
-    ))}
-  </View>
-);
 
 /** Cloud files (Plus): the person's own PDFs, documents and photos. The list syncs; a file downloads when it is used. */
 export default function CloudFilesScreen() {
@@ -190,17 +182,8 @@ export default function CloudFilesScreen() {
 
   if (!allowed) {
     return (
-      <Screen title="Cloud files" eyebrow="Seznik Plus" tabBar={false}>
-        <View style={styles.empty}>
-          <Samples />
-          <ThemedText type="subheading" style={styles.center}>
-            Cloud files come with Plus
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-            Keep PDFs, Word, Excel and photos in your account and print them from any phone or computer. On the Free plan your work stays on this phone.
-          </ThemedText>
-          <PrimaryButton label="See Plus" icon="star" onPress={() => router.push('/plus' as Href)} />
-        </View>
+      <Screen title="Cloud files" eyebrow="Seznik Professional" tabBar={false} footer={<PrimaryButton label="See Professional" icon="star" onPress={() => router.push('/plus' as Href)} />}>
+        <LockedFiles />
       </Screen>
     );
   }
@@ -315,8 +298,6 @@ export default function CloudFilesScreen() {
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    samples: { flexDirection: 'row', gap: 12, marginBottom: Spacing.two },
-    empty: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.five, paddingHorizontal: Spacing.three, borderRadius: 24, backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Glass.border },
     center: { textAlign: 'center' },
     space: { gap: 6 },
     meter: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: Glass.border },

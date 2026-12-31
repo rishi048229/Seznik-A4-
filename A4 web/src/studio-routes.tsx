@@ -7,7 +7,7 @@ import { FEATURES } from '~/lib/features';
  * Studio routes: the app's tabs (Home, Tattoos, Jobs, Me), the + menu and one route per tool.
  * Paths follow the phone app's screens (src/app). Each page loads as its own chunk.
  * All of them need an account (AccountGate in Layout.tsx) except /auth/* and "page not found" (`handle.open`).
- * `/use-cases` is the website's page, so the app's use-case browser lives at `/studio/use-cases`.
+ * `/use-cases` is the website's page, so the app's use-case browser lives at `/workspace/use-cases`.
  */
 
 // Tabs and app screens
@@ -86,7 +86,10 @@ const NotFound = page(() => import('~/pages/NotFound'), 'NotFound');
 
 export const studioRoutes: RouteObject[] = [
   // Tabs
-  { path: '/studio', element: <Home /> },
+  { path: '/workspace', element: <Home /> },
+  // Its old addresses
+  { path: '/studio', element: <Navigate to="/workspace" replace /> },
+  { path: '/studio/use-cases', element: <Navigate to="/workspace/use-cases" replace /> },
   { path: '/tattoos', element: <Tattoos /> },
   { path: '/jobs', element: <Jobs /> },
   { path: '/profile', element: <Profile /> },
@@ -97,8 +100,8 @@ export const studioRoutes: RouteObject[] = [
   { path: '/account/plus', element: <PlusPage /> },
   { path: '/account/ai', element: <ConnectedAis /> },
   // Seznik Assistant: off in this version (lib/features.ts); old links go to the Studio
-  { path: '/assistant', element: Assistant ? <Assistant /> : <Navigate to="/studio" replace /> },
-  { path: '/assistant/*', element: <Navigate to={FEATURES.assistant ? '/assistant' : '/studio'} replace /> },
+  { path: '/assistant', element: Assistant ? <Assistant /> : <Navigate to="/workspace" replace /> },
+  { path: '/assistant/*', element: <Navigate to={FEATURES.assistant ? '/assistant' : '/workspace'} replace /> },
   { path: '/auth', element: <SignIn /> },
   { path: '/auth/sign-up', element: <SignUp /> },
   { path: '/auth/verify', element: <Verify /> },
@@ -112,7 +115,7 @@ export const studioRoutes: RouteObject[] = [
   { path: '/create', element: <Create /> },
   { path: '/templates', element: <Templates /> },
   { path: '/templates/:id', element: <TemplatePage /> },
-  { path: '/studio/use-cases', element: <StudioUseCases /> },
+  { path: '/workspace/use-cases', element: <StudioUseCases /> },
   { path: '/tattoo', element: <Navigate to="/tattoos" replace /> },
   { path: '/tattoo/stencil', element: <Stencil /> },
   { path: '/tattoo/clients', element: <TattooClients /> },

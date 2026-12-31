@@ -4,6 +4,8 @@ import { confirmTarget, requireOwner } from '../confirm';
 import type { Ctx } from '../context';
 import { requireFeature, trimDevices } from '../gate';
 import { pullPage, seqOf } from '../items';
+import { planAllows } from '../shared/plan';
+import { farPrints } from './print-jobs';
 import { CURSOR, DEVICE_ID } from '../util';
 import { parse } from '../validate';
 
@@ -16,7 +18,7 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
 
   app.get('/v1/me', async (req) => {
     const user = await ctx.authenticate(req);
-    const [u, own] = await Promise.all([usage(user.id), confirmTarget(ctx, user.id)]);
+    const [u, own, far] = await Promise.all([usage(user.id), confirmTarget(ctx, user.id), planAllows(user.plan, 'print_anywhere') ? farPrints(ctx, user) : null]);
     const lapsed = !user.limits.sync && u.seq > 0;
     return {
       userId: user.id,
@@ -29,6 +31,7 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       planStatus: user.limits.sync ? 'active' : lapsed ? 'lapsed' : 'free',
       limits: user.limits,
       usage: { items: u.items, bytes: u.bytes, quotaBytes: user.quotaBytes },
+      ...(far ? { farPrints: far } : {}),
     };
   });
 
@@ -37,6 +40,8 @@ export async function meRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     const proof = parse(z.object({ password: z.string().min(1).max(128).optional(), code: z.string().regex(/^\d{6}$/).optional() }).strict(), req.body ?? {});
     await requireOwner(ctx, req, user, proof);
     await ctx.limiter.enforce(`delete:u:${user.id}`, 5, 3600);
+    // First, so an erased account is never charged again. If Razorpay cannot be asked, nothing is deleted.
+    await ctx.stopAutopay(user.id);
     // Soft delete now (sign-in stops, tokens die); the worker removes rows and stored files.
     await ctx.db.tx(
       async (q) => {

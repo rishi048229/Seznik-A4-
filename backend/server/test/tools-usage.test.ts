@@ -21,7 +21,7 @@ describe('GET /v1/usage/tools', () => {
     expect((await h.req('POST', '/v1/usage/tools/consume', { kind: 'convert' })).status).toBe(401);
   });
 
-  test('a new free account has 5 conversions and 5 PDF saves today, and sees the Plus numbers', async () => {
+  test('a new free account has 5 conversions and 5 PDF saves today, and sees the Professional numbers', async () => {
     const s = await h.signup('tools-free@example.com');
     const r = await status(s.accessToken);
     expect(r.status).toBe(200);
@@ -30,7 +30,8 @@ describe('GET /v1/usage/tools', () => {
       day: todayIndia(h.kit.clock.now()),
       convert: { used: 0, limit: 5, remaining: 5 },
       pdf_save: { used: 0, limit: 5, remaining: 5 },
-      plus: { convert: UNLIMITED, pdf_save: UNLIMITED },
+      perTool: false,
+      plus: { convert: 500, pdf_save: 500 },
     });
     expect(r.json.resetsAt).toBe(resetsAtIndia(r.json.day));
     expect(r.json.resetsAt).toBeGreaterThan(h.kit.clock.now());
@@ -38,7 +39,7 @@ describe('GET /v1/usage/tools', () => {
 
   test('Plus and Business limits come from the plans table', async () => {
     const p = await h.plusUser('tools-plus@example.com');
-    expect((await status(p.accessToken)).json).toMatchObject({ plan: 'plus', convert: { limit: UNLIMITED }, pdf_save: { limit: UNLIMITED } });
+    expect((await status(p.accessToken)).json).toMatchObject({ plan: 'plus', perTool: true, convert: { limit: 500 }, pdf_save: { limit: 500 } });
     const b = await h.signup('tools-biz@example.com');
     await h.setPlan('tools-biz@example.com', 'business');
     expect((await status(b.accessToken)).json).toMatchObject({ plan: 'business', convert: { limit: UNLIMITED }, pdf_save: { limit: UNLIMITED } });
@@ -91,15 +92,33 @@ describe('POST /v1/usage/tools/consume', () => {
     expect((await status(s.accessToken)).json.pdf_save).toEqual({ used: 5, limit: 5, remaining: 0 });
   });
 
-  test('Plus has no daily limit', async () => {
+  test('Professional: 500 a day for each converter on its own; Starter: 5 for all together', async () => {
     const p = await h.plusUser('tools-plus2@example.com');
-    const r = await consume(p.accessToken, { kind: 'convert', count: 50 });
-    expect(r.json.convert).toEqual({ used: 50, limit: UNLIMITED, remaining: UNLIMITED - 50 });
+    const word = { kind: 'convert', tool: 'word-to-pdf' };
+    for (let i = 0; i < 5; i++) expect((await consume(p.accessToken, { ...word, count: 100 })).status).toBe(200);
+    const over = await consume(p.accessToken, word);
+    expect(over.status).toBe(429);
+    expect(over.json.error.message).toBe('You have used all 500 uses of this converter for today');
+    expect((await consume(p.accessToken, { kind: 'convert', tool: 'pdf-to-excel' })).json.convert).toEqual({ used: 1, limit: 500, remaining: 499 });
+    // An app from before this sends no name.
+    expect((await consume(p.accessToken, { kind: 'convert' })).json.convert.used).toBe(1);
+    const of = async (tool?: string) => (await h.req('GET', `/v1/usage/tools${tool ? `?tool=${tool}` : ''}`, undefined, p.accessToken)).json.convert.used;
+    expect([await of('word-to-pdf'), await of('pdf-to-excel'), await of('merge'), await of()]).toEqual([500, 1, 0, 500]);
+    const f = await h.signup('tools-each@example.com');
+    expect((await consume(f.accessToken, { ...word, count: 4 })).status).toBe(200);
+    expect((await consume(f.accessToken, { kind: 'convert', tool: 'pdf-to-excel', count: 2 })).status).toBe(429);
+    expect((await consume(f.accessToken, { kind: 'convert', tool: 'pdf-to-excel' })).json.convert).toEqual({ used: 5, limit: 5, remaining: 0 });
+  });
+
+  test('one converter used by many requests at once never goes past its limit', async () => {
+    const p = await h.plusUser('tools-race2@example.com');
+    const all = await Promise.all(Array.from({ length: 8 }, () => consume(p.accessToken, { kind: 'convert', tool: 'merge', count: 100 })));
+    expect(all.filter((r) => r.status === 200)).toHaveLength(5);
   });
 
   test('rejects bad bodies', async () => {
     const s = await h.signup('tools-bad@example.com');
-    for (const body of [{}, { kind: 'print' }, { kind: 'convert', count: 0 }, { kind: 'convert', count: MAX_CONSUME + 1 }, { kind: 'convert', count: 1.5 }, { kind: 'convert', extra: 1 }]) {
+    for (const body of [{}, { kind: 'print' }, { kind: 'convert', count: 0 }, { kind: 'convert', count: MAX_CONSUME + 1 }, { kind: 'convert', count: 1.5 }, { kind: 'convert', extra: 1 }, { kind: 'convert', tool: 'A b' }]) {
       expect((await consume(s.accessToken, body)).status).toBe(400);
     }
   });

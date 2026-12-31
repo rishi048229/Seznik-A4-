@@ -66,7 +66,7 @@ export function DesignPicker<T extends string>({ kind, options, value, onChange,
           setUpgradeFor(null);
           onChange(option.value);
         } else {
-          setNote('Still on the Free plan. Your account does not have Plus yet.');
+          setNote('Still on Starter. Your account does not have Professional yet.');
         }
       })
       .catch(() => {
@@ -89,12 +89,12 @@ export function DesignPicker<T extends string>({ kind, options, value, onChange,
                 role="radio"
                 aria-checked={selected}
                 className="dp-art"
-                aria-label={`${option.label}${option.hint ? `. ${option.hint}` : ''}${option.premium ? '. Plus design' : ''}`}
+                aria-label={`${option.label}${option.hint ? `. ${option.hint}` : ''}${locked ? '. Plus design' : ''}`}
                 onClick={() => (locked ? setPreviewing(option) : choose(option))}>
                 <Thumb doc={previewDoc(kind, option.value, context)} />
-                {option.premium ? (
+                {locked ? (
                   <span className="dp-plus">
-                    {locked ? <Lock size={10} /> : <Star size={10} fill="currentColor" />} PLUS
+                    <Lock size={10} /> PLUS
                   </span>
                 ) : option.tag ? (
                   <span className="dp-tag">{option.tag}</span>
@@ -206,9 +206,9 @@ function DesignPreview<T extends string>({
           <b>{option.label}</b>
           <small>{option.hint ? `${option.hint} · ` : ''}Sample details: yours go in their place</small>
         </div>
-        {option.premium ? (
+        {locked ? (
           <span className="dp-plus static">
-            <Star size={11} fill="currentColor" /> PLUS
+            <Lock size={11} /> PLUS
           </span>
         ) : null}
         <button type="button" className="dp-close" onClick={onClose} aria-label="Close preview">
@@ -227,7 +227,7 @@ function DesignPreview<T extends string>({
       </div>
       <div className="dp-bottom" onClick={(event) => event.stopPropagation()}>
         <button type="button" className={`btn btn-primary${locked ? ' dp-locked' : ''}`} onClick={() => (selected ? onClose() : onUse(option))}>
-          <Morph when={locked} on={Lock} off={Check} size={16} /> {locked ? 'Use this design · Plus' : selected ? 'Chosen · close' : 'Use this design'}
+          <Morph when={locked} on={Lock} off={Check} size={16} /> {locked ? 'Use this design · Pro' : selected ? 'Chosen · close' : 'Use this design'}
         </button>
       </div>
     </div>,

@@ -145,7 +145,7 @@ export function Anywhere() {
       <div className="container">
         <Head
           align="center"
-          eyebrow="Print from anywhere · Plus"
+          eyebrow="Print from anywhere · Pro"
           title={
             <>
               Make it at home. <em>It prints at the office.</em>
@@ -159,7 +159,7 @@ export function Anywhere() {
         <Reveal className="an-note" y={14}>
           <Check size={18} aria-hidden />
           <p>
-            <b>What you need:</b> Seznik Plus, the same account on both, and the Seznik A4 app on the phone that is connected to the printer. Jobs sent while
+            <b>What you need:</b> Seznik Professional, the same account on both, and the Seznik A4 app on the phone that is connected to the printer. Jobs sent while
             the phone is away wait in its inbox.
           </p>
         </Reveal>

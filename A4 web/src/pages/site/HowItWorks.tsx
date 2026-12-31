@@ -52,11 +52,11 @@ export function HowItWorks() {
           <Reveal>
             <div className="cta-band">
               <SplitWords text="See it for yourself." className="h-section" />
-              <p className="lead">Make a page in the Studio and print it on your Seznik, or save it as a PDF.</p>
+              <p className="lead">Make a page in the Workspace and print it on your Seznik, or save it as a PDF.</p>
               <div className="lp-cta-row">
                 <Magnetic>
-                  <Link to="/studio" className="btn btn-light btn-lg">
-                    Open Studio <ArrowRight size={18} className="arrow" />
+                  <Link to="/workspace" className="btn btn-light btn-lg">
+                    Open Workspace <ArrowRight size={18} className="arrow" />
                   </Link>
                 </Magnetic>
                 <Link to="/printer" className="btn btn-outline-light btn-lg">
@@ -251,10 +251,10 @@ function Tips() {
 }
 
 const CLOUD_STEPS = [
-  { icon: Cloud, title: 'One account, both places', body: 'The free account you make on the phone also opens the website, and the other way round. Sync and printing from anywhere are part of Seznik Plus.' },
+  { icon: Cloud, title: 'One account, both places', body: 'The free account you make on the phone also opens the website, and the other way round. Sync and printing from anywhere are part of Seznik Professional.' },
   { icon: RefreshCw, title: 'Changes sync live', body: 'Bills, documents, Canvas designs, photos, settings and recent prints sync between your phone and the website while they are open, usually within moments.' },
   { icon: Send, title: 'Send a page to your phone', body: 'On the website, tap Send to phone. The Seznik A4 app on your phone receives the print job and prints it on the printer it is connected to.' },
-  { icon: CloudOff, title: 'Free stays on the device', body: 'On the free plan nothing you make is uploaded: the phone and each browser show only their own work. It keeps working without internet.' },
+  { icon: CloudOff, title: 'Free stays on the device', body: 'On Starter nothing you make is uploaded: the phone and each browser show only their own work. It keeps working without internet.' },
 ];
 
 /** Cloud sync and print-from-anywhere, with the same scene as the landing hero. */

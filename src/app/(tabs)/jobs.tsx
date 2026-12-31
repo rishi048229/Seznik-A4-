@@ -235,14 +235,14 @@ function InboxSection({ inbox, jobs, connected }: { inbox: InboxState; jobs: Rem
     return (
       <View style={styles.section}>
         <SectionHeader title="Print inbox" />
-        <AnimatedPressable accessibilityLabel="Print from anywhere, a Plus feature. Send pages from the Seznik website to this phone." onPress={() => router.push('/plus' as Href)} style={styles.hintCard}>
+        <AnimatedPressable accessibilityLabel="Print from anywhere, a Professional feature. Send pages from the Seznik website to this phone." onPress={() => router.push('/plus' as Href)} style={styles.hintCard}>
           <View style={styles.hintIcon}>
             <StoryIcon name="cloud-download" size={34} />
           </View>
           <View style={styles.flex}>
             <ThemedText type="smallBold">Print from anywhere</ThemedText>
             <ThemedText type="caption" themeColor="textSecondary">
-              With Plus, pages you send from the website land here, ready to print.
+              With Professional, pages you send from the website land here, ready to print.
             </ThemedText>
           </View>
           <PlusTag />

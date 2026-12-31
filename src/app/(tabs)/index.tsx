@@ -275,12 +275,12 @@ export default function HomeScreen() {
               <SectionHeader title={who ? `Templates for ${who.label.toLowerCase()}` : 'Popular templates'} action="See all" onAction={go('/canvas')} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.carousel}>
                 {templates.map((tpl) => (
-                  <AnimatedPressable key={tpl.id} accessibilityLabel={`Template: ${tpl.label}${tpl.premium ? ', Plus' : ''}`} onPress={go(`/canvas?preview=${tpl.id}`)} style={styles.tpl}>
+                  <AnimatedPressable key={tpl.id} accessibilityLabel={`Template: ${tpl.label}${tpl.premium && !plus ? ', Professional' : ''}`} onPress={go(`/canvas?preview=${tpl.id}`)} style={styles.tpl}>
                     <View style={styles.tplArt}>
                       <A4Sheet art={artForCategory(tpl.category)} width={72} />
-                      {tpl.premium ? (
+                      {tpl.premium && !plus ? (
                         <View style={styles.plusBadge}>
-                          <ThemedText style={styles.plusBadgeText}>Plus</ThemedText>
+                          <ThemedText style={styles.plusBadgeText}>Pro</ThemedText>
                         </View>
                       ) : null}
                     </View>

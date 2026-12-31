@@ -200,7 +200,7 @@ export function McpWidgetHarness() {
       case 'waiting':
         return { kind: 'waiting' };
       case 'error':
-        return { kind: 'error', text: 'This needs Seznik Plus. Upgrade in the Seznik app, then try again.' };
+        return { kind: 'error', text: 'This needs Seznik Professional. Upgrade in the Seznik app, then try again.' };
       default:
         return { kind: 'bill', result: billResult(BILL) };
     }

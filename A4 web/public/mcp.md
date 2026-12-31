@@ -13,7 +13,7 @@ Follow the steps for the app you are running in. Keep every MCP server and setti
 | Sign-in | OAuth 2.1 (dynamic client registration, PKCE). The user approves on a Seznik page in their browser. |
 | Server name to use | `seznik` |
 
-The user needs a Seznik account on the **Plus** plan. Sign-in fails with "plan required" otherwise; tell them to upgrade in the Seznik app (Me → Plan).
+The user needs a Seznik account on the **Professional** plan. Sign-in fails with "plan required" otherwise; tell them to upgrade in the Seznik app (Me → Plan).
 
 ## 1. Find out which app you are in
 
@@ -99,7 +99,7 @@ Then suggest a first request, for example: *"Make an office notice: water supply
 ## What Seznik can do once connected
 
 - `create_document`: make a printable A4 page from Markdown (notice, letter, application, affidavit draft, certificate, worksheet, minutes, circular, order...). It is saved as an editable design that appears at once in the Seznik app and website.
-- `list_templates`, `create_from_template`: browse Seznik's ready-made designs (government notices and orders, legal covers, certificates, school worksheets...) and fill one in. Premium templates need Seznik Plus or Business.
+- `list_templates`, `create_from_template`: browse Seznik's ready-made designs (government notices and orders, legal covers, certificates, school worksheets...) and fill one in. Premium templates need Seznik Professional or Business.
 - `search_documents`, `get_document`, `list_customers`: find documents, bills, customers and products.
 - `create_bill`, `update_bill`: make or change GST tax invoices, bills of supply and estimates. Numbering, GST split (CGST/SGST or IGST) and totals are done by Seznik.
 - `printer_status`, `print_document`, `get_print_job`: send a document or bill to the user's phone, which prints it on their Seznik printer. Nothing prints until the user approves it (or turns on auto-print).

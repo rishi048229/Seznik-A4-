@@ -168,7 +168,7 @@ export async function runListTemplates(ctx: Ctx, w: Pick<Principal, 'user'>, arg
   }));
   const text = templates.length
     ? [
-        `${templates.length} template${templates.length === 1 ? '' : 's'}${premiumOk ? '' : ' (premium ones need Seznik Plus)'}:`,
+        `${templates.length} template${templates.length === 1 ? '' : 's'}${premiumOk ? '' : ' (premium ones need Seznik Professional)'}:`,
         ...templates.map((t) => {
           const head = `- ${t.id}: ${t.name} · ${t.category} · for ${t.audience.join(', ')}${t.premium ? ' · premium' : ''} · ${t.description}`;
           if (!('fields' in t) || !t.fields) return head;
@@ -187,7 +187,7 @@ export async function runCreateFromTemplate(ctx: Ctx, w: DesignWriter, args: z.i
   if (!tpl) throw new ApiError(404, 'not_found', `No template "${args.templateId}". Use list_templates to find one.`);
   if (tpl.premium && !canUsePremium(w.user.plan)) {
     throw E.planRequired(
-      `"${tpl.label}" is a premium template: it needs Seznik Plus or Business. Pick a template that is not premium (list_templates shows "premium"), or make the page from Markdown with create_document.`,
+      `"${tpl.label}" is a premium template: it needs Seznik Professional. Pick a template that is not premium (list_templates shows "premium"), or make the page from Markdown with create_document.`,
     );
   }
   const now = ctx.now();
