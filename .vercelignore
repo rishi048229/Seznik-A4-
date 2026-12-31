@@ -1,10 +1,11 @@
 # Vercel uploads only what the website (A4 web) builds from: its own folder plus the phone app's shared
-# src/ and assets/. Everything else (Android, backend, printer SDKs, builds, secrets) stays local.
+# src/ and assets/, and app.json for the version number. Everything else (Android, backend, printer SDKs, builds, secrets) stays local.
 /*
 !/A4 web
 !/src
 !/assets
 !/tsconfig.json
+!/app.json
 /A4 web/node_modules
 /A4 web/dist
 /A4 web/lab14.html
