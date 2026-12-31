@@ -22,7 +22,7 @@ export type TemplateCategory =
   | 'Kids'
   | 'Posters & invites'
   | 'Shop & offers'
-  | 'Cards & labels'
+  | 'Cards'
   | 'Letterheads & office';
 
 export type Audience = 'government' | 'advocate' | 'police' | 'student' | 'kids' | 'teacher' | 'shop' | 'everyday';

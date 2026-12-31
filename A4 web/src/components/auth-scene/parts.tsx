@@ -151,18 +151,6 @@ export function WarnIcon({ size = 14 }: IconProps) {
   );
 }
 
-/** The paper plane, two tones, pointing right. */
-export function PlaneIcon({ size = 120 }: { size?: number }) {
-  return (
-    <svg width={size} height={size * 0.62} viewBox="0 0 120 74" fill="none" aria-hidden="true">
-      <path d="M2 36 L118 3 L84 71 L58 49 Z" fill="#ffffff" stroke="var(--as-green-ink)" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M58 49 L118 3 L64 58 Z" fill="#cfe0d4" stroke="var(--as-green-ink)" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M58 49 L62 70 L84 71 Z" fill="#a9c8b4" stroke="var(--as-green-ink)" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M2 36 L58 49" stroke="var(--as-green-ink)" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /* ------------------------------------------------------------------ rubber stamps */
 
 export type StampKind = 'signed' | 'rejected' | 'sent';
@@ -265,34 +253,6 @@ export function Seal({ reduced, delay }: { reduced: boolean; delay: number }) {
           transition={{ duration: 0.8, delay: delay + 0.3, ease: 'easeOut' }}
         />
       )}
-    </div>
-  );
-}
-
-/** The paper plane that leaves after a successful sign-in, with a dotted trail. */
-export function Plane() {
-  return (
-    <div className="as-plane-slot" aria-hidden="true">
-      <svg className="as-trail" viewBox="0 0 600 420" fill="none">
-        <motion.path
-          d="M0 400 C 120 360 260 300 340 210 S 520 40 600 0"
-          stroke="var(--as-trail)"
-          strokeWidth="2.4"
-          strokeDasharray="2 9"
-          strokeLinecap="round"
-          initial={{ pathLength: 0, opacity: 0.9 }}
-          animate={{ pathLength: 1, opacity: [0.9, 0.9, 0] }}
-          transition={{ duration: 1.5, ease: 'easeOut', times: [0, 0.7, 1] }}
-        />
-      </svg>
-      <motion.div
-        className="as-plane"
-        initial={{ x: -10, y: 8, rotate: 6, scale: 0.35, opacity: 0 }}
-        animate={{ x: [-10, 90, 240, 420, 640], y: [8, -40, -140, -270, -440], rotate: [6, -10, -24, -30, -34], scale: [0.35, 0.95, 1.08, 0.95, 0.6], opacity: [0, 1, 1, 1, 0] }}
-        transition={{ duration: 1.5, ease: 'easeInOut', times: [0, 0.18, 0.45, 0.75, 1] }}
-      >
-        <PlaneIcon size={118} />
-      </motion.div>
     </div>
   );
 }

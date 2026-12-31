@@ -1,3 +1,4 @@
+import { LABEL_PAPER } from '@/lib/paper-features';
 import {
   Cloud,
   Atom,
@@ -97,7 +98,7 @@ export const HOME_SECTIONS: StudioSection[] = [
       { key: 'web', label: 'Webpage', icon: Globe, to: '/browser' },
       { key: 'poster', label: 'Big poster', icon: PosterIcon, to: '/poster' },
       { key: 'collage', label: 'Collage', icon: CollageIcon, to: '/collage' },
-      { key: 'label', label: 'Labels', icon: Tag, to: '/labels' },
+      ...(LABEL_PAPER ? [{ key: 'label', label: 'Labels', icon: Tag, to: '/labels' }] : []),
       { key: 'canvas', label: 'Canvas', icon: Brush, to: '/canvas' },
       { key: 'text', label: 'Notes & QR', icon: QrCode, to: '/notes' },
     ],
@@ -224,7 +225,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { key: 'tattoo', label: 'Tattoo studio', hint: 'Stencils & flash', icon: Sparkles, to: '/tattoos' },
   { key: 'collage', label: 'Collage', hint: 'Up to 9 photos', icon: Images, to: '/collage' },
   { key: 'poster', label: 'Poster', hint: 'Big, across sheets', icon: Expand, to: '/poster' },
-  { key: 'label', label: 'Labels', hint: 'Sticker sheets, 34 sizes', icon: Tag, to: '/labels' },
+  ...(LABEL_PAPER ? [{ key: 'label', label: 'Labels', hint: 'Sticker sheets, 34 sizes', icon: Tag, to: '/labels' }] : []),
   { key: 'web', label: 'Webpage', hint: 'Paste text or open a link', icon: Globe, to: '/browser' },
   { key: 'store', label: 'Seznik Shop', hint: 'Paper, rolls, printers', icon: ShoppingBag, to: '/store' },
 ];
@@ -455,13 +456,12 @@ export const USE_CASES: UseCase[] = [
     title: 'On the road',
     who: 'Travellers and delivery',
     pitch: 'It runs on battery, so it prints in the car, van or station.',
-    bullets: ['Boarding passes and train tickets', 'Delivery and shipping labels', 'Text pasted from any website'],
+    bullets: ['Boarding passes and train tickets', 'Order slips and return forms', 'Text pasted from any website'],
     icon: Plane,
     tint: 'grey',
     groups: ['work', 'home'],
     actions: [
       { label: 'Print a webpage', to: '/browser' },
-      { label: 'Labels', to: '/labels' },
     ],
   },
   {

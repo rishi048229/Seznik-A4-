@@ -13,8 +13,8 @@ export const PROFESSIONS: Profession[] = [
   { key: 'police', label: 'Police', hint: 'Duty roster, notices, registers', icon: 'shield' },
   { key: 'teacher', label: 'Teacher', hint: 'Attendance, certificates, timetables', icon: 'certificate' },
   { key: 'student', label: 'Student', hint: 'Study plans, labels, project covers', icon: 'study' },
-  { key: 'kids', label: 'Kids & parents', hint: 'Worksheets, charts, name labels', icon: 'kids' },
-  { key: 'shop', label: 'Shop / business', hint: 'Offers, price tags, UPI QR, labels', icon: 'store' },
+  { key: 'kids', label: 'Kids & parents', hint: 'Worksheets, charts, name stickers', icon: 'kids' },
+  { key: 'shop', label: 'Shop / business', hint: 'Offers, price tags, UPI QR, bills', icon: 'store' },
   { key: 'everyday', label: 'Something else', hint: 'Invites, posters, cards', icon: 'sparkles' },
 ];
 

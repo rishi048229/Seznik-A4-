@@ -149,6 +149,19 @@ export const TOOL_GROUPS: { id: ConvertGroup; title: string; caption: string }[]
   { id: 'secure', title: 'Fix & protect', caption: 'Passwords, forms, broken files and changes' },
 ];
 
+/** "Turn my … into": what a person has in hand, and the tools that take it. `sample` picks the file icon. */
+export type ConvertSource = { id: string; label: string; sample: string; ext: string[]; tools: ConvertToolId[] };
+export const CONVERT_SOURCES: ConvertSource[] = [
+  { id: 'pdf', label: 'PDF', sample: 'a.pdf', ext: ['pdf'], tools: ['pdf-word', 'pdf-images', 'pdf-pptx', 'pdf-text', 'extract-images', 'ocr'] },
+  { id: 'word', label: 'Word', sample: 'a.docx', ext: ['docx', 'doc', 'odt', 'rtf'], tools: ['word', 'odt', 'rtf'] },
+  { id: 'excel', label: 'Excel', sample: 'a.xlsx', ext: ['xlsx', 'xls', 'csv', 'ods'], tools: ['sheet'] },
+  { id: 'slides', label: 'PowerPoint', sample: 'a.pptx', ext: ['pptx', 'ppt'], tools: ['pptx'] },
+  { id: 'photo', label: 'Photo', sample: 'a.jpg', ext: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg'], tools: ['images', 'scan', 'svg'] },
+  { id: 'text', label: 'Text', sample: 'a.txt', ext: ['txt', 'log', 'md', 'markdown'], tools: ['text', 'markdown'] },
+  { id: 'web', label: 'Web page', sample: 'a.html', ext: ['html', 'htm'], tools: ['html'] },
+  { id: 'book', label: 'E-book', sample: 'a.epub', ext: ['epub'], tools: ['epub'] },
+];
+
 export const toolById = (id: string) => CONVERT_TOOLS.find((t) => t.id === id);
 
 /** Search across title, caption and keywords; every word must match somewhere. */

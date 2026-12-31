@@ -63,7 +63,7 @@ export function artForCategory(category: TemplateCategory): SheetArt {
       return 'study';
     case 'Kids':
       return 'kids';
-    case 'Cards & labels':
+    case 'Cards':
       return 'labels';
     case 'Letterheads & office':
       return 'letter';

@@ -16,9 +16,23 @@ export default function VerifyScreen() {
   const needsPassword = controller.verifyNeedsPassword();
   const email = controller.pendingEmail();
 
+  const confirm = (value: string) =>
+    void run(async () => {
+      const next = await controller.confirmCode(value, password || undefined);
+      await finish(nextKind(next), () => goNext(next));
+    });
+
   return (
     <AuthShell title="Check your email" subtitle={email ? `Type the 6-digit code we sent to ${email}.` : 'Type the 6-digit code we sent you.'} busy={busy} error={error} done={done}>
-      <CodeBoxes value={code} onChange={setCode} disabled={busy} />
+      <CodeBoxes
+        value={code}
+        onChange={(value) => {
+          setCode(value);
+          // The sixth digit checks it, unless the password still has to be typed.
+          if (value.length === 6 && value !== code && !needsPassword) confirm(value);
+        }}
+        disabled={busy}
+      />
       {needsPassword ? (
         <SceneField label="Your password" value={password} onChangeText={setPassword} secure autoCapitalize="none" autoComplete="current-password" textContentType="password" hint="The one you chose when you created the account." />
       ) : null}
@@ -28,12 +42,7 @@ export default function VerifyScreen() {
         label="Confirm"
         busy={busy}
         disabled={code.length < 6 || (needsPassword && !password)}
-        onPress={() =>
-          void run(async () => {
-            const next = await controller.confirmCode(code, password || undefined);
-            await finish(nextKind(next), () => goNext(next));
-          })
-        }
+        onPress={() => confirm(code)}
       />
       <SceneFoot>
         <FootText>Didn’t get it?</FootText>

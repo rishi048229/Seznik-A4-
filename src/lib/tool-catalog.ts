@@ -3,6 +3,7 @@
  * PDF & convert tools come from lib/convert/tools (search adds them separately).
  */
 import type { AppIconName } from '@/components/app-icon';
+import { LABEL_PAPER } from '@/lib/paper-features';
 import { AGREEMENT_DOCS } from '@/lib/printables/agreements';
 import { KIDS_TOOLS, STUDY_TOOLS, type ToolDef } from '@/lib/tools/registry';
 
@@ -77,7 +78,7 @@ export const CATALOG: CatalogTool[] = [
   { key: 'web', label: 'Webpage', icon: 'globe', href: '/browser', group: 'Print & scan', tags: 'website link url' },
   { key: 'collage', label: 'Photo collage', icon: 'collage', href: '/collage', group: 'Print & scan', tags: 'photos grid' },
   { key: 'id', label: 'ID & passport photos', icon: 'idPhoto', href: '/id-photos', group: 'Print & scan', tags: 'passport photo aadhaar pan card copy' },
-  { key: 'label', label: 'Labels', icon: 'pricetag', href: '/labels', group: 'Print & scan', tags: 'sticker a80 sizes' },
+  ...(LABEL_PAPER ? [{ key: 'label', label: 'Labels', icon: 'pricetag' as const, href: '/labels', group: 'Print & scan' as const, tags: 'sticker a80 sizes' }] : []),
 
   // Personal
   { key: 'biodata', label: 'Marriage biodata', icon: 'heartCare', href: '/biodata', group: 'Personal', tags: 'marriage profile wedding shaadi' },

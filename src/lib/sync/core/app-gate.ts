@@ -24,4 +24,4 @@ export function nextGate(prev: GateState, input: GateInput): GateState {
 }
 
 /** Every screen a signed-out person can reach. All other routes need an account. */
-export const SIGNED_OUT_ROUTES = ['welcome', 'auth/index', 'auth/sign-up', 'auth/verify', 'auth/phone', 'auth/forgot', 'auth/callback'] as const;
+export const SIGNED_OUT_ROUTES = ['welcome', 'auth/index', 'auth/password', 'auth/sign-up', 'auth/verify', 'auth/phone', 'auth/forgot', 'auth/callback'] as const;

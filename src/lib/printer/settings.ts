@@ -1,6 +1,7 @@
 import AsyncStorage from '@/lib/sync/synced-storage';
 
 import type { AppIconName } from '@/components/app-icon';
+import { LABEL_PAPER } from '@/lib/paper-features';
 import { NO_CALIBRATION, placeOptions, type PaperSetup } from '@/lib/printer/paper';
 import { getPaperSetup, loadPaperSetup } from '@/lib/printer/paper-store';
 import type { PrintKind } from '@/lib/printer/types';
@@ -74,7 +75,7 @@ export function readSavedSettings(raw: string | null): Partial<PrintSettings> {
   if (saved.quality === 'draft' || saved.quality === 'standard' || saved.quality === 'best') out.quality = saved.quality;
   if (saved.content === 'text' || saved.content === 'photo') out.content = saved.content;
   if (saved.contrast === 1 || saved.contrast === 2 || saved.contrast === 3 || saved.contrast === 4 || saved.contrast === 5) out.contrast = saved.contrast;
-  if (saved.paper === 'roll' || saved.paper === 'tattoo' || saved.paper === 'label') out.paper = saved.paper;
+  if (saved.paper === 'roll' || saved.paper === 'tattoo' || (LABEL_PAPER && saved.paper === 'label')) out.paper = saved.paper;
   if (saved.feed === 'short' || saved.feed === 'normal' || saved.feed === 'long') out.feed = saved.feed;
   if (typeof saved.heat === 'number' && Number.isFinite(saved.heat)) out.heat = saved.heat;
   return out;
@@ -176,7 +177,7 @@ export const CONTENT_OPTIONS: Option<PrintSettings['content']>[] = [
 export const PAPER_OPTIONS: Option<PrintSettings['paper']>[] = [
   { value: 'roll', label: 'Normal', hint: 'Roll, sheets or black mark', art: 'sheetA4' },
   { value: 'tattoo', label: 'Tattoo', hint: 'Transfer sheets', art: 'stencil' },
-  { value: 'label', label: 'Labels', hint: 'Gap between labels', art: 'tag' },
+  ...(LABEL_PAPER ? [{ value: 'label' as const, label: 'Labels', hint: 'Gap between labels', art: 'tag' as const }] : []),
 ];
 
 export const FEED_OPTIONS: Option<PrintSettings['feed']>[] = [

@@ -157,7 +157,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={styles.flex}>
                   <ThemedText style={styles.paperTitle}>Seznik paper & rolls</ThemedText>
-                  <ThemedText style={styles.paperText}>Rolls, sheets, labels and printers, delivered by Amazon.</ThemedText>
+                  <ThemedText style={styles.paperText}>Rolls, sheets and printers, delivered by Amazon.</ThemedText>
                 </View>
                 <AppIcon name="chevron-forward" size={18} color="#A4472A" />
               </AnimatedPressable>
@@ -231,7 +231,7 @@ export default function ProfileScreen() {
                   onPress={() =>
                     Alert.alert(
                       'Quick help',
-                      '1. Turn the printer on, then open Printer to connect.\n2. Tap + to print a PDF, photo, scan, label or site plan.\n3. Check the preview: it shows exactly what will print.\n4. Tattoos print mirrored on tattoo paper by themselves.'
+                      '1. Turn the printer on, then open Printer to connect.\n2. Tap + to print a PDF, photo, scan or site plan.\n3. Check the preview: it shows exactly what will print.\n4. Tattoos print mirrored on tattoo paper by themselves.'
                     )
                   }
                 />
@@ -240,7 +240,7 @@ export default function ProfileScreen() {
                   icon="information-circle"
                   title="About"
                   onPress={() =>
-                    Alert.alert('A4 Print by Seznik', 'Print documents, photos, site plans, labels and temporary tattoos on A4. No ink, no cables. Here for you.')
+                    Alert.alert('A4 Print by Seznik', 'Print documents, photos, site plans and temporary tattoos on A4. No ink, no cables. Here for you.')
                   }
                 />
               </View>

@@ -6,8 +6,8 @@ import { Circle, Defs, G, Path, Rect, Svg, Text as SvgText, TextPath, TSpan } fr
 import { SeznikMark } from '@/components/brand-logo';
 
 /*
- * The sign-in scene's marks: rubber stamps (SIGNED IN / REJECTED / SENT), the round SEZNIK seal and the
- * paper plane. Each plays its own entrance once when it mounts (re-mount with a new key to replay).
+ * The sign-in scene's marks: rubber stamps (SIGNED IN / REJECTED / SENT) and the round SEZNIK seal
+ * (the paper plane is in flight.tsx). Each plays its own entrance once when it mounts (re-mount with a new key to replay).
  * The worn-ink look is a sprinkle of paper-coloured specks over the stamp (no filters, no Skia needed).
  */
 
@@ -125,45 +125,8 @@ export function Seal({ color, paper, still, delay, size = 72 }: { color: string;
   );
 }
 
-/** The two-tone paper plane, pointing right. */
-function PlaneIcon({ size, ink }: { size: number; ink: string }) {
-  return (
-    <Svg width={size} height={size * 0.62} viewBox="0 0 120 74">
-      <Path d="M2 36 L118 3 L84 71 L58 49 Z" fill="#FFFFFF" stroke={ink} strokeWidth={2.4} strokeLinejoin="round" />
-      <Path d="M58 49 L118 3 L64 58 Z" fill="#CFE0D4" stroke={ink} strokeWidth={2.4} strokeLinejoin="round" />
-      <Path d="M58 49 L62 70 L84 71 Z" fill="#A9C8B4" stroke={ink} strokeWidth={2.4} strokeLinejoin="round" />
-      <Path d="M2 36 L58 49" stroke={ink} strokeWidth={2.4} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-const PLANE_T = [0, 0.18, 0.45, 0.75, 1];
-
-/** The paper plane that glides off after a sign-in. Starts when it mounts. */
-export function Plane({ ink }: { ink: string }) {
-  const p = useSharedValue(0);
-  useEffect(() => {
-    p.value = withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.quad) });
-  }, [p]);
-  const style = useAnimatedStyle(() => ({
-    opacity: interpolate(p.value, PLANE_T, [0, 1, 1, 1, 0]),
-    transform: [
-      { translateX: interpolate(p.value, PLANE_T, [-10, 60, 160, 280, 430]) },
-      { translateY: interpolate(p.value, PLANE_T, [8, -30, -110, -220, -360]) },
-      { rotate: `${interpolate(p.value, PLANE_T, [6, -10, -24, -30, -34])}deg` },
-      { scale: interpolate(p.value, PLANE_T, [0.35, 0.95, 1.08, 0.95, 0.6]) },
-    ],
-  }));
-  return (
-    <Animated.View style={[styles.plane, style]} pointerEvents="none">
-      <PlaneIcon size={96} ink={ink} />
-    </Animated.View>
-  );
-}
-
 const styles = StyleSheet.create({
   stampSlot: {},
   ring: { position: 'absolute', borderWidth: 3, borderRadius: 999 },
   sealMark: { position: 'absolute' },
-  plane: { position: 'absolute', left: -48, top: -30 },
 });

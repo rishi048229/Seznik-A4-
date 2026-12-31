@@ -38,7 +38,7 @@ export function openTool(href: string) {
   router.push(href as Href);
 }
 
-function matches(items: PickItem[], query: string) {
+export function matchTools(items: PickItem[], query: string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const score = (t: PickItem) => (t.title.toLowerCase().startsWith(words[0]) ? 0 : t.title.toLowerCase().includes(words[0]) ? 1 : 2);
   return items.filter((t) => words.every((w) => `${t.title} ${t.hint ?? ''} ${t.keywords ?? ''}`.toLowerCase().includes(w))).sort((a, b) => score(a) - score(b));
@@ -81,7 +81,7 @@ export function ToolPicker({ title, eyebrow, tabs, items, picks, searchHint, foo
   const suggested = useSuggested(items, picks);
   const now = tabs.find((t) => t.id === tab) ?? tabs[0];
   const searching = query.trim().length > 0;
-  const found = searching ? matches(items, query) : [];
+  const found = searching ? matchTools(items, query) : [];
 
   return (
     <Screen title={title} eyebrow={eyebrow} tabBar={false}>

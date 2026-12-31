@@ -56,7 +56,14 @@ export function usageLine(usage: ToolUsage, kind: ToolKind) {
   const c = usage[kind];
   const left = leftText(c, kind);
   const plus = !isPaid(usage.plan) && usage.plus[kind] > c.limit ? ` · ${plusText(usage, kind)}` : '';
-  return `${left}${plus}${usage.offline ? ' (offline)' : usage.device ? ' on this device' : ''}`;
+  return `${left}${usage.offline ? ' (offline)' : usage.device ? ' on this device' : ''}${plus}`;
+}
+
+/** Both counts for the foot of a page; one line when neither has a limit. */
+export function usageLines(usage: ToolUsage): string[] {
+  const free = (kind: ToolKind) => isUnlimited(usage[kind].limit);
+  if (free('convert') && free('pdf_save')) return ['No daily limit on conversions or PDF saves'];
+  return (['convert', 'pdf_save'] as const).map((kind) => (free(kind) ? `No daily limit on ${noun(kind, 2)}` : usageLine(usage, kind)));
 }
 
 /** "Resets at midnight" / "Resets in 3 h" */

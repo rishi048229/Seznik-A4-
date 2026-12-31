@@ -1,6 +1,6 @@
 # Play Console answers
 
-Copy these into Play Console. Everything here describes what version 1.23 does. Parts marked **OWNER** need you.
+Copy these into Play Console. Everything here describes what version 1.28 does. Parts marked **OWNER** need you.
 
 ## 0. Before anything is sent to Google
 
@@ -30,7 +30,7 @@ Answer: **All or some functionality is restricted.** The app cannot be used with
 - **OWNER** Make one demo account with an **email and password** (no SMS code). Ask me to set it to Plus, so the reviewer can see the paid features.
 - Text for the instructions box:
 
-> Open the app, tap "Sign in", and enter the email and password above. No code is needed. All tools work without a printer: open any tool, then "Preview & print" to see the page. Printing itself needs a Seznik Bluetooth thermal printer. Paid (Plus) features are already on for this account.
+> Open the app, tap "Sign in", close the phone number box if it opens, tap "Use email and password", and enter the email and password above. No code is needed. All tools work without a printer: open any tool, then "Preview & print" to see the page. Printing itself needs a Seznik Bluetooth thermal printer. Paid (Plus) features are already on for this account.
 
 ## 3. Ads
 

@@ -307,7 +307,7 @@ export const USE_CASES: UseCase[] = [
     pitch: 'It runs on battery, so it prints in the car, van or station.',
     bullets: [
       'Boarding passes and train tickets',
-      'Delivery and shipping labels',
+      'Order slips and return forms',
       'Print from any website on your phone',
     ],
     icon: 'airplane',
@@ -315,7 +315,6 @@ export const USE_CASES: UseCase[] = [
     groups: ['work', 'home'],
     actions: [
       { label: 'Open a website', route: '/browser' },
-      { label: 'Labels', route: '/labels' },
     ],
   },
   {

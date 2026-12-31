@@ -188,7 +188,7 @@ export function Profile() {
             <li>Check the preview: it shows exactly what will print.</li>
             <li>Tattoos for transfer paper print mirrored by themselves.</li>
           </ol>
-          <p>A4 Print by Seznik. Print documents, photos, site plans, labels and temporary tattoos on A4. No ink, no cables.</p>
+          <p>A4 Print by Seznik. Print documents, photos, site plans and temporary tattoos on A4. No ink, no cables.</p>
         </div>
       </details>
     </div>

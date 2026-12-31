@@ -115,7 +115,7 @@ export function Layout() {
     <>
       <DialogHost />
       <ScrollProgress />
-      <header className={`header ${scrolled ? 'is-solid' : 'is-clear'}`}>
+      <header className={`header ${pathname === '/' ? 'is-home' : ''} ${scrolled ? 'is-solid' : 'is-clear'}`}>
         <Link to="/" className="brand" aria-label="Seznik home">
           <img src="/favicon.svg" alt="" width={32} height={32} />
           <span>

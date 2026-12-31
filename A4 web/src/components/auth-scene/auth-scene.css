@@ -513,25 +513,13 @@
   pointer-events: none;
 }
 
-/* celebration: the sheet folds away while the plane leaves */
-.as-root[data-fly='true'] .as-paper { transform-origin: 50% 58%; animation: as-fold 2.8s linear forwards; }
-.as-root[data-fly='true'] .as-ok-signed { animation: as-stamp-away 2.8s linear forwards; transform-origin: 50% 41%; }
-@keyframes as-fold {
-  0%, 48% { transform: none; opacity: 1; animation-timing-function: ease-in; }
-  56% { transform: perspective(1000px) rotateX(16deg) scale(0.84, 0.9) rotate(-3deg); opacity: 1; animation-timing-function: ease-in; }
-  64% { transform: perspective(1000px) rotateX(58deg) scale(0.4, 0.36) rotate(-14deg) translate(14px, -24px); opacity: 0.9; animation-timing-function: ease-in; }
-  71%, 100% { transform: perspective(1000px) rotateX(70deg) scale(0.1) rotate(-24deg) translate(30px, -60px); opacity: 0; }
-}
-@keyframes as-stamp-away {
-  0%, 48% { transform: none; opacity: 1; animation-timing-function: ease-in; }
-  62%, 100% { transform: scale(0.45) rotate(-12deg); opacity: 0; }
-}
-.as-plane-slot { position: absolute; left: 50%; top: 50%; width: 0; height: 0; overflow: visible; }
-.as-trail { position: absolute; left: 0; top: -400px; width: 600px; height: 420px; overflow: visible; }
-.as-plane { position: absolute; left: -59px; top: -37px; line-height: 0; filter: drop-shadow(0 10px 10px rgba(0, 40, 20, 0.25)); }
-
-.as-confetti { position: absolute; z-index: 30; width: 0; height: 0; pointer-events: none; }
-.as-bit { position: absolute; left: 0; top: 0; display: block; will-change: transform; }
+/* the finish: the page folds into a plane and leaves (Flight.tsx) */
+.as-flight { position: absolute; z-index: 45; width: 0; height: 0; pointer-events: none; }
+.as-flight-body { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.as-flight-plane { position: absolute; left: 0; top: 0; line-height: 0; visibility: hidden; }
+.as-flight-plane svg { overflow: visible; }
+.as-flight-trail { position: absolute; left: 0; top: 0; overflow: visible; visibility: hidden; }
+.as-bit { position: absolute; left: 0; top: 0; display: block; visibility: hidden; }
 
 /* ---------- narrow (phones, small windows): documents become a header strip, the sheet flows ---------- */
 .as-root[data-narrow='true'] { height: auto; min-height: 0; border-radius: 24px; padding-top: 112px; }
@@ -552,7 +540,6 @@
 .as-root[data-narrow='true'] .as-seal-ring { width: 64px; height: 64px; margin: -32px 0 0 -32px; }
 .as-root[data-narrow='true'] .as-seal-mark { transform: rotate(14deg) scale(0.85); }
 .as-root[data-narrow='true'] .as-stamp-rejected { right: 6px; top: 40px; }
-.as-root[data-narrow='true'] .as-plane-slot { transform: scale(0.8); }
 .as-root[data-narrow='true'] .as-title { font-size: 25px; }
 
 @media (max-height: 700px) {

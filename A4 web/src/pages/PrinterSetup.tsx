@@ -1,3 +1,4 @@
+import { LABEL_PAPER } from '@/lib/paper-features';
 import { useState } from 'react';
 import { Bluetooth, Cable, Check, Clock, FileDown, Monitor, Printer, Settings2, Smartphone, X } from '~/components/icons/glyph';
 
@@ -33,7 +34,7 @@ const PAPER_OPTIONS: { value: PaperType; label: string }[] = [
 ];
 /** The A4 printers: paper that is neither a plain roll nor A4 sheets. */
 // Black mark paper is one of the normal papers now (PaperFields).
-const SPECIAL_OPTIONS = PAPER_OPTIONS.filter((option) => option.value !== 'blackmark').map((option) => (option.value === 'continuous' ? { ...option, label: 'None' } : option));
+const SPECIAL_OPTIONS = PAPER_OPTIONS.filter((option) => option.value !== 'blackmark' && (LABEL_PAPER || option.value !== 'gap')).map((option) => (option.value === 'continuous' ? { ...option, label: 'None' } : option));
 const FEED_OPTIONS = [
   { value: 40, label: 'Short' },
   { value: 80, label: 'Normal' },

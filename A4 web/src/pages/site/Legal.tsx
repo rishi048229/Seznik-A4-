@@ -98,6 +98,7 @@ export function Privacy() {
       <h2>What we collect</h2>
       <ul>
         <li><b>Account details:</b> your email address and/or mobile number, an optional name, and a password (stored only as a one-way hash). If you use Google sign-in we receive your Google account id, email and name.</li>
+        <li><b>Signing in on Android:</b> your phone can offer its own numbers and email accounts, and we receive only the one you choose. If you tap &quot;Allow&quot;, the app reads the one SMS that carries your sign-in code, only to fill the code in. It cannot read your other messages, and the message is not kept.</li>
         <li><b>Your synced content (paid plans only):</b> saved documents, designs, settings, recent prints and photos, and print jobs you send to your own devices.</li>
         <li><b>Daily counts:</b> how many conversions and PDF saves the account made today, not the files.</li>
         <li><b>Devices:</b> the devices signed in to your account (type, a name you can see in the app, app version, last time seen), so you can see and sign them out.</li>

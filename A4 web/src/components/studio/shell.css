@@ -199,8 +199,7 @@
 .sx-dock-wrap.is-up ~ .sx-dock-handle, .sx-dock-wrap:focus-within ~ .sx-dock-handle { opacity: 0; }
 .sx-dock {
   pointer-events: auto; display: flex; align-items: flex-end; gap: 9px; height: 70px; padding: 0 11px 10px; border-radius: 24px;
-  background: var(--sx-glass-strong); border: 1px solid var(--sx-line); box-shadow: var(--sx-shadow-lift);
-  backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  background: var(--surface); border: 1px solid var(--sx-line); box-shadow: var(--sx-shadow-lift);
 }
 .sx-dock-item { position: relative; display: grid; place-items: center; }
 .sx-dock-btn {
@@ -225,6 +224,14 @@
 .sx-dock-active { position: absolute; bottom: -7px; width: 4px; height: 4px; border-radius: 50%; background: var(--green); }
 .sx-dock-dot { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--sx-glass-strong); pointer-events: none; }
 .sx-dock-dot.is-connecting { background: #e0a100; }
+
+/* The page fades out behind the dock, so no tool name or badge shows through or right under it. */
+@media (min-width: 1000px) {
+  .sx-dock-wrap::before {
+    content: ''; position: absolute; z-index: -1; inset: -22px 0 -16px; pointer-events: none;
+    background: linear-gradient(transparent, var(--bg) 70%);
+  }
+}
 
 /* the + menu sits above the dock, centred on the workspace */
 @media (min-width: 1000px) {
