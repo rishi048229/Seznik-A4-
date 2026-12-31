@@ -25,6 +25,8 @@ export type PrintSettings = {
   feed: 'short' | 'normal' | 'long';
   /** Exact SDK density 0–15, overriding `quality` (tattoo stencil paper presets). */
   heat?: number;
+  /** Receipts: the roll stops after the last line, whatever page length is chosen for the roll. */
+  fitRoll?: boolean;
 };
 
 export type SettingsGroup = 'document' | 'photo' | 'tattoo';
@@ -125,7 +127,7 @@ export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = 
     feedDots: FEED_DOTS[settings.feed],
     sheets,
     sheetMm: place.sheetMm,
-    rollLength: normal ? place.rollLength : 'a4',
+    rollLength: !normal ? 'a4' : settings.fitRoll && !sheets ? 'fit' : place.rollLength,
     rollMm: place.rollMm,
     topMm: calibration.topMm,
     leftMm: calibration.leftMm,

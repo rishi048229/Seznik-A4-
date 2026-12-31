@@ -16,10 +16,12 @@ import { Motion } from '@/constants/motion';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
 import { billTotals, formatDate, money, rupees } from '@/lib/bills/gst';
 import { balanceDue, billHtml, billTitle, sendBillOnWhatsApp, sendReminder, saveBillPdf, shareBillPdf, type CopyLabel } from '@/lib/bills/print';
+import { receiptHtml, type ReceiptWidth } from '@/lib/bills/receipt-html';
 import { EMPTY_PROFILE, deleteBill, getBill, loadBusiness, saveBill, saveBusiness } from '@/lib/bills/store';
 import type { Bill, BillTemplate, BusinessProfile } from '@/lib/bills/types';
 import { BILL_OPTIONS } from '@/lib/printables/template-options';
 import { openPreview } from '@/lib/open-preview';
+import { RECEIPT_PAPER } from '@/lib/paper-features';
 
 type CopyChoice = '1' | '2' | '3';
 
@@ -95,6 +97,16 @@ export default function BillScreen() {
     });
   }
 
+  function printReceipt(width: ReceiptWidth) {
+    openPreview({
+      title: `${current.number} receipt`,
+      kind: 'invoice',
+      pageCount: 1,
+      html: receiptHtml(current, profile, { width, withQr }),
+      preset: { content: 'text', paper: 'roll', fitRoll: true },
+    });
+  }
+
   async function chooseDesign(billTemplate: BillTemplate) {
     const next = { ...profile, billTemplate };
     setProfile(next);
@@ -138,6 +150,12 @@ export default function BillScreen() {
   return (
     <Screen title={current.number} eyebrow={billTitle(current)} tabBar={false} backdrop="quiet" footer={footer}>
       <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>
+        {RECEIPT_PAPER ? (
+          <SettingGroup title="Print as a receipt (A4 HD)">
+            <PrimaryButton label="58 mm receipt" icon="receipt" onPress={() => printReceipt(58)} />
+            <PrimaryButton label="80 mm receipt" icon="receipt" onPress={() => printReceipt(80)} />
+          </SettingGroup>
+        ) : null}
         <View style={controlStyles.card}>
           <View style={styles.headRow}>
             <View style={styles.flex}>
