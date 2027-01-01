@@ -29,7 +29,7 @@ try {
   const { accessToken } = (await login.json()) as { accessToken?: string };
   if (!accessToken) throw new Error(`login failed: ${login.status}`);
   code = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/mcp-e2e.mts', API, accessToken], { stdio: 'inherit' }).status ?? 1;
-  const del = await fetch(`${API}/v1/me`, { method: 'DELETE', headers: { authorization: `Bearer ${accessToken}` } });
+  const del = await fetch(`${API}/v1/me`, { method: 'DELETE', headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
   console.log(`throwaway account deleted: ${del.status === 204 ? 'yes' : `no (${del.status})`}`);
 } finally {
   if (userId) await db.query('delete from users where id = $1 and deleted_at is null', [userId]).catch(() => {});
