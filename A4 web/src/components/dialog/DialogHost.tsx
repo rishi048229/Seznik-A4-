@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import { createPortal } from 'react-dom';
 
 import { dialogs } from '~/lib/dialog';
-import { ART, ART_CROSS, artFor, SLIP, TOAST_ART, type ArtName, type ArtStroke } from '@/lib/dialog-art';
+import billPage from '@/assets/images/print/page-bill.webp';
+import testPage from '@/assets/images/print/page-test.webp';
+import { usePrinter, usePrinterSettings } from '~/lib/printer';
+import { ART, ART_MS, busyScene, posterFor, PRINT_SCENE, titleSize, TOAST_ART, type ArtName, type PosterColor, type PosterScene } from '@/lib/dialog-art';
 import './dialog.css';
 import type {
   AlertRequest,
@@ -102,37 +105,58 @@ function useCard(live: boolean, id: number, cancelable: boolean, initialSelector
   return ref;
 }
 
-/** The ink drawing: every stroke draws itself once, one after the other. */
-function Art({ art, cross = false, red = false, size = 46, delay = SLIP.drawDelay }: { art: ArtName; cross?: boolean; red?: boolean; size?: number; delay?: number }) {
+/** The small drawing on a toast: every stroke draws itself once, one after the other. */
+function Art({ art, red = false }: { art: ArtName; red?: boolean }) {
   const strokes = ART[art];
-  const total = SLIP.drawMs * (cross ? 0.72 : 1);
-  const step = total / strokes.length;
-  const line = (stroke: ArtStroke, className: string, from: number, ms: number) => (
-    <path key={className + stroke.d} d={stroke.d} className={className} style={{ '--len': stroke.len, animationDelay: `${Math.round(from)}ms`, animationDuration: `${Math.round(ms)}ms` } as CSSProperties} />
-  );
+  const step = ART_MS / strokes.length;
   return (
-    <svg className={`slip-art${red ? ' slip-red' : ''}`} viewBox="0 0 48 48" width={size} height={size} aria-hidden>
-      {strokes.map((stroke, i) => line(stroke, stroke.accent ? 'slip-mark' : 'slip-ink', delay + i * step, step))}
-      {cross ? ART_CROSS.map((stroke) => line(stroke, 'slip-cut', delay + total, 20)) : null}
-      {cross ? ART_CROSS.map((stroke, i) => line(stroke, 'slip-cross', delay + total + 20 + i * 60, 60)) : null}
+    <svg className={`ink-art${red ? ' ink-red' : ''}`} viewBox="0 0 48 48" width={22} height={22} aria-hidden>
+      {strokes.map((stroke, i) => (
+        <path key={stroke.d} d={stroke.d} className={stroke.accent ? 'ink-mark' : 'ink-line'} style={{ '--len': stroke.len, animationDelay: `${Math.round(60 + i * step)}ms`, animationDuration: `${Math.round(step)}ms` } as CSSProperties} />
+      ))}
     </svg>
   );
 }
 
-/** The paper that comes out of a slim printer in three short pulls. The card itself (focus, labels) is the caller's. */
-function Slip({ children, failed, busy }: { children: ReactNode; failed?: boolean; busy?: boolean }) {
+/** What is on the coloured card. The card itself (focus, labels, colour class) is the caller's. */
+function Poster({ scene = null, test = false, children }: { scene?: PosterScene | null; test?: boolean; children: ReactNode }) {
   return (
     <>
-      <div className={`slip-bar${failed ? ' slip-failed' : ''}${busy ? ' slip-busy' : ''}`} aria-hidden><i /><b /></div>
-      <div className="slip-mouth"><div className="slip-paper">{children}</div></div>
+      {scene ? <PrintScene scene={scene} test={test} /> : null}
+      <div className="poster-body">{children}</div>
     </>
   );
 }
 
-function Words({ title, message, titleId, descId }: { title?: string; message?: string; titleId: string; descId: string }) {
+/** The person's own printer with a real page coming out of its slot. */
+function PrintScene({ scene, test }: { scene: PosterScene; test: boolean }) {
+  const { device } = usePrinter();
+  const { last } = usePrinterSettings();
+  const family = (device?.family ?? last?.family) === 'a4-hd' ? 'a4-hd' : 'a4-lite';
+  const model = PRINT_SCENE.models[family];
+  const width = PRINT_SCENE.printer;
+  const height = width / model.aspect;
+  const page = Math.round(width * (model.x1 - model.x0));
+  const src = test ? testPage : billPage;
+  return (
+    <div className={`poster-scene poster-${scene}`} style={{ height: PRINT_SCENE.height }} aria-hidden>
+      <img src={`/printers/${family}.webp`} alt="" width={width} height={height} style={{ marginTop: PRINT_SCENE.top }} />
+      <div className="poster-mouth" style={{ top: PRINT_SCENE.top + height * model.y, width: page + 12 }}>
+        <div className="poster-sheet" style={{ width: page, height: Math.round(page * 1.414) }}>
+          <img src={src} alt="" />
+          {scene === 'printing' ? <img src={src} alt="" /> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const cardClass = (color: PosterColor) => `dlg-card poster poster-c-${color}`;
+
+function Words({ title, message, titleId, descId, size }: { title?: string; message?: string; titleId: string; descId: string; size?: number }) {
   return (
     <div className="dlg-head">
-      {title ? <h2 id={titleId} className="dlg-title">{title}</h2> : null}
+      {title ? <h2 id={titleId} className="dlg-title" style={size ? { fontSize: size } : undefined}>{title}</h2> : null}
       {message ? <p id={descId} className="dlg-message">{message}</p> : null}
     </div>
   );
@@ -144,20 +168,19 @@ function AlertCard({ request, live }: { request: AlertRequest; live: boolean }) 
   const [showDetails, setShowDetails] = useState(false);
   const ref = useCard(live, request.id, request.cancelable, '[data-primary]');
   const primary = request.buttons.find((b) => b.emphasis === 'primary') ?? request.buttons[0];
-  const drawing = artFor(request);
+  const { color, scene, test } = posterFor(request);
   return (
     <div
       ref={ref}
       tabIndex={-1}
-      className="dlg-card slip"
+      className={cardClass(color)}
       role={request.failure ? 'alertdialog' : 'dialog'}
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={request.message ? descId : undefined}
     >
-      <Slip failed={request.failure || drawing.red}>
-      <Art {...drawing} />
-      <Words title={request.title} message={request.message} titleId={titleId} descId={descId} />
+      <Poster scene={scene} test={test}>
+      <Words title={request.title} message={request.message} titleId={titleId} descId={descId} size={titleSize(request.title)} />
       {request.details ? (
         <div className="dlg-details">
           <button type="button" className="dlg-link" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>
@@ -179,7 +202,7 @@ function AlertCard({ request, live }: { request: AlertRequest; live: boolean }) 
           </button>
         ))}
       </div>
-      </Slip>
+      </Poster>
     </div>
   );
 }
@@ -268,10 +291,9 @@ function PromptCard({ request, live }: { request: PromptRequest; live: boolean }
   const type = request.secure ? 'password' : request.keyboardType === 'email-address' ? 'email' : request.keyboardType === 'url' ? 'url' : request.keyboardType === 'phone-pad' ? 'tel' : 'text';
   const inputMode = request.keyboardType === 'number-pad' ? 'numeric' : request.keyboardType === 'decimal-pad' ? 'decimal' : undefined;
   return (
-    <form ref={ref as never} tabIndex={-1} className="dlg-card slip" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={request.message ? descId : undefined} onSubmit={submit}>
-      <Slip>
-      <Art {...artFor(request)} size={38} />
-      <Words title={request.title} message={request.message} titleId={titleId} descId={descId} />
+    <form ref={ref as never} tabIndex={-1} className={cardClass('black')} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={request.message ? descId : undefined} onSubmit={submit}>
+      <Poster>
+      <Words title={request.title} message={request.message} titleId={titleId} descId={descId} size={Math.min(30, titleSize(request.title))} />
       {request.multiline ? (
         <textarea className="input dlg-input" rows={4} value={value} maxLength={request.maxLength} placeholder={request.placeholder} aria-invalid={error ? true : undefined} onChange={(e) => { setValue(e.target.value); setError(null); }} />
       ) : (
@@ -282,7 +304,7 @@ function PromptCard({ request, live }: { request: PromptRequest; live: boolean }
         <button type="button" className="dlg-btn dlg-secondary" onClick={() => dialogs.resolve(request.id, { type: 'dismiss' })}>{request.cancelLabel}</button>
         <button type="submit" className="dlg-btn dlg-primary">{request.confirmLabel}</button>
       </div>
-      </Slip>
+      </Poster>
     </form>
   );
 }
@@ -298,17 +320,18 @@ function LoadingLayer({ state }: { state: LoadingState | null }) {
     return () => window.clearTimeout(t);
   }, [state]);
   if (!shown) return null;
+  const scene = busyScene(shown.message);
   return (
     <div className={`dlg-root dlg-loading${state ? '' : ' dlg-out'}`} role="status" aria-live="polite">
       <div className="dlg-backdrop" />
-      <div className="dlg-card slip dlg-busy">
-        <Slip busy>
-        <div className="slip-lines" aria-hidden><div>{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div></div>
+      <div className={`${cardClass('black')} dlg-busy`}>
+        <Poster scene={scene}>
+        {scene ? null : <div className="poster-lines" aria-hidden><div>{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div></div>}
         <p className="dlg-title">{shown.message}</p>
         {shown.cancellable ? (
           <button type="button" className="dlg-btn dlg-quiet" onClick={() => dialogs.cancelLoading(shown.id)}>Cancel</button>
         ) : null}
-        </Slip>
+        </Poster>
       </div>
     </div>
   );
@@ -325,7 +348,7 @@ function ToastLayer({ toast }: { toast: ToastItem | null }) {
   if (!shown) return null;
   return (
     <div className={`dlg-toast dlg-tone-${shown.tone}${toast ? '' : ' dlg-out'}`} role="status" aria-live="polite">
-      <Art key={shown.id} art={TOAST_ART[shown.tone]} red={shown.tone === 'danger' || shown.tone === 'warning'} size={22} delay={60} />
+      <Art key={shown.id} art={TOAST_ART[shown.tone]} red={shown.tone === 'danger' || shown.tone === 'warning'} />
       <span>{shown.message}</span>
       {shown.action ? (
         <button type="button" className="dlg-link" onClick={() => { shown.action?.onPress(); dialogs.dismissToast(shown.id); }}>{shown.action.label}</button>

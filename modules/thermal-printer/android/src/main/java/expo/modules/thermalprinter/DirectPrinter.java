@@ -380,7 +380,8 @@ final class DirectPrinter {
         continue;
       }
       if (DirectProtocol.isError(data)) {
-        throw new Trouble(A80Printer.PAGE_ERROR);
+        boolean lost = !options.search && DirectProtocol.edgeLost(options.paperType, rows, System.currentTimeMillis() - started, printed);
+        throw new Trouble(lost ? A80Printer.NO_EDGE : A80Printer.PAGE_ERROR);
       }
       if (asked) {
         int status = DirectProtocol.status(data);

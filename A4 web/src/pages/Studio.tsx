@@ -13,6 +13,7 @@ import { FreePlanNote } from '~/components/studio/FreePlanNote';
 import { FEATURES } from '~/lib/features';
 import { timeAgo, useJobs } from '~/lib/jobs';
 import { printHtml } from '~/lib/print';
+import { PrinterBattery } from '~/components/PrinterBattery';
 import { printTestPage, usePrinter, usePrinterSettings } from '~/lib/printer';
 import { featuredTattoos, tattooSrc } from '~/lib/tattoos';
 import { PRINTER_PHOTO_INFO } from '~/components/PrinterPhoto';
@@ -267,7 +268,7 @@ function PrinterPanel() {
     printer.status === 'printing'
       ? 'Printing now'
       : on
-        ? `Connected · ${printer.device?.transport === 'serial' ? 'USB' : 'Bluetooth'}`
+        ? `Connected · ${printer.device?.name === 'USB serial port' ? 'USB cable' : 'Bluetooth'}`
         : printer.status === 'connecting'
           ? 'Connecting…'
           : printer.status === 'unsupported'
@@ -293,6 +294,7 @@ function PrinterPanel() {
           {status}
         </span>
         <h3>{name}</h3>
+        {on ? <PrinterBattery /> : null}
         <p className="sh-muted">{on ? 'Ready for the next page. No ink, ever.' : 'Connect once over Bluetooth or USB and print straight from this browser.'}</p>
         <div className="sh-actions">
           {on ? (

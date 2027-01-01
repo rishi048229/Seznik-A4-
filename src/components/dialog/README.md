@@ -27,12 +27,14 @@ showError('Could not print', error, 'Try again.');                  // plain mes
 - Technical errors (stack traces, `java.…`, long messages) show a plain sentence, with the real text under "Show details".
 - One dialog at a time; the rest wait. Calls made before the host mounts are kept.
 
-## Look: a printed slip
+## Look: big colour
 
-- Alert, confirm, prompt and loading come out of a slim black printer bar: the paper is fed in three short pulls (0.39 s), has a torn bottom edge and then stays still. The lamp is green, or red when something failed.
-- Each popup has one ink drawing that fits its subject (Bluetooth, internet, bin, pencil, tick…). `artFor()` in `src/lib/dialog-art.ts` chooses it from the title; a failure gets a red cross.
-- No round pastel icon, no glow, no gradient. Text is on the left, buttons are flat.
-- Sheets (3+ choices) are flat rows that come in one after the other. Toasts are a dark pill.
+- One flat card in one strong colour with very large words: green is done, red is a problem, black is a question or a note (a light card in dark mode). `posterFor()` in `src/lib/dialog-art.ts` chooses it from the title and tone.
+- The card opens from its top edge (0.34 s) and the words come up after it. Then everything stays still.
+- A message about a print also shows the person's own printer (A4 Lite or A4 HD) with a real page coming out: it comes out when it worked and stops half way when it did not. "Test page printed" shows our test page, everything else a bill.
+- The busy card shows pages coming out only when pages are on their way to the printer (`busyScene()`), otherwise lines of print.
+- Main button white, the others outlined; the button that deletes is red.
+- Sheets (3+ choices) are flat rows. Toasts are a dark pill.
 - With reduced motion everything appears at once.
 
 ## Where things live
@@ -43,8 +45,8 @@ showError('Could not print', error, 'Try again.');                  // plain mes
 | Types | `src/lib/dialog-types.ts` (shared) | same file |
 | Singleton + API | `src/lib/dialog.ts` | `A4 web/src/lib/dialog.ts` |
 | Host (drawing) | `src/components/dialog/dialog-host.tsx`, mounted in `app/_layout.tsx` | `A4 web/src/components/dialog/DialogHost.tsx`, mounted in `Layout.tsx` |
-| Drawings, timings | `src/lib/dialog-art.ts` (shared) | same file |
-| Slip (bar, paper, drawing) | `src/components/dialog/slip.tsx` | `Slip`, `Art` in `DialogHost.tsx` + `dialog.css` |
+| Colours, scenes, timings | `src/lib/dialog-art.ts` (shared) | same file |
+| Card, printer scene | `src/components/dialog/poster.tsx` | `Poster`, `PrintScene` in `DialogHost.tsx` + `dialog.css` |
 | Camera / photos | `src/lib/permissions.ts` `ensurePermission()` | n/a |
 | Tests | `npx tsx scripts/dialog/check.ts` | |
 

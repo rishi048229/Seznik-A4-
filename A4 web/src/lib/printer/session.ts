@@ -155,6 +155,8 @@ export type PrinterSnapshot = {
   tries?: { turn: number; of: number };
   /** Battery in percent, when the printer tells. */
   battery?: number;
+  /** The battery has been asked at least once on this connection. */
+  batteryAsked?: boolean;
   /** The printer itself says its battery is nearly empty. */
   batteryLow?: boolean;
   /** This print shows no print window (calibration has its own). */
@@ -301,7 +303,7 @@ export async function ensureConnected(): Promise<void> {
 
 async function openPrinter(chosen: TransportKind, options: ConnectOptions): Promise<PrinterDevice> {
   await disconnectPrinter();
-  update({ status: 'connecting', error: undefined, device: undefined, progress: undefined, tries: undefined, battery: undefined, batteryLow: undefined });
+  update({ status: 'connecting', error: undefined, device: undefined, progress: undefined, tries: undefined, battery: undefined, batteryAsked: undefined, batteryLow: undefined });
   try {
     if (options.family) settingsStore.set((previous) => ({ ...previous, family: options.family as PrinterFamily, model: 'A80' }));
     const transport = chosen === 'ble' ? await connectBle({ anyDevice: options.anyDevice, family: options.family, again: options.again, onTry: (turn, of) => update({ tries: turn > 1 ? { turn, of } : undefined }) }) : await connectSerial();
@@ -329,6 +331,7 @@ async function openPrinter(chosen: TransportKind, options: ConnectOptions): Prom
     settingsStore.set((previous) => ({ ...previous, family: family ?? previous.family, last: { name: device.name, label: device.modelLabel, family } }));
     update({ status: 'connected', device, error: undefined, tries: undefined });
     void readBattery(next);
+    watchBattery(next);
     return device;
   } catch (error) {
     const cancelled = error instanceof PrinterError && error.code === 'cancelled';
@@ -471,15 +474,37 @@ function readBattery(active: Link): Promise<number | undefined> {
   return active.reading;
 }
 
+/** Keeps the battery on screen true: asked again every minute while nothing prints and somebody is looking. */
+const BATTERY_EVERY_MS = 60_000;
+function watchBattery(active: Link) {
+  const look = () => {
+    if (link === active && !printing && !document.hidden && Date.now() - active.batteryAt >= BATTERY_EVERY_MS - 1000) void readBattery(active);
+  };
+  const timer = setInterval(look, BATTERY_EVERY_MS);
+  document.addEventListener('visibilitychange', look);
+  active.offs.push(() => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', look);
+  });
+}
+
 async function askBattery(active: Link): Promise<number | undefined> {
   if (active.model.language === 'tspl') return undefined;
   const never = new AbortController().signal;
   try {
-    let value = (await ask(active, ESC.battery, batteryAnswer, 1200, never, false)) ?? undefined;
+    let value: number | undefined;
+    // Right after connecting a printer is often quiet for a few seconds.
+    const tries = active.batteryAt || printing ? 1 : 4;
+    for (let i = 0; i < tries && value === undefined && link === active; i++) {
+      if (i) await sleep(900, never);
+      if (i && printing) break;
+      value = (await ask(active, ESC.battery, batteryAnswer, 1200, never, false)) ?? undefined;
+    }
     if (value !== undefined && value < LOW_BATTERY && link === active) value = Math.max(value, (await ask(active, ESC.battery, batteryAnswer, 1200, never, false)) ?? value);
     if (link !== active) return undefined;
     active.batteryAt = Date.now();
-    update({ battery: value });
+    // One missed answer does not take away what it said a minute ago.
+    update({ battery: value ?? current().battery, batteryAsked: true });
     return value;
   } catch {
     return undefined;
@@ -689,17 +714,24 @@ async function runJob(active: Link, work: Job) {
         at('printing', 0.85);
         const waitMs = Math.max(payload.raster.height * 30, 10_000);
         // About as long as the page takes to print; a printer that does not say "page done" is asked after that.
-        let finished = await done.wait(Math.max(payload.raster.height * 6, 6000) + (edged ? 3000 : 0));
-        const printed = finished === 'printed';
-        if (printed && !done.sheetOut()) {
-          // The picture is out, but the paper may still be moving to the edge.
-          await sleep(Math.max(3000, started + rows * 3 - Date.now()), new AbortController().signal);
-          finished = null;
+        let printed = false;
+        try {
+          let finished = await done.wait(Math.max(payload.raster.height * 6, 6000) + (edged ? 3000 : 0));
+          printed = finished === 'printed';
+          if (printed && !done.sheetOut()) {
+            // The picture is out, but the paper may still be moving to the edge.
+            await sleep(Math.max(3000, started + rows * 3 - Date.now()), new AbortController().signal);
+            finished = null;
+          }
+          if (finished === null && !done.sheetOut() && (await askPageOut(active, waitMs, sheets))) finished = 'done';
+          // No reply at all on this link (e.g. BLE without notifications): carry on blind.
+          // A loose sheet that has left the printer has no next edge to find and say "OK" for: it is printed.
+          if (finished === null && !printed && active.heard && !done.sheetOut()) throw new PrinterError('The printer timed out while printing.', 'timeout');
+        } catch (error) {
+          // An error once the page has had time to print: it is out, but the paper has no mark or sheet end (a plain roll).
+          const lost = edged && error instanceof PrinterError && error.message === PAGE_ERROR && (printed || Date.now() - started >= rows * 1.25);
+          throw lost ? new PrinterError(edgeMessage(settings.paper === 'blackmark'), 'paper-edge') : error;
         }
-        if (finished === null && !done.sheetOut() && (await askPageOut(active, waitMs, sheets))) finished = 'done';
-        // No reply at all on this link (e.g. BLE without notifications): carry on blind.
-        // A loose sheet that has left the printer has no next edge to find and say "OK" for: it is printed.
-        if (finished === null && !printed && active.heard && !done.sheetOut()) throw new PrinterError('The printer timed out while printing.', 'timeout');
         at('printing', 1);
       }
     }
@@ -714,6 +746,18 @@ async function runJob(active: Link, work: Job) {
     }
     update({ status: link === active ? 'connected' : 'idle', progress: undefined, error: undefined });
   } catch (error) {
+    if (error instanceof PrinterError && error.code === 'paper-edge' && link === active) {
+      // That page is out. Only the paper choice is wrong, so this is a question and not a failed print.
+      if (job < total && !options.unattended) keepUnfinished(work, job + 1, total, 'fault', error.message);
+      else {
+        if (unfinishedJob === work) unfinishedJob = null;
+        work.release();
+      }
+      update({ status: 'connected', progress: undefined, error: undefined });
+      if (!options.unattended) void askPaperEdge(error.message, job, total);
+      if (job >= total) return;
+      throw error;
+    }
     // Not signal.aborted: a print that broke after Stop was pressed still has to say so.
     const cancelled = error instanceof PrinterError && error.code === 'cancelled';
     const message = cancelled ? 'Printing was cancelled.' : errorText(error, 'Printing failed.');
@@ -741,6 +785,23 @@ async function runJob(active: Link, work: Job) {
     // How much a long print took, for the next one.
     if (link === active && job > 1) void readBattery(active);
   }
+}
+
+const edgeMessage = (mark: boolean) => `The printer looked for ${mark ? 'a black mark' : 'the end of a sheet'} and found none.`;
+
+/** The wrong paper is chosen, most likely: offers the plain roll, and goes on with the pages that are left. */
+async function askPaperEdge(message: string, done: number, total: number) {
+  const { confirm } = await import('~/lib/dialog');
+  const roll = await confirm({
+    title: done < total ? `${done} of ${total} pages printed` : 'Printed',
+    message: `${message} If a plain roll is in the printer, choose Plain roll.`,
+    confirmLabel: done < total ? `Plain roll, print the other ${total - done}` : 'Plain roll',
+    cancelLabel: 'Keep this paper',
+  });
+  if (!roll) return;
+  setPaperSetup({ kind: 'roll' });
+  setPrinterSettings({ paper: 'continuous' });
+  if (done < total) await continuePrint().catch(() => undefined);
 }
 
 function keepUnfinished(work: Job, next: number, total: number, why: 'part' | 'stopped' | 'fault', message?: string) {
@@ -899,6 +960,8 @@ async function preparePage(
 
 /* ---------- Replies ---------- */
 
+const PAGE_ERROR = 'The printer reported an error.';
+
 function stateMessage(state: PrinterState) {
   switch (state) {
     case 'cover-open':
@@ -914,7 +977,7 @@ function stateMessage(state: PrinterState) {
 
 /** Fails a wait on "ER" replies and, while a page prints, on paper / cover / heat reports. */
 function replyProblem(chunk: Uint8Array, duringPage: boolean): PrinterError | null {
-  if (classifyReply(chunk) === 'error') return new PrinterError('The printer reported an error.');
+  if (classifyReply(chunk) === 'error') return new PrinterError(PAGE_ERROR);
   if (!duringPage) return null;
   const report = parseReport(chunk);
   if (report === 'no-paper' || report === 'cover-open' || report === 'overheated') return new PrinterError(stateMessage(report));

@@ -1,56 +1,56 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { BrandFonts, Colors, Radius, themedStyles } from '@/constants/theme';
-import { artFor } from '@/lib/dialog-art';
+import { BrandFonts, Radius } from '@/constants/theme';
+import { posterFor } from '@/lib/dialog-art';
 import type { AlertRequest } from '@/lib/dialog-types';
 
 import { DialogButton } from './parts';
-import { Slip, SlipArt } from './slip';
+import { Poster, posterColors, PosterTitle, Rise } from './poster';
 
-/** A message on a printed slip: the drawing, the title, the message, and the buttons in a row or a stack. */
+/** A message in very large words on green (done), red (a problem) or black (a question). */
 export function AlertCard({ request, onPress }: { request: AlertRequest; onPress: (index: number) => void }) {
   const { height } = useWindowDimensions();
   const [showDetails, setShowDetails] = useState(false);
-  const drawing = artFor(request);
+  const { color, scene, test } = posterFor(request);
+  const colors = posterColors(color);
+  const ink = { color: colors.ink };
   const row = request.layout === 'row';
 
   return (
-    <Slip label={request.title} failed={request.failure || drawing.red}>
-      <SlipArt {...drawing} />
-      <View style={styles.words}>
-      <Text accessibilityRole="header" accessibilityLiveRegion="assertive" maxFontSizeMultiplier={1.3} style={styles.title}>
-        {request.title}
-      </Text>
+    <Poster color={color} label={request.title} scene={scene} test={test}>
+      <Rise>
+        <PosterTitle text={request.title} color={color} />
+      </Rise>
       {request.message ? (
-        <ScrollView style={{ maxHeight: height * 0.38 }} showsVerticalScrollIndicator={false}>
-          <ThemedText type="default" themeColor="textSecondary" style={styles.message} selectable>
-            {request.message}
-          </ThemedText>
-        </ScrollView>
+        <Rise late>
+          <ScrollView style={{ maxHeight: height * (scene ? 0.24 : 0.36) }} showsVerticalScrollIndicator={false}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.message, ink]} selectable>
+              {request.message}
+            </Text>
+          </ScrollView>
+        </Rise>
       ) : null}
-      </View>
 
       {request.details ? (
         <View style={styles.details}>
           <Pressable accessibilityRole="button" onPress={() => setShowDetails((open) => !open)} hitSlop={8}>
-            <Text maxFontSizeMultiplier={1.3} style={styles.detailsLink}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.link, ink]}>
               {showDetails ? 'Hide details' : 'Show details'}
             </Text>
           </Pressable>
           {showDetails ? (
             <>
               <ScrollView style={styles.detailsBox} contentContainerStyle={styles.detailsContent}>
-                <ThemedText type="code" selectable themeColor="textSecondary">
+                <Text selectable style={[styles.code, ink]}>
                   {request.details}
-                </ThemedText>
+                </Text>
               </ScrollView>
               <Pressable
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => void Share.share({ message: `${request.title}\n${request.details}` }).catch(() => undefined)}>
-                <Text maxFontSizeMultiplier={1.3} style={styles.detailsLink}>
+                <Text maxFontSizeMultiplier={1.3} style={[styles.link, ink]}>
                   Share details
                 </Text>
               </Pressable>
@@ -59,70 +59,22 @@ export function AlertCard({ request, onPress }: { request: AlertRequest; onPress
         </View>
       ) : null}
 
-      <View style={[styles.buttons, row ? styles.buttonsRow : styles.buttonsStack]}>
+      <View style={[styles.buttons, row && styles.buttonsRow]}>
         {request.buttons.map((button) => (
-          <DialogButton
-            key={button.index}
-            label={button.text}
-            emphasis={button.emphasis}
-            style={button.style}
-            fill={row}
-            onPress={() => onPress(button.index)}
-          />
+          <DialogButton key={button.index} label={button.text} emphasis={button.emphasis} style={button.style} fill={row} on={colors} onPress={() => onPress(button.index)} />
         ))}
       </View>
-    </Slip>
+    </Poster>
   );
 }
 
-const styles = themedStyles(() =>
-  StyleSheet.create({
-    words: {
-      gap: 6,
-    },
-    title: {
-      fontFamily: BrandFonts.bold,
-      fontSize: 22,
-      lineHeight: 27,
-      letterSpacing: -0.5,
-      color: Colors.light.text,
-    },
-    message: {
-      fontSize: 15.5,
-      lineHeight: 22,
-    },
-    details: {
-      alignSelf: 'stretch',
-      alignItems: 'flex-start',
-      gap: 8,
-    },
-    detailsLink: {
-      fontFamily: BrandFonts.semibold,
-      fontSize: 14,
-      color: Colors.light.primaryDark,
-      paddingVertical: 4,
-    },
-    detailsBox: {
-      alignSelf: 'stretch',
-      maxHeight: 130,
-      borderRadius: Radius.sm,
-      backgroundColor: Colors.light.surfaceRaised,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
-    },
-    detailsContent: {
-      padding: 10,
-    },
-    buttons: {
-      alignSelf: 'stretch',
-      marginTop: 6,
-      gap: 10,
-    },
-    buttonsRow: {
-      flexDirection: 'row',
-    },
-    buttonsStack: {
-      flexDirection: 'column',
-    },
-  })
-);
+const styles = StyleSheet.create({
+  message: { fontFamily: BrandFonts.medium, fontSize: 16.5, lineHeight: 23.5 },
+  details: { alignItems: 'flex-start', gap: 8 },
+  link: { fontFamily: BrandFonts.semibold, fontSize: 15, paddingVertical: 4, textDecorationLine: 'underline' },
+  detailsBox: { alignSelf: 'stretch', maxHeight: 120, borderRadius: Radius.sm, backgroundColor: 'rgba(0, 0, 0, 0.16)' },
+  detailsContent: { padding: 10 },
+  code: { fontFamily: 'monospace', fontSize: 12.5, lineHeight: 18 },
+  buttons: { marginTop: 10, gap: 8 },
+  buttonsRow: { flexDirection: 'row' },
+});

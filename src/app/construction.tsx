@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { Alert, showError } from '@/lib/dialog';
+import { askPaperEdge } from '@/lib/printer/paper-edge';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { FormActionBar } from '@/components/form/form-actions';
@@ -22,6 +23,7 @@ import { usePrinterStatus } from '@/lib/printer/use-printer';
 import { saveJob } from '@/lib/storage/jobs';
 import {
   addPrintProgressListener,
+  isPaperEdgeMissing,
   isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
@@ -235,7 +237,8 @@ export default function ConstructionScreen() {
         mode === 'fit' ? 'Your plan is on one A4 sheet.' : `Lay out the ${total} sheets by their names (A1, A2…). Overlap each edge on the dashed line, then tape.`
       );
     } catch (error) {
-      if (!isPrintStopped(error)) showError('Could not print', error, 'Try again.');
+      if (isPaperEdgeMissing(error)) askPaperEdge('The sheet is out');
+      else if (!isPrintStopped(error)) showError('Could not print', error, 'Try again.');
     }
     setPrinting(null);
   }

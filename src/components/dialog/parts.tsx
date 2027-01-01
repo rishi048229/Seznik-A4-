@@ -4,7 +4,7 @@ import { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue 
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { BrandFonts, byScheme, Colors, Radius, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Radius, themedStyles } from '@/constants/theme';
 import type { ButtonEmphasis, AlertButtonStyle } from '@/lib/dialog-types';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
@@ -56,11 +56,10 @@ export function useFadeStyle(progress: SharedValue<number>) {
   return useAnimatedStyle(() => ({ opacity: progress.value }));
 }
 
-/** The printer bar fades in while rising 14 px; the paper then comes out of it (slip.tsx). */
+/** Only the fade: the card itself opens from its top edge (poster.tsx). */
 export function useCardStyle(progress: SharedValue<number>) {
   return useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * 14 }],
   }));
 }
 
@@ -94,7 +93,7 @@ export function DialogButton({
   style,
   onPress,
   fill = true,
-  align = 'center',
+  on,
 }: {
   label: string;
   emphasis: ButtonEmphasis;
@@ -102,32 +101,21 @@ export function DialogButton({
   onPress: () => void;
   /** Takes the row's width (flex 1) instead of sizing to its text. */
   fill?: boolean;
-  align?: 'center' | 'left';
+  /** On a coloured card: the card's colour and its ink. Left out on a white sheet. */
+  on?: { card: string; ink: string };
 }) {
-  const destructive = style === 'destructive';
   const filled = emphasis === 'primary';
-  const color = filled
-    ? destructive
-      ? byScheme('#FFFFFF', '#2A0F0A')
-      : Colors.light.onPrimary
-    : destructive
-      ? Colors.light.danger
-      : emphasis === 'quiet'
-        ? Colors.light.textSecondary
-        : Colors.light.text;
+  const danger = style === 'destructive';
+  const ink = on?.ink ?? Colors.light.text;
+  // On green and red the main button is white; on the black card it is the card turned inside out, or red to delete.
+  const fillColor = danger ? '#D63A2B' : on && on.ink !== '#FFFFFF' && on.card !== '#00B451' ? on.ink : '#FFFFFF';
+  const color = filled ? (fillColor === '#FFFFFF' ? '#111513' : '#FFFFFF') : danger && !on ? Colors.light.danger : ink;
   return (
     <AnimatedPressable
       onPress={onPress}
       accessibilityLabel={label}
-      style={[
-        styles.button,
-        fill && styles.buttonFill,
-        filled && (destructive ? styles.buttonDanger : styles.buttonPrimary),
-        emphasis === 'secondary' && styles.buttonSecondary,
-        emphasis === 'quiet' && styles.buttonQuiet,
-        align === 'left' && styles.buttonLeft,
-      ]}>
-      <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={[styles.buttonText, { color }, align === 'left' && styles.buttonTextLeft]}>
+      style={[styles.button, fill && styles.buttonFill, filled ? { backgroundColor: fillColor } : [styles.buttonLine, { borderColor: ink }]]}>
+      <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={[styles.buttonText, { color }]}>
         {label}
       </Text>
     </AnimatedPressable>
@@ -148,31 +136,14 @@ const styles = themedStyles(() =>
       flexGrow: 1,
       flexBasis: 0,
     },
-    buttonPrimary: {
-      backgroundColor: Colors.light.primarySolid,
-    },
-    buttonDanger: {
-      backgroundColor: Colors.light.danger,
-    },
-    buttonSecondary: {
+    buttonLine: {
       borderWidth: 1.5,
-      borderColor: Colors.light.text,
-    },
-    buttonQuiet: {
-      borderWidth: 1.5,
-      borderColor: Colors.light.border,
-    },
-    buttonLeft: {
-      alignItems: 'flex-start',
     },
     buttonText: {
       fontFamily: BrandFonts.semibold,
       fontSize: 16,
       lineHeight: 21,
       textAlign: 'center',
-    },
-    buttonTextLeft: {
-      textAlign: 'left',
     },
   })
 );

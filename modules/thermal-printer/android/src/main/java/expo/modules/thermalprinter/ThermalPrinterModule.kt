@@ -624,6 +624,7 @@ class ThermalPrinterModule : Module() {
 
               override fun onFailed(message: String?) {
                 if (cancelRequested && message == A80Printer.STOPPED_MESSAGE) finish(message, STOPPED)
+                else if (message == A80Printer.NO_EDGE) finish(message, NO_EDGE)
                 else if (message == LOST) finish("The printer switched off or lost the connection on page ${position + 1} of $count. Charge it, switch it on and connect again, then print from page ${position + 1}.")
                 else finish(message ?: "Printing failed.")
               }
@@ -690,5 +691,8 @@ class ThermalPrinterModule : Module() {
 
     /** Promise code when the person stopped the job (cancelPrint), so the app does not show it as a fault. */
     const val STOPPED = "ERR_PRINT_STOPPED"
+
+    /** Promise code when the page is out but the paper has no mark or sheet end: the wrong paper is chosen. */
+    const val NO_EDGE = "ERR_PAPER_EDGE"
   }
 }

@@ -22,7 +22,8 @@ const FAINT_BLOCK = 16;
 /**
  * Grey and gold words on white paper are lighter than the threshold and would vanish: this says which dots to print
  * anyway. A tinted area is left alone, or the words on it would drown, so only marks with mostly white paper around them
- * count. The phone app does the same (keepFaintText in Documents.kt).
+ * count. The soft grey edge of a black letter is not a faint word: blackened too, every letter came out fat and smudged,
+ * so nothing is added beside a dot that prints anyway. The phone app does the same (keepFaintText in Documents.kt).
  */
 function openAreas({ width, height, data }: PixelSource) {
   const cols = Math.ceil(width / FAINT_BLOCK);
@@ -67,6 +68,16 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
   if (!options.dither) {
     const areas = options.faint ? openAreas(image) : null;
     const limit = Math.min(threshold + 72, 215);
+    const reach = width > 2000 ? 3 : 2;
+    const besideBlack = (x: number, y: number) => {
+      for (let yy = Math.max(0, y - reach); yy <= Math.min(height - 1, y + reach); yy++) {
+        for (let xx = Math.max(0, x - reach); xx <= Math.min(width - 1, x + reach); xx++) {
+          const i = (yy * width + xx) * 4;
+          if (data[i + 3] > 127 && data[i + 2] * 0.11 + data[i + 1] * 0.59 + data[i] * 0.3 < threshold) return true;
+        }
+      }
+      return false;
+    };
     for (let y = 0; y < height; y++) {
       const row = y * rowBytes;
       for (let x = 0; x < width; x++) {
@@ -78,7 +89,7 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
         if (a === 0 || (a === 255 && r === 255 && g === 255 && b === 255)) continue;
         // Same order of double operations as the SDK, so borderline greys land the same way.
         const grey = Math.trunc(b * 0.11 + (g * 0.59 + r * 0.3));
-        if (grey < threshold || (areas && a > 127 && grey < limit && areas.open[((y / FAINT_BLOCK) | 0) * areas.cols + ((x / FAINT_BLOCK) | 0)])) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+        if (grey < threshold || (areas && a > 127 && grey < limit && areas.open[((y / FAINT_BLOCK) | 0) * areas.cols + ((x / FAINT_BLOCK) | 0)] && !besideBlack(x, y))) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
       }
     }
     return { width, height, rowBytes, bits };

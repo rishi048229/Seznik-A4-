@@ -97,6 +97,7 @@ Category: **Utility, productivity, communication or other.**
 | Storage, Android 12L and older only | Opens and saves the user's PDFs and pictures. |
 | Camera | Only when the user takes a photo or scans a page. |
 | Notifications | Only when the user sets a paper reminder in the shop. The phone makes the reminder itself; nothing is sent from a server. |
+| Start at boot | Puts the user's paper reminder back after the phone restarts. |
 | Vibrate, Internet | Small touch feedback; sign-in and sync. |
 
 ## 8. Other declarations

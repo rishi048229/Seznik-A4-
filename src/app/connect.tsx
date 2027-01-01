@@ -18,6 +18,7 @@ import { Motion } from '@/constants/motion';
 import { Colors, Glass, Spacing, themedStyles } from '@/constants/theme';
 import { nativePrintOptions, loadPrintSettings } from '@/lib/printer/settings';
 import { paperName } from '@/lib/printer/paper';
+import { askPaperEdge } from '@/lib/printer/paper-edge';
 import { usePaperSetup } from '@/lib/printer/paper-store';
 import { createA4TestPdf } from '@/lib/printer/test-page';
 import { batteryLabel } from '@/lib/printer/use-printer';
@@ -33,6 +34,7 @@ import {
   addConnectionListener,
   addPrintProgressListener,
   addPrinterDeviceListener,
+  isPaperEdgeMissing,
   isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
@@ -256,13 +258,14 @@ export default function ConnectScreen() {
     setBusy('print');
     let uri: string | null = null;
     try {
-      uri = await createA4TestPdf(connected?.name ?? null);
+      uri = await createA4TestPdf(connected?.name ?? null, seznikFamily(connected?.name) === 'a4-hd' ? 12 : 8);
       // The check only means something as a plain upright page on normal paper, whatever the last document used.
       const settings = await loadPrintSettings('document', { paper: 'roll', content: 'text', orientation: 'portrait', mirrored: false });
       await thermalPrinter.printFile(uri, nativePrintOptions(settings));
       Alert.alert('Test page printed', 'All four black corners and the frame should be on the paper.');
     } catch (error) {
-      if (!isPrintStopped(error)) showPrinterError('Could not print', error);
+      if (isPaperEdgeMissing(error)) askPaperEdge('Test page printed');
+      else if (!isPrintStopped(error)) showPrinterError('Could not print', error);
     }
     setWaiting(false);
     deleteQuietly(uri);

@@ -261,6 +261,11 @@ export function isPrintStopped(error: unknown) {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ERR_PRINT_STOPPED';
 }
 
+/** The page is out, but the printer found no black mark or sheet end: most likely a plain roll is in it. */
+export function isPaperEdgeMissing(error: unknown) {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ERR_PAPER_EDGE';
+}
+
 export function unavailableMessage() {
   return 'Expo Go cannot load the A80 Bluetooth SDK. Run npx expo run:android once, then open that build instead of Expo Go.';
 }

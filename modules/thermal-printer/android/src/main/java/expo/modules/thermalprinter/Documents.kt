@@ -387,13 +387,28 @@ object Dots {
       }
       open[r * cols + c] = sum / count > 222f
     }
+    // Which dots print anyway, for the rows around the one being looked at (read before any of them is changed).
+    val reach = if (w > 2000) 3 else 2
+    val dark = Array(reach * 2 + 1) { BooleanArray(w) }
+    fun readDark(y: Int) {
+      val into = dark[y % dark.size]
+      if (y >= h) return into.fill(false)
+      bitmap.getPixels(row, 0, w, 0, y, w, 1)
+      for (x in 0 until w) into[x] = row[x] != WHITE && luminance(row[x]) < threshold
+    }
+    for (y in 0 until reach) readDark(y)
     for (y in 0 until h) {
+      readDark(y + reach)
       bitmap.getPixels(row, 0, w, 0, y, w, 1)
       val at = y / FAINT_BLOCK * cols
       var changed = false
       for (x in 0 until w) {
         if (row[x] == WHITE || !open[at + x / FAINT_BLOCK]) continue
         if (luminance(row[x]) < limit) {
+          // The soft edge of a black letter is not a faint word: blackened too, every letter came out fat and smudged.
+          val from = maxOf(0, x - reach)
+          val to = minOf(w - 1, x + reach)
+          if (dark.any { line -> (from..to).any { line[it] } }) continue
           row[x] = BLACK
           changed = true
         }

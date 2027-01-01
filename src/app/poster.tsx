@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert, showError } from '@/lib/dialog';
+import { askPaperEdge } from '@/lib/printer/paper-edge';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { FormActionBar } from '@/components/form/form-actions';
@@ -24,6 +25,7 @@ import { usePrinterStatus } from '@/lib/printer/use-printer';
 import { saveJob } from '@/lib/storage/jobs';
 import {
   addPrintProgressListener,
+  isPaperEdgeMissing,
   isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
@@ -205,7 +207,8 @@ export default function PosterScreen() {
           : `Lay out the ${total} sheets by their names (A1, A2…). Glue each sheet over the next one, lining up the dashed lines.`
       );
     } catch (error) {
-      if (!isPrintStopped(error)) showError('Could not print', error, 'Try again.');
+      if (isPaperEdgeMissing(error)) askPaperEdge('The sheet is out');
+      else if (!isPrintStopped(error)) showError('Could not print', error, 'Try again.');
     }
     setPrinting(null);
   }

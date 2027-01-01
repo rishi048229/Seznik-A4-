@@ -19,7 +19,7 @@ export type Transport = {
 export class PrinterError extends Error {
   constructor(
     message: string,
-    readonly code: 'unsupported' | 'cancelled' | 'not-found' | 'connection' | 'printer' | 'timeout' = 'printer'
+    readonly code: 'unsupported' | 'cancelled' | 'not-found' | 'connection' | 'printer' | 'timeout' | 'paper-edge' = 'printer'
   ) {
     super(message);
     this.name = 'PrinterError';

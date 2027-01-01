@@ -8,16 +8,16 @@ export const A4_POINTS = { width: 595, height: 842 } as const;
  * page edges, a millimetre ruler, text sizes, and grey levels (the SDK turns
  * anything darker than 50% grey black and the rest white).
  */
-export async function createA4TestPdf(printerName: string | null) {
+export async function createA4TestPdf(printerName: string | null, dotsPerMm: number) {
   const { uri } = await Print.printToFileAsync({
-    html: testPageHtml(printerName),
+    html: testPageHtml(printerName, dotsPerMm),
     width: A4_POINTS.width,
     height: A4_POINTS.height,
   });
   return uri;
 }
 
-function testPageHtml(printerName: string | null) {
+function testPageHtml(printerName: string | null, dotsPerMm: number) {
   const stamp = new Date().toLocaleString();
   const ticks = Array.from({ length: 19 }, (_, i) => {
     const mm = (i + 1) * 10;
@@ -70,7 +70,7 @@ function testPageHtml(printerName: string | null) {
     <div class="ruler">${ticks}</div>
     <h1>Seznik A4 — printer test</h1>
     <div class="meta">Printer: <b>${escapeHtml(printerName ?? 'Bluetooth printer')}</b> · ${escapeHtml(stamp)}<br/>
-      Page: A4 210 × 297 mm · Roll: 216 mm · 8 dots/mm (200 dpi)</div>
+      Page: A4 210 × 297 mm · Roll: 216 mm · ${dotsPerMm} dots/mm (${dotsPerMm === 12 ? 300 : 203} dpi)</div>
 
     ${sizes}
 

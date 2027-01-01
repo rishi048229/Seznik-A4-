@@ -8,7 +8,7 @@ import { TOAST_ART } from '@/lib/dialog-art';
 import type { ToastItem } from '@/lib/dialog-types';
 
 import { useRetained } from './parts';
-import { SlipArt } from './slip';
+import { InkArt } from './poster';
 
 /** A short message at the bottom. It never blocks the screen; tap it to hide it. */
 export function ToastLayer({ toast }: { toast: ToastItem | null }) {
@@ -30,7 +30,7 @@ export function ToastLayer({ toast }: { toast: ToastItem | null }) {
           accessibilityLabel={shown.message}
           onPress={() => dialogs.dismissToast(shown.id)}
           style={styles.toast}>
-          <SlipArt key={shown.id} art={TOAST_ART[tone]} size={22} delay={60} ink="#FFFFFF" accent={tone === 'danger' || tone === 'warning' ? '#FF8A70' : '#00D060'} />
+          <InkArt key={shown.id} art={TOAST_ART[tone]} size={22} ink="#FFFFFF" accent={tone === 'danger' || tone === 'warning' ? '#FF8A70' : '#00D060'} />
           <Text maxFontSizeMultiplier={1.3} numberOfLines={3} style={styles.text}>
             {shown.message}
           </Text>

@@ -3,6 +3,7 @@
  *   npx tsx scripts/dialog/check.ts
  * A fake timer drives every delay, so the queue, gaps, toasts and loading are checked exactly.
  */
+import { busyScene, posterFor } from '../../src/lib/dialog-art';
 import { buildButtons, createDialogs, friendlyError, inferTone } from '../../src/lib/dialog-core';
 import type { DialogRequest } from '../../src/lib/dialog-types';
 
@@ -293,6 +294,25 @@ async function loadingTests() {
   d.showError('Could not save', new Error('ENOENT: no such file or directory, open /data/x'), 'Try another folder.');
   const req = d.getSnapshot().dialog as { message?: string; details?: string; failure: boolean; tone: string };
   ok(req.message === 'Try another folder.' && req.details?.includes('ENOENT') === true && req.failure && req.tone === 'danger', 'showError hides the technical reason behind details');
+}
+
+// ---- colour and printer scene --------------------------------------------------------------------
+{
+  const look = (title: string, buttons?: Parameters<typeof buildButtons>[0], tone?: 'danger' | 'question') => {
+    const { d } = setup();
+    d.alert(title, undefined, buttons, tone ? { tone } : undefined);
+    const p = posterFor(d.getSnapshot().dialog!);
+    return `${p.color} ${p.scene}${p.test ? ' test' : ''}`;
+  };
+  const yesNo = [{ text: 'No', style: 'cancel' as const }, { text: 'Yes' }];
+  ok(look('Saved') === 'green null', 'saved is green');
+  ok(look('Test page printed', yesNo) === 'green printed test', 'a printed test page is green and shows the test page');
+  ok(look('3 of 5 pages printed', yesNo, 'question') === 'green printed', 'pages printed shows the page coming out');
+  ok(look('Could not print') === 'red stuck', 'a failed print is red and stops half way');
+  ok(look('Could not save') === 'red null', 'another failure shows no printer');
+  ok(look('Clear print history?', yesNo) === 'black null', 'a question about old prints shows no printer');
+  ok(look('Delete this bill?', [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive' }]) === 'black null', 'delete is a question, not a failure');
+  ok(busyScene('Preparing the pages…') === 'printing' && busyScene('Saving the photo…') === null, 'the busy card shows the printer only for a print');
 }
 
 void (async () => {

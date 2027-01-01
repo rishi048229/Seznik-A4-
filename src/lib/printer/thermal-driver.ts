@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { saveJob } from '@/lib/storage/jobs';
 import { nativePrintOptions, type PrintSettings } from '@/lib/printer/settings';
 import type { PrintJob, PrinterDriver } from '@/lib/printer/types';
-import { isThermalPrinterAvailable, thermalPrinter, unavailableMessage } from 'thermal-printer';
+import { isPaperEdgeMissing, isThermalPrinterAvailable, thermalPrinter, unavailableMessage } from 'thermal-printer';
 
 /** The Jobs list is a convenience: failing to write it must not hide the result of the print, or ask for a second one. */
 async function remember(job: PrintJob) {
@@ -46,7 +46,8 @@ class ThermalPrinterDriver implements PrinterDriver {
     try {
       await thermalPrinter.printFile(job.uriOrHtml, nativePrintOptions(settings));
     } catch (error) {
-      await remember({ ...record, status: 'needs_printer' });
+      // No mark found: the page itself is out.
+      await remember({ ...record, status: isPaperEdgeMissing(error) ? 'sent' : 'needs_printer' });
       throw error;
     }
     await remember({ ...record, status: 'sent' });

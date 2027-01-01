@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { BrandFonts, Colors, Radius, themedStyles } from '@/constants/theme';
-import { artFor } from '@/lib/dialog-art';
+import { BrandFonts } from '@/constants/theme';
+import { titleSize } from '@/lib/dialog-art';
 import type { PromptRequest } from '@/lib/dialog-types';
 
 import { DialogButton } from './parts';
-import { Slip, SlipArt } from './slip';
+import { Poster, posterColors, PosterTitle, Rise } from './poster';
 
 /** A question with a text box. The keyboard is handled by the host (it lifts the card). */
 export function PromptCard({
@@ -23,6 +22,8 @@ export function PromptCard({
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
 
+  const colors = posterColors('black');
+
   function submit() {
     const problem = request.validate?.(value);
     if (problem) {
@@ -33,17 +34,14 @@ export function PromptCard({
   }
 
   return (
-    <Slip label={request.title}>
-      <View style={styles.head}>
-        <SlipArt {...artFor(request)} size={34} />
-      <Text accessibilityRole="header" accessibilityLiveRegion="assertive" maxFontSizeMultiplier={1.3} style={styles.title}>
-        {request.title}
-      </Text>
-      </View>
+    <Poster color="black" label={request.title}>
+      <Rise>
+        <PosterTitle text={request.title} color="black" size={Math.min(30, titleSize(request.title))} />
+      </Rise>
       {request.message ? (
-        <ThemedText type="default" themeColor="textSecondary" style={styles.message}>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.message, { color: colors.ink }]}>
           {request.message}
-        </ThemedText>
+        </Text>
       ) : null}
       <TextInput
         autoFocus
@@ -54,7 +52,7 @@ export function PromptCard({
           if (error) setError(null);
         }}
         placeholder={request.placeholder}
-        placeholderTextColor={Colors.light.muted}
+        placeholderTextColor="#6B736F"
         keyboardType={request.keyboardType}
         secureTextEntry={request.secure}
         multiline={request.multiline}
@@ -68,69 +66,35 @@ export function PromptCard({
         style={[styles.input, request.multiline && styles.inputMulti, focused && styles.inputFocused, error ? styles.inputError : null]}
       />
       {error ? (
-        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} style={styles.error}>
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} style={[styles.error, { color: colors.ink }]}>
           {error}
         </Text>
       ) : null}
       <View style={styles.buttons}>
-        <DialogButton label={request.cancelLabel} emphasis="quiet" style="cancel" onPress={onCancel} />
-        <DialogButton label={request.confirmLabel} emphasis="primary" style="default" onPress={submit} />
+        <DialogButton label={request.cancelLabel} emphasis="quiet" style="cancel" on={colors} onPress={onCancel} />
+        <DialogButton label={request.confirmLabel} emphasis="primary" style="default" on={colors} onPress={submit} />
       </View>
-    </Slip>
+    </Poster>
   );
 }
 
-const styles = themedStyles(() =>
-  StyleSheet.create({
-    head: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-    },
-    title: {
-      flex: 1,
-      fontFamily: BrandFonts.bold,
-      fontSize: 20,
-      lineHeight: 25,
-      letterSpacing: -0.4,
-      color: Colors.light.text,
-    },
-    message: {
-      fontSize: 15,
-      lineHeight: 22,
-    },
-    input: {
-      minHeight: 52,
-      borderRadius: Radius.md,
-      paddingHorizontal: 14,
-      fontFamily: BrandFonts.medium,
-      fontSize: 16,
-      color: Colors.light.text,
-      backgroundColor: Colors.light.surfaceRaised,
-      borderWidth: 1.5,
-      borderColor: Colors.light.border,
-    },
-    inputMulti: {
-      minHeight: 96,
-      paddingTop: 12,
-      textAlignVertical: 'top',
-    },
-    inputFocused: {
-      borderColor: Colors.light.primary,
-    },
-    inputError: {
-      borderColor: Colors.light.danger,
-    },
-    error: {
-      fontFamily: BrandFonts.medium,
-      fontSize: 13,
-      lineHeight: 18,
-      color: Colors.light.danger,
-    },
-    buttons: {
-      flexDirection: 'row',
-      gap: 10,
-      marginTop: 6,
-    },
-  })
-);
+const styles = StyleSheet.create({
+  message: { fontFamily: BrandFonts.medium, fontSize: 16, lineHeight: 23 },
+  // White on both the black card and the light one, so what is typed is always black on white.
+  input: {
+    minHeight: 54,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontFamily: BrandFonts.medium,
+    fontSize: 17,
+    color: '#111513',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#9AA39E',
+  },
+  inputMulti: { minHeight: 96, paddingTop: 12, textAlignVertical: 'top' },
+  inputFocused: { borderColor: '#00B451' },
+  inputError: { borderColor: '#D63A2B' },
+  error: { fontFamily: BrandFonts.semibold, fontSize: 14, lineHeight: 19 },
+  buttons: { flexDirection: 'row', gap: 8, marginTop: 6 },
+});

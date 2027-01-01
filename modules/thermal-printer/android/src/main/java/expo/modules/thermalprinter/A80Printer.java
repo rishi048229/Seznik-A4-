@@ -237,6 +237,8 @@ public class A80Printer {
   /** Height of the blank page sent to find an edge: 8 mm. */
   private static final int SEARCH_ROWS = 64;
   static final String PAGE_ERROR = "The printer reported an error while printing.";
+  /** The page is out, but the paper has no black mark or sheet end: most likely a plain roll. */
+  static final String NO_EDGE = "The page was printed, but the printer found no black mark or sheet end on this paper.";
   /** Results of {@link #learnSheets}. */
   static final String EDGE_FOUND = "found";
   static final String EDGE_UNSURE = "unsure";
@@ -1598,6 +1600,13 @@ public class A80Printer {
     return DirectProtocol.atEdge(data, jobOptions.paperType, imageHeight, System.currentTimeMillis() - pageStartedAt);
   }
 
+  /** What "ER" means for the page being printed: see {@link DirectProtocol#edgeLost}. */
+  private String pageError() {
+    boolean lost = !jobOptions.search
+        && DirectProtocol.edgeLost(jobOptions.paperType, imageHeight, System.currentTimeMillis() - pageStartedAt, printedOnly);
+    return lost ? NO_EDGE : PAGE_ERROR;
+  }
+
   /** One copy is out: finish, or go on with the next one. */
   private void pageOut() {
     if (printOp == null) {
@@ -1641,7 +1650,7 @@ public class A80Printer {
         return;
       }
       if (bean.data != null && DirectProtocol.isError(bean.data)) {
-        printFailed(PAGE_ERROR);
+        printFailed(pageError());
         return;
       }
       String status = safeStatus(bean);
@@ -1711,7 +1720,7 @@ public class A80Printer {
       }
       if (bean.status != PrinterConstantPool.Status.OK && !sheetDone) {
         // "ER": the page did not print. It must not count as the last copy being done.
-        printFailed(PAGE_ERROR);
+        printFailed(pageError());
         return;
       }
       if (!sheetDone && !edgeDone(bean.data)) {

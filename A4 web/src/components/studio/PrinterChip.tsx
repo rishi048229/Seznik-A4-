@@ -22,7 +22,7 @@ export function PrinterChip({ compact }: { compact?: boolean }) {
       : printer.status === 'connecting'
         ? 'Connecting…'
         : on
-          ? 'Ready'
+          ? printer.battery !== undefined ? `Ready · ${printer.battery}%` : 'Ready'
           : printer.status === 'unsupported'
             ? 'Needs Chrome or Edge'
             : 'Not connected';

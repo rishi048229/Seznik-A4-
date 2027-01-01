@@ -1,43 +1,61 @@
-/* Popups as a printed slip (DialogHost.tsx). The phone draws the same thing in src/components/dialog/slip.tsx. */
+/* Popups in one strong colour with very large words (DialogHost.tsx). The phone: src/components/dialog/poster.tsx. */
 .dlg-backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: none; }
-.dlg-card.slip.slip { display: block; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; max-height: none; animation: none; }
-.dlg-out .dlg-card.slip { animation: dlg-pop-out 0.14s ease-in both; }
-.slip-bar { position: relative; z-index: 2; height: 24px; border-radius: 12px; background: #161a18; border-top: 1px solid #3a413d; }
-.slip-bar b { position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 2px; background: #000; }
-.slip-bar i { position: absolute; right: 16px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: #00b451; animation: slip-lamp 0.18s linear 2; }
-.slip-bar.slip-failed i { background: #ff5a3c; }
-.slip-bar.slip-busy i { animation: slip-lamp 0.84s linear infinite; }
-.slip-mouth { margin: -6px 14px 0; overflow: hidden; }
-.slip-paper {
-  display: grid; gap: 14px; max-height: calc(100dvh - 90px); overflow: auto; padding: 30px 24px 26px; background: var(--surface);
-  animation: slip-feed 0.39s linear both;
-}
-/* The torn edge: a row of small teeth along the bottom. */
-.slip-paper {
-  mask: linear-gradient(#000, #000) top / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px repeat-x;
-}
-.slip .dlg-head, .dlg-sheet .dlg-head { gap: 6px; justify-items: start; text-align: left; }
-.slip .dlg-title, .dlg-sheet .dlg-title { margin: 0; font-size: 22px; line-height: 1.22; font-weight: 700; letter-spacing: -0.022em; color: var(--text); }
-.slip .dlg-message { font-size: 15.5px; line-height: 1.45; }
-.slip .dlg-link { justify-self: start; }
-.slip .dlg-error { margin-top: -6px; }
-.slip .dlg-actions { margin-top: 6px; }
-.dlg-card.slip.slip.dlg-busy { justify-items: stretch; width: min(290px, 100%); text-align: left; }
-.slip-bar { width: 100%; box-sizing: border-box; }
-.slip.dlg-busy .slip-paper { justify-items: stretch; }
-.slip.dlg-busy .dlg-title { font-size: 17px; }
+.dlg-card.poster.poster { --card: #111513; --ink: #fff; --fill: #fff; --on-fill: #111513; display: block; width: min(400px, 100%); padding: 0; border: 0; border-radius: 22px; background: var(--card); color: var(--ink); box-shadow: none; overflow: hidden auto; max-height: calc(100dvh - 40px); animation: poster-open 0.34s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.dlg-card.poster.poster-c-green { --card: #00b451; --ink: #04170c; }
+.dlg-card.poster.poster-c-red { --card: #c93325; }
+:root[data-theme='dark'] .dlg-card.poster.poster-c-black { --card: #f4f6f5; --ink: #111513; --fill: #111513; --on-fill: #fff; }
+.dlg-card.poster:focus { outline: none; }
+.dlg-out .dlg-card.poster.poster { animation: dlg-pop-out 0.14s ease-in both; }
+.poster-body { display: grid; width: 100%; box-sizing: border-box; justify-items: stretch; gap: 14px; padding: 24px 22px 18px; }
+.poster .dlg-head { gap: 12px; justify-items: start; text-align: left; }
+.poster .dlg-title { margin: 0; font-weight: 900; line-height: 1.04; letter-spacing: -0.032em; color: inherit; overflow-wrap: anywhere; text-wrap: balance; animation: poster-rise 0.38s 0.1s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.poster .dlg-message { color: inherit; font-size: 16.5px; line-height: 1.43; font-weight: 500; overflow-wrap: anywhere; animation: poster-rise 0.38s 0.16s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.poster .dlg-link { justify-self: start; color: inherit; font-size: 15px; text-decoration: underline; }
+.poster .dlg-details pre { border: 0; background: rgba(0, 0, 0, 0.16); color: inherit; }
+.poster .dlg-error { margin-top: -4px; color: inherit; font-size: 14px; }
+.poster .dlg-input.dlg-input.input { background: #fff; color: #111513; border: 2px solid #9aa39e; border-radius: 12px; min-height: 54px; font-size: 17px; }
+.poster .dlg-input::placeholder { color: #6b736f; }
+.poster .dlg-input.dlg-input.input:focus { border-color: #00b451; }
+.poster .dlg-input.dlg-input.input[aria-invalid='true'] { border-color: #d63a2b; }
+.poster .dlg-actions { margin-top: 10px; gap: 8px; }
 
-.dlg-btn.dlg-btn { border-radius: 14px; box-shadow: none; }
-.dlg-btn.dlg-primary { background: #00b451; }
-.dlg-btn.dlg-primary:hover { background: #00a349; }
-.dlg-btn.dlg-primary.dlg-danger { background: var(--danger); color: #fff; }
-:root[data-theme='dark'] .dlg-btn.dlg-primary.dlg-danger { color: #2a0f0a; }
-.dlg-btn.dlg-secondary { background: none; border-color: var(--text); }
-:is(.slip, .dlg-sheet) .dlg-quiet { border-color: var(--border); color: var(--text-2); }
+.dlg-btn.dlg-btn { border-radius: 12px; box-shadow: none; }
+.poster .dlg-btn.dlg-btn { min-height: 50px; border: 1.5px solid currentColor; background: none; color: var(--ink); }
+.poster .dlg-btn.dlg-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.poster .dlg-btn.dlg-btn.dlg-primary { border-color: transparent; background: var(--fill); color: var(--on-fill); }
+.poster .dlg-btn.dlg-btn.dlg-primary:hover { background: color-mix(in srgb, var(--fill) 88%, var(--on-fill)); }
+.poster .dlg-btn.dlg-btn.dlg-primary.dlg-danger { background: #d63a2b; color: #fff; }
+.poster .dlg-btn.dlg-btn.dlg-primary.dlg-danger:hover { background: #bd2f21; }
+.poster .dlg-btn.dlg-btn:focus-visible, .poster .dlg-link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.dlg-sheet .dlg-quiet { border-color: var(--text); color: var(--text); }
 
+/* The printer and the page that comes out of it. */
+.poster-scene { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+.poster-scene > img { display: block; flex: none; }
+.poster-c-black .poster-scene { background: #cdd5d0; }
+.poster-mouth { position: absolute; bottom: 0; overflow: hidden; display: flex; justify-content: center; align-items: flex-start; }
+.poster-mouth::after { content: ''; position: absolute; top: 0; left: 6px; right: 6px; height: 70px; background: linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.12) 16%, transparent 60%); transform-origin: 50% 0; animation: poster-shade 0.45s 0.32s linear both; }
+.poster-stuck .poster-mouth::after { height: 26px; animation-duration: 0.25s; }
+.poster-printing .poster-mouth::after { animation: none; }
+.poster-sheet { flex: none; transform-origin: 50% 0; will-change: transform; animation: poster-feed 2.1s 0.32s cubic-bezier(0.35, 0.35, 0.45, 1) both; }
+.poster-sheet img { display: block; width: 100%; height: 100%; background: #fff; }
+.poster-stuck .poster-sheet { animation: poster-stuck 1.5s 0.32s linear both; }
+.poster-printing .poster-sheet { animation: poster-feed 3.4s linear infinite; }
+
+.dlg-card.poster.poster.dlg-busy { width: min(310px, 100%); text-align: left; }
+.poster.dlg-busy .dlg-title { font-size: 22px; font-weight: 700; line-height: 1.22; }
+.poster-lines { height: 51px; overflow: hidden; }
+.poster-lines > div { animation: poster-run 1.1s linear infinite; }
+.poster-lines i { display: block; height: 6px; margin-bottom: 9px; border-radius: 3px; width: 84%; background: color-mix(in srgb, var(--ink) 28%, transparent); }
+.poster-lines i:nth-child(4n + 1) { width: 92%; background: #00b451; }
+.poster-lines i:nth-child(4n + 2) { width: 70%; }
+.poster-lines i:nth-child(4n) { width: 50%; }
+
+.dlg-sheet .dlg-head { gap: 6px; justify-items: start; text-align: left; }
+.dlg-sheet .dlg-title { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 900; letter-spacing: -0.032em; color: var(--text); }
 .dlg-card.dlg-sheet { border: 0; }
 .dlg-sheet .dlg-list { gap: 0; }
-.dlg-sheet .dlg-row-btn { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 10px 6px; animation: slip-row 0.2s ease-out both; }
+.dlg-sheet .dlg-row-btn { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 10px 6px; animation: poster-row 0.2s ease-out both; }
 .dlg-sheet .dlg-row-btn:last-child { border-bottom: 0; }
 .dlg-sheet .dlg-row-btn:hover { background: var(--surface-2); }
 .dlg-sheet .dlg-row-btn:nth-child(2) { animation-delay: 0.03s; }
@@ -45,44 +63,36 @@
 .dlg-sheet .dlg-row-btn:nth-child(4) { animation-delay: 0.09s; }
 .dlg-sheet .dlg-row-btn:nth-child(n + 5) { animation-delay: 0.12s; }
 
-.slip-art { display: block; flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.slip-art path { stroke-width: 3; stroke-dasharray: var(--len) var(--len); animation: slip-draw linear both; }
-.slip-ink { stroke: var(--text); }
-.slip-mark { stroke: #00b451; }
-.slip-red .slip-mark { stroke: var(--danger); }
-.slip-art .slip-cut { stroke: var(--surface); stroke-width: 10; }
-.slip-art .slip-cross { stroke: var(--danger); stroke-width: 3.6; }
+
+.ink-art { display: block; flex: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ink-art path { stroke-width: 3; stroke-dasharray: var(--len) var(--len); animation: ink-draw linear both; }
+.ink-line { stroke: #fff; }
+.ink-mark { stroke: #00d060; }
+.ink-red .ink-mark { stroke: #ff8a70; }
 .dlg-toast { border-radius: 16px; background: #161a18; box-shadow: none; }
-.dlg-toast .slip-ink { stroke: #fff; }
-.dlg-toast .slip-mark { stroke: #00d060; }
-.dlg-toast .slip-red .slip-mark { stroke: #ff8a70; }
 
-.slip-lines { height: 46px; overflow: hidden; }
-.slip-lines > div { animation: slip-run 1.1s linear infinite; }
-.slip-lines i { display: block; height: 5px; margin-bottom: 8px; border-radius: 3px; background: var(--border-strong, var(--border)); width: 84%; }
-.slip-lines i:nth-child(4n + 1) { width: 92%; background: #00b451; }
-.slip-lines i:nth-child(4n + 2) { width: 70%; }
-.slip-lines i:nth-child(4n) { width: 50%; }
-
-@keyframes slip-feed {
-  0% { transform: translateY(-100%); animation-timing-function: ease-out; }
-  28% { transform: translateY(-64%); animation-timing-function: ease-out; }
-  56% { transform: translateY(-30%); animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
-  100% { transform: none; }
+@keyframes poster-open { from { clip-path: inset(0 0 100% 0 round 22px); } to { clip-path: inset(0 0 0 0 round 22px); } }
+@keyframes poster-rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes poster-feed { from { transform: translateY(-100%); } to { transform: none; } }
+@keyframes poster-shade { from { transform: scaleY(0); } }
+@keyframes poster-stuck {
+  0% { transform: translateY(-100%); }
+  64% { transform: translateY(-58%); }
+  71% { transform: translateY(-61.5%) rotate(0.8deg); }
+  80% { transform: translateY(-57.5%) rotate(1.5deg); }
+  88% { transform: translateY(-61%) rotate(2deg); }
+  100% { transform: translateY(-60%) rotate(2.2deg); }
 }
-@keyframes slip-draw {
+@keyframes poster-run { from { transform: translateY(-60px); } to { transform: none; } }
+@keyframes poster-row { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ink-draw {
   0% { stroke-dashoffset: var(--len); stroke-opacity: 0; }
   1% { stroke-opacity: 1; }
   100% { stroke-dashoffset: 0; stroke-opacity: 1; }
 }
-@keyframes slip-lamp { 50% { opacity: 0.2; } }
-@keyframes slip-run { from { transform: translateY(-52px); } to { transform: none; } }
-@keyframes slip-row { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
-:root[data-theme='dark'] .slip { --surface: #1f2221; }
-:root[data-theme='dark'] .slip-bar { background: #3b403d; border-top-color: #5a605c; }
 :root[data-theme='dark'] .dlg-backdrop { background: rgba(0, 0, 0, 0.66); }
 :root[data-theme='dark'] .dlg-toast { background: #2c302e; }
 @media (prefers-reduced-motion: reduce) {
-  .slip-paper, .slip-art path, .slip-bar i, .slip-lines > div, .dlg-sheet .dlg-row-btn { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+  .dlg-card.poster.poster, .poster .dlg-title, .poster .dlg-message, .poster-sheet, .poster-mouth::after, .ink-art path, .poster-lines > div, .dlg-sheet .dlg-row-btn { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }

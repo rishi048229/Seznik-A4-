@@ -1,0 +1,10 @@
+.pb { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 15px; color: var(--text); }
+.pb b { font-variant-numeric: tabular-nums; }
+.pb-cell { position: relative; flex: none; width: 30px; height: 15px; padding: 2px; border: 2px solid currentColor; border-radius: 4px; }
+.pb-cell::after { content: ''; position: absolute; right: -5px; top: 3px; width: 3px; height: 5px; border-radius: 0 2px 2px 0; background: currentColor; }
+.pb-cell i { display: block; height: 100%; border-radius: 1px; background: var(--green); transform-origin: left; transition: transform 0.4s ease-out; }
+.pb.is-low .pb-cell i { background: var(--danger); }
+.pb-note { flex-basis: 100%; font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .pb-cell i { transition: none; } }
+
+.sh-printer .pb { margin: 6px 0 4px; }

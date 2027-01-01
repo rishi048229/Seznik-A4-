@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Bluetooth, Cable, Check, Clock, FileDown, Monitor, Printer, Settings2, Smartphone, X } from '~/components/icons/glyph';
 
 import { DARKNESS_OPTIONS, PaperFields } from '~/components/PaperSetup';
+import { PrinterBattery } from '~/components/PrinterBattery';
 import { PrinterPhoto, PRINTER_PHOTO_INFO, photoModelFor } from '~/components/PrinterPhoto';
 import { ThermalPaperCard } from '~/components/ThermalNotice';
 import { Group, PageHead, Segmented, Toggle, useToast } from '~/components/ui';
@@ -179,11 +180,11 @@ export function PrinterSetup() {
                   <b>{printer.device.name}</b>
                   <p className="small muted">
                     {printer.device.modelLabel} · {printer.device.transport === 'ble' ? 'Bluetooth' : 'Paired or USB cable'}
-                    {printer.battery !== undefined ? ` · Battery ${printer.battery}%` : ''}
                   </p>
                 </div>
                 <span className="pill">{STATUS_TEXT[printer.status]}</span>
               </div>
+              <PrinterBattery full />
               {printer.progress ? (
                 <div className="field">
                   <span>

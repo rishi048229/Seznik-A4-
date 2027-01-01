@@ -24,6 +24,7 @@ import { Colors, themedStyles } from '@/constants/theme';
 import { saveFileToPhone } from '@/lib/extract/save';
 import { getPreview } from '@/lib/preview-session';
 import { printer } from '@/lib/printer';
+import { askPaperEdge } from '@/lib/printer/paper-edge';
 import { savePaperSetup, usePaperSetup } from '@/lib/printer/paper-store';
 import { ROLL_LENGTH_OPTIONS, SHEET_SIZES, SHEET_SIZE_OPTIONS, isCalibrated, placeOptions, type PaperKind, type PaperSetup } from '@/lib/printer/paper';
 import {
@@ -47,6 +48,7 @@ import { batteryPercent, beginWatch, COOL_TRIES, coolDown, endWatch, FEW_PAGES, 
 import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
 import {
   addPrintProgressListener,
+  isPaperEdgeMissing,
   isPrintStopped,
   isThermalPrinterAvailable,
   thermalPrinter,
@@ -322,7 +324,9 @@ export default function PreviewScreen() {
       } catch (error) {
         failure = error ?? new Error('Try again.');
         // The page it was at prints again: it may be only half out.
-        const done = Math.min(left.length, lastPageTried()) - 1;
+        // No mark found: that page is out (with more copies, only one of them).
+        const whole = isPaperEdgeMissing(failure) && settings.copies === 1;
+        const done = Math.min(left.length, lastPageTried()) - (whole ? 0 : 1);
         out += done;
         left = left.slice(done);
       }
@@ -349,6 +353,8 @@ export default function PreviewScreen() {
       Alert.alert('Printed', `${payload.title} is done. Tear it off gently. Thermal paper fades, so keep a photocopy if you need it for long.`);
       // The header's back button works while printing: only close this screen if it is still the one showing.
       if (navigation.isFocused()) router.back();
+    } else if (isPaperEdgeMissing(failure)) {
+      askPaperEdge(rest.length ? `${out} of ${total} pages printed` : 'Printed', rest.length, more);
     } else if (isPrintStopped(failure)) {
       Alert.alert(
         'Printing stopped',

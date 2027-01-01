@@ -121,10 +121,10 @@ const styles = themedStyles(() =>
       marginBottom: 10,
     },
     title: {
-      fontFamily: BrandFonts.bold,
-      fontSize: 22,
-      lineHeight: 27,
-      letterSpacing: -0.5,
+      fontFamily: BrandFonts.black,
+      fontSize: 28,
+      lineHeight: 31,
+      letterSpacing: -0.9,
       color: Colors.light.text,
     },
     message: {

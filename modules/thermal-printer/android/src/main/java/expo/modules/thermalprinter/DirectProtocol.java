@@ -219,6 +219,14 @@ final class DirectProtocol {
     return (d.length == 2 || (d.length == 4 && d[2] == 0x0D && d[3] == 0x0A)) && d[0] == 'E' && d[1] == 'R';
   }
 
+  /**
+   * "ER" on sheets or black mark paper once the page has had time to print: the page is out, but the search for its edge
+   * found nothing, as on a plain roll. Sooner than that, the page itself did not print.
+   */
+  static boolean edgeLost(int paper, int rows, long elapsedMs, boolean printed) {
+    return (paper == GAP || paper == BLACK_MARK) && (printed || elapsedMs >= rows * MIN_MS_PER_ROW);
+  }
+
   /** The page is out: AA (roll), xx xx AA (roll) or "OK" (marked paper) anywhere in what came in since it was sent. */
   static boolean pageDone(byte[] data) {
     if (data.length == 0) return false;
