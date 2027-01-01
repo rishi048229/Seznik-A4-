@@ -39,6 +39,7 @@ import { usePrinterStatus } from '@/lib/printer/use-printer';
 import { useQuickActions } from '@/lib/quick-actions';
 import { printRemoteJob, useRemotePrintInbox } from '@/lib/remote-print/inbox';
 import { CATALOG } from '@/lib/tool-catalog';
+import { loadJobs } from '@/lib/storage/jobs';
 import { loadRecents, type RecentItem } from '@/lib/storage/recents';
 import { describeSync, useSync } from '@/lib/sync/manager';
 
@@ -98,6 +99,8 @@ export default function HomeScreen() {
   const { actions } = useQuickActions();
   // null until read, so the "nothing yet" card does not flash first.
   const [recents, setRecents] = useState<RecentItem[] | null>(null);
+  /** When pages really went to the printer; opening a preview does not count. */
+  const [printTimes, setPrintTimes] = useState<number[]>([]);
   const [profession, setProfession] = useState<string | null>(null);
   const [headerH, setHeaderH] = useState(120);
   const [stuck, setStuck] = useState(false);
@@ -107,6 +110,7 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       void loadRecents().then(setRecents);
+      void loadJobs().then((jobs) => setPrintTimes(jobs.filter((job) => job.status === 'sent').map((job) => job.createdAt)), () => undefined);
       void AsyncStorage.getItem(PROFESSION_KEY).then(setProfession, () => undefined);
     }, [])
   );
@@ -191,7 +195,7 @@ export default function HomeScreen() {
               ) : null}
 
               <FadeIn delay={110}>
-                <WeekAndDaily times={(recents ?? []).map((item) => item.at)} />
+                <WeekAndDaily times={printTimes} />
               </FadeIn>
 
               <FadeIn delay={130}>

@@ -129,7 +129,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   const protectedResource = () => ({
     resource: mcpUrl(ctx),
     authorization_servers: [issuer],
-    scopes_supported: [...SCOPES],
+    scopes_supported: [...DEFAULT_SCOPES],
     bearer_methods_supported: ['header'],
     resource_name: 'Seznik A4',
     resource_documentation: ctx.cfg.websiteUrl,
@@ -147,7 +147,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: [...SCOPES],
+    scopes_supported: [...DEFAULT_SCOPES],
     authorization_response_iss_parameter_supported: true,
     service_documentation: ctx.cfg.websiteUrl,
   });
@@ -194,7 +194,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'none',
-        scope: SCOPES.join(' '),
+        scope: DEFAULT_SCOPES.join(' '),
       });
     } catch (e) {
       return oauthSend(reply, e);
@@ -231,7 +231,7 @@ export async function oauthRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     if (!challenge || str('code_challenge_method') !== 'S256' || !CHALLENGE.test(challenge)) return fail('invalid_request', 'PKCE with code_challenge_method=S256 is required');
     const resource = str('resource');
     if (resource !== undefined && !isOurResource(ctx, resource)) return fail('invalid_target', `Unknown resource; use ${mcpUrl(ctx)}`);
-    let scopes: Scope[] = parseScopes(str('scope'));
+    let scopes: Scope[] = parseScopes(str('scope')).filter((s) => s !== 'photos'); // no tool uses photos: nobody is asked for it
     if (!scopes.length) scopes = [...DEFAULT_SCOPES];
 
     const id = randomToken(24);

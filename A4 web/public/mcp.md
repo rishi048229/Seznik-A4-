@@ -13,7 +13,7 @@ Follow the steps for the app you are running in. Keep every MCP server and setti
 | Sign-in | OAuth 2.1 (dynamic client registration, PKCE). The user approves on a Seznik page in their browser. |
 | Server name to use | `seznik` |
 
-The user needs a Seznik account on the **Professional** plan. Sign-in fails with "plan required" otherwise; tell them to upgrade in the Seznik app (Me → Plan).
+The user needs a Seznik account on the **Professional** plan. Sign-in fails with "plan required" otherwise; tell them to open https://seznik-a4-web-zeta.vercel.app/plans.
 
 ## 1. Find out which app you are in
 
@@ -92,18 +92,19 @@ Ask the user to create a personal key at https://seznik-a4-web-zeta.vercel.app/a
 
 ## 3. Check it works
 
-Once the user has approved, call the Seznik tool `printer_status`. Report which phone is online, or explain that printing needs the Seznik app open on a phone connected to the printer.
+Once the user has approved, call the Seznik tool `printer_status`. Report which phone is online, or explain that printing needs the Seznik app on a phone, or the Seznik website on a computer, open and connected to the printer.
 
-Then suggest a first request, for example: *"Make an office notice: water supply closed on 24 Dec, 10am–4pm, signed Executive Engineer, and print it."*
+Then suggest a first request, for example: *"Make an office notice: water supply closed this Sunday, 10am–4pm, signed Executive Engineer, and print it."*
 
 ## What Seznik can do once connected
 
 - `create_document`: make a printable A4 page from Markdown (notice, letter, application, affidavit draft, certificate, worksheet, minutes, circular, order...). It is saved as an editable design that appears at once in the Seznik app and website.
+- `update_document`: change a saved page: words, title, or the whole page. Use it for corrections instead of making a second page.
 - `list_templates`, `create_from_template`: browse Seznik's ready-made designs (government notices and orders, legal covers, certificates, school worksheets...) and fill one in. Premium templates need Seznik Professional or Business.
-- `search_documents`, `get_document`, `list_customers`: find documents, bills, customers and products.
+- `search_documents`, `get_document`, `list_customers`: find pages (by name or by the words on them), bills, customers and products.
 - `create_bill`, `update_bill`: make or change GST tax invoices, bills of supply and estimates. Numbering, GST split (CGST/SGST or IGST) and totals are done by Seznik.
-- `printer_status`, `print_document`, `get_print_job`: send a document or bill to the user's phone, which prints it on their Seznik printer. Nothing prints until the user approves it (or turns on auto-print).
+- `printer_status`, `print_document`, `get_print_job`, `cancel_print_job`: send a document or bill to the phone or computer that has the Seznik printer, follow it, or stop it before it starts. Nothing prints until the user approves it (or turns on auto-print).
 
 Seznik prints on thermal paper, which can fade. For official papers someone must keep, tell the user to print on Seznik long-life paper or keep a photocopy.
 
-The user can see and revoke every connection at https://seznik-a4-web-zeta.vercel.app/account/ai, and in the Seznik app under **Use with your AI**.
+The user can see and revoke every connection at https://seznik-a4-web-zeta.vercel.app/account/ai, and in the Seznik app under **Me → Connect an AI**.

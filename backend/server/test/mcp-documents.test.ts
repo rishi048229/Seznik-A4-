@@ -228,4 +228,75 @@ describe('MCP document tools', () => {
     expect(bill.data.createdBy).toMatchObject({ kind: 'ai', name: 'ChatGPT', docKind: 'bill' });
     await client.close();
   });
+
+  test('update_document changes words in place, rewrites its own pages, and refuses what it cannot do safely', async () => {
+    const s = await h.plusUser('doc-change@example.com', 'web1');
+    const client = await mcpClient((await newKey(s)).key);
+    const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as any;
+    const made = await call('create_document', { title: 'Water notice', kind: 'notice', markdown: NOTICE });
+    const id = made.structuredContent.document.id as string;
+
+    const r = await call('update_document', { id, title: 'Water notice 27 Dec', replace: [{ find: '24 December', with: '27 December' }, { find: 'not on the page', with: 'x' }] });
+    expect(r.isError).toBeFalsy();
+    expect(textOf(r)).toMatch(/Changed 2 places/);
+    expect(textOf(r)).toMatch(/Not found, so not changed: "not on the page"/);
+    const read = textOf(await call('get_document', { id }));
+    expect(read).toContain('Water notice 27 Dec');
+    expect(read).toContain('27 December');
+    expect(read).not.toContain('24 December');
+
+    // The phone pulls the same item, changed, still marked as made by the AI.
+    const items = (await h.req('POST', '/v1/sync/pull', { cursor: null }, s.accessToken)).json.items.filter((i: any) => i.collection === 'designs');
+    expect(items).toHaveLength(1);
+    expect(items[0].data.createdBy).toMatchObject({ kind: 'ai', docKind: 'notice' });
+
+    const whole = await call('update_document', { id, markdown: '# NOTICE\n\nThe work is finished. Water is back.' });
+    expect(whole.isError).toBeFalsy();
+    expect(whole.structuredContent.document.id).toBe(id);
+    expect(textOf(await call('get_document', { id }))).toContain('Water is back');
+
+    expect((await call('update_document', { id })).isError).toBe(true);
+    expect(textOf(await call('update_document', { id, replace: [{ find: 'zzz', with: 'y' }] }))).toMatch(/not in the document/);
+    const tpl = (await call('list_templates', { query: 'certificate' })).structuredContent.templates[0];
+    const cert = (await call('create_from_template', { templateId: tpl.id, fields: {} })).structuredContent.document.id;
+    expect(textOf(await call('update_document', { id: cert, markdown: '# New' }))).toMatch(/own layout/);
+
+    // Another account cannot touch it, and a connection that may only read cannot change it.
+    const other = await mcpClient((await newKey(await h.plusUser('doc-other@example.com', 'web2'))).key);
+    expect(((await other.callTool({ name: 'update_document', arguments: { id, title: 'Mine' } })) as any).isError).toBe(true);
+    const reader = await mcpClient((await newKey(s, ['documents.read'], 'Reader')).key);
+    expect(((await reader.callTool({ name: 'update_document', arguments: { id, title: 'Mine' } })) as any).isError).toBe(true);
+    await Promise.all([client.close(), other.close(), reader.close()]);
+  });
+
+  test('search finds a page by the words on it; names come first', async () => {
+    const s = await h.plusUser('doc-words@example.com', 'web1');
+    const client = await mcpClient((await newKey(s)).key);
+    const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as any;
+    await call('create_document', { title: 'Tanker list', kind: 'other', markdown: 'Plain page' });
+    await call('create_document', { title: 'Water notice', kind: 'notice', markdown: NOTICE });
+    const ids = (await call('search_documents', { query: 'tanker' })).structuredContent.results.map((x: any) => x.name);
+    expect(ids).toEqual(['Tanker list', 'Water notice']);
+    expect((await call('search_documents', { query: '100%_x' })).structuredContent.results).toEqual([]);
+    await client.close();
+  });
+
+  test('printing says which device has the printer; a waiting job can be cancelled, a taken one cannot', async () => {
+    const s = await h.plusUser('doc-print@example.com', 'web1');
+    const client = await mcpClient((await newKey(s)).key);
+    const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as any;
+    const id = (await call('create_document', { title: 'Page', kind: 'other', markdown: 'Hello' })).structuredContent.document.id;
+    // Only a browser without a printer so far: nobody may be told "your phone has it".
+    expect(textOf(await call('print_document', { id }))).toMatch(/No phone or computer with a printer is online/);
+    const put = await h.req('PUT', '/v1/devices/me/printer', { deviceId: 'web1', printer: { name: 'A4 Lite', state: 'ready' }, auto: false }, s.accessToken);
+    expect(put.status).toBeLessThan(300);
+    expect(textOf(await call('printer_status', {}))).toMatch(/online with the printer A4 Lite: tap Print there/);
+    const a = (await call('print_document', { id })).structuredContent.job.id;
+    expect((await call('cancel_print_job', { id: a })).structuredContent.job.status).toBe('cancelled');
+    expect((await call('cancel_print_job', { id: a })).isError).toBeFalsy();
+    const b = (await call('print_document', { id })).structuredContent.job.id;
+    expect((await h.req('PATCH', `/v1/print-jobs/${b}`, { deviceId: 'web1', status: 'received' }, s.accessToken)).status).toBe(200);
+    expect(textOf(await call('cancel_print_job', { id: b }))).toMatch(/Stop it there/);
+    await client.close();
+  });
 });

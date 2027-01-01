@@ -1,10 +1,12 @@
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon, isAppIconName, type AppIconName } from '@/components/app-icon';
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { BrandFonts, Colors, Glass, Radius, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Radius, themedStyles } from '@/constants/theme';
 import type { SheetChoice } from '@/lib/dialog-types';
+import { useUiPrefs } from '@/lib/ui-prefs';
 
 import { DialogButton } from './parts';
 
@@ -27,6 +29,7 @@ function isIconName(value: string): value is AppIconName {
 export function SheetCard({ title, message, choices, columns, cancelLabel, onChoose, onCancel }: SheetProps) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const { reduceMotion } = useUiPrefs();
   const grid = columns > 1;
 
   return (
@@ -59,8 +62,8 @@ export function SheetCard({ title, message, choices, columns, cancelLabel, onCho
               </View>
             </Pressable>
           ) : (
+            <Animated.View key={choice.index} entering={reduceMotion || position > 9 ? undefined : FadeInDown.delay(60 + position * 26).duration(190)}>
             <AnimatedPressable
-              key={choice.index}
               accessibilityLabel={choice.hint ? `${choice.label}. ${choice.hint}` : choice.label}
               onPress={() => onChoose(choice.index)}
               style={[styles.row, position < choices.length - 1 && styles.rowDivider]}>
@@ -84,6 +87,7 @@ export function SheetCard({ title, message, choices, columns, cancelLabel, onCho
                 ) : null}
               </View>
             </AnimatedPressable>
+            </Animated.View>
           )
         )}
       </ScrollView>
@@ -106,10 +110,6 @@ const styles = themedStyles(() =>
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
       backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderBottomWidth: 0,
-      borderColor: Glass.solidBorder,
-      boxShadow: Glass.shadowStrong,
       gap: 6,
     },
     handle: {
@@ -122,9 +122,9 @@ const styles = themedStyles(() =>
     },
     title: {
       fontFamily: BrandFonts.bold,
-      fontSize: 20,
-      lineHeight: 26,
-      letterSpacing: -0.3,
+      fontSize: 22,
+      lineHeight: 27,
+      letterSpacing: -0.5,
       color: Colors.light.text,
     },
     message: {
@@ -136,18 +136,13 @@ const styles = themedStyles(() =>
     },
     list: {
       marginTop: 6,
-      borderRadius: Radius.md,
-      backgroundColor: Colors.light.surfaceRaised,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
-      overflow: 'hidden',
     },
     row: {
       minHeight: 56,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingHorizontal: 16,
+      paddingHorizontal: 2,
       paddingVertical: 10,
     },
     rowDivider: {

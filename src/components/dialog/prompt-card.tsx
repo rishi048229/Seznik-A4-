@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { BrandFonts, Colors, Glass, Radius, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Radius, themedStyles } from '@/constants/theme';
+import { artFor } from '@/lib/dialog-art';
 import type { PromptRequest } from '@/lib/dialog-types';
 
 import { DialogButton } from './parts';
+import { Slip, SlipArt } from './slip';
 
 /** A question with a text box. The keyboard is handled by the host (it lifts the card). */
 export function PromptCard({
@@ -31,10 +33,13 @@ export function PromptCard({
   }
 
   return (
-    <View style={styles.card} accessibilityViewIsModal accessibilityLabel={request.title}>
+    <Slip label={request.title}>
+      <View style={styles.head}>
+        <SlipArt {...artFor(request)} size={34} />
       <Text accessibilityRole="header" accessibilityLiveRegion="assertive" maxFontSizeMultiplier={1.3} style={styles.title}>
         {request.title}
       </Text>
+      </View>
       {request.message ? (
         <ThemedText type="default" themeColor="textSecondary" style={styles.message}>
           {request.message}
@@ -71,28 +76,23 @@ export function PromptCard({
         <DialogButton label={request.cancelLabel} emphasis="quiet" style="cancel" onPress={onCancel} />
         <DialogButton label={request.confirmLabel} emphasis="primary" style="default" onPress={submit} />
       </View>
-    </View>
+    </Slip>
   );
 }
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    card: {
-      width: '100%',
-      maxWidth: 380,
-      gap: 10,
-      padding: 22,
-      borderRadius: 26,
-      backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderColor: Glass.solidBorder,
-      boxShadow: Glass.shadowStrong,
+    head: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
     },
     title: {
+      flex: 1,
       fontFamily: BrandFonts.bold,
       fontSize: 20,
-      lineHeight: 26,
-      letterSpacing: -0.3,
+      lineHeight: 25,
+      letterSpacing: -0.4,
       color: Colors.light.text,
     },
     message: {

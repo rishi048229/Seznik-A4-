@@ -499,6 +499,17 @@ export function syncNowEverywhere() {
   else send({ t: 'syncnow' });
 }
 
+/** One sync round before a saved page is printed, given at most 15 seconds. Never throws. */
+export async function pullLatest(): Promise<void> {
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  if (isLeader) await Promise.race([controller.syncNow({ manual: true }).catch(() => undefined), wait(15_000)]);
+  else {
+    // Another tab talks to the cloud: ask it, and give it a moment to write.
+    send({ t: 'syncnow' });
+    await wait(4_000);
+  }
+}
+
 // ---- Google (a pop-up that returns an ID token) ---------------------------------------------
 
 let cancelGoogle: (() => void) | null = null;

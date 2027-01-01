@@ -28,6 +28,8 @@
 .pg-know p { margin: 6px 0 0; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
 .pg-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 26px; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border); }
 .pg-tools p { margin: 4px 0 0; color: var(--text-2); font-size: 14.5px; line-height: 1.6; }
+.pg-how { margin-top: 34px; }
+.pg-how > h4 { margin: 0 0 14px; font-size: clamp(21px, 2vw, 26px); font-weight: 800; letter-spacing: -0.02em; }
 .pg-real { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: clamp(20px, 5vw, 70px); align-items: end; justify-items: center; padding: 34px clamp(18px, 5vw, 60px) 38px; border-radius: 22px; background: radial-gradient(90% 120% at 50% 0%, color-mix(in srgb, #00b451 20%, var(--surface)), color-mix(in srgb, #00b451 8%, var(--surface))); }
 .pg-phone { width: 100%; height: auto; border: 6px solid #111; border-radius: 30px; }
 .pg-out { display: grid; justify-items: center; width: min(100%, 400px); }

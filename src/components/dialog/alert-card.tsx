@@ -2,31 +2,35 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { BrandFonts, Colors, Glass, Radius, themedStyles } from '@/constants/theme';
+import { BrandFonts, Colors, Radius, themedStyles } from '@/constants/theme';
+import { artFor } from '@/lib/dialog-art';
 import type { AlertRequest } from '@/lib/dialog-types';
 
-import { DialogButton, ToneIcon } from './parts';
+import { DialogButton } from './parts';
+import { Slip, SlipArt } from './slip';
 
-/** The centred card: icon, title, message, and the buttons in a row or a stack. */
+/** A message on a printed slip: the drawing, the title, the message, and the buttons in a row or a stack. */
 export function AlertCard({ request, onPress }: { request: AlertRequest; onPress: (index: number) => void }) {
   const { height } = useWindowDimensions();
   const [showDetails, setShowDetails] = useState(false);
-  const longMessage = Boolean(request.message && (request.message.includes('\n') || request.message.length > 110));
+  const drawing = artFor(request);
   const row = request.layout === 'row';
 
   return (
-    <View style={styles.card} accessibilityViewIsModal accessibilityLabel={request.title}>
-      <ToneIcon tone={request.tone} failure={request.failure} />
+    <Slip label={request.title} failed={request.failure || drawing.red}>
+      <SlipArt {...drawing} />
+      <View style={styles.words}>
       <Text accessibilityRole="header" accessibilityLiveRegion="assertive" maxFontSizeMultiplier={1.3} style={styles.title}>
         {request.title}
       </Text>
       {request.message ? (
-        <ScrollView style={{ maxHeight: height * 0.38 }} contentContainerStyle={styles.messageBox} showsVerticalScrollIndicator={false}>
-          <ThemedText type="default" themeColor="textSecondary" style={[styles.message, longMessage && styles.messageLeft]} selectable>
+        <ScrollView style={{ maxHeight: height * 0.38 }} showsVerticalScrollIndicator={false}>
+          <ThemedText type="default" themeColor="textSecondary" style={styles.message} selectable>
             {request.message}
           </ThemedText>
         </ScrollView>
       ) : null}
+      </View>
 
       {request.details ? (
         <View style={styles.details}>
@@ -67,49 +71,29 @@ export function AlertCard({ request, onPress }: { request: AlertRequest; onPress
           />
         ))}
       </View>
-    </View>
+    </Slip>
   );
 }
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    card: {
-      width: '100%',
-      maxWidth: 380,
-      alignItems: 'center',
-      gap: 10,
-      padding: 22,
-      paddingTop: 26,
-      borderRadius: 26,
-      backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderColor: Glass.solidBorder,
-      boxShadow: Glass.shadowStrong,
+    words: {
+      gap: 6,
     },
     title: {
       fontFamily: BrandFonts.bold,
-      fontSize: 20,
-      lineHeight: 26,
-      letterSpacing: -0.3,
-      textAlign: 'center',
+      fontSize: 22,
+      lineHeight: 27,
+      letterSpacing: -0.5,
       color: Colors.light.text,
-      marginTop: 6,
-    },
-    messageBox: {
-      alignItems: 'center',
     },
     message: {
-      fontSize: 15,
+      fontSize: 15.5,
       lineHeight: 22,
-      textAlign: 'center',
-    },
-    messageLeft: {
-      textAlign: 'left',
-      alignSelf: 'stretch',
     },
     details: {
       alignSelf: 'stretch',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: 8,
     },
     detailsLink: {
@@ -131,7 +115,7 @@ const styles = themedStyles(() =>
     },
     buttons: {
       alignSelf: 'stretch',
-      marginTop: 12,
+      marginTop: 6,
       gap: 10,
     },
     buttonsRow: {

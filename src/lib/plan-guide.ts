@@ -106,9 +106,9 @@ export const PLAN_GUIDE: readonly GuideChapter[] = [
     text: 'Already use Claude, ChatGPT or Gemini? Connect it once to your Seznik account. Then ask in your own words, and the finished page is in your account, ready to check and print.',
     example: { who: 'A school office', text: 'Asks: “Write a notice, school is closed on Friday.” The notice is ready in Seznik A4 with the right layout.' },
     know: [
-      { q: 'How do I connect it?', a: 'Open Account, then Connect an AI app. Copy the address into your AI app and press Allow. Gemini connects through Gemini CLI.' },
+      { q: 'How do I connect it?', a: 'Copy the Seznik address into your AI app once and press Allow. The steps for Claude, ChatGPT and Gemini are just above.' },
       { q: 'Is the AI included in the price?', a: 'No. You use your own AI account, and its maker may ask for its own plan. The connection from our side is included.' },
-      { q: 'Can I take it back?', a: 'Yes. Remove the AI in Account and it can no longer open your work.' },
+      { q: 'What can it do in my account?', a: 'Make, find and change your pages and bills, and send them to your printer. It cannot delete anything. Remove it in Account and it can no longer open your work.' },
     ],
     starter: 'Not included',
     pro: 'Included',

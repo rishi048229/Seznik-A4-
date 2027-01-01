@@ -8,6 +8,7 @@ import { Bot, Cloud, Palette, Printer, RefreshCw, Smartphone, type LucideIcon } 
 import { PlusScene } from '~/components/PlusScene';
 import { useScheme } from '~/lib/theme';
 import { playOnce, useScene } from '~/pages/site/home/scene';
+import { AiPrompts, AiSteps } from './AiGuide';
 import './plan-guide.css';
 
 const ICONS: Record<string, LucideIcon> = { 'free-printing': Printer, 'far-print': Smartphone, cloud: Cloud, converters: RefreshCw, templates: Palette, 'your-ai': Bot };
@@ -114,6 +115,18 @@ function Chapter({ c }: { c: GuideChapter }) {
         <b>{c.example.who}</b> {c.example.text}
       </p>
       {c.id === 'converters' ? <Tools /> : null}
+      {c.id === 'your-ai' ? (
+        <>
+          <section className="pg-how">
+            <h4>Connect it once</h4>
+            <AiSteps />
+          </section>
+          <section className="pg-how">
+            <h4>Then ask like this</h4>
+            <AiPrompts />
+          </section>
+        </>
+      ) : null}
       <div className="pg-know">
         {c.know.map((k) => (
           <div key={k.q}>

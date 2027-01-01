@@ -130,6 +130,7 @@ export default function PreviewScreen() {
       });
   }, [group, payload]);
 
+  const [remade, setRemade] = useState(0);
   // HTML (labels, invoices, tattoos, web pages) becomes an A4 PDF the printer can render.
   useEffect(() => {
     if (!payload || payload.uri || !payload.html) return;
@@ -144,7 +145,7 @@ export default function PreviewScreen() {
     return () => {
       cancelled = true;
     };
-  }, [payload]);
+  }, [payload, remade]);
 
   useEffect(() => {
     if (!native || !fileUri || !isPrintableFile(fileUri)) return;
@@ -168,7 +169,14 @@ export default function PreviewScreen() {
           setPreviewError(null);
         })
         .catch((error: unknown) => {
-          if (token === renderToken.current) setPreviewError(error instanceof Error ? error.message : 'Could not draw the preview.');
+          if (token !== renderToken.current) return;
+          // The phone can empty its temporary files at any time: a page we made ourselves is simply made again, once.
+          if (payload?.html && !payload.uri && remade === 0 && error instanceof Error && /no longer on this phone/i.test(error.message)) {
+            setFileUri(null);
+            setRemade(1);
+            return;
+          }
+          setPreviewError(error instanceof Error ? error.message : 'Could not draw the preview.');
         })
         .finally(() => {
           if (token === renderToken.current) setRendering(false);

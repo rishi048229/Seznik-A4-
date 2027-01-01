@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { offerJob, type PrintJob } from '@/lib/sync/core/print-jobs';
+import { offerJob, printJobPlan, type PrintJob } from '@/lib/sync/core/print-jobs';
 import { getPrinter, onPrinterChange, printHtmlToPrinter } from '~/lib/printer';
 import { keepLiveForPrinter, onAnyDevices, onAnyPrintJob, syncController } from '~/lib/sync/manager';
 
@@ -75,8 +75,7 @@ async function refresh(): Promise<void> {
     }
     try {
       const jobs = await controller.incomingPrintJobs();
-      // Jobs without a PDF (made by a connected AI) are laid out by the phone app.
-      set({ jobs: jobs.filter((j) => j.pdf && offerJob(j, controller.deviceId(), handled.get(j.id))).sort((a, b) => a.createdAt - b.createdAt) });
+      set({ jobs: jobs.filter((j) => printJobPlan(j).kind !== 'unsupported' && offerJob(j, controller.deviceId(), handled.get(j.id))).sort((a, b) => a.createdAt - b.createdAt) });
     } catch {
       // No internet for a moment: the next message or check asks again.
     }
@@ -140,19 +139,22 @@ export async function printJob(job: PrintJob): Promise<void> {
   let taken = false;
   let failure: Error | null = null;
   let html = '';
+  let photos = false;
   const pdf = await import('~/lib/pdf/render');
   try {
     const mine = await controller.setPrintJobStatus(job.id, 'received');
     taken = true;
     handled.set(job.id, mine.updatedAt);
-    const file = await controller.printJobPdf(mine).catch((error: unknown) => {
-      console.warn('Far print: the file did not download', error);
-      throw new Error('The file did not arrive from Seznik Cloud. Send it again, or print it on the device that has it.');
-    });
-    html = await pdf.pdfToPrintHtml(file, job.title);
+    if (printJobPlan(mine).kind === 'pdf') {
+      const file = await controller.printJobPdf(mine).catch((error: unknown) => {
+        console.warn('Far print: the file did not download', error);
+        throw new Error('The file did not arrive from Seznik Cloud. Send it again, or print it on the device that has it.');
+      });
+      html = await pdf.pdfToPrintHtml(file, job.title);
+    } else ({ html, photos } = await (await import('./saved-pages')).savedPages(mine));
     await controller.setPrintJobStatus(job.id, 'printing');
     set({ active: { id: job.id, step: 'printing' } });
-    await printHtmlToPrinter(html, { copies: mine.copies, unattended: true });
+    await printHtmlToPrinter(html, { copies: mine.copies, unattended: true, ...(photos ? { dither: true } : {}) });
   } catch (error) {
     failure = error instanceof Error ? error : new Error('Could not print');
   }

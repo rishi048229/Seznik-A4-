@@ -76,7 +76,7 @@ export const TOOL_TEXT = {
   search_documents: {
     title: 'Search documents, bills and customers',
     description:
-      'Search the Seznik A4 account: documents and pages (notices, letters, worksheets, canvas designs, by name), bills (by number, customer, item or notes), customers and products. Dates filter bills by bill date.',
+      'Search the Seznik A4 account: documents and pages (notices, letters, worksheets, canvas designs, by name or by the words on them), bills (by number, customer, item or notes), customers and products. Dates filter bills by bill date.',
   },
   get_document: {
     title: 'Open a document',

@@ -2,7 +2,9 @@ import { Morph, AlertTriangle, Bot, Check, Copy, KeyRound, LoaderCircle, Plug, R
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 
+import { AI_GUIDE_APPS } from '@/lib/ai-guide';
 import { ApiError } from '@/lib/sync/core/errors';
+import { AiPrompts, AiSteps } from '~/components/plans/AiGuide';
 import { Rise } from '~/components/studio/SectionCard';
 import { PageHead } from '~/components/ui';
 import { confirm, toast } from '~/lib/dialog';
@@ -14,14 +16,17 @@ import { NotSetUp } from './authUi';
 import './connected-ais.css';
 import { StoryBox } from '~/components/icons/story/StoryIcon';
 
-type AppId = 'claude' | 'cursor' | 'claude-code' | 'gemini';
+type AppId = 'claude' | 'chatgpt' | 'cursor' | 'claude-code' | 'gemini';
 
 const APPS: { id: AppId; name: string }[] = [
   { id: 'claude', name: 'Claude' },
+  { id: 'chatgpt', name: 'ChatGPT' },
   { id: 'cursor', name: 'Cursor' },
   { id: 'claude-code', name: 'Claude Code' },
   { id: 'gemini', name: 'Gemini CLI' },
 ];
+
+const CHATGPT = AI_GUIDE_APPS.find((a) => a.id === 'chatgpt')!;
 
 const KEY_PLACEHOLDER = '<your Seznik key>';
 
@@ -42,6 +47,14 @@ function setupFor(app: AppId, url: string, key: string | null) {
       return {
         file: 'Claude · claude.ai/customize/connectors',
         steps: ['Open claude.ai/customize/connectors (web or desktop; works on the Free plan)', 'Add → Add custom connector, paste the server URL, Continue → Add', 'Click Connect, sign in to Seznik and press Allow'],
+        snippet: url,
+        keySnippet: null,
+      };
+    case 'chatgpt':
+      return {
+        file: 'ChatGPT · chatgpt.com/plugins',
+        steps: CHATGPT.steps,
+        note: CHATGPT.where,
         snippet: url,
         keySnippet: null,
       };
@@ -276,6 +289,25 @@ export function ConnectedAis() {
 
           {/* A free account that connected something earlier (on Plus) can still remove it. */}
           {plan && connections.length ? connectedCard : null}
+          {plan || connections.length ? null : (
+            <Rise>
+              <section className="ai-card" aria-labelledby="ai-first">
+                <h2 id="ai-first">
+                  <Plug size={17} /> Connect your AI once
+                </h2>
+                <AiSteps />
+              </section>
+            </Rise>
+          )}
+          <Rise delay={0.02}>
+            <section className="ai-card" aria-labelledby="ai-ask">
+              <h2 id="ai-ask">
+                <Sparkles size={17} /> What to ask your AI
+              </h2>
+              <p className="ai-lead">{plan ? 'With Professional you connect your AI once, then copy a request like these into it.' : 'Copy a request into your AI. The page shows up in your account, ready to print.'}</p>
+              <AiPrompts />
+            </section>
+          </Rise>
           {plan ? null : (
           <>
           <div className="ai-grid">
@@ -335,6 +367,7 @@ export function ConnectedAis() {
                       </button>
                     ))}
                   </div>
+                  {'note' in setup ? <p className="ai-lead">{setup.note}</p> : null}
                   <ol className="ai-steps">
                     {setup.steps.map((s) => (
                       <li key={s}>{s}</li>
@@ -369,7 +402,7 @@ export function ConnectedAis() {
                     newKey={newKey}
                     onCreated={(k) => {
                       setNewKey(k);
-                      setApp((a) => (a === 'claude' ? 'cursor' : a));
+                      setApp((a) => (a === 'claude' || a === 'chatgpt' ? 'cursor' : a));
                       void listConnections().then((c) => setConnections(c.connections), () => undefined);
                     }}
                     onDone={() => setNewKey(null)}
@@ -382,7 +415,7 @@ export function ConnectedAis() {
             </div>
           </div>
           <p className="ai-foot">
-            <ShieldCheck size={14} /> Every print still waits for your approval. Keys and sign-ins can only reach this account. <Link to="/account">Account</Link>
+            <ShieldCheck size={14} /> You tap Print on the device with the printer, unless you switched on printing by itself. Keys and sign-ins can only reach this account. <Link to="/account">Account</Link>
           </p>
           </>
           )}

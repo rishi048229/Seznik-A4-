@@ -9,12 +9,13 @@ import type { PrintJobStatus } from '@/lib/sync/core/print-jobs';
 
 export type McpScope = 'documents.read' | 'documents.write' | 'print' | 'photos';
 
-export const MCP_SCOPES: McpScope[] = ['documents.read', 'documents.write', 'print', 'photos'];
+/** What a person can allow. `photos` stays in the type for old connections; no tool uses it. */
+export const MCP_SCOPES: McpScope[] = ['documents.read', 'documents.write', 'print'];
 
 export const SCOPE_TEXT: Record<McpScope, { label: string; hint: string; short: string }> = {
   'documents.read': { label: 'Read documents', hint: 'Bills, forms and saved pages', short: 'Read' },
-  'documents.write': { label: 'Create documents', hint: 'Make and fill new pages, edit bills', short: 'Create' },
-  print: { label: 'Print (always asks you)', hint: 'Sends pages to your phone; each print waits for your approval', short: 'Print' },
+  'documents.write': { label: 'Make and change documents', hint: 'New pages and bills, and changes to saved ones', short: 'Create' },
+  print: { label: 'Print', hint: 'Sends pages to your printer. You tap Print there, unless you switched on printing by itself', short: 'Print' },
   photos: { label: 'Access photos', hint: 'Scans and gallery images', short: 'Photos' },
 };
 

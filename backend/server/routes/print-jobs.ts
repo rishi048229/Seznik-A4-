@@ -197,6 +197,13 @@ export async function getJob(ctx: Ctx, userId: string, id: string) {
   return r.rows[0] ? jobJson(r.rows[0]) : null;
 }
 
+/** An AI stops a job it or someone else on the account sent; only one no device has taken yet. */
+export async function cancelJob(ctx: Ctx, userId: string, id: string, deviceId: string) {
+  const row = await ctx.db.tx((q) => move(q, userId, id, { deviceId, status: 'cancelled' }, new Date(ctx.now())), { userId });
+  nudgePrintJob(ctx, userId, deviceId, row.id, row.status);
+  return jobJson(row);
+}
+
 export async function printJobRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   const nudge = (userId: string, deviceId: string, jobId: string, status: string) => nudgePrintJob(ctx, userId, deviceId, jobId, status);
 

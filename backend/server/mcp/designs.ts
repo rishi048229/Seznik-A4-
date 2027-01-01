@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Ctx } from '../context';
 import { ApiError, E } from '../errors';
 import { pushItems } from '../routes/sync';
-import { AI_DOC_KINDS, fillTemplate, markdownToDesign, templateById, templateFields, TEMPLATES, type AiDocKind, type CreatedBy } from '../shared/canvas/ai-docs';
+import { AI_DOC_KINDS, fillTemplate, markdownToDesign, replaceText, templateById, templateFields, TEMPLATES, type AiDocKind, type CreatedBy } from '../shared/canvas/ai-docs';
 import type { Doc } from '../shared/canvas/types';
 import { planAllows } from '../shared/plan';
 import type { Principal } from './auth';
@@ -73,6 +73,20 @@ export const createFromTemplateInput = z.object({
     .describe('New text per field id from list_templates, e.g. {"f5": "Water supply will remain closed on 24 December..."}. Fields not given keep the template text.'),
 });
 
+export const updateDocumentInput = z.object({
+  id: z.string().trim().min(1).max(120).describe('design:... id from create_document, create_from_template or search_documents'),
+  title: z.string().trim().min(1).max(80).optional().describe('New name in the Seznik app'),
+  replace: z
+    .array(z.object({ find: z.string().trim().min(1).max(1000).describe('The words as they stand now (see get_document), inside one line or paragraph'), with: z.string().max(4000).describe('The new words; empty removes them') }))
+    .min(1)
+    .max(50)
+    .optional()
+    .describe('Small changes: a date, a name, a sentence. Layout and pictures stay. Each is changed everywhere it stands on the page.'),
+  markdown: createDocumentInput.shape.markdown.optional().describe('The whole page again in Markdown (same rules as create_document), for adding, removing or reordering parts. Only for pages made with create_document.'),
+  page: pageOptions.optional().describe('With markdown only'),
+  language: z.enum(['en', 'hi']).optional().describe('With markdown only'),
+});
+
 const designLink = (ctx: Ctx, id: string) => `${ctx.cfg.websiteUrl}/canvas/${encodeURIComponent(id)}`;
 
 /** The text of a design, page by page (what get_document returns for a design). */
@@ -108,9 +122,9 @@ function withCreator(doc: Doc, w: DesignWriter, at: number, extra: Partial<Creat
   return { ...doc, createdAt: at, updatedAt: at, createdBy };
 }
 
-async function saveDesign(ctx: Ctx, w: DesignWriter, doc: Doc) {
+async function saveDesign(ctx: Ctx, w: DesignWriter, doc: Doc, baseRev?: number) {
   if (!ITEM_ID.test(doc.id)) throw new Error(`bad design id ${doc.id}`);
-  const out = await pushItems(ctx, w.user, w.deviceId, [{ collection: 'designs', id: doc.id, updatedAt: doc.updatedAt, data: doc as unknown as Record<string, unknown> }]);
+  const out = await pushItems(ctx, w.user, w.deviceId, [{ collection: 'designs', id: doc.id, ...(baseRev === undefined ? {} : { baseRev }), updatedAt: doc.updatedAt, data: doc as unknown as Record<string, unknown> }]);
   const r = out.results[0];
   if (r?.status === 'ok') return;
   if (r?.reason === 'storage quota exceeded') throw E.conflict('Your Seznik cloud storage is full. Delete a few old designs and try again.', 'rejected');
@@ -122,10 +136,10 @@ function savedText(ctx: Ctx, doc: Doc, what: string, notes: string[]) {
   const official = !!doc.official || !!doc.template?.audience?.some((a) => a === 'government' || a === 'advocate' || a === 'police');
   return [
     `Saved ${what} "${doc.name}" (${doc.pages.length} A4 page${doc.pages.length === 1 ? '' : 's'}), id ${DESIGN + doc.id}.`,
-    'It is in the Seznik app now (Canvas, and "Use with your AI" > Made by your AI), ready to preview, edit and print.',
+    'It is in the Seznik app now (Canvas, and Me > Connect an AI > Made for you), ready to preview, edit and print.',
     `Open it on the website: ${designLink(ctx, doc.id)}`,
     ...notes,
-    'To print it on the Seznik printer, ask me to print it (the Seznik app must be open on a phone connected to the printer).',
+    'To print it on the Seznik printer, ask me to print it (the Seznik app, or the Seznik website on a computer, must be open and connected to the printer).',
     ...(official ? [THERMAL_NOTE] : []),
   ].join('\n');
 }
@@ -139,6 +153,37 @@ export async function runCreateDocument(ctx: Ctx, w: DesignWriter, args: z.infer
     text: savedText(ctx, doc, KIND_LABEL[args.kind].toLowerCase(), []),
     structured: designPayload(ctx, doc),
     summary: `created ${args.kind} "${doc.name}" (${doc.pages.length} p)`,
+  };
+}
+
+/** Changes a saved document in place: the same id, so the app, the website and a later print all see the new text. */
+export async function runUpdateDocument(ctx: Ctx, w: DesignWriter, args: z.infer<typeof updateDocumentInput>): Promise<ToolOut> {
+  if (!args.title && !args.replace && !args.markdown) throw E.badRequest('Nothing to change: give a title, words to replace, or the whole page in markdown.');
+  if (args.replace && args.markdown) throw E.badRequest('Give either replace or markdown, not both.');
+  const found = await findDesign(ctx, w.user.id, args.id);
+  if (!found) throw new ApiError(404, 'not_found', `No document "${args.id}" in this account. Use search_documents to find it. Bills are changed with update_bill.`);
+  const old = found.doc;
+  let doc = old;
+  const notes: string[] = [];
+  if (args.markdown) {
+    const plain = old.createdBy?.docKind && !old.template && !old.pages.some((p) => p.elements.some((e) => e.type !== 'text' && e.type !== 'shape'));
+    if (!plain) throw E.badRequest('This page has its own layout or pictures, so it cannot be written again from Markdown. Change its words with replace, or make a new page with create_document.');
+    const built = markdownToDesign({ title: args.title ?? old.name, kind: old.createdBy!.docKind as AiDocKind, markdown: args.markdown, language: args.language, page: args.page });
+    doc = { ...built, id: old.id, createdAt: old.createdAt, createdBy: old.createdBy };
+  } else if (args.replace) {
+    const r = replaceText(old, args.replace);
+    if (!r.changed) throw E.badRequest(`These words are not in the document: ${r.missing.map((m) => `"${m.slice(0, 80)}"`).join(', ')}. Read it with get_document and copy the words exactly.`);
+    doc = r.doc;
+    notes.push(`Changed ${r.changed} ${r.changed === 1 ? 'place' : 'places'}.`);
+    if (r.missing.length) notes.push(`Not found, so not changed: ${r.missing.map((m) => `"${m.slice(0, 80)}"`).join(', ')}.`);
+    if (r.overflow.length) notes.push(`Some text now runs to the bottom edge of ${r.overflow.join(', ')}: shorten it, or the person can fix it in the canvas.`);
+  }
+  doc = { ...doc, name: args.title ?? old.name, updatedAt: Math.max(ctx.now(), (old.updatedAt || 0) + 1, found.updatedAt + 1) };
+  await saveDesign(ctx, w, doc, found.rev);
+  return {
+    text: savedText(ctx, doc, 'the changes to', notes),
+    structured: designPayload(ctx, doc),
+    summary: `changed "${doc.name.slice(0, 60)}"`,
   };
 }
 
@@ -218,13 +263,16 @@ export async function findDesign(ctx: Ctx, userId: string, ref: string): Promise
   return { id: row.id, rev: Number(row.rev), updatedAt: Number(row.client_updated_at), doc: { ...row.data, id: row.id } as Doc };
 }
 
-/** Designs matching words in their name (newest first). */
+/** Designs with these words in their name or on their pages (newest first; a name match comes before a page match). */
 export async function searchDesigns(ctx: Ctx, userId: string, query: string | undefined, limit: number) {
   const params: unknown[] = [userId];
   let where = `user_id = $1 and collection = 'designs' and not deleted and data is not null`;
+  let order = '';
   if (query?.trim()) {
     params.push('%' + query.trim().replace(/[\\%_]/g, (c) => '\\' + c) + '%');
-    where += ` and coalesce(data->>'name', '') ilike $${params.length}`;
+    const p = `$${params.length}`;
+    where += ` and (coalesce(data->>'name', '') ilike ${p} or exists (select 1 from jsonb_path_query(data, 'lax $.pages[*].elements[*].text') t where t #>> '{}' ilike ${p}))`;
+    order = `(coalesce(data->>'name', '') ilike ${p}) desc, `;
   }
   params.push(limit);
   const r = await ctx.db.tx(
@@ -232,7 +280,7 @@ export async function searchDesigns(ctx: Ctx, userId: string, query: string | un
       q.query(
         `select id, client_updated_at, data->>'name' as name, jsonb_array_length(case when jsonb_typeof(data->'pages') = 'array' then data->'pages' else '[]'::jsonb end) as pages,
                 data->'createdBy'->>'name' as by
-           from items where ${where} order by client_updated_at desc limit $${params.length}`,
+           from items where ${where} order by ${order}client_updated_at desc limit $${params.length}`,
         params,
       ),
     { userId },

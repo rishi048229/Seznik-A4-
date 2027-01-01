@@ -585,6 +585,77 @@ export function templateFields(tpl: CanvasTemplate): TemplateField[] {
   });
 }
 
+/**
+ * Puts new text in a box. A longer text first widens a one-line box (up to the page margin), otherwise the box
+ * grows downward and what sits below it on that page moves down with it.
+ */
+function setBoxText(doc: Doc, page: number, el: TextEl, value: string) {
+  const m: Measure = { font: el.font, size: el.size, bold: el.bold, letterSpacing: el.letterSpacing };
+  const text = value.replace(/\r\n?/g, '\n').slice(0, 4000);
+  const oldH = el.h;
+  const oneLine = !text.includes('\n') && wrapText(el.text, el.w, m).length === 1;
+  el.text = text;
+  if (oneLine) {
+    const need = textWidthMm(text, m) + 1;
+    if (need > el.w) {
+      const left = 8;
+      const right = doc.w - 8;
+      const grow = need - el.w;
+      if (el.align === 'center') {
+        const cx = el.x + el.w / 2;
+        const half = Math.min(need / 2, cx - left, right - cx);
+        el.x = cx - half;
+        el.w = half * 2;
+      } else if (el.align === 'right') {
+        const nx = Math.max(left, el.x - grow);
+        el.w += el.x - nx;
+        el.x = nx;
+      } else el.w = Math.min(need, right - el.x);
+    }
+  }
+  const h = textHeightMm(text, el.w, m, el.lineHeight);
+  if (h > oldH + 0.3) {
+    const delta = h - oldH;
+    el.h = h;
+    const bottom = el.y + oldH;
+    for (const other of doc.pages[page - 1].elements) {
+      if (other === el || other.locked) continue;
+      const overlapsX = other.x < el.x + el.w && other.x + other.w > el.x;
+      if (other.y >= bottom - 0.6 && (overlapsX || other.w > doc.w * 0.6)) other.y += delta;
+    }
+  } else el.h = Math.max(h, Math.min(oldH, h + 2));
+}
+
+/** Pages where something now reaches the bottom edge. */
+function overflowPages(doc: Doc): string[] {
+  return doc.pages.flatMap((p, i) => (p.elements.some((e) => !e.locked && e.y + e.h > doc.h - 3 && e.y < doc.h) ? [`page ${i + 1}`] : []));
+}
+
+export type TextChange = { find: string; with: string };
+
+/** Changes words in a saved design, everywhere they stand, and leaves the layout and pictures alone. */
+export function replaceText(source: Doc, changes: TextChange[]): { doc: Doc; changed: number; missing: string[]; overflow: string[] } {
+  const doc = JSON.parse(JSON.stringify(source)) as Doc;
+  const missing: string[] = [];
+  const before = new Set(overflowPages(doc));
+  let changed = 0;
+  for (const c of changes) {
+    const words = c.find.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const at = new RegExp(words.join('\\s+'), 'g');
+    let hits = 0;
+    for (const { el, page } of textEls(doc)) {
+      const next = el.text.replace(at, () => {
+        hits++;
+        return c.with;
+      });
+      if (next !== el.text) setBoxText(doc, page, el, next);
+    }
+    if (!hits) missing.push(c.find);
+    changed += hits;
+  }
+  return { doc, changed, missing, overflow: overflowPages(doc).filter((p) => !before.has(p)) };
+}
+
 export type FillResult = { doc: Doc; unknown: string[]; overflow: string[] };
 
 /**
@@ -596,50 +667,12 @@ export function fillTemplate(tpl: CanvasTemplate, fields: Record<string, string>
   const list = textEls(doc);
   const byId = new Map(list.map((x, i) => [`f${i + 1}`, x]));
   const unknown = Object.keys(fields).filter((k) => !byId.has(k));
-  const overflow: string[] = [];
   for (const [id, value] of Object.entries(fields)) {
     const hit = byId.get(id);
     if (!hit) continue;
-    const { el, page } = hit;
-    const pageEls = doc.pages[page - 1].elements;
-    const m: Measure = { font: el.font, size: el.size, bold: el.bold, letterSpacing: el.letterSpacing };
-    const text = value.replace(/\r\n?/g, '\n').slice(0, 4000);
-    const oldH = el.h;
-    const oneLine = !text.includes('\n') && wrapText(el.text, el.w, m).length === 1;
-    el.text = text;
-    if (oneLine) {
-      const need = textWidthMm(text, m) + 1;
-      if (need > el.w) {
-        const left = 8;
-        const right = doc.w - 8;
-        const grow = need - el.w;
-        if (el.align === 'center') {
-          const cx = el.x + el.w / 2;
-          const half = Math.min(need / 2, cx - left, right - cx);
-          el.x = cx - half;
-          el.w = half * 2;
-        } else if (el.align === 'right') {
-          const nx = Math.max(left, el.x - grow);
-          el.w += el.x - nx;
-          el.x = nx;
-        } else el.w = Math.min(need, right - el.x);
-      }
-    }
-    const h = textHeightMm(text, el.w, m, el.lineHeight);
-    if (h > oldH + 0.3) {
-      const delta = h - oldH;
-      el.h = h;
-      const bottom = el.y + oldH;
-      for (const other of pageEls) {
-        if (other === el || other.locked) continue;
-        const overlapsX = other.x < el.x + el.w && other.x + other.w > el.x;
-        if (other.y >= bottom - 0.6 && (overlapsX || other.w > doc.w * 0.6)) other.y += delta;
-      }
-    } else el.h = Math.max(h, Math.min(oldH, h + 2));
+    setBoxText(doc, hit.page, hit.el, value);
   }
-  doc.pages.forEach((p, i) => {
-    if (p.elements.some((e) => !e.locked && e.y + e.h > doc.h - 3 && e.y < doc.h)) overflow.push(`page ${i + 1}`);
-  });
+  const overflow = overflowPages(doc);
   if (name?.trim()) doc.name = name.trim().slice(0, 80);
   const meta = { id: tpl.id, audience: tpl.audience, category: tpl.category, tags: tpl.tags ?? [] };
   return { doc: { ...doc, template: meta } as Doc, unknown, overflow };

@@ -2,20 +2,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppIcon, type AppIconName } from '@/components/app-icon';
-import { BrandFonts, Colors, Glass, Radius, themedStyles } from '@/constants/theme';
+import { BrandFonts, byScheme, themedStyles } from '@/constants/theme';
 import { dialogs } from '@/lib/dialog';
-import type { DialogTone, ToastItem } from '@/lib/dialog-types';
+import { TOAST_ART } from '@/lib/dialog-art';
+import type { ToastItem } from '@/lib/dialog-types';
 
-import { toneColor, useRetained } from './parts';
-
-const ICONS: Record<DialogTone, AppIconName> = {
-  info: 'information-circle',
-  success: 'checkmark-circle',
-  warning: 'alert-circle',
-  danger: 'close-circle',
-  question: 'help-circle',
-};
+import { useRetained } from './parts';
+import { SlipArt } from './slip';
 
 /** A short message at the bottom. It never blocks the screen; tap it to hide it. */
 export function ToastLayer({ toast }: { toast: ToastItem | null }) {
@@ -37,7 +30,7 @@ export function ToastLayer({ toast }: { toast: ToastItem | null }) {
           accessibilityLabel={shown.message}
           onPress={() => dialogs.dismissToast(shown.id)}
           style={styles.toast}>
-          <AppIcon name={ICONS[tone]} size={22} color={toneColor(tone)} />
+          <SlipArt key={shown.id} art={TOAST_ART[tone]} size={22} delay={60} ink="#FFFFFF" accent={tone === 'danger' || tone === 'warning' ? '#FF8A70' : '#00D060'} />
           <Text maxFontSizeMultiplier={1.3} numberOfLines={3} style={styles.text}>
             {shown.message}
           </Text>
@@ -78,23 +71,20 @@ const styles = themedStyles(() =>
       gap: 10,
       paddingVertical: 12,
       paddingHorizontal: 16,
-      borderRadius: Radius.lg,
-      backgroundColor: Colors.light.surface,
-      borderWidth: 1,
-      borderColor: Glass.solidBorder,
-      boxShadow: Glass.shadowStrong,
+      borderRadius: 16,
+      backgroundColor: byScheme('#161A18', '#2C302E'),
     },
     text: {
       flexShrink: 1,
       fontFamily: BrandFonts.semibold,
       fontSize: 15,
       lineHeight: 20,
-      color: Colors.light.text,
+      color: '#FFFFFF',
     },
     action: {
       fontFamily: BrandFonts.bold,
       fontSize: 15,
-      color: Colors.light.primaryDark,
+      color: '#00D060',
       paddingLeft: 6,
     },
   })

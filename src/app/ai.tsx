@@ -2,6 +2,8 @@ import { type Href, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { AiConnectStage } from '@/components/ai-connect-stage';
+import { AiMark } from '@/components/ai-mark';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Sketch } from '@/components/canvas/thumb';
 import { FadeIn } from '@/components/fade-in';
@@ -11,6 +13,7 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { StoryIcon } from '@/components/story-icon';
 import { Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
+import { AI_PROMPTS, AI_TIPS } from '@/lib/ai-guide';
 import { attempt } from '@/lib/attempt';
 import { loadBills } from '@/lib/bills/store';
 import { printDesign } from '@/lib/canvas/export';
@@ -49,15 +52,6 @@ const LINKS = {
   chatgptHelp: 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt',
   geminiHelp: 'https://support.google.com/gemini/answer/17209137',
 };
-
-const EXAMPLES = [
-  'Make an office notice: water supply closed on 24 Dec, 10am–4pm, signed Executive Engineer',
-  'Write a leave application to the principal for 2 days',
-  'Make an affidavit draft for change of address',
-  'Make a 20-question maths worksheet for class 3 and print it on my Seznik',
-  'Make a circular for all staff: office closed on 26 January for Republic Day',
-  'Write a letter to the bank manager to update my mobile number, in Hindi',
-];
 
 type Made = { id: string; title: string; by: string; at: number; type: 'design' | 'bill'; summary?: DocSummary };
 
@@ -152,6 +146,8 @@ export default function UseWithAiScreen() {
         <Panel icon="star" title="Part of Seznik Professional" body="With Professional, Claude or ChatGPT can make and print documents through your account.">
           <PrimaryButton label="See Professional" icon="star" onPress={() => router.replace('/plus' as Href)} />
         </Panel>
+        <AiConnectStage id="claude" />
+        <Ask />
       </Screen>
     );
   }
@@ -173,27 +169,19 @@ export default function UseWithAiScreen() {
       <Section title="Connect your AI app" caption="Pick the app you use.">
         <View style={styles.tabs}>
           {APPS.map((a) => (
-            <Pressable key={a.id} accessibilityRole="tab" accessibilityState={{ selected: app === a.id }} onPress={() => setApp(a.id)} style={[styles.tab, app === a.id && styles.tabOn]}>
-              <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={1.1} style={app === a.id ? styles.tabTextOn : undefined}>
+            <Pressable key={a.id} accessibilityRole="tab" accessibilityState={{ selected: app === a.id }} onPress={() => setApp(a.id)} style={[styles.tab, app === a.id && styles.tabPicked]}>
+              {a.id === 'computer' ? <AppIcon name="desktop-outline" size={26} color={Colors.light.text} /> : <AiMark id={a.id} size={26} />}
+              <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={1.1}>
                 {a.label}
               </ThemedText>
             </Pressable>
           ))}
         </View>
+        {app === 'claude' || app === 'chatgpt' ? <AiConnectStage key={app} id={app} /> : null}
         {app === 'claude' ? <ClaudeSteps address={address} /> : app === 'chatgpt' ? <ChatGptSteps address={address} /> : app === 'gemini' ? <GeminiNote /> : <ComputerSteps address={address} />}
       </Section>
 
-      <Section title="Try asking" caption="Tap one to copy it, then paste it in your AI app.">
-        {EXAMPLES.map((text) => (
-          <Pressable key={text} accessibilityRole="button" accessibilityHint="Copies this request" onPress={() => void copy(text, 'Request')} style={styles.example}>
-            <AppIcon name="chatbubble-ellipses" size={18} color={Colors.light.primaryInk} />
-            <ThemedText type="small" style={styles.flex}>
-              {text}
-            </ThemedText>
-            <AppIcon name="copy-outline" size={18} color={Colors.light.textSecondary} />
-          </Pressable>
-        ))}
-      </Section>
+      <Ask />
 
       <Section title="Made for you" caption="Newest first. Open to edit in Canvas, or preview and print.">
         {made === null ? (
@@ -274,6 +262,41 @@ export default function UseWithAiScreen() {
           )}
       </Section>
     </Screen>
+  );
+}
+
+/** Requests to copy, by the kind of work (the same list as the website). */
+function Ask() {
+  const [id, setId] = useState(AI_PROMPTS[0].id);
+  const group = AI_PROMPTS.find((g) => g.id === id) ?? AI_PROMPTS[0];
+  return (
+    <Section title="What to ask" caption="Tap one to copy it, then paste it in your AI app.">
+      <View style={styles.kinds}>
+        {AI_PROMPTS.map((g) => (
+          <Pressable key={g.id} accessibilityRole="tab" accessibilityState={{ selected: id === g.id }} onPress={() => setId(g.id)} style={[styles.kind, id === g.id && styles.tabOn]}>
+            <ThemedText type="smallBold" maxFontSizeMultiplier={1.2} style={id === g.id ? styles.tabTextOn : undefined}>
+              {g.title}
+            </ThemedText>
+          </Pressable>
+        ))}
+      </View>
+      {group.prompts.map((p) => (
+        <Pressable key={p.ask} accessibilityRole="button" accessibilityHint="Copies this request" onPress={() => void copy(p.ask, 'Request')} style={styles.example}>
+          <View style={styles.flex}>
+            <ThemedText type="small">{p.ask}</ThemedText>
+            <ThemedText type="caption" themeColor="textSecondary">
+              You get: {p.get}
+            </ThemedText>
+          </View>
+          <AppIcon name="copy-outline" size={20} color={Colors.light.primaryInk} />
+        </Pressable>
+      ))}
+      {AI_TIPS.map((t) => (
+        <ThemedText key={t} type="caption" themeColor="textSecondary">
+          • {t}
+        </ThemedText>
+      ))}
+    </Section>
   );
 }
 
@@ -443,7 +466,10 @@ const styles = themedStyles(() =>
     flex: { flex: 1 },
     row: { flexDirection: 'row', gap: Spacing.two },
     tabs: { flexDirection: 'row', gap: 6 },
-    tab: { flexGrow: 1, paddingHorizontal: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    kind: { minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    tab: { flexGrow: 1, flexBasis: 0, gap: 5, paddingHorizontal: 4, minHeight: 70, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.surface },
+    tabPicked: { borderColor: Colors.light.primarySolid, borderWidth: 2 },
     tabOn: { backgroundColor: Colors.light.primarySolid, borderColor: Colors.light.primarySolid },
     tabTextOn: { color: Colors.light.onPrimary },
     card: { padding: Spacing.three, gap: 14 },

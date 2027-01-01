@@ -98,19 +98,19 @@ export default function ConnectScreen() {
   const connecting = useRef(false);
   const working = useRef(false);
 
-  /** False when Bluetooth is off or not allowed (already explained to the person). */
-  const loadPaired = useCallback(async () => {
-    if (!available) return false;
+  /** Null when the paired printers were read, otherwise why not (Bluetooth off or not allowed). */
+  const loadPaired = useCallback(async (): Promise<Error | null> => {
+    if (!available) return new Error(unavailableMessage());
     try {
       setPaired(await thermalPrinter.getPairedPrinters());
-      return true;
+      return null;
     } catch (error) {
-      showPrinterError('Could not read Bluetooth devices', error);
-      return false;
+      return error instanceof Error ? error : new Error('Try again.');
     }
   }, [available]);
 
-  const search = useCallback(async () => {
+  /** 'auto' = started by opening the page: a problem is shown on the page only, never as a popup. */
+  const search = useCallback(async (start: 'auto' | 'tap') => {
     if (!available) {
       Alert.alert('Install the app build', unavailableMessage());
       return;
@@ -119,11 +119,12 @@ export default function ConnectScreen() {
     setFailure(null);
     setNearby([]);
     setPhase('searching');
-    const readable = await loadPaired();
+    const problem = await loadPaired();
     // Connected to a paired printer, searched again or left the screen meanwhile: scanning now would slow that down.
     if (searchRun.current !== run) return;
-    if (!readable) {
-      // The scan needs the same permission and Bluetooth: it would only show a second alert.
+    if (problem) {
+      // The scan needs the same permission and Bluetooth: it would only fail again.
+      if (start === 'tap') showPrinterError('Could not read Bluetooth devices', problem);
       setPhase('failed');
       setFailure('Turn on Bluetooth and allow the app to use it, then try again.');
       return;
@@ -140,7 +141,7 @@ export default function ConnectScreen() {
         clearTimeout(stop);
         setPhase('failed');
         setFailure(error instanceof Error ? error.message : null);
-        showPrinterError('Could not search', error);
+        if (start === 'tap') showPrinterError('Could not search', error);
         return;
       }
     }
@@ -166,7 +167,7 @@ export default function ConnectScreen() {
         setPhase('connected');
         void loadPaired();
       } else {
-        void search();
+        void search('auto');
       }
       return () => {
         searchRun.current += 1;
@@ -201,7 +202,7 @@ export default function ConnectScreen() {
     setFamily(next);
     setShowAll(false);
     AsyncStorage.setItem(FAMILY_KEY, next).catch(() => undefined);
-    if (!connected && phase !== 'searching' && phase !== 'connecting') void search();
+    if (!connected && phase !== 'searching' && phase !== 'connecting') void search('tap');
   }
 
   useEffect(() => {
@@ -344,7 +345,7 @@ export default function ConnectScreen() {
         </View>
       ) : null}
 
-      <PrinterHero family={heroFamily} state={state} headline={headline} subline={subline} searchLabel={searchable ? searchLabel : null} onSearch={() => void search()} onHelp={state === 'timeout' ? showHelp : undefined} />
+      <PrinterHero family={heroFamily} state={state} headline={headline} subline={subline} searchLabel={searchable ? searchLabel : null} onSearch={() => void search('tap')} onHelp={state === 'timeout' ? showHelp : undefined} />
 
       {connected ? (
         <Animated.View entering={FadeIn.duration(Motion.enterMs)} layout={LinearTransition.duration(Motion.change.duration)} style={controlStyles.card}>

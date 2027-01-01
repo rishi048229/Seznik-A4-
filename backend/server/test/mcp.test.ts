@@ -69,7 +69,7 @@ describe('discovery', () => {
       const r = await h.req('GET', path);
       expect(r.status).toBe(200);
       expect(r.json).toMatchObject({ resource: `${API}/mcp`, authorization_servers: [API] });
-      expect(r.json.scopes_supported).toEqual(['documents.read', 'documents.write', 'print', 'photos']);
+      expect(r.json.scopes_supported).toEqual(['documents.read', 'documents.write', 'print']);
     }
     const m = await h.req('GET', '/.well-known/oauth-authorization-server');
     expect(m.json).toMatchObject({
@@ -229,7 +229,7 @@ describe('personal keys and /mcp auth', () => {
 
     const client = await mcpClient(k.key);
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(['create_bill', 'create_document', 'create_from_template', 'get_document', 'get_print_job', 'list_customers', 'list_templates', 'print_document', 'printer_status', 'search_documents', 'update_bill']);
+    expect(names).toEqual(['cancel_print_job', 'create_bill', 'create_document', 'create_from_template', 'get_document', 'get_print_job', 'list_customers', 'list_templates', 'print_document', 'printer_status', 'search_documents', 'update_bill', 'update_document']);
     const create = (await client.listTools()).tools.find((t) => t.name === 'create_bill')!;
     expect((create._meta as any)?.ui?.resourceUri).toBe('ui://seznik/workspace.html');
     const res = await client.readResource({ uri: 'ui://seznik/workspace.html' });
@@ -361,7 +361,7 @@ describe('tools', () => {
     const ps: any = await client.callTool({ name: 'printer_status', arguments: {} });
     expect(ps.structuredContent.devices.find((d: any) => d.deviceId === 'phone1')).toMatchObject({ name: 'Galaxy', platform: 'android', online: true });
     expect(ps.structuredContent.recentJobs).toHaveLength(1);
-    expect(textOf(ps)).toContain('Seznik app open on a phone');
+    expect(textOf(ps)).toContain('has not said that a printer is connected');
     await client.close();
 
     // A read-only key cannot print or write.

@@ -11,6 +11,7 @@ import { Chip } from '@/components/chip';
 import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { PrimaryButton } from '@/components/primary-button';
 import { Segmented, SettingGroup, Stepper, ToggleRow } from '@/components/print-controls';
+import { SheetSvg } from '@/components/sheet-svg';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
@@ -146,7 +147,7 @@ export default function PaperScreen() {
       <View style={styles.previewWrap}>
         <A4Sheet>
           <Animated.View key={type} entering={FadeIn.duration(Motion.enterMs)} style={StyleSheet.absoluteFill}>
-            <SvgXml xml={previewXml} width="100%" height="100%" />
+            <SheetSvg xml={previewXml} />
           </Animated.View>
         </A4Sheet>
         <View style={styles.previewInfo}>

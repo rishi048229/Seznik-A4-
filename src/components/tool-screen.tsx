@@ -1,13 +1,13 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { SvgXml } from 'react-native-svg';
 
 import { A4Sheet } from '@/components/a4-sheet';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon } from '@/components/app-icon';
 import { FormActionBar, FormField, FormSection } from '@/components/form';
 import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
+import { SheetSvg } from '@/components/sheet-svg';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Motion } from '@/constants/motion';
@@ -112,7 +112,7 @@ export function ToolScreen({ tool, eyebrow }: Props) {
       <View style={styles.previewWrap}>
         <A4Sheet>
           <Animated.View key={`${tool.id}-${shown}`} entering={FadeIn.duration(Motion.enterMs)} style={StyleSheet.absoluteFill}>
-            <SvgXml xml={xml} width="100%" height="100%" />
+            <SheetSvg xml={xml} />
           </Animated.View>
         </A4Sheet>
         <ThemedText type="caption" themeColor="textSecondary" style={styles.center}>

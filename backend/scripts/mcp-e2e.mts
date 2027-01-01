@@ -71,8 +71,6 @@ if (!tok.access_token) {
   tok = await json(await tokenReq({ grant_type: 'authorization_code', code: new URL(ap.redirect).searchParams.get('code')!, redirect_uri: REDIRECT, client_id: reg.client_id, code_verifier: verifier }));
 }
 check('token issued (access + refresh)', tok.access_token && tok.refresh_token && tok.token_type?.toLowerCase() === 'bearer', tok);
-const reuse = await tokenReq({ grant_type: 'authorization_code', code: code!, redirect_uri: REDIRECT, client_id: reg.client_id, code_verifier: verifier });
-check('code cannot be used twice', reuse.status === 400);
 
 // 6. MCP over HTTP with the OAuth token
 async function connect(token: string) {
@@ -82,7 +80,30 @@ async function connect(token: string) {
 }
 const client = await connect(tok.access_token);
 const tools = (await client.listTools()).tools.map((t) => t.name).sort();
-check('8 tools listed', tools.length === 8, tools);
+const TOOLS = ['cancel_print_job', 'create_bill', 'create_document', 'create_from_template', 'get_document', 'get_print_job', 'list_customers', 'list_templates', 'print_document', 'printer_status', 'search_documents', 'update_bill', 'update_document'];
+check(`all ${TOOLS.length} tools listed`, JSON.stringify(tools) === JSON.stringify(TOOLS), tools);
+const call = async (name: string, args: Record<string, unknown>): Promise<any> => client.callTool({ name, arguments: args });
+const said = (r: any) => (r.content ?? []).map((c: any) => c.text).join('\n');
+
+// A page: make it, find it by its words, change it, read it back, print it, stop it
+const page = await call('create_document', { title: 'Water notice', kind: 'notice', markdown: '# NOTICE\n\nWater supply will stay closed on 24 December 2026.\n\n::: right\n**Executive Engineer**\n:::' });
+const pageId = page.structuredContent?.document?.id;
+check('create_document saves a page', /^design:/.test(pageId ?? ''), said(page));
+check('search_documents finds it by the words on it', JSON.stringify((await call('search_documents', { query: 'stay closed' })).structuredContent ?? {}).includes(pageId));
+const changed = await call('update_document', { id: pageId, replace: [{ find: '24 December', with: '27 December' }] });
+check('update_document changes it in place', changed.structuredContent?.document?.id === pageId && /Changed 1 place/.test(said(changed)), said(changed));
+const now = said(await call('get_document', { id: pageId }));
+check('get_document reads the new words', now.includes('27 December') && !now.includes('24 December'), now);
+check('words that are not there are a clear error', (await call('update_document', { id: pageId, replace: [{ find: 'no such words', with: 'x' }] })).isError === true);
+const tpl = await call('list_templates', { query: 'certificate' });
+const t0 = tpl.structuredContent?.templates?.[0];
+check('list_templates finds certificates', !!t0?.id, said(tpl).slice(0, 200));
+check('create_from_template makes one', /^design:/.test((await call('create_from_template', { templateId: t0.id, fields: {} })).structuredContent?.document?.id ?? ''));
+const pagePrint = await call('print_document', { id: pageId });
+const pageJob = pagePrint.structuredContent?.job;
+check('print_document sends the page', pageJob?.status === 'queued' && pageJob.source?.collection === 'designs', said(pagePrint));
+check('cancel_print_job stops it', (await call('cancel_print_job', { id: pageJob.id })).structuredContent?.job?.status === 'cancelled');
+check('list_customers answers', !(await call('list_customers', {})).isError);
 const res = await client.readResource({ uri: 'ui://seznik/workspace.html' });
 const ui: any = res.contents[0];
 check('workspace widget served (mcp-app html, inline + fullscreen)', ui?.mimeType?.includes('mcp-app') && String(ui.text).length > 100_000 && ui._meta?.ui?.availableDisplayModes?.includes('fullscreen'), { mime: ui?.mimeType, size: String(ui?.text ?? '').length, meta: ui?._meta });
@@ -129,6 +150,18 @@ const del = await fetch(`${API}/v1/mcp/connections/${conn?.id}`, { method: 'DELE
 check('revoke connection -> 204', del.status === 204);
 const after = await fetch(`${API}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${ref.access_token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
 check('revoked token refused (401)', after.status === 401, after.status);
+
+// 8. A sign-in code used twice: refused, and what it gave is taken back (somebody else may have read the code)
+{
+  const again = await fetch(auth, { redirect: 'manual' });
+  const rid = new URL(again.headers.get('location')!).searchParams.get('request');
+  const ap = await json(await fetch(`${API}/v1/oauth/requests/${rid}/approve`, { method: 'POST', headers: asUser({ 'content-type': 'application/json' }), body: JSON.stringify({ scopes: ['documents.read'] }) }));
+  const body = { grant_type: 'authorization_code', code: new URL(ap.redirect).searchParams.get('code')!, redirect_uri: REDIRECT, client_id: reg.client_id, code_verifier: verifier };
+  const first = await json(await tokenReq(body));
+  check('code cannot be used twice', first.access_token && (await tokenReq(body)).status === 400, first);
+  const r = await fetch(`${API}/mcp`, { method: 'POST', headers: { authorization: `Bearer ${first.access_token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+  check('and its token stops working', r.status === 401, r.status);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

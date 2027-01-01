@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, StyleSheet, Text } from 'react-native';
 import { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { BrandFonts, byScheme, Colors, Glass, Gradients, Radius, themedStyles } from '@/constants/theme';
-import type { ButtonEmphasis, DialogTone, AlertButtonStyle } from '@/lib/dialog-types';
+import { BrandFonts, byScheme, Colors, Radius, themedStyles } from '@/constants/theme';
+import type { ButtonEmphasis, AlertButtonStyle } from '@/lib/dialog-types';
 import { useUiPrefs } from '@/lib/ui-prefs';
-
-type IconName = AppIconName;
 
 export const ENTER_MS = 190;
 export const EXIT_MS = 140;
@@ -59,11 +56,11 @@ export function useFadeStyle(progress: SharedValue<number>) {
   return useAnimatedStyle(() => ({ opacity: progress.value }));
 }
 
-/** Card pops up a little: fades in while rising 14 px and growing from 96 %. No overshoot. */
+/** The printer bar fades in while rising 14 px; the paper then comes out of it (slip.tsx). */
 export function useCardStyle(progress: SharedValue<number>) {
   return useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * 14 }, { scale: 0.96 + 0.04 * progress.value }],
+    transform: [{ translateY: (1 - progress.value) * 14 }],
   }));
 }
 
@@ -87,40 +84,6 @@ export function useKeyboardHeight() {
     };
   }, []);
   return height;
-}
-
-// ---- tone icon ---------------------------------------------------------------------------------
-
-function toneLook(tone: DialogTone, failure: boolean): { icon: IconName; bg: string; fg: string } {
-  if (failure) return { icon: 'close-circle', bg: byScheme('#FBE6E1', '#3A1F1A'), fg: Colors.light.danger };
-  switch (tone) {
-    case 'danger':
-      return { icon: 'warning', bg: byScheme('#FBE6E1', '#3A1F1A'), fg: Colors.light.danger };
-    case 'warning':
-      return { icon: 'alert-circle', bg: Colors.light.accentSoft, fg: byScheme('#B3441F', '#FFB7A4') };
-    case 'success':
-      return { icon: 'checkmark-circle', bg: Glass.greenFill, fg: Colors.light.primaryInk };
-    case 'question':
-      return { icon: 'help-circle', bg: Colors.light.backgroundElement, fg: Colors.light.primaryInk };
-    default:
-      return { icon: 'information-circle', bg: Colors.light.backgroundElement, fg: Colors.light.primaryInk };
-  }
-}
-
-export function toneColor(tone: DialogTone): string {
-  return toneLook(tone, false).fg;
-}
-
-export function ToneIcon({ tone, failure = false, size = 56 }: { tone: DialogTone; failure?: boolean; size?: number }) {
-  const look = toneLook(tone, failure);
-  return (
-    <View
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.toneCircle, { width: size, height: size, borderRadius: size / 2, backgroundColor: look.bg }]}>
-      <AppIcon name={look.icon} size={Math.round(size * 0.55)} color={look.fg} />
-    </View>
-  );
 }
 
 // ---- buttons -----------------------------------------------------------------------------------
@@ -173,10 +136,6 @@ export function DialogButton({
 
 const styles = themedStyles(() =>
   StyleSheet.create({
-    toneCircle: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     button: {
       minHeight: 50,
       borderRadius: Radius.md,
@@ -191,20 +150,17 @@ const styles = themedStyles(() =>
     },
     buttonPrimary: {
       backgroundColor: Colors.light.primarySolid,
-      experimental_backgroundImage: Gradients.brand,
-      boxShadow: '0 8px 20px rgba(0, 132, 59, 0.28)',
     },
     buttonDanger: {
       backgroundColor: Colors.light.danger,
-      boxShadow: '0 8px 20px rgba(201, 61, 38, 0.26)',
     },
     buttonSecondary: {
-      backgroundColor: Colors.light.surfaceRaised,
-      borderWidth: 1,
-      borderColor: Colors.light.border,
+      borderWidth: 1.5,
+      borderColor: Colors.light.text,
     },
     buttonQuiet: {
-      backgroundColor: 'transparent',
+      borderWidth: 1.5,
+      borderColor: Colors.light.border,
     },
     buttonLeft: {
       alignItems: 'flex-start',
@@ -221,4 +177,4 @@ const styles = themedStyles(() =>
   })
 );
 
-export const DIALOG_BACKDROP = 'rgba(0, 0, 0, 0.6)';
+export const DIALOG_BACKDROP = 'rgba(0, 0, 0, 0.55)';
