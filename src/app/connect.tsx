@@ -21,7 +21,8 @@ import { paperName } from '@/lib/printer/paper';
 import { askPaperEdge } from '@/lib/printer/paper-edge';
 import { usePaperSetup } from '@/lib/printer/paper-store';
 import { createA4TestPdf } from '@/lib/printer/test-page';
-import { batteryLabel } from '@/lib/printer/use-printer';
+import { usePrintServiceState } from '@/lib/printer/system-print';
+import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
 import { planAllows } from '@/lib/plan';
 import { useSync } from '@/lib/sync/manager';
 import AsyncStorage from '@/lib/sync/synced-storage';
@@ -41,7 +42,6 @@ import {
   unavailableMessage,
   type ConnectedPrinter,
   type PrinterDevice,
-  type PrinterInfo,
 } from 'thermal-printer';
 
 const SEARCH_TIMEOUT_MS = 20000;
@@ -88,7 +88,7 @@ export default function ConnectScreen() {
   const [phase, setPhase] = useState<ConnectState>(() => (thermalPrinter.isConnected() ? 'connected' : 'idle'));
   const [connectingTo, setConnectingTo] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [info, setInfo] = useState<PrinterInfo | null>(null);
+  const { info } = usePrinterStatus();
   const [busy, setBusy] = useState<'print' | 'check' | null>(null);
   /** Picked here; until then the printer's own setting is shown. */
   const [pickedAutoOff, setPickedAutoOff] = useState<AutoOff | null>(null);
@@ -184,10 +184,9 @@ export default function ConnectScreen() {
       const next = change.connected && change.address ? (thermalPrinter.getConnectedPrinter() ?? { name: change.name, address: change.address }) : null;
       setConnected(next);
       setPickedAutoOff(null);
-      if (!next) {
-        setInfo(null);
-        setPhase((value) => (value === 'connected' ? 'found' : value));
-      }
+      // Also when a print from another app connected it.
+      if (next) setPhase('connected');
+      else setPhase((value) => (value === 'connected' ? 'found' : value));
     });
     return () => subscription.remove();
   }, []);
@@ -206,11 +205,6 @@ export default function ConnectScreen() {
     AsyncStorage.setItem(FAMILY_KEY, next).catch(() => undefined);
     if (!connected && phase !== 'searching' && phase !== 'connecting') void search('tap');
   }
-
-  useEffect(() => {
-    if (!connected) return;
-    thermalPrinter.getPrinterInfo().then(setInfo).catch(() => setInfo(null));
-  }, [connected]);
 
   async function connect(device: PrinterDevice) {
     if (connecting.current) return;
@@ -241,7 +235,6 @@ export default function ConnectScreen() {
       showPrinterError('Could not disconnect', error);
     }
     setConnected(thermalPrinter.getConnectedPrinter());
-    setInfo(null);
     setPhase(thermalPrinter.isConnected() ? 'connected' : 'found');
   }
 
@@ -260,7 +253,7 @@ export default function ConnectScreen() {
     try {
       uri = await createA4TestPdf(connected?.name ?? null, seznikFamily(connected?.name) === 'a4-hd' ? 12 : 8);
       // The check only means something as a plain upright page on normal paper, whatever the last document used.
-      const settings = await loadPrintSettings('document', { paper: 'roll', content: 'text', orientation: 'portrait', mirrored: false });
+      const settings = await loadPrintSettings('document', { paper: 'roll', content: 'text', quality: 'standard', heat: undefined, contrast: 3, orientation: 'portrait', mirrored: false });
       await thermalPrinter.printFile(uri, nativePrintOptions(settings));
       Alert.alert('Test page printed', 'All four black corners and the frame should be on the paper.');
     } catch (error) {
@@ -435,6 +428,8 @@ export default function ConnectScreen() {
         </>
       ) : null}
 
+      <PrintFromAnyApp />
+
       <RemotePrintSettings />
 
       {/* Printer help: thermal paper is not permanent (same notice as before official prints). */}
@@ -569,6 +564,43 @@ function FamilyPicker({ value, onChange }: { value: SeznikFamily | null; onChang
       </View>
     </View>
   );
+}
+
+/** The printer in Android's own Print menu. The phone decides if it is on there, so this opens the phone's settings. */
+function PrintFromAnyApp() {
+  const state = usePrintServiceState();
+  // No print menu on this phone, or an app version from before this.
+  if (state === 'unsupported') return null;
+  const text =
+    state === 'on'
+      ? 'On. In Chrome, Gallery or Docs, choose Print, then your printer.'
+      : state === 'off'
+        ? 'Off. Tap here, then turn on Seznik A4.'
+        : 'Tap here and check that Seznik A4 is on.';
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={`Print from any app. ${text}`}
+      accessibilityHint="Opens the phone's print settings"
+      onPress={openPrintSettings}
+      style={controlStyles.card}>
+      <View style={styles.remoteHead}>
+        <AppIcon name="print" size={22} color={Colors.light.text} accent={Colors.light.primaryInk} />
+        <View style={styles.flex}>
+          <ThemedText type="smallBold">Print from any app</ThemedText>
+          <ThemedText type="caption" themeColor="textSecondary">
+            {text}
+          </ThemedText>
+        </View>
+        <AppIcon name="chevron-forward" size={18} color={Colors.light.textSecondary} />
+      </View>
+    </AnimatedPressable>
+  );
+}
+
+function openPrintSettings() {
+  if (thermalPrinter.openPrintSettings()) return;
+  Alert.alert('Open the print settings', 'In the phone’s Settings, search for Printing, then turn on Seznik A4.');
 }
 
 /** Print from anywhere: the settings on Plus, a locked card that opens the Plus screen on Free. */

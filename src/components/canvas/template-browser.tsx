@@ -118,7 +118,7 @@ export function TemplateCard({ tpl, width, provider, locked, onPreview, onUse }:
         {locked ? (
           <View style={styles.plusBadge}>
             <AppIcon name="star" size={10} color="#3B2500" />
-            <Text style={styles.plusText}>PLUS</Text>
+            <Text style={styles.plusText}>PRO</Text>
           </View>
         ) : null}
         {doc.pages.length > 1 ? (
@@ -189,7 +189,7 @@ function PreviewBody({ tpl, provider, locked, onClose, onUse }: { tpl: CanvasTem
         {locked ? (
           <View style={styles.plusBadgeInline}>
             <AppIcon name="star" size={11} color="#3B2500" />
-            <Text style={styles.plusText}>PLUS</Text>
+            <Text style={styles.plusText}>PRO</Text>
           </View>
         ) : null}
       </View>
@@ -285,6 +285,8 @@ export function UpgradeSheet({
   onSignIn,
   onCheck,
   noun = 'template',
+  title,
+  text,
 }: {
   /** Anything with a name: a canvas template or a premium design of a picker. */
   tpl: { label: string } | null;
@@ -295,6 +297,9 @@ export function UpgradeSheet({
   onCheck: () => void;
   /** "template" or "design". */
   noun?: string;
+  /** For a feature instead of a template: its own heading and sentence. */
+  title?: string;
+  text?: string;
 }) {
   const insets = useSafeAreaInsets();
   const seePlus = () => {
@@ -309,11 +314,11 @@ export function UpgradeSheet({
           <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false} bounces={false}>
             <View style={styles.sheetBadge}>
               <AppIcon name="star" size={14} color="#3B2500" />
-              <Text style={styles.sheetBadgeText}>SEZNIK PLUS</Text>
+              <Text style={styles.sheetBadgeText}>PROFESSIONAL</Text>
             </View>
-            <ThemedText type="subheading">{tpl ? `“${tpl.label}” is a premium ${noun}` : `Premium ${noun}`}</ThemedText>
+            <ThemedText type="subheading">{title ?? (tpl ? `“${tpl.label}” is a premium ${noun}` : `Premium ${noun}`)}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {PLUS_ON_SALE ? `You can look at every ${noun} for free. Premium ones open with Professional.` : `You can look at every ${noun} for free. Premium ones open with Professional, which is coming soon.`}
+              {text ? (PLUS_ON_SALE ? text : `${text} Professional is coming soon.`) : PLUS_ON_SALE ? `You can look at every ${noun} for free. Premium ones open with Professional.` : `You can look at every ${noun} for free. Premium ones open with Professional, which is coming soon.`}
             </ThemedText>
             <View style={styles.perks}>
               {PREMIUM_PERKS.map((perk) => (

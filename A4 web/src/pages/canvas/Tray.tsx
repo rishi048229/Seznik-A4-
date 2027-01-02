@@ -1,4 +1,4 @@
-import { Morph, Brush, Camera, FileImage, PenTool, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, Search, Shapes, Smile, Sparkles, Trash2, Type, QrCode, File as PageIcon } from '~/components/icons/glyph';
+import { Morph, Brush, Camera, FileImage, FileSpreadsheet, PenTool, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, Search, Shapes, Smile, Sparkles, Trash2, Type, QrCode, File as PageIcon } from '~/components/icons/glyph';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { getTattooCatalog, matchesQuery } from '@/constants/tattoos/catalog';
@@ -51,6 +51,7 @@ type Props = {
   onSafeGuide: (on: boolean) => void;
   /** Opens "My details" (fills the blanks of the design). */
   onMyDetails: () => void;
+  onFillList: () => void;
 };
 
 export function Tray(props: Props) {
@@ -397,6 +398,10 @@ function PagePanel(p: Props) {
       <button type="button" className="btn btn-ghost btn-sm" onClick={p.onMyDetails}>
         Fill my details into this design
       </button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={p.onFillList}>
+        <FileSpreadsheet size={16} /> Fill from a list (Excel)
+      </button>
+      <p className="cv-note">One design and a list of names make one page each: certificates, ID cards, labels.</p>
       <FurniturePanel {...p} />
     </div>
   );

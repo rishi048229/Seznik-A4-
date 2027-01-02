@@ -41,7 +41,7 @@ export function SectionTemplates({ categories, title = 'Ready-made templates', c
                 <PageView doc={doc} width={width} lazy />
                 {tpl.premium && !open ? (
                   <span className="dp-plus">
-                    <Lock size={10} /> PLUS
+                    <Lock size={10} /> PRO
                   </span>
                 ) : null}
               </span>

@@ -2,6 +2,9 @@ import { domToForeignObjectSvg } from 'modern-screenshot';
 
 import { A4_MM, MIN_SAFE_MARGIN_MM } from '@/lib/documents/html';
 
+import { markOn } from '~/lib/page-mark';
+
+import { drawMark } from './draw-mark';
 import { pageMargins } from './margins';
 import type { PrinterModel } from './protocol';
 
@@ -170,6 +173,7 @@ export function htmlPages(html: string, model: PrinterModel, options: HtmlPagesO
 export async function htmlPages(html: string, model: PrinterModel, options: HtmlPagesOptions = {}): Promise<SheetSet> {
   const margins = pageMargins(html);
   const paper = paperSize(html);
+  const mark = markOn(html);
   /** Page content box in CSS px of the paper. */
   const contentWidth = (paper.width - margins.left - margins.right) * PX_PER_MM;
   const pageHeightPaper = (paper.height - margins.top - margins.bottom) * PX_PER_MM;
@@ -521,6 +525,7 @@ export async function htmlPages(html: string, model: PrinterModel, options: Html
       }
       // Fixed elements sit where the viewport (one page) puts them, on every page.
       if (fixedLayer) await drawSlice(context, fixedLayer, { top: -bodyTop, bottom: pageHeight - bodyTop }, left, Math.round(top), fullWidth, scale, maxBottom);
+      if (mark) drawMark(context, paper, dotsPerMm, mark.turned);
       return canvas;
     };
 

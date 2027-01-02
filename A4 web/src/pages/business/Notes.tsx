@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, X } from '~/components/icons/glyph';
 
-import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { barcodeSvg, qrSvg } from '@/lib/printables/codes';
 import { EditorPage, Group, Segmented, TextField, useStoredState } from '~/components/ui';
 import { confirm } from '~/lib/dialog';
@@ -37,7 +37,7 @@ function notesHtml(items: Item[]) {
       return `<p style="font-size:18px;white-space:pre-wrap">${escapeHtml(item.value)}</p>`;
     })
     .join('');
-  return wrapPrintHtml(body || '<p>Empty page</p>');
+  return madeHere(wrapPrintHtml(body || '<p>Empty page</p>'));
 }
 
 const PLACEHOLDER: Record<Tool, string> = {

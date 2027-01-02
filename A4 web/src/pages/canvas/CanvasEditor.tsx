@@ -1,5 +1,5 @@
-import { Morph, ArrowLeft, Check, Cloud, Contrast, Download, Hand, Lock, LockOpen, Maximize, Minus, MoreHorizontal, Plus, Printer, Redo2, Ruler, Undo2, UserRound } from '~/components/icons/glyph';
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Morph, ArrowLeft, Check, Cloud, Contrast, Download, FileSpreadsheet, Hand, Lock, LockOpen, Maximize, Minus, MoreHorizontal, Plus, Printer, Redo2, Ruler, Undo2, UserRound } from '~/components/icons/glyph';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -52,6 +52,9 @@ import { Tray, type Brush, type TouchDrag } from './Tray';
 import { getTile, type TrayTab } from './tiles';
 import { measureTextHeightMm, useFontEpoch } from './render';
 import './canvas.css';
+
+/** Opened now and then, and it brings the PDF writer with it. */
+const BulkFill = lazy(() => import('./BulkFill').then((m) => ({ default: m.BulkFill })));
 
 const LAYOUT_KEYS = ['text', 'font', 'size', 'bold', 'italic', 'lineHeight', 'letterSpacing', 'w'] as const;
 
@@ -214,6 +217,7 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
   const [printOpen, setPrintOpen] = useState(false);
   const [sizeOpen, setSizeOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [focusText, setFocusText] = useState(0);
   const [ghost, setGhost] = useState<TouchDrag>(null);
@@ -228,7 +232,7 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
   const selected = selectedId ? findEl(doc, pi, selectedId) : undefined;
   const tool: 'select' | 'draw' = tab === 'draw' ? 'draw' : 'select';
   const sceneTool: 'select' | 'draw' | 'hand' = tool === 'draw' ? 'draw' : hand ? 'hand' : 'select';
-  const modalOpen = printOpen || sizeOpen || detailsOpen;
+  const modalOpen = printOpen || sizeOpen || detailsOpen || listOpen;
   // The page strip and the tray follow the design a beat behind, so typing stays quick in big designs.
   const lazyDoc = useDeferredValue(doc);
   const lazyPage = lazyDoc.pages[clamp(pi, 0, lazyDoc.pages.length - 1)] ?? page;
@@ -767,6 +771,9 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
         <button type="button" className="cv-icon-btn cv-wide-only" aria-label="Fill my details" title="Fill my details into the blanks (Name, Designation, Office…)" onClick={() => setDetailsOpen(true)}>
           <UserRound size={17} />
         </button>
+        <button type="button" className="btn btn-ghost btn-sm cv-wide-only cv-list-btn" title="One design and an Excel list: a page for every name" onClick={() => setListOpen(true)}>
+          <FileSpreadsheet size={16} /> <span>Fill from a list</span>
+        </button>
         <button type="button" className="cv-icon-btn cv-wide-only" aria-label="Save as PNG" title="Save this page as a PNG picture" onClick={exportPng}>
           <Download size={17} />
         </button>
@@ -797,6 +804,15 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
                   setDetailsOpen(true);
                 }}>
                 <UserRound size={17} /> Fill my details
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setListOpen(true);
+                }}>
+                <FileSpreadsheet size={17} /> Fill from a list (Excel)
               </button>
               <button type="button" role="menuitem" onClick={exportPng}>
                 <Download size={17} /> Save page as PNG
@@ -839,6 +855,7 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
             safeGuide={safeGuide}
             onSafeGuide={setSafeGuide}
             onMyDetails={() => setDetailsOpen(true)}
+            onFillList={() => setListOpen(true)}
           />
         </aside>
 
@@ -952,6 +969,11 @@ function Editor({ hist, setHist }: { hist: History<Doc>; setHist: (next: (h: His
         />
       ) : null}
       {detailsOpen ? <MyDetailsDialog initial={loadMyDetails()} onClose={() => setDetailsOpen(false)} onFill={fillDetails} /> : null}
+      {listOpen ? (
+        <Suspense fallback={null}>
+          <BulkFill doc={doc} onClose={() => setListOpen(false)} />
+        </Suspense>
+      ) : null}
       {sizeOpen ? (
         <SizeDialog
           doc={doc}

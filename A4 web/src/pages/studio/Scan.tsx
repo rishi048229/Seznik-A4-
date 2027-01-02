@@ -1,8 +1,10 @@
-import { Camera, Crop, ImagePlus, Info, RotateCcw, RotateCw, ScanLine, Trash2 } from '~/components/icons/glyph';
+import { Camera, Crop, Eraser, ImagePlus, Info, RotateCcw, RotateCw, ScanLine, Trash2 } from '~/components/icons/glyph';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useNavigate } from 'react-router';
 
 import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { sendPages } from '@/lib/handwriting/edit';
 import { signatureSvg } from '@/lib/signature-svg';
 import { EASE } from '~/components/motion';
 import { SignaturePad } from '~/components/SignaturePad';
@@ -99,6 +101,19 @@ export function Scan() {
   const [toast, showToast] = useToast();
   const files = useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
+  const navigate = useNavigate();
+
+  /** In colour: blue and red pen are found by their colour. */
+  async function removeWriting() {
+    setAdding(true);
+    try {
+      sendPages(await Promise.all(pages.map((page) => finish(page, 'original'))));
+      navigate('/remove-handwriting');
+    } catch {
+      showToast('Could not prepare the pages');
+    }
+    setAdding(false);
+  }
 
   async function addSources(sources: string[]) {
     const added: Page[] = [];
@@ -261,6 +276,9 @@ export function Scan() {
             <ImagePlus size={18} /> {adding ? 'Adding…' : 'Add photos'}
           </button>
         </div>
+        <button type="button" className="btn btn-ghost btn-block" disabled={adding} onClick={() => void removeWriting()}>
+          <Eraser size={18} /> Remove handwriting
+        </button>
       </Group>
 
       <Group title={`Page ${pages.indexOf(page) + 1}`} icon={<Crop size={16} />}>

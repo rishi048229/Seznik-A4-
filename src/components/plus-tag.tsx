@@ -8,7 +8,7 @@ export function PlusTag() {
   return (
     <View style={styles.tag}>
       <AppIcon name="lock-closed" size={9} color="#3B2500" />
-      <Text style={styles.text}>PLUS</Text>
+      <Text style={styles.text}>PRO</Text>
     </View>
   );
 }

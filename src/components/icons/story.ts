@@ -96,6 +96,7 @@ const ART = {
     'd M10 28V16a6 6 0 0 1 6-6h12M68 10h12a6 6 0 0 1 6 6v12M86 68v12a6 6 0 0 1-6 6H68M28 86H16a6 6 0 0 1-6-6V68', 'wd M28 20h40v56H28z', 'd M37 32h14M37 41h22M37 66h14',
     move('scan', [48, 49], 'gl M14 49h68'),
   ],
+  eraser: [DOC, FOLD, 'd M28 34h18M28 44h32', 'ml M28 56h18M28 68h10', move('drift', [66, 68], 'wd M47 71l20-20 20 20-16 16H60z', 'gd M57 61l10-10 20 20-10 10z')],
   canvas: ['wd R10 16 76 60 7', move('rise', [33, 35], 'g O33 35 8'), 'm M16 70l20-22 13 13 13-17 18 21v2a3 3 0 0 1-3 3H19a3 3 0 0 1-3-2z', 'd*write M16 68l20-21 13 13 12-15', move('paint', [61, 45], ...pen(61, 45))],
   templates: ['wd R16 9 64 78 7', move('pop1', [48, 27], 'm R25 18 46 17 3'), move('pop2', [36, 60], 'g R25 42 21 36 3'), move('pop3', [62, 50], 'd R53.5 43.5 16 13 3'), move('pop4', [62, 71], 'ml M54 67h16M54 76h10')],
   idPhoto: ['wd R14 16 56 70 7', 'md M24 76c0-15 7-22 18-22s18 7 18 22z', move('beat', [42, 39], 'gd O42 39 10.5'), move('flash', [72, 28], 'd M76 12l-3 9M88 20l-9 5M88 34l-9-2')],
@@ -293,6 +294,7 @@ const BOUNDS: Record<ArtName, [number, number, number, number]> = {
   edit: [17, 9, 90, 87],
   convert: [10, 10, 85, 86],
   scan: [10, 10, 86, 86],
+  eraser: [17, 9, 87, 87],
   canvas: [10, 15, 91, 76],
   templates: [16, 9, 80, 87],
   idPhoto: [14, 12, 88, 86],
@@ -418,7 +420,7 @@ export const StoryColors = {
 /** Glyph -> its story drawing. A glyph that is not here is drawn in the same colours from its line art. */
 const PAIRS: [StoryName, ...string[]][] = [
   ['print', g.printer, g.printerLite], ['edit', g.docPen, g.edit, g.create, g.penLine], ['convert', g.convert, g.swapH, g.swapV, g.compare, g.matching, g.repeat],
-  ['scan', g.scan, g.scanText], ['canvas', g.canvas], ['templates', g.tiles, g.grid], ['idPhoto', g.idPhoto], ['extract', g.extractText, g.extractImage], ['bill', g.receipt],
+  ['scan', g.scan, g.scanText], ['canvas', g.canvas], ['eraser', g.eraser], ['templates', g.tiles, g.grid], ['idPhoto', g.idPhoto], ['extract', g.extractText, g.extractImage], ['bill', g.receipt],
   ['study', g.gradCap, g.school], ['kids', g.kids, g.baby], ['legal', g.scales, g.landmark], ['connect', g.bluetooth, g.devices, g.plug], ['cloud', g.cloud, g.drive], ['search', g.search, g.docSearch],
   ['done', g.circle, g.check, g.checks, g.docCheck], ['doc', g.doc, g.page, g.a4, g.docType, g.docWord, g.docInfo, g.heading, g.docDown], ['docs', g.docs, g.docPlus, g.copy],
   ['image', g.photo, g.docImage, g.photoPlus], ['images', g.photos], ['camera', g.camera], ['merge', g.merge, g.joinPaths], ['split', g.split, g.scissors], ['compress', g.compress, g.docZip],

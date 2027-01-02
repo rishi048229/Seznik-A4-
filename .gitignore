@@ -68,3 +68,6 @@ backend/dist/
 # Templates without secrets are committed
 !.env.example
 !.env.production.example
+
+# Any other file with keys in it, whatever it is called (.env.example stays)
+*.env

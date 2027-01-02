@@ -55,7 +55,7 @@ export function SectionTemplates({ categories, title = 'Ready-made templates', c
                 {tpl.premium && !plus ? (
                   <View style={styles.plus}>
                     <AppIcon name="star" size={9} color="#3B2500" />
-                    <Text style={styles.plusText}>PLUS</Text>
+                    <Text style={styles.plusText}>PRO</Text>
                   </View>
                 ) : null}
               </View>

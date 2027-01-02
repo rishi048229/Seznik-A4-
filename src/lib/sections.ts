@@ -9,6 +9,7 @@ const PAGES: Record<string, SectionId> = {
   study: 'study',
   paper: 'study',
   notes: 'study',
+  'remove-handwriting': 'study',
   agreements: 'legal',
   shop: 'shop',
   'shop-kit': 'shop',

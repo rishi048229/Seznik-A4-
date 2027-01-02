@@ -22,25 +22,25 @@ import java.util.concurrent.Executors
 
 /** Settings for one print job. Mirrors PrintSettings → nativePrintOptions in src/lib/printer/settings.ts. */
 class PrintOptionsRecord : Record {
-  @Field val copies: Int = 1
-  @Field val pageRange: String = "all"
-  @Field val mirrored: Boolean = false
-  @Field val landscape: Boolean = false
-  @Field val density: Int = -1
-  @Field val paperType: Int = 1
-  @Field val dither: Boolean = false
-  @Field val threshold: Int = 128
-  @Field val feedDots: Int = 160
+  @Field var copies: Int = 1
+  @Field var pageRange: String = "all"
+  @Field var mirrored: Boolean = false
+  @Field var landscape: Boolean = false
+  @Field var density: Int = -1
+  @Field var paperType: Int = 1
+  @Field var dither: Boolean = false
+  @Field var threshold: Int = 128
+  @Field var feedDots: Int = 160
   /** Previews only: show the page as printFile lays it out, never longer than A4. */
-  @Field val fitPage: Boolean = false
+  @Field var fitPage: Boolean = false
   /** Sheet or black mark paper: each page stays on its own sheet. The rest places the page (src/lib/printer/paper.ts). */
-  @Field val sheets: Boolean = false
-  @Field val sheetMm: Double = 297.0
-  @Field val rollLength: String = "a4"
-  @Field val rollMm: Double = 297.0
-  @Field val topMm: Double = 0.0
-  @Field val leftMm: Double = 0.0
-  @Field val lengthPct: Double = 100.0
+  @Field var sheets: Boolean = false
+  @Field var sheetMm: Double = 297.0
+  @Field var rollLength: String = "a4"
+  @Field var rollMm: Double = 297.0
+  @Field var topMm: Double = 0.0
+  @Field var leftMm: Double = 0.0
+  @Field var lengthPct: Double = 100.0
 }
 
 /** A construction plan / large drawing job. */
@@ -56,7 +56,8 @@ class PlanRecord : Record {
 }
 
 class ThermalPrinterModule : Module() {
-  private val session = A80Printer()
+  /** Shared with the system print service (A4PrintService): one printer, one connection. */
+  private val session get() = PrinterHub.session
   private val main = Handler(Looper.getMainLooper())
 
   /** Renders previews and plan sheets off the JS and UI threads. */
@@ -65,12 +66,8 @@ class ThermalPrinterModule : Module() {
   /** Short printer commands (info, auto-off, test page), off the UI thread and never behind a long render. */
   private val commands: ExecutorService = Executors.newSingleThreadExecutor()
 
-  @Volatile
-  private var jobRunning = false
-
-  /** Set by cancelPrint: the job ends after the page that is printing. */
-  @Volatile
-  private var cancelRequested = false
+  /** A print from this app, or one Android sent from another app. */
+  private val jobRunning get() = PrinterHub.busy
 
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -87,9 +84,11 @@ class ThermalPrinterModule : Module() {
     )
 
     OnCreate {
+      val visible = appContext.currentActivity != null
       main.post {
         session.open()
-        session.setStateSink { connected, name, address ->
+        if (visible) PrinterHub.appShown(true)
+        PrinterHub.attach(this@ThermalPrinterModule) { connected, name, address ->
           sendEvent(
             "onConnectionChange",
             mapOf(
@@ -104,9 +103,28 @@ class ThermalPrinterModule : Module() {
     }
 
     OnDestroy {
-      main.post { session.release() }
+      main.post { PrinterHub.detach(this@ThermalPrinterModule) }
       worker.shutdown()
       commands.shutdown()
+    }
+
+    OnActivityEntersForeground { main.post { PrinterHub.appShown(true) } }
+
+    OnActivityEntersBackground { main.post { PrinterHub.appShown(false) } }
+
+    /** The saved print settings, for pages that come from other apps: the system prints without this app being open. */
+    Function("saveSystemPrintOptions") { json: String ->
+      SystemPrint.saveOptions(context, json)
+    }
+
+    /** "on", "off", "unknown", or "unsupported" on phones without a print menu. */
+    Function("getPrintServiceState") {
+      SystemPrint.state(context)
+    }
+
+    /** The phone's own print settings, where the service is switched on. False when the phone has no such page. */
+    Function("openPrintSettings") {
+      SystemPrint.openSettings(appContext.currentActivity ?: context)
     }
 
     Function("isConnected") {
@@ -134,6 +152,7 @@ class ThermalPrinterModule : Module() {
     AsyncFunction("scan") { promise: Promise ->
       withBluetooth(scan = true, promise) {
         requireLocationForScan()
+        check(!PrinterHub.systemBusy) { PrinterHub.SYSTEM_BUSY }
         session.scan(
           { device -> sendEvent("onDevice", deviceMap(device)) },
           promiseResult(promise)
@@ -150,7 +169,9 @@ class ThermalPrinterModule : Module() {
 
     AsyncFunction("connect") { address: String, promise: Promise ->
       withBluetooth(scan = false, promise) {
-        session.connect(address, promiseResult(promise))
+        // Choosing another printer would cut the page that another app is printing now.
+        check(!PrinterHub.systemBusy || session.connectedAddress().equals(address, ignoreCase = true)) { PrinterHub.SYSTEM_BUSY }
+        PrinterHub.connectFromApp(address, promiseResult(promise))
       }
     }
 
@@ -239,9 +260,9 @@ class ThermalPrinterModule : Module() {
 
     /** Stops the running job once the page being printed is out (a page is never cut in half). */
     Function("cancelPrint") {
-      val running = jobRunning
+      val running = PrinterHub.appBusy
       if (running) {
-        cancelRequested = true
+        PrinterHub.cancelRequested = true
         main.post { session.skipRemainingCopies() }
       }
       running
@@ -261,14 +282,14 @@ class ThermalPrinterModule : Module() {
       val doc = try {
         Doc.open(context, uri)
       } catch (error: Throwable) {
-        jobRunning = false
+        PrinterHub.end()
         promise.reject("ERR_PRINT", error.message ?: "Could not read the file.", error)
         return@AsyncFunction
       }
       val indexes = pageIndexes(doc.pageCount, options.pageRange)
       if (indexes.isEmpty()) {
         doc.close()
-        jobRunning = false
+        PrinterHub.end()
         promise.reject("ERR_PRINT", "That page range is outside this file (it has ${doc.pageCount} pages).", null)
         return@AsyncFunction
       }
@@ -330,7 +351,7 @@ class ThermalPrinterModule : Module() {
       val doc = try {
         Doc.open(context, uri)
       } catch (error: Throwable) {
-        jobRunning = false
+        PrinterHub.end()
         promise.reject("ERR_PRINT", error.message ?: "Could not read the plan.", error)
         return@AsyncFunction
       }
@@ -350,7 +371,7 @@ class ThermalPrinterModule : Module() {
           doc.close()
         } catch (_: Exception) {
         }
-        jobRunning = false
+        PrinterHub.end()
         val message = if (error is OutOfMemoryError) "This plan is too large to print." else error.message ?: "Could not lay out the plan."
         promise.reject("ERR_PRINT", message, error)
         return@AsyncFunction
@@ -385,42 +406,16 @@ class ThermalPrinterModule : Module() {
     return Dots.prepareForPreview(placed, options.dither, options.threshold, options.paperType != 3)
   }
 
-  private fun placeOf(options: PrintOptionsRecord, keepScale: Boolean) = PaperPlace(
-    sheets = options.sheets,
-    sheetMm = options.sheetMm.toFloat().coerceIn(100f, 400f),
-    rollLength = options.rollLength,
-    rollMm = options.rollMm.toFloat().coerceIn(30f, 600f),
-    topMm = options.topMm.toFloat().coerceIn(-15f, 15f),
-    leftMm = options.leftMm.toFloat().coerceIn(-15f, 15f),
-    lengthPct = options.lengthPct.toFloat().coerceIn(90f, 110f),
-    keepScale = keepScale
-  )
-
-  @Synchronized
   private fun startJob(promise: Promise): Boolean {
     if (!session.isConnected()) {
       promise.reject("ERR_PRINT", "Connect the printer first.", null)
       return false
     }
-    if (jobRunning || session.isPrinting()) {
-      promise.reject("ERR_PRINT", "The printer is still printing.", null)
+    if (!PrinterHub.begin(PrinterHub.Owner.APP)) {
+      promise.reject("ERR_PRINT", if (PrinterHub.systemBusy) PrinterHub.SYSTEM_BUSY else "The printer is still printing.", null)
       return false
     }
-    cancelRequested = false
-    jobRunning = true
     return true
-  }
-
-  /** One A4 sheet in dots on the A4 printers; no limit (0) on narrow label printers. */
-  private fun maxPageHeight(width: Int, dotsPerMm: Float, options: PrintOptionsRecord): Int {
-    if (width / dotsPerMm < 200f) return 0
-    // A Legal page keeps its size on Legal paper.
-    val length = when {
-      options.sheets -> options.sheetMm
-      options.rollLength == "custom" -> options.rollMm
-      else -> 0.0
-    }
-    return Math.round(maxOf(Plans.SHEET_H_MM.toDouble(), length.coerceAtMost(400.0)).toFloat() * dotsPerMm)
   }
 
   /** Android 11 and older find nothing while Location is switched off, without any error: say so instead. */
@@ -526,118 +521,25 @@ class ThermalPrinterModule : Module() {
   // ---------------------------------------------------------------------------
   // Printing
 
-  /**
-   * Renders and prints pages one at a time on a worker thread, so a long PDF never needs
-   * every page in memory at once. Reports progress as onPrintProgress events.
-   */
+  /** Runs the job (PrintJobs.kt) and tells the app how it goes, as onPrintProgress events. */
   private fun printPages(doc: Doc, count: Int, options: PrintOptionsRecord, promise: Promise, keepScale: Boolean, render: (Int) -> Bitmap) {
-    val place = placeOf(options, keepScale)
-    val dotsPerMm = session.dotsPerMm().toFloat()
-    val pool: ExecutorService = Executors.newSingleThreadExecutor()
-    val sdkOptions = A80Printer.PrintOptions().apply {
-      density = options.density
-      paperType = options.paperType
-      // Dithered pages are already pure black and white.
-      threshold = if (options.dither) 128 else options.threshold
-      // The app counts feeds at 8 dots per mm.
-      feedDots = if (session.model() == A80Printer.Model.TSPL) options.feedDots else options.feedDots * session.dotsPerMm() / 8
-    }
-    val copies = options.copies.coerceIn(1, 9)
-    // The pages were laid out for this printer; if another one is connected meanwhile, stop.
-    val printerAddress = session.connectedAddress()
-    val paced = session.model() == A80Printer.Model.TSPL
-    var finished = false
-
-    fun finish(error: String?, code: String = "ERR_PRINT") {
-      if (finished) return
-      finished = true
-      pool.execute {
-        try {
-          doc.close()
-        } catch (_: Exception) {
-        }
-      }
-      pool.shutdown()
-      jobRunning = false
-      sendEvent("onPrintProgress", mapOf("page" to count, "total" to count, "done" to true, "error" to error))
-      keepScreenOn(false)
-      if (error == null) promise.resolve(null) else promise.reject(code, error, null)
-    }
-
-    fun step(position: Int) {
-      if (position >= count) {
-        finish(null)
-        return
-      }
-      if (cancelRequested) {
-        finish("Printing stopped after page $position of $count.", STOPPED)
-        return
-      }
-      sendEvent("onPrintProgress", mapOf("page" to position + 1, "total" to count, "done" to false, "error" to null))
-      pool.execute {
-        val page = try {
-          val rendered = render(position)
-          // Label printers have their own paper; only the A4 printers use sheets and calibration.
-          val placed = if (paced) rendered else placeOnPaper(rendered, place, dotsPerMm)
-          Dots.prepareForPrint(placed, options.dither, options.threshold, options.paperType != 3)
-        } catch (error: Throwable) {
-          finish(if (error is OutOfMemoryError) "This page is too large to print." else error.message ?: "Could not render the page.")
-          return@execute
-        }
-        // Tattoo paper needs the heat it was given; label printers set their own.
-        val heat = if (paced || options.paperType == 3) sdkOptions.density else Dots.safeDensity(page, sdkOptions.threshold, sdkOptions.density)
-        main.post {
-          if (printerAddress == null || session.connectedAddress() != printerAddress) {
-            finish("The printer was disconnected.")
-            return@post
-          }
-          if (cancelRequested) {
-            finish(if (position == 0) "Printing was stopped." else "Printing stopped after page $position of $count.", STOPPED)
-            return@post
-          }
-          // Pages butt together (each exactly its own length, 297 mm for A4); feed once, after the last page.
-          val pageOptions = A80Printer.PrintOptions().apply {
-            density = heat
-            paperType = sdkOptions.paperType
-            threshold = sdkOptions.threshold
-            feedDots = if (position == count - 1) sdkOptions.feedDots else 0
-            firstPage = position == 0
-            lastPage = position == count - 1
-            // Black mark sheets are joined: no paper means the pack is empty, not that the next sheet is due.
-            sheets = options.sheets && !paced && options.paperType != 2
-            waitSink = A80Printer.WaitSink { waiting ->
-              sendEvent("onPrintProgress", mapOf("page" to position + 1, "total" to count, "done" to false, "error" to null, "waiting" to waiting))
-            }
-          }
-          try {
-            session.printBitmap(page, copies, pageOptions, object : A80Printer.Result {
-              override fun onDone(message: String?) {
-                // Already printed: free its 16 MB now rather than when the garbage collector gets to it.
-                // (Label printers report "done" while the SDK may still be reading the bitmap.)
-                if (!paced) page.recycle()
-                if (cancelRequested && copies > 1 && position == count - 1) {
-                  finish("Printing was stopped.", STOPPED)
-                } else {
-                  step(position + 1)
-                }
-              }
-
-              override fun onFailed(message: String?) {
-                if (cancelRequested && message == A80Printer.STOPPED_MESSAGE) finish(message, STOPPED)
-                else if (message == A80Printer.NO_EDGE) finish(message, NO_EDGE)
-                else if (message == LOST) finish("The printer switched off or lost the connection on page ${position + 1} of $count. Charge it, switch it on and connect again, then print from page ${position + 1}.")
-                else finish(message ?: "Printing failed.")
-              }
-            })
-          } catch (error: Throwable) {
-            finish(if (error is OutOfMemoryError) "This page is too large to print." else error.message ?: "Printing failed.")
-          }
-        }
-      }
-    }
-
     keepScreenOn(true)
-    step(0)
+    runPrintJob(doc, count, options, keepScale, MAX_COPIES, object : PrintJobListener {
+      override fun onPage(page: Int, total: Int) {
+        sendEvent("onPrintProgress", mapOf("page" to page, "total" to total, "done" to false, "error" to null))
+      }
+
+      override fun onWaiting(page: Int, total: Int, waiting: Boolean) {
+        sendEvent("onPrintProgress", mapOf("page" to page, "total" to total, "done" to false, "error" to null, "waiting" to waiting))
+      }
+
+      override fun onEnd(page: Int, total: Int, error: String?, code: String) {
+        PrinterHub.end()
+        sendEvent("onPrintProgress", mapOf("page" to total, "total" to total, "done" to true, "error" to error))
+        keepScreenOn(false)
+        if (error == null) promise.resolve(null) else promise.reject(code, error, null)
+      }
+    }, render)
   }
 
   /** With the screen off, Android may pause the app half way through a sheet. */
@@ -686,8 +588,8 @@ class ThermalPrinterModule : Module() {
     /** Preview width in pixels when the printer's own size does not fit in memory. */
     const val SMALL_PREVIEW_WIDTH = 832
 
-    /** What A80Printer and DirectPrinter say when the connection breaks. */
-    private const val LOST = "The printer was disconnected."
+    /** Most copies of one job started in the app. */
+    private const val MAX_COPIES = 9
 
     /** Promise code when the person stopped the job (cancelPrint), so the app does not show it as a fault. */
     const val STOPPED = "ERR_PRINT_STOPPED"

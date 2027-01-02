@@ -67,6 +67,7 @@ export const PLAN_GROUPS: readonly { title: string; text: string; rows: readonly
       { label: 'Live sync', free: false, plus: 'On or off' },
       { label: 'Premium templates', free: false, plus: true },
       { label: 'Connect your AI', free: false, plus: true },
+      { label: 'Pages without the Seznik mark', free: false, plus: true },
       { label: 'Priority support', free: false, plus: true },
       { label: 'HD PDF', free: false, plus: 'Coming soon' },
     ],

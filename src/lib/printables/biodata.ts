@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 /** One A4 page inside 8 mm margins (shared A4 page system). */
 const PAGE = printableBox();
@@ -378,7 +378,7 @@ export function marriageBiodataHtml(
       </div>`;
   }
 
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     body,
     `
     ${pageCss()}
@@ -508,5 +508,5 @@ export function marriageBiodataHtml(
     .lotus .sh { border-bottom: none; text-align: center; font-family: Georgia, "Noto Serif", "Noto Serif Devanagari", serif; font-variant: small-caps; letter-spacing: ${language === 'en' ? 1.2 : 0}pt; }
     .lotus .sh::after { content: ''; display: block; width: 36mm; margin: 0.8mm auto 0; height: 0.9mm; border-top: 0.35mm solid #000; border-bottom: 0.35mm solid #000; }
     `
-  );
+  ));
 }

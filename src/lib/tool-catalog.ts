@@ -46,6 +46,7 @@ export const CATALOG: CatalogTool[] = [
   // Study
   { key: 'study', label: 'Study hub', icon: 'school', href: '/study', group: 'Study', tags: 'school exam notes' },
   { key: 'maths', label: 'Maths sheets', icon: 'calculator', href: '/study/maths', group: 'Study', tags: 'worksheet arithmetic' },
+  { key: 'removeWriting', label: 'Remove handwriting', icon: 'eraser', href: '/remove-handwriting', group: 'Study', tags: 'worksheet erase answers homework rub out clean pen pencil', tag: 'New' },
   { key: 'paper', label: 'Ruled & graph paper', icon: 'reader', href: '/paper', group: 'Study', tags: 'lined grid notebook calendar' },
   { key: 'qpaper', label: 'Question paper', icon: 'docHelp', href: '/study/question-paper', group: 'Study', tags: 'exam test teacher' },
   { key: 'omr', label: 'OMR sheet', icon: 'bubbles', href: '/study/omr', group: 'Study', tags: 'answer sheet bubble' },
@@ -78,6 +79,7 @@ export const CATALOG: CatalogTool[] = [
   { key: 'web', label: 'Webpage', icon: 'globe', href: '/browser', group: 'Print & scan', tags: 'website link url' },
   { key: 'collage', label: 'Photo collage', icon: 'collage', href: '/collage', group: 'Print & scan', tags: 'photos grid' },
   { key: 'id', label: 'ID & passport photos', icon: 'idPhoto', href: '/id-photos', group: 'Print & scan', tags: 'passport photo aadhaar pan card copy' },
+  { key: 'exam-photo', label: 'Exam form photo & signature', icon: 'signature', href: '/exam-photo', group: 'Print & scan', tags: 'resize photo signature kb pixels jpeg ssc upsc neet jee ibps rrb gate pan job form upload' },
   ...(LABEL_PAPER ? [{ key: 'label', label: 'Labels', icon: 'pricetag' as const, href: '/labels', group: 'Print & scan' as const, tags: 'sticker a80 sizes' }] : []),
 
   // Personal

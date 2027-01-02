@@ -444,6 +444,8 @@ export const STUDY_TOOLS: ToolDef[] = [
     fields: [text('title', 'Title', 'Exam date sheet'), text('class', 'Class', ''), text('term', 'Exam', 'Half yearly'), area('rows', 'Date | Subject | Time (one per line)', `${examDay(0)} | English | 10:00 – 12:00\n${examDay(2)} | Maths | 10:00 – 12:00\n${examDay(4)} | Science | 10:00 – 12:00`)],
     generate: examDateSheet, docTitle: () => 'Exam date sheet',
   },
+  { id: 'remove-handwriting', group: 'study', section: 'exams', title: 'Remove handwriting', hint: 'A filled worksheet becomes a clean one', icon: 'eraser', href: '/remove-handwriting', fields: [], keywords: 'worksheet erase answers homework rub out clean pen pencil' },
+  { id: 'exam-photo', group: 'study', section: 'exams', title: 'Exam form photo', hint: 'Photo and signature at the exact pixels and KB', icon: 'signature', href: '/exam-photo', fields: [], keywords: 'photo signature resize kb pixels ssc upsc neet jee ibps rrb gate form upload' },
   {
     id: 'omr', group: 'study', section: 'exams', title: 'OMR answer sheet', hint: 'Bubbles for 10 to 100 questions', icon: 'bubbles', keywords: 'omr bubble answer sheet mcq roll number',
     fields: [text('title', 'Title', 'Answer sheet'), count('count', 'Questions', 50, 10, 100, { step: 5 }), count('options', 'Options', 4, 4, 5, { note: '4 is A–D, 5 is A–E' }), count('digits', 'Roll number digits', 6, 4, 8)],

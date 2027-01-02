@@ -54,7 +54,7 @@ import { openPreview } from '@/lib/open-preview';
  */
 
 type Picked = { uri: string; name: string; mimeType?: string; size?: number };
-type Result = { uri: string; name: string; pages: number; bytes: number; thumb?: string; locked?: boolean };
+type Result = { uri: string; name: string; pages: number; bytes: number; thumb?: string; locked?: boolean; before?: number };
 type FilesResult = Extract<MoreResult, { kind: 'files' }>;
 type OrgPage = { key: string; index: number | null; rotate: number };
 
@@ -98,6 +98,8 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
   const [outFiles, setOutFiles] = useState<FilesResult | null>(null);
   const more = useMoreTool(tool.id, files);
   const [notes, setNotes] = useState<string[]>([]);
+  /** "Nothing got smaller": shown with the options still open, nothing to save and nothing counted. */
+  const [nothing, setNothing] = useState<string | null>(null);
   // options
   const [margin, setMargin] = useState<DocMargin | 'file'>(OWN_LAYOUT.has(tool.id) ? 'file' : 'normal');
   const [font, setFont] = useState<'sans' | 'serif' | 'file'>(OWN_LAYOUT.has(tool.id) ? 'file' : 'sans');
@@ -125,6 +127,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
     setResult(null);
     setParts([]);
     setOutFiles(null);
+    setNothing(null);
   }
 
   async function pick() {
@@ -274,12 +277,14 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
 
   async function makeMore() {
     const reading = tool.id === 'pdf-word' || tool.id === 'pdf-text' || tool.id === 'ocr';
+    const slow = reading || tool.id === 'compress';
     const stop = { now: false };
+    setNothing(null);
     const r = await attempt(() =>
       withLoading(
         reading ? 'Reading the pages…' : 'Working…',
         (handle) => more.produce({ update: handle.update, cancelled: () => stop.now }),
-        reading
+        slow
           ? {
               onCancel: () => {
                 stop.now = true;
@@ -290,6 +295,10 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
     );
     if (!r.ok) {
       toast({ message: friendlyError(r.error, 'Could not finish this PDF.').message, tone: 'danger' });
+      return;
+    }
+    if (r.value.kind === 'none') {
+      setNothing(r.value.message);
       return;
     }
     if (r.value.kind === 'files') {
@@ -390,6 +399,11 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
               <ThemedText type="caption" themeColor="textSecondary">
                 {result.pages} {result.pages === 1 ? 'page' : 'pages'} · {kb(result.bytes)}
               </ThemedText>
+              {result.before ? (
+                <ThemedText type="smallBold">
+                  {kb(result.before)} before · {kb(result.bytes)} now · {Math.round((1 - result.bytes / result.before) * 100)}% smaller
+                </ThemedText>
+              ) : null}
             </View>
             <PrimaryButton label="Change" variant="ghost" onPress={clearResult} />
           </View>
@@ -501,6 +515,7 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
                   accessibilityLabel={`Remove ${f.name}`}
                   onPress={() => {
                     setFiles((cur) => cur.filter((_, k) => k !== i));
+                    setNothing(null);
                     if (tool.id === 'organize') setOrg([]);
                   }}
                   style={styles.iconBtn}>
@@ -641,6 +656,16 @@ function ToolBody({ tool }: { tool: ConvertTool }) {
             </FormSection>
           ) : null}
 
+          {nothing ? (
+            <GlassCard style={styles.result}>
+              <View style={styles.row}>
+                <AppIcon name="information-circle" size={24} color={Colors.light.text} />
+                <ThemedText type="small" style={styles.flex} accessibilityLiveRegion="polite">
+                  {nothing}
+                </ThemedText>
+              </View>
+            </GlassCard>
+          ) : null}
           {more.options}
           {more.note}
 

@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { shareBridge, type SharedFile } from 'thermal-printer';
 
@@ -9,6 +9,7 @@ import { Alert, showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { FileMark } from '@/components/file-mark';
+import { PageOutline } from '@/components/page-outline';
 import { Segmented, SettingGroup, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -158,7 +159,7 @@ export default function ShareScreen() {
       tabBar={false}
       backdrop="quiet"
       footer={footer}>
-      {checking && !payload ? <ActivityIndicator color={Colors.light.primaryInk} /> : null}
+      {checking && !payload ? <PageOutline path="/share" /> : null}
 
       {!payload && !checking ? <HowTo /> : null}
 

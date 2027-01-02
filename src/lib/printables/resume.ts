@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 /** One A4 page inside 10 mm margins (shared A4 page system). */
 const MARGIN = 10;
@@ -193,7 +193,7 @@ export function resumeHtml(data: ResumeData, options: { template: ResumeTemplate
     </div>`;
   }
 
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     body,
     `
     ${pageCss(MARGIN)}
@@ -304,5 +304,5 @@ export function resumeHtml(data: ResumeData, options: { template: ResumeTemplate
     .metro .sh { border-bottom: 0.25mm solid #000; padding-bottom: 1mm; display: flex; }
     .metro .sh span::before { counter-increment: sec; content: counter(sec, decimal-leading-zero); display: inline-block; background: #000; color: #fff; padding: 0.4mm 1.4mm; margin-right: 2.2mm; font-size: ${base - 1}pt; letter-spacing: 0.5pt; }
     `
-  );
+  ));
 }

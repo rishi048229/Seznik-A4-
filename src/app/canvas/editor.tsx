@@ -13,11 +13,13 @@ import { CodeSheet, FurnitureSheet, MyDetailsSheet, NameSheet, PrintSheet, QrShe
 import { measureTextHeightMm, useCanvasFonts } from '@/components/canvas/text-layout';
 import { Tray, type Brush, type DragState, type Maker, type TrayTab } from '@/components/canvas/tray';
 import { ToolButton, Text, TypeBar } from '@/components/canvas/ui';
+import { PageOutline } from '@/components/page-outline';
 import { ThemedText } from '@/components/themed-text';
 import { getTattooById } from '@/constants/tattoos/catalog';
 import { BrandFonts, Colors, Radius, Spacing, themedStyles } from '@/constants/theme';
 import { cellAt, cellTextSize, textForCell, textInCell } from '@/lib/canvas/cells';
 import { codeProblems, fixDocCodes, normalizeCode } from '@/lib/canvas/code';
+import { setBulkDoc } from '@/lib/canvas/bulk-session';
 import { printDesign } from '@/lib/canvas/export';
 import { estimateTextHeight, makeCode, makeDraw, makeText, placeNew } from '@/lib/canvas/factory';
 import { defaultPrintOptions, safeInset } from '@/lib/canvas/html';
@@ -155,8 +157,8 @@ export default function CanvasEditorScreen() {
   }
   if (!initial) {
     return (
-      <SafeAreaView style={styles.loading}>
-        <ActivityIndicator color={Colors.light.primary} />
+      <SafeAreaView style={[styles.loading, styles.outline]}>
+        <PageOutline path="/canvas" sheet />
         {needsAccount ? (
           <ThemedText type="small" themeColor="textSecondary">
             Checking your plan…
@@ -565,6 +567,13 @@ function Editor({ initial }: { initial: Doc }) {
     void loadMyDetails().then(setDetails);
   }
 
+  /** One design and a list of names: a page for each (app/canvas/bulk.tsx). */
+  function openList() {
+    setPrintOpen(false);
+    setBulkDoc(doc);
+    router.push('/canvas/bulk' as never);
+  }
+
   function fillDetails(next: MyDetails) {
     void saveMyDetails(next);
     setDetails(null);
@@ -759,6 +768,7 @@ function Editor({ initial }: { initial: Doc }) {
             onQrWizard={() => setQrOpen(true)}
             onFurniture={() => setFurnitureOpen(true)}
             onMyDetails={openDetails}
+            onFillList={openList}
             onAddPage={() => {
               apply((d) => addPage(d, pi));
               setPageIndex(pi + 1);
@@ -829,6 +839,7 @@ function Editor({ initial }: { initial: Doc }) {
         choice={choice}
         onChange={setChoice}
         onPrint={print}
+        onFillList={openList}
         onClose={() => setPrintOpen(false)}
         onShow={(pageNo, id) => {
           setPrintOpen(false);
@@ -850,6 +861,7 @@ const styles = themedStyles(() =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: Colors.light.background },
     loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.three, padding: Spacing.four, backgroundColor: Colors.light.background },
+    outline: { justifyContent: 'flex-start' },
     errorTitle: { textAlign: 'center' },
     errorText: { textAlign: 'center' },
     errorRow: { flexDirection: 'row', gap: Spacing.two },

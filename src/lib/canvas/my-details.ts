@@ -103,7 +103,7 @@ function fillInline(text: string, details: MyDetails, today: string): { text: st
 
 type Rule = { x: number; y: number; w: number };
 
-function horizontalRules(elements: readonly El[]): Rule[] {
+export function horizontalRules(elements: readonly El[]): Rule[] {
   const out: Rule[] = [];
   for (const el of elements) {
     if (el.type !== 'shape' || el.kind !== 'line') continue;
@@ -113,7 +113,7 @@ function horizontalRules(elements: readonly El[]): Rule[] {
   return out;
 }
 
-function textOnRule(elements: readonly El[], rule: Rule) {
+export function textOnRule(elements: readonly El[], rule: Rule) {
   return elements.some((el) => el.type === 'text' && el.text.trim() !== '' && el.y + el.h > rule.y - 6 && el.y < rule.y + 1 && el.x + el.w > rule.x + 2 && el.x < rule.x + rule.w - 2 && !(el.x < rule.x - 1));
 }
 

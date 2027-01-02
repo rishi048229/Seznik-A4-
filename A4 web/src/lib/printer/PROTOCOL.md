@@ -84,7 +84,7 @@ All entries are [run], taken from the SDK's own `getData`.
 | Disable | `10 FF F1 45` | ends every job |
 | Status | `10 FF 40` | reply described below |
 | Paper type | `1F 80 01 tt` | tt: gap `20`, continuous `10`, black mark `30`, tattoo `40` |
-| Density | `10 FF 10 00 dd` | dd 0–15. A80: 0–4 light, 5–9 normal, 10–15 dark. The app uses 2/7/12 |
+| Density | `10 FF 10 00 dd` | **A4 HD: dd 0–3 only** [asked on A80H firmware 2.0.1, 1 January 2027]: 0–3 answer `OK` and read back, 4 and above answer `ER` and the old heat stays. This was the cause of pale prints and of the early `ER` after a page. The app's 2/7/12 become 1/2/3 (`heatStep`). Other printers get the step and then the level 0–15; their range is not tested |
 | Paper width (A80 only) | `1F 90 01 ww` | ww = width in mm (216). The A80 ignores the height. Y50: not supported |
 | Back off to the mark | `1F 11 51` | |
 | Forward to the tear bar | `1F 11 50` | |
@@ -153,7 +153,8 @@ TSPL printers send no status and no "done" (the Status command is `1B 68`). The 
 2. **1-bit raster** (`bmp2Gray`, print model 1): 1 bit per dot, MSB first, rows padded to whole bytes, 1 = black.
    A pixel is black when its alpha ≠ 0, it is not pure white `FFFFFFFF`, and
    `(int)(b*0.11 + (g*0.59 + r*0.3)) < threshold`. The threshold defaults to 128. [run]
-   Dithering is the app's own `Dots.dither` (float Floyd–Steinberg, darker = threshold − 128), applied before `bmp2Gray`. [code]
+   Text pages do not use it: they are turned into dots by `clear-text.ts` / `ClearText.java` (the two must stay the same: `scripts/printer-sdk/clear-text/check.ts`), which keeps thin, coloured and scanned words. Tattoo pages still do.
+  Dithering is the app's own `Dots.dither` (float Floyd–Steinberg, darker = threshold − 128), applied before `bmp2Gray`. [code]
 3. **Codec** (`libPrinterNative.so`) [run]:
    - A80, `codeLihu`: a 256-byte substitution (`LIHU_TABLE`, from `.data`), then zlib with `deflateInit2(level -1, method 8, windowBits 10, memLevel 8, strategy 0)`. It uses a 1 KB window, header `28 91`.
    - Y50, `codeESC`: the same zlib, with no substitution.
@@ -169,7 +170,8 @@ TSPL printers send no status and no "done" (the Status command is `1B 68`). The 
 - Classifier (`〇Ooo.O8〇oO8〇88`) [code]:
   - 2 bytes `ER` → error; `FF xx` → system.
   - 9 bytes `FA 01…` → system.
-  - 4 bytes `ER\r\n` → error.
+  - 4 bytes `ER\r\n` → error. An A4 HD printed its page and the app still got an error (seen by the user, on paper set to roll), so `ER` alone is not
+    a failed page (on black mark paper it came 0.2 s after the page was sent, most likely for the pull back before the picture, followed by 15 s of silence): the app asks for the status and only fails when the printer was ready at once or reports a fault.
   - 5 bytes `1B 1F FE` → system.
   - `1B 1E 01…` → system.
   - `1A 02 … 41 A1` → system.

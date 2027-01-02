@@ -39,7 +39,7 @@ export async function savePaperSetup(patch: Partial<PaperSetup>) {
   await AsyncStorage.setItem(KEY, JSON.stringify(current)).catch(() => undefined);
 }
 
-function subscribe(listener: () => void) {
+export function subscribePaperSetup(listener: () => void) {
   listeners.add(listener);
   void loadPaperSetup();
   return () => {
@@ -48,5 +48,5 @@ function subscribe(listener: () => void) {
 }
 
 export function usePaperSetup() {
-  return useSyncExternalStore(subscribe, getPaperSetup, getPaperSetup);
+  return useSyncExternalStore(subscribePaperSetup, getPaperSetup, getPaperSetup);
 }

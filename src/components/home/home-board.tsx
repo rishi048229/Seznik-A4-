@@ -1,11 +1,11 @@
-/** The working sections of Home: the week's prints, today's sheet, designs, converters, folders and bills. */
+/** The working sections of Home: the week's prints, one tool, designs, converters, folders and bills. */
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { AnimatedPressable } from '@/components/animated-pressable';
-import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { AppIcon } from '@/components/app-icon';
 import { Sketch } from '@/components/canvas/thumb';
 import { CloudFolder } from '@/components/cloud-folder';
 import { FileMark } from '@/components/file-mark';
@@ -21,18 +21,19 @@ import type { DocSummary } from '@/lib/canvas/types';
 import { kindOfFile } from '@/lib/cloud-files';
 import { filesByFolder, FOLDER_ART, foldersOf } from '@/lib/cloud-folders';
 import { CONVERT_SOURCES } from '@/lib/convert/tools';
-import { dailySheet, printsText, weekOf } from '@/lib/home-board';
+import { homeCard, printsText, weekOf } from '@/lib/home-board';
 import { cloudFiles } from '@/lib/storage/cloud-files';
 import { cloudFolders } from '@/lib/storage/cloud-folders';
+import { useVisits } from '@/lib/tools/visits';
 import { useUiPrefs } from '@/lib/ui-prefs';
 
 const go = (path: string) => router.push(path as Href);
 const BAR_H = 64;
 
-/** The last seven days of printing on this phone, and one small sheet to print today. */
+/** The last seven days of printing on this phone, and one tool for this person. */
 export function WeekAndDaily({ times }: { times: number[] }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const [sheet] = useState(() => dailySheet());
+  const sheet = homeCard(useVisits(), 'app');
   const days = weekOf(times);
   const top = Math.max(1, ...days.map((d) => d.count));
   const day = days.find((d) => d.key === picked);
@@ -59,11 +60,11 @@ export function WeekAndDaily({ times }: { times: number[] }) {
           ))}
         </View>
       </View>
-      <AnimatedPressable accessibilityLabel={`Today’s sheet: ${sheet.title}. ${sheet.hint}`} onPress={() => go(sheet.href)} style={styles.daily}>
-        <StoryIcon name={sheet.icon as AppIconName} size={46} onGreen />
+      <AnimatedPressable accessibilityLabel={`${sheet.label}: ${sheet.title}. ${sheet.hint}`} onPress={() => go(sheet.href)} style={styles.daily}>
+        <StoryIcon story={sheet.icon} size={46} onGreen />
         <View>
           <Text maxFontSizeMultiplier={1.15} style={styles.dailySmall}>
-            Today’s sheet
+            {sheet.label}
           </Text>
           <Text maxFontSizeMultiplier={1.15} numberOfLines={2} style={styles.dailyTitle}>
             {sheet.title}

@@ -6,6 +6,16 @@ import { EXTRA_TEMPLATES } from './templates-extra';
 import { EXTRA_STUDY_TEMPLATES } from './templates-extra-study';
 import { LEGAL_TEMPLATES } from './templates-legal';
 import { OFFICE_TEMPLATES } from './templates-office';
+import { PRO_CARDS } from './templates-pro-cards';
+import { PRO_CERTIFICATES } from './templates-pro-certificates';
+import { PRO_FORMS } from './templates-pro-forms';
+import { PRO_KIDS } from './templates-pro-kids';
+import { PRO_LEGAL } from './templates-pro-legal';
+import { PRO_NOTICES } from './templates-pro-notices';
+import { PRO_OFFICE } from './templates-pro-office';
+import { PRO_POSTERS } from './templates-pro-posters';
+import { PRO_SHOP } from './templates-pro-shop';
+import { PRO_STUDY } from './templates-pro-study';
 import { PUBLIC_TEMPLATES } from './templates-public';
 import { SCHOOL_TEMPLATES } from './templates-school';
 import { BLACK, box, fill, GREY, hline, INK2, make, t, WHITE, type Audience, type CanvasTemplate, type TemplateCategory } from './template-kit';
@@ -344,7 +354,8 @@ const CLASSIC: CanvasTemplate[] = [
   },
 ];
 
-const ALL_TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC, ...EXTRA_TEMPLATES, ...EXTRA_STUDY_TEMPLATES];
+const ALL_TEMPLATES: CanvasTemplate[] = [...OFFICE_TEMPLATES, ...LEGAL_TEMPLATES, ...SCHOOL_TEMPLATES, ...PUBLIC_TEMPLATES, ...CLASSIC, ...EXTRA_TEMPLATES, ...EXTRA_STUDY_TEMPLATES,
+  ...PRO_NOTICES, ...PRO_CERTIFICATES, ...PRO_FORMS, ...PRO_LEGAL, ...PRO_STUDY, ...PRO_KIDS, ...PRO_POSTERS, ...PRO_SHOP, ...PRO_CARDS, ...PRO_OFFICE];
 
 /** Label sheets on A4 go with the label sizes. */
 const LABEL_SHEETS = ['name-labels', 'file-label-sheet'];

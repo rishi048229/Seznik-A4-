@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { DEFAULT_PAPER, HEADS, placeOptions, readPaperSetup, type PaperSetup, type PlaceOptions } from '@/lib/printer/paper';
 import { loading } from '~/lib/dialog';
+import { withMark } from '~/lib/page-mark';
 import { createStore } from '~/lib/store';
 
 // The rasteriser (pako) and the HTML renderer (modern-screenshot) are only needed while printing: they load on the
@@ -361,7 +362,7 @@ export async function disconnectPrinter(): Promise<void> {
 /* ---------- Printing ---------- */
 
 export type PrintOptions = {
-  /** SDK density 0–15 (A80: 0–4 light, 5–9 normal, 10–15 dark). Default: the saved setting. */
+  /** SDK density 0–15 (1–4 light, 5–9 normal, 10–15 dark). Default: the saved setting. */
   density?: number;
   /** 1–99. Copies are collated. Default 1. */
   copies?: number;
@@ -402,7 +403,7 @@ function requireLink(): Link {
 /** Renders the HTML on A4 (honouring its @page margins and page breaks) and prints every page. */
 export async function printHtmlToPrinter(html: string, options: PrintOptions = {}): Promise<void> {
   requireLink();
-  return startJob({ html, options, from: 1, release: holdPrintFiles(html), makePages: async (active) => (await import('./render')).htmlPages(html, headModel(active)) });
+  return startJob({ html, options, from: 1, release: holdPrintFiles(html), makePages: async (active) => (await import('./render')).htmlPages(withMark(html), headModel(active)) });
 }
 
 /** Prints an image or canvas scaled to the paper width (A4-high pages on the A80 and Y50). */
@@ -682,7 +683,7 @@ async function runJob(active: Link, work: Job) {
         const last = job === until;
         const bytes = escPageJob(model, payload.raster, payload.data, {
           paper: settings.paper,
-          density: settings.place && settings.density !== null ? encode.safeDensity(payload.raster, settings.density) : settings.density,
+          density: heatFor(encode, payload.raster, settings.density, settings.place !== null),
           // Pages butt together at exactly A4 length; feed once, after the last page.
           feedDots: last ? Math.round((settings.feedDots * model.dotsPerMm) / 8) : 0,
           copyIndex: job,
@@ -728,6 +729,21 @@ async function runJob(active: Link, work: Job) {
           // A loose sheet that has left the printer has no next edge to find and say "OK" for: it is printed.
           if (finished === null && !printed && active.heard && !done.sheetOut()) throw new PrinterError('The printer timed out while printing.', 'timeout');
         } catch (error) {
+          if (error instanceof PrinterError && error.message === PAGE_ERROR) {
+            const errorAfter = Date.now() - started;
+            const marked = edged && (printed || errorAfter >= rows * 1.25);
+            // The A4 HD says "ER" at the end of pages that printed well, on a plain roll too. Ask before calling it failed:
+            // a page that was refused leaves the printer ready at once.
+            if (!marked) {
+              const seen = { busy: false };
+              const out = await askPageOut(active, waitMs, sheets, seen);
+              if ((seen.busy || errorAfter >= rows * 1.25) && out) {
+                // On marked paper this early "ER" is about pulling back to the mark before the picture, not about its edge.
+                at('printing', 1);
+                continue;
+              }
+            }
+          }
           // An error once the page has had time to print: it is out, but the paper has no mark or sheet end (a plain roll).
           const lost = edged && error instanceof PrinterError && error.message === PAGE_ERROR && (printed || Date.now() - started >= rows * 1.25);
           throw lost ? new PrinterError(edgeMessage(settings.paper === 'blackmark'), 'paper-edge') : error;
@@ -814,7 +830,7 @@ function keepUnfinished(work: Job, next: number, total: number, why: 'part' | 's
  * Not every printer says "page done". Asks whether it is ready until `ms` is over: ready twice in a row, or a loose sheet
  * that has left, means the page is out. Null when it never got there.
  */
-async function askPageOut(active: Link, ms: number, sheets: boolean): Promise<true | null> {
+async function askPageOut(active: Link, ms: number, sheets: boolean, seen?: { busy: boolean }): Promise<true | null> {
   const until = Date.now() + ms;
   const never = new AbortController().signal;
   let late = false;
@@ -827,6 +843,7 @@ async function askPageOut(active: Link, ms: number, sheets: boolean): Promise<tr
     while (Date.now() < until) {
       const state = await ask(active, ESC.status, statusAnswer, 1500, never, false);
       if (late || (sheets && state === 'no-paper')) return true;
+      if (seen && (state === null || state === 'printing')) seen.busy = true;
       if (state === null || state === 'unknown') {
         // Nothing has ever come back on this link: carry on blind.
         if (++quiet >= 4 && !active.heard) return null;
@@ -954,13 +971,19 @@ async function preparePage(
   // Free the page canvas's memory straight away (large on the A80).
   canvas.width = 0;
   canvas.height = 0;
-  const raster = toRaster(pixels, { dither: settings.dither, threshold: settings.threshold, faint: settings.place !== null });
+  const raster = toRaster(pixels, { dither: settings.dither, threshold: settings.threshold, clear: settings.place !== null });
   return { raster, data: compressRaster(model, raster) };
 }
 
 /* ---------- Replies ---------- */
 
 const PAGE_ERROR = 'The printer reported an error.';
+
+/** Heat for one page. Pages without a place on the paper (tattoo) keep the heat they were given. */
+function heatFor(encode: typeof import('./encode'), raster: Raster, density: number | null, placed: boolean) {
+  if (!placed || density === null) return density;
+  return encode.safeDensity(raster, density);
+}
 
 function stateMessage(state: PrinterState) {
   switch (state) {

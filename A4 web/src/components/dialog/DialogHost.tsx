@@ -6,6 +6,8 @@ import billPage from '@/assets/images/print/page-bill.webp';
 import testPage from '@/assets/images/print/page-test.webp';
 import { usePrinter, usePrinterSettings } from '~/lib/printer';
 import { ART, ART_MS, busyScene, posterFor, PRINT_SCENE, titleSize, TOAST_ART, type ArtName, type PosterColor, type PosterScene } from '@/lib/dialog-art';
+import { WAIT_TIPS } from '@/lib/wait-tips';
+import { PageFeed, WaitTips } from '~/components/PageLoading';
 import './dialog.css';
 import type {
   AlertRequest,
@@ -325,9 +327,10 @@ function LoadingLayer({ state }: { state: LoadingState | null }) {
     <div className={`dlg-root dlg-loading${state ? '' : ' dlg-out'}`} role="status" aria-live="polite">
       <div className="dlg-backdrop" />
       <div className={`${cardClass('black')} dlg-busy`}>
+        {scene ? null : <PageFeed />}
         <Poster scene={scene}>
-        {scene ? null : <div className="poster-lines" aria-hidden><div>{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div></div>}
         <p className="dlg-title">{shown.message}</p>
+        <WaitTips tips={WAIT_TIPS} />
         {shown.cancellable ? (
           <button type="button" className="dlg-btn dlg-quiet" onClick={() => dialogs.cancelLoading(shown.id)}>Cancel</button>
         ) : null}

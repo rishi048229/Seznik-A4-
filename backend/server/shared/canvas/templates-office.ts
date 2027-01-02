@@ -249,7 +249,7 @@ export const OFFICE_TEMPLATES: CanvasTemplate[] = [
       ];
       const day = 6.6;
       const cols = [8, 46, ...Array.from({ length: 31 }, () => day), 13];
-      els.push(...table(8, 25, cols, 6.9, 25, { header: ['No.', 'Name', ...Array.from({ length: 31 }, (_, i) => `${i + 1}`), 'Total'], headerH: 8, size: 7.5, numbered: true, sw: 0.25 }));
+      els.push(...table(8, 25, cols, 6.6, 25, { header: ['No.', 'Name', ...Array.from({ length: 31 }, (_, i) => `${i + 1}`), 'Total'], headerH: 8, size: 7.5, numbered: true, sw: 0.25 }));
       els.push(t('P = Present   A = Absent   L = Leave   H = Holiday', 8, 200, 180, 8.5, { color: INK2 }), t('Signature: ______________', 200, 200, 87, 9, { align: 'right' }));
       return make('a4-land', 'Attendance register', els);
     },
@@ -291,7 +291,7 @@ export const OFFICE_TEMPLATES: CanvasTemplate[] = [
       return make('a4-land', 'Duty roster', [
         t('WEEKLY DUTY ROSTER', 10, 8, 200, 18, { bold: true, letterSpacing: 0.15 }),
         t('Unit / Station: ____________________     Week: ____/____ to ____/____/20____', 10, 17, 270, 10.5, { color: INK2 }),
-        ...table(10, 26, [10, 48, 26, ...days.map(() => 25), 28], 9, 15, { header: ['No.', 'Name', 'Rank / ID', ...days, 'Remarks'], headerH: 10, size: 10, solid: true, numbered: true }),
+        ...table(10, 26, [10, 50, 26, ...days.map(() => 23.2), 28.6], 9, 15, { header: ['No.', 'Name', 'Rank / ID', ...days, 'Remarks'], headerH: 10, size: 10, solid: true, numbered: true }),
         box(10, 174, 277, 20, 0.5),
         t('Shift codes:   M = Morning 6–14    E = Evening 14–22    N = Night 22–6    O = Off    L = Leave', 14, 177, 268, 10.5, { bold: true }),
         t('Prepared by: ________________          Approved by: ________________', 14, 185, 268, 10, { color: INK2 }),

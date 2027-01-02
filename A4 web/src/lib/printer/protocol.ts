@@ -153,7 +153,7 @@ export const ESC = {
   name: bytes(0x10, 0xff, 0x20, 0xf0),
   density: bytes(0x10, 0xff, 0x11),
   shutTime: bytes(0x10, 0xff, 0x13),
-  /** 0–15. A80: 0–4 light, 5–9 normal, 10–15 dark. */
+  /** The A4 HD takes 0 to 3 and answers "ER" to more (heatStep in encode.ts). */
   setDensity: (level: number) => bytes(0x10, 0xff, 0x10, 0x00, clamp(level, 0, 15)),
   setPaperType: (paper: PaperType) => bytes(0x1f, 0x80, 0x01, [0x20, 0x10, 0x30, 0x40][PAPER_INDEX[paper]]),
   /** A80 only: the roll width in mm. The image shifts if it is wrong. */

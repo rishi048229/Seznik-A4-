@@ -1,6 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Linking from 'expo-linking';
-import * as Print from 'expo-print';
 import * as XLSX from 'xlsx';
 import { shareBridge } from 'thermal-printer';
 
@@ -8,6 +7,7 @@ import { balanceDue, billHtml, billTitle, stateLabel } from '@/lib/bills/bill-ht
 import { billTotals, formatDate, rupees, upiLink } from '@/lib/bills/gst';
 import type { Bill, BusinessProfile } from '@/lib/bills/types';
 import { saveFileToPhone } from '@/lib/extract/save';
+import { pagePdf } from '@/lib/print-pdf';
 
 export { balanceDue, billHtml, billTitle, type CopyLabel } from '@/lib/bills/bill-html';
 
@@ -19,7 +19,7 @@ function folder() {
 
 /** The bill as a PDF in the cache, named after its number (e.g. "INV-25-26-001.pdf"). */
 export async function billPdf(bill: Bill, profile: BusinessProfile, withQr = true) {
-  const { uri } = await Print.printToFileAsync({ html: billHtml(bill, profile, { withQr }), width: 595, height: 842 });
+  const uri = await pagePdf(billHtml(bill, profile, { withQr }));
   const name = `${billTitle(bill).replace(/\s+/g, '-')}-${bill.number.replace(/[^\w-]+/g, '-')}.pdf`;
   const target = new File(folder(), name);
   if (target.exists) target.delete();

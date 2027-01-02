@@ -95,6 +95,25 @@ export function wrapPrintHtml(body: string, extraCss = '') {
 </html>`;
 }
 
+/* ------------------------------------------------------------------ pages made here */
+
+const MADE = /<meta name="seznik-page" content="made( turned)?" \/?>/;
+
+/**
+ * Says that this page was made in Seznik A4, so a Starter account's print carries the small "Powered by" mark
+ * (lib/page-mark.ts). Never for people's own files, court papers, ID photos, or anything cut out, stuck on or folded.
+ * `turned`: a landscape page lying sideways on the sheet.
+ */
+export function madeHere(html: string, turned = /class="turn"/.test(html)) {
+  return html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" /><meta name="seznik-page" content="made${turned ? ' turned' : ''}" />`);
+}
+
+/** Was this page made here, and does it lie sideways? Null when it was not. The website's page picker may rewrite the tag without its slash. */
+export function madePage(html: string): { turned: boolean } | null {
+  const found = MADE.exec(html.slice(0, 4000));
+  return found ? { turned: Boolean(found[1]) } : null;
+}
+
 export function escapeHtml(value: string) {
   return value
     .replaceAll('&', '&amp;')

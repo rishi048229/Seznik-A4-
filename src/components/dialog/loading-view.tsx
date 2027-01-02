@@ -6,11 +6,14 @@ import { BrandFonts } from '@/constants/theme';
 import { dialogs } from '@/lib/dialog';
 import { busyScene } from '@/lib/dialog-art';
 import type { LoadingState } from '@/lib/dialog-types';
+import { WAIT_TIPS } from '@/lib/wait-tips';
+
+import { WaitTips } from '../wait-tips';
 
 import { DIALOG_BACKDROP, DialogButton, useCardStyle, useFadeStyle, useRetained } from './parts';
-import { Poster, posterColors, PrintingLines } from './poster';
+import { PageFeed, Poster, posterColors } from './poster';
 
-/** A black card that keeps printing over a dimmed screen. It blocks taps; Back cancels it only when it has a Cancel button. */
+/** A black card with a page being printed and things the app can do, over a dimmed screen. It blocks taps; Back cancels it only when it has a Cancel button. */
 export function LoadingLayer({ state }: { state: LoadingState | null }) {
   const { shown, progress } = useRetained(state);
   const fade = useFadeStyle(progress);
@@ -34,11 +37,11 @@ export function LoadingLayer({ state }: { state: LoadingState | null }) {
     <View style={styles.fill} pointerEvents={state ? 'auto' : 'none'}>
       <Animated.View style={[styles.backdrop, fade]} />
       <Animated.View style={[styles.card, card]} accessibilityRole="progressbar" accessibilityLiveRegion="polite" accessibilityLabel={shown.message}>
-        <Poster color="black" label={shown.message} width={310} scene={scene}>
-          {scene ? null : <PrintingLines ink={colors.ink} />}
+        <Poster color="black" label={shown.message} width={340} scene={scene} top={<PageFeed />}>
           <Text maxFontSizeMultiplier={1.3} style={[styles.text, { color: colors.ink }]}>
             {shown.message}
           </Text>
+          <WaitTips tips={WAIT_TIPS} ink={colors.ink} line />
           {shown.cancellable ? <DialogButton label="Cancel" emphasis="secondary" style="cancel" fill={false} on={colors} onPress={() => dialogs.cancelLoading(shown.id)} /> : null}
         </Poster>
       </Animated.View>
@@ -60,7 +63,7 @@ const styles = StyleSheet.create({
     },
     card: {
       width: '100%',
-      maxWidth: 310,
+      maxWidth: 340,
     },
     text: {
       fontFamily: BrandFonts.bold,

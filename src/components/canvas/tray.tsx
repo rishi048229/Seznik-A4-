@@ -61,6 +61,7 @@ type Props = {
   /** Header, footer and page numbers. */
   onFurniture: () => void;
   onMyDetails: () => void;
+  onFillList: () => void;
   onAddPage: () => void;
   safeGuide: boolean;
   onSafeGuide: (on: boolean) => void;
@@ -365,7 +366,7 @@ const PATTERNS: { key: PatternKind; label: string }[] = [
   { key: 'checks', label: 'Checks' },
 ];
 
-function PagePanel({ page, onPage, onSize, doc, onFurniture, onMyDetails, onAddPage, safeGuide, onSafeGuide }: Props) {
+function PagePanel({ page, onPage, onSize, doc, onFurniture, onMyDetails, onFillList, onAddPage, safeGuide, onSafeGuide }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.panel}>
       <View style={styles.rowBetween}>
@@ -375,6 +376,7 @@ function PagePanel({ page, onPage, onSize, doc, onFurniture, onMyDetails, onAddP
         <ToolButton icon="resize" label="Page size" onPress={onSize} />
       </View>
       <View style={styles.inlineTools}>
+        <ToolButton icon="docSheet" label="Fill from a list" accessibilityLabel="Fill from a list: an Excel list makes a page for every name" onPress={onFillList} />
         <ToolButton icon="person-circle" label="My details" onPress={onMyDetails} />
         <ToolButton icon="reader" label="Header & no." onPress={onFurniture} />
         <ToolButton icon="add-circle" label="Add page" onPress={onAddPage} />

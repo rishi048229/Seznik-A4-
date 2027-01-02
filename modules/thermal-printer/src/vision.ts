@@ -48,6 +48,18 @@ export type StencilOptions = {
   page?: number;
 };
 
+/** A worksheet with its handwriting found. See src/lib/handwriting/clean-page.ts for what `map` holds. */
+export type CleanedPage = {
+  /** JPEG of the page in even light, handwriting still on it. */
+  page: string;
+  /** PNG of the same size. */
+  map: string;
+  width: number;
+  height: number;
+  /** Dots of handwriting found, by ink number. */
+  found: number[];
+};
+
 type NativeVision = {
   recognizeText(uri: string, options: { script: OcrScript; page: number }): Promise<OcrResult>;
   scanDocuments(options: { pageLimit: number; gallery: boolean }): Promise<ScanResult | null>;
@@ -55,6 +67,8 @@ type NativeVision = {
   extractSubjects(uri: string, options: { background: string; page: number }): Promise<ExtractedElement[]>;
   extractPdfImages(uri: string): Promise<SavedImage[]>;
   makeStencil(uri: string, options: Required<StencilOptions>): Promise<SavedImage>;
+  /** Not in apps from before January 2027. */
+  cleanPage?(uri: string, maxSide: number): Promise<CleanedPage>;
 };
 
 const native = requireOptionalNativeModule<NativeVision>('A4Vision');
@@ -100,5 +114,15 @@ export const vision = {
       clean: options.clean ?? true,
       page: options.page ?? 0,
     });
+  },
+  /** Whether this app can find handwriting natively. Older ones do it in JavaScript, which is much slower. */
+  canCleanPage() {
+    return native?.cleanPage != null;
+  },
+  /** Finds the handwriting on a photographed worksheet. */
+  cleanPage(uri: string, maxSide: number) {
+    const module = need();
+    if (!module.cleanPage) throw new Error('This needs the latest Seznik A4 app.');
+    return module.cleanPage(uri, maxSide);
   },
 };

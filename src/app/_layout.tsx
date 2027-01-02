@@ -23,6 +23,7 @@ import { installNavGuard, takeAfterLogin } from '@/lib/nav-guard';
 import { useIncomingShares } from '@/lib/share-inbox';
 import { SIGNED_OUT_ROUTES } from '@/lib/sync/core/app-gate';
 import { useAppGate } from '@/lib/sync/manager';
+import { notePage } from '@/lib/tools/visits';
 import { startSyncSafely } from '@/lib/sync-startup';
 
 SplashScreen.preventAutoHideAsync();
@@ -72,6 +73,7 @@ export default function RootLayout() {
   const lastPath = useRef(pathname);
   useEffect(() => {
     lastPath.current = pathname;
+    void notePage(pathname);
   }, [pathname]);
 
   // A font that fails to load (corrupt install, low storage) falls back to system fonts instead of

@@ -23,6 +23,7 @@ import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
 import { mergePdfs } from '@/lib/convert/pdf-tools';
 import { safeFileName, saveToPhone } from '@/lib/extract/save';
 import { handOff } from '@/lib/hand-off';
+import { sendPages } from '@/lib/handwriting/edit';
 import { openPreview } from '@/lib/open-preview';
 import { toDataUri } from '@/lib/printables/image-data';
 
@@ -243,6 +244,16 @@ export default function ScanScreen() {
               style={styles.flex}
             />
           </View>
+          <PrimaryButton
+            label="Remove handwriting"
+            icon="eraser"
+            variant="secondary"
+            disabled={busy}
+            onPress={() => {
+              sendPages(scan.pages);
+              router.push('/remove-handwriting' as Href);
+            }}
+          />
           <PrimaryButton label={sign ? 'Save signed PDF to phone' : 'Save PDF to phone'} icon="download" variant="ghost" disabled={busy} onPress={() => void savePdf()} />
 
           <View style={controlStyles.card}>

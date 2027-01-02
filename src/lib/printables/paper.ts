@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 /**
  * Printable A4 paper styles and practice sheets.
@@ -893,5 +893,5 @@ export function paperHtml(id: PaperTypeId, opts: PaperOptions): string {
       .pg{width:${w}mm;height:${h}mm;overflow:hidden;page-break-after:always;break-after:page}
       .pg:last-child{page-break-after:auto;break-after:auto}
       .pg svg{display:block}`;
-  return wrapPrintHtml(body, css);
+  return madeHere(wrapPrintHtml(body, css));
 }

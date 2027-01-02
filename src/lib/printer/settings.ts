@@ -94,9 +94,16 @@ export async function loadPrintSettings(group: SettingsGroup, preset?: Partial<P
   return { ...BASE, ...GROUP_DEFAULTS[group], ...saved, ...preset, copies: 1, pageRange: 'all' };
 }
 
+let onSaved: (() => void) | null = null;
+/** Told after settings are saved (system-print.ts keeps a copy for prints from other apps). */
+export function setSettingsSavedListener(listener: () => void) {
+  onSaved = listener;
+}
+
 export async function savePrintSettings(group: SettingsGroup, settings: PrintSettings) {
   const { copies: _copies, pageRange: _range, mirrored: _mirrored, orientation: _orientation, ...rest } = settings;
   await AsyncStorage.setItem(key(group), JSON.stringify(rest));
+  onSaved?.();
 }
 
 /** Values handed to the native module. */
@@ -111,7 +118,7 @@ export function nativePrintOptions(settings: PrintSettings, setup: PaperSetup = 
     pageRange: settings.pageRange.trim() || 'all',
     mirrored: settings.mirrored,
     landscape: settings.orientation === 'landscape',
-    // SDK density for the A80: 0–4 light, 5–9 normal, 10–15 dark.
+    // Heat 0–15: 1–4 light, 5–9 normal, 10–15 dark. The A4 HD takes three steps, set by the native module (heatStep).
     density:
       typeof settings.heat === 'number'
         ? Math.min(15, Math.max(0, Math.round(settings.heat)))

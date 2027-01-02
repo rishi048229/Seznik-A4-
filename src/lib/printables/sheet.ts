@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { CURSIVE_WOFF2 } from '@/lib/printables/cursive-font';
 
 /**
@@ -278,7 +278,7 @@ export function sheetHtml(pages: string[]): string {
       .pg{width:${w}mm;height:${h}mm;overflow:hidden;page-break-after:always;break-after:page}
       .pg:last-child{page-break-after:auto;break-after:auto}
       .pg svg{display:block}`;
-  return wrapPrintHtml(body, css);
+  return madeHere(wrapPrintHtml(body, css));
 }
 
 // ---------------------------------------------------------------------------

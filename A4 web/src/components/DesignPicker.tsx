@@ -94,7 +94,7 @@ export function DesignPicker<T extends string>({ kind, options, value, onChange,
                 <Thumb doc={previewDoc(kind, option.value, context)} />
                 {locked ? (
                   <span className="dp-plus">
-                    <Lock size={10} /> PLUS
+                    <Lock size={10} /> PRO
                   </span>
                 ) : option.tag ? (
                   <span className="dp-tag">{option.tag}</span>
@@ -208,7 +208,7 @@ function DesignPreview<T extends string>({
         </div>
         {locked ? (
           <span className="dp-plus static">
-            <Lock size={11} /> PLUS
+            <Lock size={11} /> PRO
           </span>
         ) : null}
         <button type="button" className="dp-close" onClick={onClose} aria-label="Close preview">

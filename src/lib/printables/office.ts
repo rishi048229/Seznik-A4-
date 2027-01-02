@@ -1,5 +1,5 @@
 import { amountInWords, money, rupees, upiLink } from '@/lib/bills/gst';
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { qrSvg } from '@/lib/printables/codes';
 import { signatureSvg } from '@/lib/signature-svg';
 
@@ -306,7 +306,7 @@ export function rentReceiptHtml(input: RentReceiptInput) {
   for (let i = 0; i < receipts.length; i += input.perPage) {
     pages.push(`<div class="page t-${template} per-${input.perPage}">${receipts.slice(i, i + input.perPage).join('')}</div>`);
   }
-  return wrapPrintHtml(pages.join(''), `${BASE_CSS}${RENT_CSS}`);
+  return madeHere(wrapPrintHtml(pages.join(''), `${BASE_CSS}${RENT_CSS}`));
 }
 
 const RENT_CSS = `
@@ -575,7 +575,7 @@ export function salarySlipHtml(input: SalarySlipInput) {
   }
 
   // One slip flows onto a second page when it holds more than fits; the twin halves are fixed.
-  return wrapPrintHtml(`<div class="page t-${template}${twin ? '' : ' flow'}">${body}</div>`, `${BASE_CSS}${SLIP_CSS}`);
+  return madeHere(wrapPrintHtml(`<div class="page t-${template}${twin ? '' : ' flow'}">${body}</div>`, `${BASE_CSS}${SLIP_CSS}`));
 }
 
 const SLIP_CSS = `
@@ -983,7 +983,7 @@ export function certificateHtml(input: CertificateInput) {
     default:
       inner = `<div class="frame"><div class="frame2">${content}</div></div>`;
   }
-  return wrapPrintHtml(`<div class="page t-${template}"><div class="turn">${inner}</div></div>`, `${BASE_CSS}${CERT_CSS}`);
+  return madeHere(wrapPrintHtml(`<div class="page t-${template}"><div class="turn">${inner}</div></div>`, `${BASE_CSS}${CERT_CSS}`));
 }
 
 const SERIF = 'Georgia, "Noto Serif", "Times New Roman", serif';

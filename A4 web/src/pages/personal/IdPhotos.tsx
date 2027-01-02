@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { Camera, IdCard, RotateCw, Trash2, ZoomIn, ZoomOut } from '~/components/icons/glyph';
 
 import {
@@ -114,6 +115,9 @@ export function IdPhotos() {
           onChange={setMode}
         />
         {caption ? <p className="caption">{caption}</p> : null}
+        <Link className="ps-link" to="/exam-photo">
+          Need a JPEG for an exam or job form? Get the exact pixels and KB
+        </Link>
       </Group>
 
       {mode === 'passport' ? (

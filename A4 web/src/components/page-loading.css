@@ -1,0 +1,61 @@
+/* What shows while a page or a file opens. Pages that open at once never show it: everything waits a moment first. */
+.page-outline { animation: wait-in 0.25s 0.09s ease-out both; }
+.page-outline .title { margin: 0; }
+.bone { display: block; border-radius: 12px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.page-outline .page-head .bone.back { width: 44px; height: 44px; flex: none; border: 0; box-shadow: none; background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 14px; }
+.bone.name { width: min(230px, 60%); height: 30px; margin-top: 8px; }
+
+/* One line about what people can do here. */
+.wait-tips { display: grid; overflow: hidden; }
+.wait-tips > div { display: grid; gap: 2px; animation: wait-tip 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.page-outline .wait-tips { min-height: 56px; margin-bottom: 20px; animation: wait-in 0.3s 0.4s ease-out both; }
+.page-outline .wait-tips b { font-size: 19px; line-height: 1.3; font-weight: 700; color: var(--text); }
+.page-outline .wait-tips span { font-size: 16px; line-height: 1.45; color: var(--text-2); }
+
+.page-shape { position: relative; overflow: hidden; display: grid; gap: 16px; border-radius: 16px; }
+.page-bones { display: grid; gap: 12px; }
+.bone.search { height: 48px; border-radius: 16px; }
+.is-picker .page-bones { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.is-picker .page-bones .bone { height: 66px; }
+.is-shelf .page-bones { grid-template-columns: repeat(auto-fill, minmax(min(46%, 220px), 1fr)); gap: 16px; }
+.is-shelf .page-bones .bone { height: 220px; border-radius: 18px; }
+.is-rows .page-bones .bone { height: 72px; }
+.is-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 28px; align-items: start; }
+.is-editor .page-bones { gap: 16px; }
+.is-editor .page-bones .bone { height: 62px; }
+.is-editor .bone.sheet { aspect-ratio: 210 / 297; max-height: 62vh; border-radius: 6px; justify-self: center; height: 62vh; max-width: 100%; }
+@media (max-width: 860px) { .is-editor { grid-template-columns: minmax(0, 1fr); } .is-editor .bone.sheet { display: none; } }
+
+/* The green line that passes over the outline, like a print head. */
+.print-line { position: absolute; inset: 0; pointer-events: none; animation: wait-line 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.print-line::after { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 110px; margin-bottom: -3px; border-bottom: 3px solid var(--green); background: linear-gradient(transparent, rgba(0, 180, 81, 0.13)); }
+
+/* Website and sign-in pages. */
+.page-wait { min-height: 60vh; }
+.page-wait i { position: fixed; z-index: 70; top: 0; left: 0; right: 0; height: 3px; background: var(--green); transform-origin: 0 50%; animation: wait-run 2.4s 0.12s cubic-bezier(0.1, 0.7, 0.2, 1) both; }
+
+/* Long waits: the page being printed, on the card of the waiting popup. */
+.page-feed { position: relative; width: 100%; height: 178px; overflow: hidden; background: #cdd5d0; }
+.page-feed-slot { position: absolute; z-index: 2; top: 24px; left: 50%; width: 214px; height: 34px; margin-left: -107px; border-radius: 11px; background: #20262a; }
+.page-feed-slot::before { content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 5px; border-radius: 5px 5px 0 0; background: #05080a; }
+.page-feed-slot::after { content: ''; position: absolute; right: 15px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: #00b451; }
+.page-feed-mouth { position: absolute; top: 57px; bottom: 0; left: 50%; width: 166px; margin-left: -83px; overflow: hidden; }
+.page-feed-sheet { height: 150px; padding: 15px; box-sizing: border-box; background: #fff; transform: translateY(-100%); animation: wait-feed 3.6s linear infinite; }
+.page-feed-sheet > * { display: block; height: 5px; margin-bottom: 8px; border-radius: 3px; background: #1b2420; }
+.page-feed-sheet b { width: 56%; height: 10px; margin-bottom: 11px; background: #00b451; }
+.page-feed-sheet i:nth-of-type(3n) { width: 70%; }
+.page-feed-sheet em { height: 30px; margin: 11px 0; background: none; box-shadow: inset 0 0 0 2px #1b2420; border-radius: 5px; }
+.poster .wait-tips { min-height: 80px; align-content: start; padding-top: 14px; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.poster .wait-tips b { font-size: 16px; line-height: 1.35; }
+.poster .wait-tips span { font-size: 15px; line-height: 1.4; opacity: 0.82; }
+
+@keyframes wait-in { from { opacity: 0; } }
+@keyframes wait-tip { from { opacity: 0; transform: translateY(12px); } }
+@keyframes wait-line { to { transform: translateY(100%); } }
+@keyframes wait-run { from { transform: scaleX(0); } to { transform: scaleX(0.94); } }
+@keyframes wait-feed { 0% { transform: translateY(-100%); } 14%, 18% { transform: translateY(-78%); } 34%, 38% { transform: translateY(-52%); } 54%, 58% { transform: translateY(-24%); } 74%, 84% { transform: translateY(0); } 100% { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .print-line { display: none; }
+  .page-outline, .wait-tips > div, .page-wait i { animation: none; }
+  .page-feed-sheet { animation: none; transform: translateY(-20%); }
+}

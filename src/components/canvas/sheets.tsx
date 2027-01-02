@@ -147,7 +147,7 @@ export function SizeSheet({ visible, doc, onDone, onClose }: { visible: boolean;
 export type PrintChoice = ExportOptions & { scope: 'all' | 'page'; edge: boolean };
 
 /** How the design is laid on the A4 sheet. */
-export function PrintSheet({ visible, doc, choice, onChange, onPrint, onClose, onShow }: { visible: boolean; doc: Doc; choice: PrintChoice; onChange: (choice: PrintChoice) => void; onPrint: () => void; onClose: () => void; onShow: (page: number, id: string) => void }) {
+export function PrintSheet({ visible, doc, choice, onChange, onPrint, onFillList, onClose, onShow }: { visible: boolean; doc: Doc; choice: PrintChoice; onChange: (choice: PrintChoice) => void; onPrint: () => void; onFillList: () => void; onClose: () => void; onShow: (page: number, id: string) => void }) {
   const full = isFullSheet(doc);
   const margin = choice.edge ? 4 : 8;
   const small = doc.w < 200 && doc.h < 280;
@@ -225,6 +225,7 @@ export function PrintSheet({ visible, doc, choice, onChange, onPrint, onClose, o
         <ThemedText type="smallBold">{summary}</ThemedText>
       </ScrollView>
       <PrimaryButton label="Preview & print" icon="print" onPress={onPrint} />
+      <PrimaryButton label="Many names? Fill from a list" icon="docSheet" variant="secondary" onPress={onFillList} />
     </Sheet>
   );
 }

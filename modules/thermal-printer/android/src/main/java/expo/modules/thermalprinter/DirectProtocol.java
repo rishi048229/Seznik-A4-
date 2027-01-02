@@ -140,6 +140,8 @@ final class DirectProtocol {
     put(out, ENABLE);
     put(out, paperType(options.paper));
     if (options.density >= 0) {
+      // A printer that only takes 0 to 3 refuses the second one and keeps the first.
+      put(out, density(heatStep(options.density)));
       put(out, density(options.density));
     }
     put(out, paperWidth(options.paperWidthMm));
@@ -240,6 +242,40 @@ final class DirectProtocol {
   /** Time one row takes at the very least, and the time after which "ready" can be believed, in ms per row. */
   static final double MIN_MS_PER_ROW = 1.25;
   static final int READY_MS_PER_ROW = 3;
+
+  /**
+   * After "ER": whether the page came out all the same. The A4 HD says "ER" at the end of pages that printed well, on a
+   * plain roll too. It did print when the error came after the page had time to print, or when the printer was still
+   * busy afterwards (it answered "printing", or nothing). A page that was refused leaves it ready at once.
+   */
+  static boolean printedDespiteError(long errorAfterMs, int rows, boolean busyAfter) {
+    return busyAfter || errorAfterMs >= rows * MIN_MS_PER_ROW;
+  }
+
+  /**
+   * The app's heat (0–15) in the steps an A4 HD takes: 0 to 3. Asked on a real A80H (firmware 2.0.1): it answers "ER" to
+   * 4 and above and keeps the heat it had, so every page used to print at its light standard setting.
+   * The website does the same (heatStep in A4 web/src/lib/printer/encode.ts).
+   */
+  static int heatStep(int level) {
+    return level <= 0 ? 0 : level <= 4 ? 1 : level <= 9 ? 2 : 3;
+  }
+
+  /**
+   * After a page that came out in spite of "ER": whether its edge was missed. An A4 HD on black mark paper answered "ER"
+   * 0.2 s after the page was sent, to the "pull back to the mark" before the picture, and then printed well. Only an
+   * "ER" that comes after the picture is about the search for the next edge.
+   */
+  static boolean edgeMissed(int paper, long errorAfterMs, int rows) {
+    return (paper == GAP || paper == BLACK_MARK) && errorAfterMs >= rows * MIN_MS_PER_ROW;
+  }
+
+  static String hex(byte[] data) {
+    if (data == null) return "nothing";
+    StringBuilder out = new StringBuilder();
+    for (int i = 0; i < data.length && i < 16; i++) out.append(String.format("%02X ", data[i]));
+    return out.toString().trim();
+  }
 
   /** Finding an edge from anywhere on the sheet: how long the paper may be moving. */
   static final int SEARCH_QUIET_MS = 20000;

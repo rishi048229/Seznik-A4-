@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { addConnectionListener, thermalPrinter, type PrinterInfo } from 'thermal-printer';
+
+import { startSystemPrint } from './system-print';
 
 export type PrinterStatus = {
   connected: boolean;
@@ -12,50 +15,87 @@ export type PrinterStatus = {
   info: PrinterInfo | null;
 };
 
-/** Live printer connection state, plus battery/firmware once connected. */
-export function usePrinterStatus(): PrinterStatus {
-  const [status, setStatus] = useState<PrinterStatus>(() => {
-    const current = thermalPrinter.getConnectedPrinter();
-    return { connected: Boolean(current), name: current?.name ?? null, address: current?.address ?? null, model: current?.model ?? null, info: null };
+const NOBODY: PrinterStatus = { connected: false, name: null, address: null, model: null, info: null };
+
+/** One reading for the whole app, so every screen shows the same battery. */
+let status: PrinterStatus = NOBODY;
+let started = false;
+let asking: Promise<PrinterInfo | null> | null = null;
+const listeners = new Set<() => void>();
+
+function set(next: PrinterStatus) {
+  status = next;
+  listeners.forEach((listener) => listener());
+}
+
+/** Takes over what the printer module says about the connection. */
+function syncConnection() {
+  const current = thermalPrinter.getConnectedPrinter();
+  if (!current) {
+    if (status.connected) set(NOBODY);
+    return;
+  }
+  const same = status.connected && status.address === current.address;
+  if (same && status.name === current.name && status.model === (current.model ?? null)) return;
+  set({ connected: true, name: current.name, address: current.address, model: current.model ?? null, info: same ? status.info : null });
+}
+
+/**
+ * Asks the printer for its battery, firmware and so on. Only one question at a time: answers to several at once got mixed
+ * up. Readings it does not answer (it is silent while it prints) keep their last value.
+ */
+export function refreshPrinterInfo(): Promise<PrinterInfo | null> {
+  if (asking) return asking;
+  syncConnection();
+  if (!status.connected) return Promise.resolve(null);
+  const address = status.address;
+  asking = thermalPrinter
+    .getPrinterInfo()
+    .then((fresh) => {
+      if (status.connected && status.address === address) set({ ...status, info: { ...status.info, ...fresh } });
+      return status.info;
+    })
+    .catch(() => status.info)
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
+
+const REFRESH_MS = 60_000;
+
+function start() {
+  if (started) return;
+  started = true;
+  startSystemPrint();
+  addConnectionListener((change) => {
+    if (!change.connected) return set(NOBODY);
+    syncConnection();
+    void (asking ?? Promise.resolve()).then(refreshPrinterInfo);
   });
+  setInterval(() => {
+    if (listeners.size > 0 && AppState.currentState === 'active' && status.connected) void refreshPrinterInfo();
+  }, REFRESH_MS);
+}
 
-  const refreshInfo = useCallback(() => {
-    if (!thermalPrinter.isConnected()) return;
-    thermalPrinter
-      .getPrinterInfo()
-      .then((info) => setStatus((current) => ({ ...current, info })))
-      .catch(() => undefined);
-  }, []);
+function subscribe(listener: () => void) {
+  start();
+  listeners.add(listener);
+  syncConnection();
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
+/** Live printer connection state, plus battery/firmware once connected. Read again whenever its screen opens. */
+export function usePrinterStatus(): PrinterStatus {
+  const now = useSyncExternalStore(subscribe, () => status);
   useFocusEffect(
     useCallback(() => {
-      const current = thermalPrinter.getConnectedPrinter();
-      setStatus((previous) => ({
-        connected: Boolean(current),
-        name: current?.name ?? null,
-        address: current?.address ?? null,
-        model: current?.model ?? null,
-        info: current ? previous.info : null,
-      }));
-      if (current) refreshInfo();
-    }, [refreshInfo])
+      void refreshPrinterInfo();
+    }, [])
   );
-
-  useEffect(() => {
-    const subscription = addConnectionListener((change) => {
-      setStatus({
-        connected: change.connected,
-        name: change.name,
-        address: change.address,
-        model: change.connected ? (thermalPrinter.getConnectedPrinter()?.model ?? null) : null,
-        info: null,
-      });
-      if (change.connected) refreshInfo();
-    });
-    return () => subscription.remove();
-  }, [refreshInfo]);
-
-  return status;
+  return now;
 }
 
 /** "82%" from the printer's battery reading, when the SDK reports one we can read. */

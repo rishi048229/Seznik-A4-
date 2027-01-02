@@ -1,0 +1,112 @@
+/* "Fill from a list" over the canvas editor (z 900), under the upgrade window (1010) and the site's dialogs. */
+.bf { position: fixed; inset: 0; z-index: 950; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--text); font-family: var(--font); overscroll-behavior: none; }
+.bf h2, .bf h3, .bf h4, .bf p { margin: 0; }
+.bf-head { display: flex; align-items: center; gap: 16px; padding: 8px 12px 8px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.bf-head h2 { font-size: 18px; white-space: nowrap; }
+.bf-head .icon-btn { margin-left: auto; flex: none; }
+.bf-steps { display: flex; gap: 4px; flex: 0 1 520px; margin: 0 auto; }
+.bf-steps button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 0; border-bottom: 3px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.bf-steps button.done { border-color: var(--green); color: var(--primary-text); }
+.bf-steps button.on { border-color: var(--green); color: var(--text); }
+.bf-steps button:disabled { cursor: default; opacity: 0.55; }
+.bf-foot { display: flex; align-items: center; gap: 12px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); }
+.bf-foot-note { flex: 1; text-align: right; font-size: 13.5px; color: var(--text-2); }
+
+/* 1. the list */
+.bf-list { overflow-y: auto; padding: 20px; display: grid; gap: 16px; align-content: start; width: min(860px, 100%); margin: 0 auto; }
+.bf-lead { font-size: 16px; line-height: 1.5; max-width: 62ch; }
+.bf-drop { display: grid; justify-items: center; gap: 6px; padding: 34px 16px; border: 2px dashed var(--green); border-radius: 18px; background: var(--surface); cursor: pointer; text-align: center; }
+.bf-drop { position: relative; }
+.bf-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.bf-drop svg { color: var(--green); }
+.bf-drop b { font-size: 17px; }
+.bf-drop small { color: var(--text-2); font-size: 13.5px; }
+.bf-drop:hover, .bf-drop.over, .bf-drop:focus-within { background: var(--mint); }
+.bf-paste { display: grid; gap: 8px; justify-items: start; }
+.bf-paste .input { width: 100%; }
+.bf-file { display: flex; align-items: center; gap: 12px; }
+.bf-file > svg { color: var(--green); flex: none; }
+.bf-file span { flex: 1; min-width: 0; display: grid; }
+.bf-file b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-file small { color: var(--text-2); font-size: 13.5px; }
+.bf-heading { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+.bf input[type='checkbox'] { accent-color: var(--green); width: 18px; height: 18px; }
+.bf-small { width: 72px; height: 38px !important; }
+.bf-table { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.bf-table table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.bf-table th, .bf-table td { padding: 8px 12px; text-align: left; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border); }
+.bf-table tr:last-child td { border-bottom: 0; }
+.bf-table th { background: var(--surface-2); font-weight: 700; }
+.bf-table td:first-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bf-warn { color: var(--danger); font-size: 14px; }
+
+/* 2–4. the design beside its panel */
+.bf-work { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+.bf-design { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.bf-stage { display: grid; place-items: center; min-height: 0; min-width: 0; margin: 16px; overflow: hidden; }
+.bf-stage.scrolls { overflow-y: auto; place-items: start center; }
+.bf-page { position: relative; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.18); background: #fff; }
+.bf-spot { position: absolute; padding: 0; border: 1px dashed rgba(0, 100, 50, 0.45); border-radius: 3px; background: transparent; cursor: pointer; transform-origin: 50% 50%; }
+.bf-spot::before { content: ''; position: absolute; inset: -5px; }
+.bf-spot:hover { border-color: #00b451; background: rgba(0, 180, 81, 0.12); }
+.bf-spot.used { border: 2px solid #00b451; background: rgba(0, 180, 81, 0.1); }
+.bf-spot.on { border: 2px solid #00b451; background: rgba(0, 180, 81, 0.24); box-shadow: 0 0 0 3px rgba(0, 180, 81, 0.3); }
+.bf-rows { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 12px; background: var(--surface); border-top: 1px solid var(--border); font-size: 14px; min-width: 0; }
+.bf-rows label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.bf-rows input { width: 62px; height: 34px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; text-align: center; }
+.bf-rows b { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-panel { overflow-y: auto; overscroll-behavior: contain; padding: 18px; display: grid; gap: 20px; align-content: start; background: var(--surface); border-left: 1px solid var(--border); }
+.bf-box { display: grid; gap: 12px; min-width: 0; }
+.bf-box h3 { font-size: 16px; }
+.bf-box h4 { font-size: 14px; }
+.bf-strong { font-weight: 700; font-size: 15px; }
+.bf-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bf-slots, .bf-issues { list-style: none; margin: 0; padding: 0; display: grid; }
+.bf-slots li { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.bf-slots li > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 11px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.bf-slots span, .bf-slots b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-slots span { color: var(--text-2); }
+.bf-slots b { color: var(--primary-text); }
+.bf-words { display: flex; flex-wrap: wrap; gap: 4px; }
+.bf-words button { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; min-height: 34px; padding: 3px 9px; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; }
+.bf-words button.used { border-color: var(--green); color: var(--primary-text); font-weight: 700; }
+.bf-words button.on { background: var(--green-solid); border-color: var(--green-solid); color: var(--on-green); font-weight: 700; }
+.bf-on { border-color: var(--green) !important; box-shadow: inset 0 0 0 1px var(--green); }
+.bf-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bf-cols button { display: grid; gap: 2px; padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; min-width: 0; }
+.bf-cols button:hover:not(:disabled) { border-color: var(--green); }
+.bf-cols button.on { border-color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
+.bf-cols button:disabled { opacity: 0.5; cursor: default; }
+.bf-cols b, .bf-cols small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-cols small { color: var(--text-2); font-size: 12.5px; }
+.bf-range { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.bf-range small { font-weight: 400; color: var(--text-2); }
+.bf-good { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.bf-good svg { color: var(--green); flex: none; }
+.bf-issues button { display: flex; gap: 10px; width: 100%; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.bf-issues button.on, .bf-issues button:hover { background: var(--surface-2); }
+.bf-issues svg { color: var(--danger); flex: none; margin-top: 2px; }
+.bf-issues span { display: grid; min-width: 0; }
+.bf-issues small { color: var(--text-2); font-size: 13px; }
+.bf-make { display: grid; gap: 10px; }
+.bf-make .preview-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.bf-make .preview-bar > * { flex: 1 1 auto; min-width: 0; }
+.bf-busy { display: grid; gap: 10px; justify-items: start; }
+.bf-busy progress { width: 100%; height: 10px; accent-color: var(--green); }
+
+@media (max-width: 900px) {
+  .bf-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 6px 8px 0 16px; }
+  .bf-head h2 { font-size: 16px; }
+  .bf-steps { grid-column: 1 / -1; grid-row: 2; width: 100%; margin: 0 0 0 -8px; }
+  .bf-steps button { padding: 0 4px; font-size: 13.5px; }
+  .bf-list { padding: 16px; }
+  .bf-work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 42fr) minmax(0, 58fr); }
+  .bf-work.step-4 { grid-template-rows: minmax(0, 34fr) minmax(0, 66fr); }
+  .bf-stage { margin: 10px 12px; }
+  .bf-panel { border-left: 0; border-top: 1px solid var(--border); padding: 14px 16px; }
+  .bf-foot { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .bf-rows { gap: 6px; padding: 4px 8px; }
+  .bf-rows b { max-width: 130px; }
+}
+.cv-list-btn { white-space: nowrap; }
+@media (max-width: 1280px) { .cv-list-btn span { display: none; } }

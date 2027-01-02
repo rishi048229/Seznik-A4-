@@ -240,5 +240,7 @@ export function placePage(page: { width: number; height: number; firstInk: numbe
     height = Math.round(options.rollMm * dotsPerMm);
     if (last > height) shrink = height / last;
   }
+  // Moved by whole dots: part of a dot softens every thin line, and it prints pale.
+  if (shrink === 1) return { height, x: Math.round(dx), y: Math.round(y), scaleX: 1, scaleY: stretch };
   return { height, x: dx + (page.width * (1 - shrink)) / 2, y: y * shrink, scaleX: shrink, scaleY: shrink * stretch };
 }

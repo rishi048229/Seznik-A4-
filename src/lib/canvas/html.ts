@@ -1,4 +1,4 @@
-import { MIN_SAFE_MARGIN_MM, PAGE_MARGIN_MM, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { MIN_SAFE_MARGIN_MM, PAGE_MARGIN_MM, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { codeSvg as buildCodeSvg } from './code';
 
 import { fontDef } from './fonts';
@@ -19,6 +19,8 @@ export type ExportOptions = {
   pages?: number[];
   /** mode 'copies': 2 or 4 per sheet. */
   copies?: number;
+  /** A different page in each place of a sheet: the page numbers on every sheet, in order (bulk-fill.ts). Overrides `pages`. */
+  sheets?: number[][];
 };
 
 /** Everything the print HTML needs that only the phone can fetch: photos and the Switzer font. */
@@ -271,12 +273,17 @@ export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOption
   const indices = (options.pages ?? doc.pages.map((_, i) => i)).filter((i) => doc.pages[i]);
   const gap = options.cutMarks ? 5 : 3;
 
-  const sheets = indices.map((index) => {
-    const page = doc.pages[index];
-    const layout = layoutOnSheet(doc.w, doc.h, { box: sheetBox, mode: options.mode, gap, copies: options.copies });
-    const repeat = (options.mode === 'repeat' || options.mode === 'copies') && layout.cells.length > 1;
+  const groups: { page: (place: number) => Page | undefined }[] = options.sheets
+    ? options.sheets.map((list) => ({ page: (place) => doc.pages[list[place] ?? -1] }))
+    : indices.map((index) => ({ page: () => doc.pages[index] }));
+  const layout = layoutOnSheet(doc.w, doc.h, { box: sheetBox, mode: options.mode, gap, copies: options.copies });
+  const repeat = (options.mode === 'repeat' || options.mode === 'copies') && layout.cells.length > 1;
+
+  const sheets = groups.map((group) => {
     const cells = layout.cells
-      .map((cell) => {
+      .map((cell, place) => {
+        const page = group.page(place);
+        if (!page) return '';
         const body = pageHtml(page, doc, ctx);
         const t = cellTransform(cell, doc.w, doc.h);
         return `<div class="cell" style="width:${mm(doc.w)};height:${mm(doc.h)};transform:${t}">${body}</div>${options.cutMarks ? marks(cell, repeat) : ''}`;
@@ -285,6 +292,8 @@ export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOption
     return `<section class="sheet">${cells}</section>`;
   });
 
+  // Court papers stay clean, and so does a sheet of small cards: it is cut up.
+  const marked = doc.template?.category !== 'Legal' && layout.cells.length === 1;
   const defs = ctx.defs.length ? `<svg width="0" height="0" style="position:absolute"><defs>${ctx.defs.join('')}</defs></svg>` : '';
   const css = `
     ${pageCss(margin)}
@@ -305,7 +314,7 @@ export function designHtml(doc: Doc, assets: ExportAssets, options: ExportOption
     .cut { position: absolute; border: .15mm dashed #000; }
     ${ctx.css.join('\n')}
   `;
-  return wrapPrintHtml(`${defs}${sheets.join('')}`, css);
+  return marked ? madeHere(wrapPrintHtml(`${defs}${sheets.join('')}`, css), layout.turned) : wrapPrintHtml(`${defs}${sheets.join('')}`, css);
 }
 
 /** CSS for a page rendered on its own (previews and thumbnails); scope it in a shadow root. */

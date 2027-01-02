@@ -1,5 +1,5 @@
 import { upiLink } from '@/lib/bills/gst';
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { barcodeModules, barcodeSvg, qrSvg } from '@/lib/printables/codes';
 
 /*
@@ -310,7 +310,7 @@ export function signHtml(input: {
     ${hasSub ? `<div class="sub line" style="font-size:${subMm}mm">${escapeHtml(input.subline?.trim() ?? '')}</div>` : ''}
   </div>`;
 
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     orient(body, input.orientation),
     `${BASE_CSS}${ORIENT_CSS}${styleCss(input.style)}
     .frame { position: absolute; inset: 4mm; box-sizing: border-box; display: flex; flex-direction: column;
@@ -319,7 +319,7 @@ export function signHtml(input: {
     .line { font-weight: 800; line-height: 1.25; word-break: break-word; }
     .sub { font-weight: 700; }
     `
-  );
+  ));
 }
 
 /* ───────────────────────── Offer poster ───────────────────────── */
@@ -347,7 +347,7 @@ export function offerPosterHtml(input: {
     ${detailsMm ? `<div class="details" style="font-size:${detailsMm}mm">${escapeHtml(input.details?.trim() ?? '')}</div>` : ''}
     ${input.validTill?.trim() ? `<div class="valid">Offer valid till ${escapeHtml(input.validTill.trim())}</div>` : ''}
   </div>`;
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     orient(body, orientation),
     `${BASE_CSS}${ORIENT_CSS}
     .poster { position: absolute; inset: 4mm; box-sizing: border-box; display: flex; flex-direction: column;
@@ -364,7 +364,7 @@ export function offerPosterHtml(input: {
     .details { font-weight: 700; line-height: 1.3; word-break: break-word; }
     .valid { font-size: 6mm; font-weight: 700; border: 0.6mm dashed #000; padding: 2mm 5mm; border-radius: 3mm; }
     `
-  );
+  ));
 }
 
 /* ───────────────────────── UPI pay standee ───────────────────────── */
@@ -433,7 +433,7 @@ export function upiStandeeHtml(input: {
     body = page(`<div class="four">${card}${card}${card}${card}</div>`);
   }
 
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     body,
     `${BASE_CSS}
     .half { height: ${PAGE_H / 2}mm; overflow: hidden; }
@@ -454,5 +454,5 @@ export function upiStandeeHtml(input: {
     .vpa { font-weight: 600; word-break: break-all; }
     .phone { font-weight: 600; }
     `
-  );
+  ));
 }

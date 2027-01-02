@@ -6,17 +6,17 @@ import { TEMPLATES } from '@/lib/canvas/templates';
 import { kindOfFile } from '@/lib/cloud-files';
 import { filesByFolder, foldersOf } from '@/lib/cloud-folders';
 import { CONVERT_SOURCES } from '@/lib/convert/tools';
-import { dailySheet, printsText, weekOf } from '@/lib/home-board';
+import { homeCard, printsText, weekOf } from '@/lib/home-board';
 import { FileIcon } from '~/components/FileIcon';
 import { ArrowRight } from '~/components/icons/glyph';
-import { liveIconFor } from '~/components/icons/live';
-import { StoryBox } from '~/components/icons/story/StoryIcon';
+import { StoryBox, StoryIcon } from '~/components/icons/story/StoryIcon';
 import { EASE } from '~/components/motion';
 import { Rise, SectionTitle } from '~/components/studio/SectionCard';
 import { useCanvasIndex } from '~/lib/canvas-store';
 import { useCloudFiles, useFolderRecords } from '~/lib/cloud-files';
 import { timeAgo, useJobs } from '~/lib/jobs';
 import { useFreePlan } from '~/lib/sync/status';
+import { getVisits } from '~/lib/visits';
 import '~/pages/canvas/canvas.css';
 import { Sketch } from '~/pages/canvas/Sketch';
 import { TemplateCard } from '~/pages/canvas/TemplateBrowser';
@@ -113,18 +113,17 @@ export function ConvertStrip() {
   );
 }
 
-/** One small sheet to print, a different one each day. */
+/** A tool this person uses often, or one they have not tried yet. */
 export function DailyCard() {
-  const [sheet] = useState(() => dailySheet());
-  const Icon = liveIconFor({ to: sheet.href, label: sheet.title });
+  const [sheet] = useState(() => homeCard(getVisits(), 'web'));
   return (
     <Rise delay={0.05} className="hb-daily-slot">
       <Link to={sheet.href} className="hb-daily">
         <StoryBox className="hb-daily-ico" onGreen>
-          <Icon size={64} />
+          <StoryIcon name={sheet.icon} size={64} />
         </StoryBox>
         <span>
-          <small>Today’s sheet</small>
+          <small>{sheet.label}</small>
           <b>{sheet.title}</b>
           <span>{sheet.hint}</span>
         </span>

@@ -24,7 +24,9 @@ export function lengthMm(token: string): number | null {
  */
 export function pageMargins(html: string): Margins {
   const margins = { top: 10, right: 10, bottom: 10, left: 10 };
-  for (const rule of html.matchAll(/@page\s*\{([^}]*)\}/gi)) {
+  // What is printed inside a margin (@bottom-center { … }) has margins of its own, which are not the page's.
+  const rules = html.replace(/@(?:top|bottom|left|right)-[a-z-]+\s*\{[^}]*\}/gi, '');
+  for (const rule of rules.matchAll(/@page\s*\{([^}]*)\}/gi)) {
     for (const declaration of rule[1].split(';')) {
       const colon = declaration.indexOf(':');
       if (colon < 0) continue;

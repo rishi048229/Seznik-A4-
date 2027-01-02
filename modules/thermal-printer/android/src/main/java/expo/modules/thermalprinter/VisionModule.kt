@@ -28,6 +28,7 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -63,7 +64,7 @@ class StencilOptionsRecord : Record {
 
 /**
  * On-device vision: ML Kit text recognition, document scanner, subject cut-outs,
- * plus photo → tattoo stencil and images out of PDFs. Everything runs on the phone.
+ * plus photo → tattoo stencil, handwriting off worksheets and images out of PDFs. Everything runs on the phone.
  */
 class VisionModule : Module() {
   private val worker: ExecutorService = Executors.newSingleThreadExecutor()
@@ -240,6 +241,45 @@ class VisionModule : Module() {
           promise.reject("ERR_STENCIL", "This photo is too large. Try a smaller one.", error)
         } catch (error: Throwable) {
           promise.reject("ERR_STENCIL", friendly(error, "Could not make a stencil from that photo."), error)
+        }
+      }
+    }
+
+    // Takes pen and pencil writing off a photographed worksheet. Gives the page in even light and a map of what to rub
+    // out (see PageCleaner), so the app can change the strength and keep colours without coming back here.
+    AsyncFunction("cleanPage") { uri: String, maxSide: Int, promise: Promise ->
+      worker.execute {
+        try {
+          val (bitmap, _) = loadBitmap(uri, 0, maxSide.coerceIn(400, 2400))
+          val width = bitmap.width
+          val height = bitmap.height
+          var bytes: ByteArray? = ByteArray(width * height * 4)
+          bitmap.copyPixelsToBuffer(ByteBuffer.wrap(bytes!!))
+          bitmap.recycle()
+          val done = PageCleaner(bytes, width, height)
+          bytes = null
+          val stamp = System.nanoTime()
+          fun save(pixels: ByteArray, name: String, format: Bitmap.CompressFormat): String {
+            val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            out.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
+            val file = File(context.cacheDir, "a4-$name-$stamp.${if (format == Bitmap.CompressFormat.PNG) "png" else "jpg"}")
+            FileOutputStream(file).use { out.compress(format, 95, it) }
+            out.recycle()
+            return "file://${file.absolutePath}"
+          }
+          promise.resolve(
+            mapOf(
+              "page" to save(done.page, "clean", Bitmap.CompressFormat.JPEG),
+              "map" to save(done.map, "map", Bitmap.CompressFormat.PNG),
+              "width" to width,
+              "height" to height,
+              "found" to done.found.toList()
+            )
+          )
+        } catch (error: OutOfMemoryError) {
+          promise.reject("ERR_CLEAN", "This photo is too large. Try a smaller one.", error)
+        } catch (error: Throwable) {
+          promise.reject("ERR_CLEAN", friendly(error, "Could not read that page. Try another photo."), error)
         }
       }
     }

@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image as Photo, StyleSheet, Text, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, interpolate, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { BrandFonts, byScheme, themedStyles } from '@/constants/theme';
@@ -18,7 +18,7 @@ export function posterColors(color: PosterColor): { card: string; ink: string } 
 }
 
 /** One flat card that opens from its top edge, like a page being rolled down. */
-export function Poster({ color, label, width = 380, scene = null, test = false, children }: { color: PosterColor; label: string; width?: number; scene?: PosterScene | null; test?: boolean; children: ReactNode }) {
+export function Poster({ color, label, width = 380, scene = null, test = false, top, children }: { color: PosterColor; label: string; width?: number; scene?: PosterScene | null; test?: boolean; top?: ReactNode; children: ReactNode }) {
   const { reduceMotion } = useUiPrefs();
   const [height, setHeight] = useState(0);
   const open = useSharedValue(reduceMotion ? 1 : 0);
@@ -32,7 +32,7 @@ export function Poster({ color, label, width = 380, scene = null, test = false, 
   return (
     <Animated.View style={[styles.card, { maxWidth: width }, outer]} accessibilityViewIsModal accessibilityLabel={label}>
       <Animated.View style={[{ backgroundColor: posterColors(color).card }, inner]} onLayout={(event) => setHeight(Math.round(event.nativeEvent.layout.height))}>
-        {scene ? <PrintScene scene={scene} test={test} light={color === 'black'} /> : null}
+        {scene ? <PrintScene scene={scene} test={test} light={color === 'black'} /> : top}
         <View style={styles.body}>{children}</View>
       </Animated.View>
     </Animated.View>
@@ -141,27 +141,53 @@ function PaperShade({ width, height }: { width: number; height: number }) {
 
 // ---- busy --------------------------------------------------------------------------------------
 
-const LINES = [0.92, 0.7, 0.84, 0.5, 0.92, 0.7, 0.84, 0.5];
-const LINE_STEP = 15;
+const FEED = { ms: 3600, sheet: 150 };
+/** The sheet comes out in steps, rests when it is whole, and then leaves downwards. Shares of its own height. */
+const FEED_AT = [0, 0.14, 0.18, 0.34, 0.38, 0.54, 0.58, 0.74, 0.84, 1];
+const FEED_Y = [-1, -0.78, -0.78, -0.52, -0.52, -0.24, -0.24, 0, 0, 1].map((share) => share * FEED.sheet);
 
-/** Lines of print running down while something is being prepared. */
-export function PrintingLines({ ink }: { ink: string }) {
+/** Long waits: a page comes out of a printer, a few lines at a time. The website draws the same (PageFeed). */
+export function PageFeed() {
   const { reduceMotion } = useUiPrefs();
-  const run = useSharedValue(0);
+  const run = useSharedValue(reduceMotion ? 0.56 : 0);
   useEffect(() => {
-    if (!reduceMotion) run.set(withRepeat(withTiming(1, { duration: 1100, easing: Easing.linear }), -1));
+    if (!reduceMotion) run.set(withRepeat(withTiming(1, { duration: FEED.ms, easing: Easing.linear }), -1));
+    return () => cancelAnimation(run);
   }, [reduceMotion, run]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (run.value - 1) * LINE_STEP * 4 }] }));
+  const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(run.value, FEED_AT, FEED_Y) }] }));
   return (
-    <View style={styles.lines} accessible={false}>
-      <Animated.View style={moving}>
-        {LINES.map((share, i) => (
-          <View key={i} style={[styles.line, { width: `${share * 100}%`, backgroundColor: i % 4 === 0 ? '#00B451' : ink, opacity: i % 4 === 0 ? 1 : 0.28 }]} />
-        ))}
-      </Animated.View>
+    <View style={feed.band} accessible={false} importantForAccessibility="no-hide-descendants">
+      <View style={feed.mouth}>
+        <Animated.View style={[feed.sheet, sheet]}>
+          <View style={[feed.line, feed.head]} />
+          <View style={feed.line} />
+          <View style={feed.line} />
+          <View style={[feed.line, feed.short]} />
+          <View style={feed.box} />
+          <View style={feed.line} />
+          <View style={feed.line} />
+        </Animated.View>
+      </View>
+      <View style={feed.slot}>
+        <View style={feed.light} />
+        <View style={feed.gap} />
+      </View>
     </View>
   );
 }
+
+const feed = StyleSheet.create({
+  band: { height: 178, overflow: 'hidden', alignItems: 'center', backgroundColor: '#CDD5D0' },
+  slot: { position: 'absolute', top: 24, width: 214, height: 34, borderRadius: 11, backgroundColor: '#20262A', overflow: 'hidden' },
+  light: { position: 'absolute', right: 15, top: 11, width: 8, height: 8, borderRadius: 4, backgroundColor: '#00B451' },
+  gap: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 5, borderTopLeftRadius: 5, borderTopRightRadius: 5, backgroundColor: '#05080A' },
+  mouth: { position: 'absolute', top: 57, bottom: 0, width: 166, overflow: 'hidden' },
+  sheet: { height: FEED.sheet, padding: 15, backgroundColor: '#FFFFFF' },
+  line: { height: 5, marginBottom: 8, borderRadius: 3, backgroundColor: '#1B2420' },
+  head: { width: '56%', height: 10, marginBottom: 11, backgroundColor: '#00B451' },
+  short: { width: '70%' },
+  box: { height: 30, marginTop: 3, marginBottom: 11, borderRadius: 5, borderWidth: 2, borderColor: '#1B2420' },
+});
 
 // ---- the small drawing on a toast --------------------------------------------------------------
 
@@ -205,7 +231,5 @@ const styles = themedStyles(() =>
     mouth: { position: 'absolute', bottom: 0, alignItems: 'center', overflow: 'hidden' },
     sheet: { transformOrigin: 'top' },
     shade: { position: 'absolute', top: 0, transformOrigin: 'top' },
-    lines: { height: LINE_STEP * 4 - 9, overflow: 'hidden' },
-    line: { height: 6, borderRadius: 3, marginBottom: LINE_STEP - 6 },
   })
 );

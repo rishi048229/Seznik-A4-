@@ -1,4 +1,4 @@
-import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { mm, PHOTO_PAGE_CSS } from '@/lib/printables/image-data';
 import { PAGE_H, PAGE_W } from '@/lib/printables/id-photos';
 
@@ -129,9 +129,9 @@ export function collageHtml(input: {
   const captionHtml = caption
     ? `<div class="caption" style="left:0;top:${mm(pageH - CAPTION_MM)}mm">${escapeHtml(caption)}</div>`
     : '';
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${symbols}</defs></svg><div class="page" style="height:${mm(pageH)}mm">${tiles}${captionHtml}</div>`,
     `${PHOTO_PAGE_CSS}
      .caption { width: 194mm; height: ${CAPTION_MM}mm; line-height: ${CAPTION_MM}mm; text-align: center; font-size: 18pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }`
-  );
+  ));
 }

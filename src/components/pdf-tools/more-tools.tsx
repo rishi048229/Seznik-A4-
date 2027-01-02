@@ -26,6 +26,7 @@ import {
   type PdfDetails,
 } from '@/lib/convert/pdf-pages';
 import type { DocxPicture } from '@/lib/convert/docx-write';
+import { compressPdf } from '@/lib/convert/pdf-compress';
 import { protectPdf, unlockPdf } from '@/lib/convert/pdf-security';
 import { imagesToPdf, loadPdf, parsePageRanges, pdfInfo, PdfToolError, type PdfImage } from '@/lib/convert/pdf-tools';
 import type { ConvertToolId } from '@/lib/convert/tools';
@@ -33,17 +34,19 @@ import { toast } from '@/lib/dialog';
 import { docToText, fromMlKit, ocrDocHtml, toEditableDoc } from '@/lib/ocr';
 
 /**
- * The newer phone tools (rotate, crop, resize to A4, 2 per sheet, booklet, header & footer, details, flatten,
+ * The newer phone tools (compress, rotate, crop, resize to A4, 2 per sheet, booklet, header & footer, details, flatten,
  * repair, password on/off, PDF to Word/text, OCR, extract images): their option sections and how each makes
  * its file. All the PDF work is the shared engine (src/lib/convert/pdf-pages.ts …), the same as the website;
  * reading text uses the phone's on-device ML Kit instead of the website's Tesseract.
  */
 
 export type Picked = { uri: string; name: string; mimeType?: string; size?: number };
-export type PdfOut = { uri: string; name: string; pages: number; bytes: number; thumb?: string; locked?: boolean };
+export type PdfOut = { uri: string; name: string; pages: number; bytes: number; thumb?: string; locked?: boolean; /** Size of the original, when the point was to make it smaller. */ before?: number };
 export type FileOut = { uri: string; name: string; type: string; bytes: number; width?: number; height?: number };
 export type MoreResult =
   | { kind: 'pdf'; pdf: PdfOut }
+  /** Nothing better than the original could be made: says why, and nothing is counted. */
+  | { kind: 'none'; message: string }
   | {
       kind: 'files';
       title: string;
@@ -56,7 +59,7 @@ export type MoreResult =
       images?: PdfImage[];
     };
 
-export const MORE_TOOLS = new Set<ConvertToolId>(['rotate', 'delete', 'crop', 'fit-a4', 'n-up', 'booklet', 'header-footer', 'metadata', 'flatten', 'repair', 'protect', 'unlock', 'pdf-word', 'pdf-text', 'ocr', 'extract-images']);
+export const MORE_TOOLS = new Set<ConvertToolId>(['rotate', 'delete', 'crop', 'fit-a4', 'n-up', 'booklet', 'header-footer', 'metadata', 'flatten', 'repair', 'protect', 'unlock', 'pdf-word', 'pdf-text', 'ocr', 'extract-images', 'compress']);
 
 const NOTES: Partial<Record<ConvertToolId, string>> = {
   rotate: 'Pages are turned for good: every reader and printer shows them the new way.',
@@ -74,7 +77,16 @@ const NOTES: Partial<Record<ConvertToolId, string>> = {
   'pdf-text': 'Each page is read with on-device text recognition, so scans work too.',
   ocr: 'The pages look the same; the words become searchable and copyable in any PDF reader.',
   'extract-images': 'Photos come out exactly as stored in the PDF.',
+  compress: 'Only the pictures are made smaller. Text stays sharp, and can still be selected and searched.',
 };
+
+/** The same three steps as the website's Compress PDF (A4 web/src/pages/pdf/PageTools.tsx). */
+const COMPRESS = {
+  strong: { label: 'Smallest', maxSide: 1100, quality: 0.6, note: 'Pictures fine on a phone screen' },
+  balanced: { label: 'Balanced', maxSide: 1600, quality: 0.72, note: 'Good for WhatsApp, email and upload forms' },
+  light: { label: 'Best quality', maxSide: 2400, quality: 0.82, note: 'Pictures stay sharp in print' },
+} as const;
+type CompressLevel = keyof typeof COMPRESS;
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -101,6 +113,8 @@ export function useMoreTool(id: ConvertToolId, files: Picked[]) {
   const [allowCopy, setAllowCopy] = useState(true);
   const [script, setScript] = useState<OcrScript>('latin');
   const [skipSmall, setSkipSmall] = useState(true);
+  const [level, setLevel] = useState<CompressLevel>('balanced');
+  const [grey, setGrey] = useState(false);
 
   const handles = MORE_TOOLS.has(id);
   const file = files[0];
@@ -205,6 +219,37 @@ export function useMoreTool(id: ConvertToolId, files: Picked[]) {
         const outs: FileOut[] = found.images.map((img) => ({ uri: writeFile(img.bytes, img.name), name: img.name, type: img.type, bytes: img.bytes.length, width: img.width, height: img.height }));
         const images: PdfImage[] = found.images.map((img) => ({ bytes: img.bytes, format: img.type === 'image/png' ? 'png' : 'jpg', width: img.width, height: img.height }));
         return { kind: 'files', title: `${outs.length} ${outs.length === 1 ? 'picture' : 'pictures'} found`, files: outs, images };
+      }
+      case 'compress': {
+        const { phoneRecode } = await import('@/lib/convert/phone-recode');
+        const { recode, failed } = phoneRecode();
+        const step = COMPRESS[level];
+        const out = await compressPdf(
+          bytes,
+          {
+            maxSide: step.maxSide,
+            quality: step.quality,
+            gray: grey,
+            onProgress: (done, total) => {
+              if (progress?.cancelled()) throw new PdfToolError('Stopped. Nothing was saved.', 'empty');
+              if (done < total) progress?.update(`Shrinking picture ${done + 1} of ${total}…`);
+            },
+          },
+          recode
+        );
+        // Never offer (or count) a file that is not really smaller.
+        if (out.bytes.length >= bytes.length * 0.97) {
+          return {
+            kind: 'none',
+            message:
+              failed() > 0 && !out.recoded
+                ? 'The pictures in this PDF could not be opened on this phone, so nothing got smaller. Keep the original, or try Compress PDF on the website.'
+                : out.images === 0
+                  ? 'Nothing got smaller. This PDF has no pictures to shrink, only text and drawings, which are already stored compactly. Keep the original.'
+                  : `Nothing got smaller at “${step.label}”: the pictures are already small.${level === 'strong' ? '' : ' Try “Smallest”.'} Keep the original.`,
+          };
+        }
+        return pdf(out.bytes, ' small', { before: bytes.length });
       }
       default:
         throw new PdfToolError('This tool is on the website.', 'invalid');
@@ -318,6 +363,16 @@ export function useMoreTool(id: ConvertToolId, files: Picked[]) {
           </FormSection>
         );
         break;
+      case 'compress':
+        options = (
+          <FormSection id="compress" title="Size" icon="contract">
+            <SettingGroup title="How small" note={COMPRESS[level].note}>
+              <Segmented options={(Object.keys(COMPRESS) as CompressLevel[]).map((value) => ({ value, label: COMPRESS[value].label }))} value={level} onChange={setLevel} />
+            </SettingGroup>
+            <ToggleRow title="Black and white pictures" hint="Smaller still" value={grey} onChange={setGrey} />
+          </FormSection>
+        );
+        break;
       case 'extract-images':
         options = (
           <FormSection id="images" title="Pictures" icon="images">
@@ -354,6 +409,7 @@ const ACTION: Partial<Record<ConvertToolId, string>> = {
   'pdf-text': 'Get the text',
   ocr: 'Make searchable',
   'extract-images': 'Extract pictures',
+  compress: 'Compress',
 };
 
 /** Progress of a long read: "Reading page 12 of 120", and the overlay's Cancel. */

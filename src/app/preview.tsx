@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import * as Print from 'expo-print';
 import { type Href, router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
@@ -41,11 +40,11 @@ import {
   type PrintSettings,
   type SettingsGroup,
 } from '@/lib/printer/settings';
-import { A4_POINTS } from '@/lib/printer/test-page';
+import { pagePdf } from '@/lib/print-pdf';
 import { isPrintableFile } from '@/lib/printer/thermal-driver';
 import { rangeOf } from '@/lib/printer/page-range';
 import { batteryPercent, beginWatch, COOL_TRIES, coolDown, endWatch, FEW_PAGES, lastPageTried, LOW_BATTERY, stopPrint } from '@/lib/printer/print-watch';
-import { batteryLabel, usePrinterStatus } from '@/lib/printer/use-printer';
+import { batteryLabel, refreshPrinterInfo, usePrinterStatus } from '@/lib/printer/use-printer';
 import {
   addPrintProgressListener,
   isPaperEdgeMissing,
@@ -137,9 +136,9 @@ export default function PreviewScreen() {
   useEffect(() => {
     if (!payload || payload.uri || !payload.html) return;
     let cancelled = false;
-    Print.printToFileAsync({ html: payload.html, width: A4_POINTS.width, height: A4_POINTS.height })
-      .then((pdf) => {
-        if (!cancelled) setFileUri(pdf.uri);
+    pagePdf(payload.html)
+      .then((uri) => {
+        if (!cancelled) setFileUri(uri);
       })
       .catch((error: unknown) => {
         if (!cancelled) setPreviewError(error instanceof Error ? error.message : 'Could not prepare this page.');
@@ -273,7 +272,7 @@ export default function PreviewScreen() {
     const total = goOn?.total ?? left.length;
     let out = goOn?.out ?? 0;
     // A long print empties the battery: ask the printer again rather than trust what it said when it connected.
-    const fresh = battery ? await thermalPrinter.getPrinterInfo().catch(() => null) : null;
+    const fresh = battery ? await refreshPrinterInfo() : null;
     const percent = batteryPercent(batteryLabel(fresh) ?? battery);
     /** Pages for after charging. */
     let later: number[] = [];

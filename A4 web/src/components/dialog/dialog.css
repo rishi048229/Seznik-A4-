@@ -42,14 +42,8 @@
 .poster-stuck .poster-sheet { animation: poster-stuck 1.5s 0.32s linear both; }
 .poster-printing .poster-sheet { animation: poster-feed 3.4s linear infinite; }
 
-.dlg-card.poster.poster.dlg-busy { width: min(310px, 100%); text-align: left; }
+.dlg-card.poster.poster.dlg-busy { width: min(340px, 100%); text-align: left; }
 .poster.dlg-busy .dlg-title { font-size: 22px; font-weight: 700; line-height: 1.22; }
-.poster-lines { height: 51px; overflow: hidden; }
-.poster-lines > div { animation: poster-run 1.1s linear infinite; }
-.poster-lines i { display: block; height: 6px; margin-bottom: 9px; border-radius: 3px; width: 84%; background: color-mix(in srgb, var(--ink) 28%, transparent); }
-.poster-lines i:nth-child(4n + 1) { width: 92%; background: #00b451; }
-.poster-lines i:nth-child(4n + 2) { width: 70%; }
-.poster-lines i:nth-child(4n) { width: 50%; }
 
 .dlg-sheet .dlg-head { gap: 6px; justify-items: start; text-align: left; }
 .dlg-sheet .dlg-title { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 900; letter-spacing: -0.032em; color: var(--text); }
@@ -83,7 +77,6 @@
   88% { transform: translateY(-61%) rotate(2deg); }
   100% { transform: translateY(-60%) rotate(2.2deg); }
 }
-@keyframes poster-run { from { transform: translateY(-60px); } to { transform: none; } }
 @keyframes poster-row { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes ink-draw {
   0% { stroke-dashoffset: var(--len); stroke-opacity: 0; }
@@ -94,5 +87,5 @@
 :root[data-theme='dark'] .dlg-backdrop { background: rgba(0, 0, 0, 0.66); }
 :root[data-theme='dark'] .dlg-toast { background: #2c302e; }
 @media (prefers-reduced-motion: reduce) {
-  .dlg-card.poster.poster, .poster .dlg-title, .poster .dlg-message, .poster-sheet, .poster-mouth::after, .ink-art path, .poster-lines > div, .dlg-sheet .dlg-row-btn { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+  .dlg-card.poster.poster, .poster .dlg-title, .poster .dlg-message, .poster-sheet, .poster-mouth::after, .ink-art path, .dlg-sheet .dlg-row-btn { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }

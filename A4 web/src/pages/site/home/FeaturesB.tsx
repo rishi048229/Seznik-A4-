@@ -133,7 +133,7 @@ export function TemplatesFeature() {
                     <TemplateThumb tpl={tpl} />
                     {tpl.premium ? (
                       <span className="tp-plus">
-                        <Star size={10} fill="currentColor" /> PLUS
+                        <Star size={10} fill="currentColor" /> PRO
                       </span>
                     ) : (
                       <span className="tp-free">Free</span>

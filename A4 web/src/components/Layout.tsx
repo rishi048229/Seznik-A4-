@@ -9,6 +9,7 @@ import { AccountGate } from '~/components/AccountGate';
 import { FooterMark } from '~/components/FooterMark';
 import { SeznikLogo } from '~/components/SeznikLogo';
 import { DialogHost } from '~/components/dialog/DialogHost';
+import { PageLoading } from '~/components/PageLoading';
 import { PrintWindow } from '~/components/PrintWindow';
 import { EASE, Magnetic, ScrollProgress } from '~/components/motion';
 import { StudioShell } from '~/components/studio/StudioShell';
@@ -97,7 +98,7 @@ export function Layout() {
   }, [menuOpen]);
 
   const page = (
-    <Suspense fallback={<PageLoading />}>
+    <Suspense fallback={<PageLoading pathname={pathname} outline={!marketing && !plain} />}>
       <Outlet />
     </Suspense>
   );
@@ -237,16 +238,6 @@ function PlainFrame({ children }: { children: ReactNode }) {
       </header>
       <main className="plain-main">{children}</main>
       <DialogHost />
-    </div>
-  );
-}
-
-/** Shown for a moment while a page's code loads (routes are split per page). */
-function PageLoading() {
-  return (
-    <div className="page-loading" role="status" aria-live="polite">
-      <span className="page-loading-dot" />
-      <span className="sr-only">Loading…</span>
     </div>
   );
 }

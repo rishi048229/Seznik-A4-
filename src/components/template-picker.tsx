@@ -132,7 +132,7 @@ export function TemplatePicker<T extends string>({ options, value, onChange, kin
                 {locked ? (
                   <View style={styles.plus}>
                     <AppIcon name="lock-closed" size={9} color={PLUS_INK} />
-                    <Text style={styles.plusText}>PLUS</Text>
+                    <Text style={styles.plusText}>PRO</Text>
                   </View>
                 ) : option.tag ? (
                   <View style={styles.tag}>
@@ -244,7 +244,7 @@ function DesignPreview<T extends string>({
           {locked ? (
             <View style={styles.plusInline}>
               <AppIcon name="star" size={11} color={PLUS_INK} />
-              <Text style={styles.plusText}>PLUS</Text>
+              <Text style={styles.plusText}>PRO</Text>
             </View>
           ) : null}
         </View>

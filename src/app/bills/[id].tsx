@@ -1,12 +1,13 @@
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Alert, showError, toast } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { Badge } from '@/components/bill-fields';
+import { PageOutline } from '@/components/page-outline';
 import { Segmented, SettingGroup, ToggleRow, controlStyles } from '@/components/print-controls';
 import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
@@ -63,7 +64,7 @@ export default function BillScreen() {
             This bill was deleted.
           </ThemedText>
         ) : (
-          <ActivityIndicator color={Colors.light.primaryInk} />
+          <PageOutline path="/bills" />
         )}
       </Screen>
     );

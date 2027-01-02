@@ -15,6 +15,7 @@ const Home = page(() => import('~/pages/Studio'), 'Studio');
 const Tattoos = page(() => import('~/pages/studio/Tattoos'), 'Tattoos');
 const TattooDetail = page(() => import('~/pages/studio/TattooDetail'), 'TattooDetail');
 const Extract = page(() => import('~/pages/extract/Extract'), 'Extract');
+const CleanWorksheet = page(() => import('~/pages/studio/CleanWorksheet'), 'CleanWorksheet');
 const Stencil = page(() => import('~/pages/studio/Stencil'), 'Stencil');
 const TattooClients = page(() => import('~/pages/studio/TattooClients'), 'TattooClients');
 const TattooPapers = page(() => import('~/pages/studio/TattooPapers'), 'TattooPapers');
@@ -53,6 +54,7 @@ const Biodata = page(() => import('~/pages/personal/Biodata'), 'Biodata');
 const Resume = page(() => import('~/pages/personal/Resume'), 'Resume');
 const Cards = page(() => import('~/pages/personal/Cards'), 'Cards');
 const IdPhotos = page(() => import('~/pages/personal/IdPhotos'), 'IdPhotos');
+const ExamPhoto = page(() => import('~/pages/personal/ExamPhoto'), 'ExamPhoto');
 const KidsHub = page(() => import('~/pages/tools/ToolHub'), 'KidsHub');
 const StudyHub = page(() => import('~/pages/tools/ToolHub'), 'StudyHub');
 const KidsTool = page(() => import('~/pages/tools/ToolPage'), 'KidsTool');
@@ -124,6 +126,7 @@ export const studioRoutes: RouteObject[] = [
   { path: '/tattoo/:id', element: <TattooDetail /> },
   { path: '/construction', element: <Construction /> },
   { path: '/scan', element: <Scan /> },
+  { path: '/remove-handwriting', element: <CleanWorksheet /> },
   { path: '/browser', element: <Browser /> },
   { path: '/office', element: <OfficeHub /> },
   { path: '/shop-kit', element: <ShopHub /> },
@@ -153,6 +156,7 @@ export const studioRoutes: RouteObject[] = [
   { path: '/resume', element: <Resume /> },
   { path: '/cards', element: <Cards /> },
   { path: '/id-photos', element: <IdPhotos /> },
+  { path: '/exam-photo', element: <ExamPhoto /> },
   { path: '/kids', element: <KidsHub /> },
   { path: '/kids/:id', element: <KidsTool /> },
   { path: '/study', element: <StudyHub /> },

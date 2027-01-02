@@ -1,4 +1,4 @@
-import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 import { formatDate, rupees, sessionSize, type StudioProfile, type TattooSession } from './studio';
 
@@ -105,7 +105,7 @@ export function consentFormHtml(options: ConsentOptions) {
   }).join('');
   const points = CONSENT_POINTS.map((point) => `<tr><td style="width:14mm"></td><td>${e(point)}</td></tr>`).join('');
   const photo = options.photoConsent;
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     `${studioHead(options.studio, 'Tattoo consent & release form')}
     <h2>Client</h2>
     <div class="row"><span>Name ${fill(s.client, 70)}</span><span>Age ${fill(options.age, 14)}</span><span>Phone ${fill(s.phone, 40)}</span></div>
@@ -126,7 +126,7 @@ export function consentFormHtml(options: ConsentOptions) {
     </div>
     <p class="fine">Keep this form with the studio's records. Thermal prints fade: keep a photocopy.</p>`,
     BASE + CONSENT_CSS
-  );
+  ));
 }
 
 /* ---------- Aftercare ---------- */
@@ -181,7 +181,7 @@ function aftercareCard(studio: StudioProfile, language: 'en' | 'hi') {
 /** Two A5 cards on one A4 (cut across the middle). */
 export function aftercareHtml(studio: StudioProfile, language: AftercareLanguage) {
   const halves = language === 'both' ? [aftercareCard(studio, 'en'), aftercareCard(studio, 'hi')] : [aftercareCard(studio, language), aftercareCard(studio, language)];
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     `<div class="pair">${halves.join('<div class="cut">✂ cut here</div>')}</div>`,
     `${BASE}
     body { font-family: system-ui, 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', sans-serif; }
@@ -195,7 +195,7 @@ export function aftercareHtml(studio: StudioProfile, language: AftercareLanguage
     .contact { margin: 0; font-size: 9pt; }
     .cut { text-align: center; font-size: 7pt; border-top: 0.3mm dashed #000; margin: 2mm 0; padding-top: 0.5mm; }
     `
-  );
+  ));
 }
 
 /* ---------- Appointment cards ---------- */
@@ -240,7 +240,7 @@ export function estimateHtml(studio: StudioProfile, session: Partial<TattooSessi
     .filter(Boolean)
     .map((line) => `<li>${e(line)}</li>`)
     .join('');
-  return wrapPrintHtml(
+  return madeHere(wrapPrintHtml(
     `${studioHead(studio, 'Price estimate')}
     <div class="row"><span>Client ${fill(session.client, 70)}</span><span>Phone ${fill(session.phone, 40)}</span><span>Date ${fill(formatDate(session.date ?? ''), 28)}</span></div>
     <div class="row"><span>Design ${fill(session.designName, 70)}</span><span>Placement ${fill(session.placement, 35)}</span><span>Size ${fill(session.widthCm ? sessionSize({ widthCm: session.widthCm, heightCm: session.heightCm ?? 0 }) : '', 25)}</span></div>
@@ -253,7 +253,7 @@ export function estimateHtml(studio: StudioProfile, session: Partial<TattooSessi
     ${terms ? `<h2>Terms</h2><ul class="fine">${terms}</ul>` : ''}
     <div class="sig"><div><div class="sigline"></div><span class="fine">Client</span></div><div><div class="sigline"></div><span class="fine">Artist</span></div></div>`,
     BASE
-  );
+  ));
 }
 
 export const DEFAULT_TERMS = [

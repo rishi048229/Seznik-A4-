@@ -1,4 +1,4 @@
-import { pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 /**
  * Blank A4 printables people fill in by hand. Drawn in black only (no light fills),
@@ -130,7 +130,7 @@ function table(cols: Col[], rows: number, h: number, options: { tiny?: boolean; 
 }
 
 function page(content: string, extraCss = '') {
-  return wrapPrintHtml(`<div class="pg">${content}</div>`, CSS + extraCss);
+  return madeHere(wrapPrintHtml(`<div class="pg">${content}</div>`, CSS + extraCss));
 }
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

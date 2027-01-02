@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 /**
  * Greeting cards and invitations for the black-only thermal A4 printer: line-art borders
@@ -1350,7 +1350,7 @@ export function cardHtml(input: CardInput) {
       <div class="cutv" style="left:${PAGE_W / 2}mm"></div>
     </div>`;
   }
-  return wrapPrintHtml(body, CSS);
+  return input.format === 'flat' ? madeHere(wrapPrintHtml(body, CSS)) : wrapPrintHtml(body, CSS);
 }
 
 function place(html: string, x: number, y: number) {

@@ -3,6 +3,8 @@
  *   npx tsx scripts/dialog/check.ts
  * A fake timer drives every delay, so the queue, gaps, toasts and loading are checked exactly.
  */
+import { homeCard, noteVisit, readVisits, type Visits } from '../../src/lib/home-board';
+import { waitPage } from '../../src/lib/wait-tips';
 import { busyScene, posterFor } from '../../src/lib/dialog-art';
 import { buildButtons, createDialogs, friendlyError, inferTone } from '../../src/lib/dialog-core';
 import type { DialogRequest } from '../../src/lib/dialog-types';
@@ -313,6 +315,31 @@ async function loadingTests() {
   ok(look('Clear print history?', yesNo) === 'black null', 'a question about old prints shows no printer');
   ok(look('Delete this bill?', [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive' }]) === 'black null', 'delete is a question, not a failure');
   ok(busyScene('Preparing the pages…') === 'printing' && busyScene('Saving the photo…') === null, 'the busy card shows the printer only for a print');
+  const shop = waitPage('/store/?x=1');
+  ok(shop.title === 'Seznik Shop' && shop.shape === 'shelf', 'a section outline has the real name');
+  ok(waitPage('/kids/maze').title === null && waitPage('/kids/maze').tips === waitPage('/kids').tips, 'a tool page has the tips of its section');
+  ok(['/store', '/kids', '/study', '/shop', '/agreements', '/pdf', '/canvas', '/tattoos', '/x'].every((path) => waitPage(path).tips.every((t) => t.title.length <= 34 && t.text.length <= 72)), 'tips fit on two lines');
+}
+
+// The green card on Home: nobody gets a maths sheet before they have a habit of printing one.
+{
+  const at = (day: number) => new Date(2027, 0, day, 10).getTime();
+  const open = (path: string, days: number[], from: Visits = {}) => days.reduce((all, day) => noteVisit(all, path, at(day)), from);
+  const now = at(20);
+  const week = Array.from({ length: 14 }, (_, i) => homeCard({}, 'app', at(1 + i)));
+  ok(week.every((card) => card.label === 'Try this' && !/^\/(study|kids)/.test(card.href)), 'a new person never gets a study or kids sheet');
+  ok(new Set(week.map((card) => card.href)).size === 7, 'a new person gets another idea each day');
+  ok(homeCard(open('/study/maths', [20, 19]), 'app', now).label === 'Try this', 'two days are not a habit');
+  ok(homeCard(open('/study/maths', [18, 19, 20]), 'app', now).title === 'Ten minutes of maths', 'three days of seven are a habit');
+  ok(homeCard(open('/study/maths', [10, 11, 12]), 'app', now).label === 'Try this', 'an old habit is forgotten');
+  ok(homeCard(open('/pdf-tools/merge', [18, 19, 20]), 'app', now).href === '/pdf-tools/merge', 'any tool can be the habit');
+  ok(homeCard(open('/study/maths', [18, 19, 20], open('/bills', [16, 17, 18, 19])), 'web', now).href === '/bills', 'the tool used on most days wins');
+  ok(homeCard(open('/kids/maze', [18, 19, 20], open('/canvas', [18, 19, 20])), 'web', now).href === '/kids/maze', 'a tool wins over a section page');
+  const once = open('/bills', [20]);
+  ok(noteVisit(once, '/bills?x=1', now) === once && noteVisit(once, '/workspace', now) === once, 'the same day and other pages change nothing');
+  const tried = open(homeCard({}, 'app', now).href, [20]);
+  ok(homeCard(tried, 'app', now).href !== homeCard({}, 'app', now).href, 'an idea they have tried is not offered again');
+  ok(Object.keys(readVisits([1])).length === 0 && Object.keys(readVisits({ '/bills': 'x', '/scan': [1] })).join() === '/scan', 'damaged records are ignored');
 }
 
 void (async () => {

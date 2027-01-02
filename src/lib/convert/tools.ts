@@ -130,7 +130,7 @@ export const CONVERT_TOOLS: ConvertTool[] = [
   { id: 'n-up', title: '2 or 4 pages per sheet', caption: 'Save paper: several pages on one A4', group: 'print', ...pdfIn, web: true, app: true, tag: 'New', keywords: 'n-up nup multiple pages per sheet handout save paper' },
   { id: 'booklet', title: 'Booklet', caption: 'Fold-in-half A5 booklet on A4 sheets', group: 'print', ...pdfIn, web: true, app: true, tag: 'New', keywords: 'booklet fold a5 imposition' },
   { id: 'grayscale', title: 'Darken for thermal', caption: 'Black and white, bolder text, faint scans fixed', group: 'print', ...pdfIn, web: true, app: false, tag: 'New', keywords: 'grayscale black white darken thermal bold contrast' },
-  { id: 'compress', title: 'Compress PDF', caption: 'Smaller file for WhatsApp and email', group: 'print', ...pdfIn, web: true, app: false, keywords: 'reduce size smaller shrink' },
+  { id: 'compress', title: 'Compress PDF', caption: 'Smaller file for WhatsApp and email', group: 'print', ...pdfIn, web: true, app: true, keywords: 'reduce size smaller shrink' },
 
   // Fix & protect
   { id: 'protect', title: 'Protect PDF', caption: 'Add a password to open the file', group: 'secure', ...pdfIn, web: true, app: true, tag: 'New', keywords: 'password lock encrypt secure aadhaar salary slip' },

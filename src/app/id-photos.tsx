@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useLocalSearchParams } from 'expo-router';
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -10,7 +10,7 @@ import { attempt } from '@/lib/attempt';
 import { showError } from '@/lib/dialog';
 import { AnimatedPressable } from '@/components/animated-pressable';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
-import { Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
+import { ActionRow, Segmented, SettingGroup, Stepper, ToggleRow, controlStyles } from '@/components/print-controls';
 import { FormActionBar } from '@/components/form/form-actions';
 import { Screen } from '@/components/screen';
 import { SHEET_MARGIN_MM, SheetCanvas } from '@/components/sheet-canvas';
@@ -45,6 +45,7 @@ type Photo = PickedPhoto & { aspect: number };
 type Side = { photo: PickedPhoto; rotation: number };
 
 export default function IdPhotosScreen() {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>('passport');
   const [busy, setBusy] = useState(false);
 
@@ -233,6 +234,7 @@ export default function IdPhotosScreen() {
           <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.pickers}>
             <PickTile icon="image" title="Pick a photo" hint="A clear, front-facing photo" onPress={() => void pickPassport(false)} />
             <PickTile icon="camera" title="Take a photo" hint="Stand against a plain wall" onPress={() => void pickPassport(true)} />
+            <ActionRow art="signature" title="Exam form photo and signature" hint="A file at the exact pixels and KB a form asks for" onPress={() => router.push('/exam-photo' as Href)} />
           </Animated.View>
         ) : (
           <Animated.View entering={FadeIn.duration(Motion.enterMs)} style={styles.stack}>

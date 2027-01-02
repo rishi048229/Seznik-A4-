@@ -1,3 +1,5 @@
+import { withMark } from '~/lib/page-mark';
+
 /**
  * Printing on the web goes through the browser's print dialog, which reaches any printer the
  * computer has (a Seznik printer installed with its driver included) and "Save as PDF".
@@ -19,7 +21,7 @@ export function printHtml(html: string, title = 'Seznik A4') {
 
   const doc = frame.contentDocument!;
   doc.open();
-  doc.write(withA4Page(html));
+  doc.write(withA4Page(withMark(html)));
   doc.close();
   doc.title = title;
 
@@ -53,7 +55,7 @@ function withA4Page(html: string) {
 
 /** Open the document in its own tab, for people who want to keep or share it. */
 export function openHtmlInTab(html: string) {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  const url = URL.createObjectURL(new Blob([withMark(html)], { type: 'text/html' }));
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 120_000);
 }

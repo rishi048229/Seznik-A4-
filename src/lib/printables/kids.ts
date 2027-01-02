@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, printableBox, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, printableBox, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 
 /**
  * Kids corner printables for the black-only thermal A4 printer: school book name stickers,
@@ -341,7 +341,7 @@ export function alphabetChartHtml(input: ChartInput) {
       break;
     }
   }
-  return wrapPrintHtml(body, BASE_CSS + CHART_CSS);
+  return madeHere(wrapPrintHtml(body, BASE_CSS + CHART_CSS));
 }
 
 /** How many pages a chart prints. */
@@ -378,5 +378,5 @@ export function colouringPageHtml(imageDataUri: string, title: string) {
     <div class="cimage"><img src="${escapeHtml(imageDataUri)}" alt=""/></div>
     <div class="cfoot"><div style="flex:3">Name <span class="line" style="flex:1"></span></div><div style="flex:2">Date <span class="line" style="flex:1"></span></div></div>
   </div>`;
-  return wrapPrintHtml(body, BASE_CSS + COLOURING_CSS);
+  return madeHere(wrapPrintHtml(body, BASE_CSS + COLOURING_CSS));
 }

@@ -138,7 +138,7 @@ public class A80Printer {
 
   /** Per-job settings sent through the SDK print build. */
   public static final class PrintOptions {
-    /** SDK density 0–15 (A80: 0–4 light, 5–9 normal, 10–15 dark); negative keeps the printer's own setting. */
+    /** Heat 0–15 (see DirectProtocol.heatStep for what the A4 HD gets); negative keeps the printer's own setting. */
     public int density = -1;
     /** PrinterConstantPool.PaperType: 0 gap, 1 continuous, 2 black mark, 3 tattoo. */
     public int paperType = PrinterConstantPool.PaperType.CONTINUOUS;
@@ -304,6 +304,10 @@ public class A80Printer {
   private volatile int quietAnswers = 0;
   /** It said that the picture is out, but not that the edge was found. */
   private volatile boolean printedOnly = false;
+  /** When "ER" came for this page, in ms after its start; -1 when it did not. */
+  private volatile long errorAfterMs = -1;
+  /** The printer was still busy after that "ER". */
+  private volatile boolean busyAfterError = false;
   private final Runnable donePoll = () -> {
     if (printOp == null || !checkingDone || !isConnected()) {
       return;
@@ -1233,6 +1237,8 @@ public class A80Printer {
     sheetRanOut = false;
     checkingDone = false;
     printedOnly = false;
+    errorAfterMs = -1;
+    busyAfterError = false;
     pageStartedAt = System.currentTimeMillis();
     main.removeCallbacks(printWatchdog);
     main.postDelayed(printWatchdog, pageWaitMs() + SEND_ALLOWANCE_MS);
@@ -1250,7 +1256,11 @@ public class A80Printer {
     build.enable();
     build.paperType(paperType);
     if (options.density >= 0) {
-      build.density(Math.min(15, options.density));
+      build.density(DirectProtocol.heatStep(options.density));
+      // The A4 HD takes only 0 to 3. For the others the finer level follows; one that refuses it keeps the step.
+      if (dotsPerMm() != 12) {
+        build.density(Math.min(15, options.density));
+      }
     }
     if (model == Model.A80) {
       // Paper width must be the real roll width or the image shifts. The A80 ignores the height.
@@ -1342,7 +1352,7 @@ public class A80Printer {
             return;
           }
           if (bean.status != PrinterConstantPool.Status.TIMEOUT) {
-            String value = safeStatus(bean);
+            String value = "battery".equals(keys[step]) ? batteryOf(bean.data) : safeStatus(bean);
             if (value != null && !value.trim().isEmpty()) {
               out.put(keys[step], value.trim());
             }
@@ -1607,6 +1617,40 @@ public class A80Printer {
     return lost ? NO_EDGE : PAGE_ERROR;
   }
 
+  /** "ER" for the page being printed. The page may be out, or still coming out: ask the printer before calling it failed. */
+  private void errorReply() {
+    String problem = pageError();
+    if (jobOptions.search || NO_EDGE.equals(problem)) {
+      printFailed(problem);
+      return;
+    }
+    if (errorAfterMs < 0) {
+      errorAfterMs = System.currentTimeMillis() - pageStartedAt;
+    }
+    checkingDone = true;
+    readyAnswers = 0;
+    quietAnswers = 0;
+    main.removeCallbacks(donePoll);
+    main.postDelayed(donePoll, DONE_POLL_MS);
+  }
+
+  /** The printer has stopped after "ER": the page is out, or it was refused. */
+  private void settleError() {
+    if (!DirectProtocol.printedDespiteError(errorAfterMs, imageHeight, busyAfterError)) {
+      printFailed(PAGE_ERROR);
+    } else if (DirectProtocol.edgeMissed(jobOptions.paperType, errorAfterMs, imageHeight)) {
+      printFailed(NO_EDGE);
+    } else {
+      pageOut();
+    }
+  }
+
+  private void logAnswer(String from, TaskCallBean bean) {
+    android.util.Log.i("A4Printer", from + " " + DirectProtocol.hex(bean.data) + " status=" + bean.status + " after="
+        + (System.currentTimeMillis() - pageStartedAt) + "ms rows=" + imageHeight + " paper=" + jobOptions.paperType
+        + " density=" + jobOptions.density);
+  }
+
   /** One copy is out: finish, or go on with the next one. */
   private void pageOut() {
     if (printOp == null) {
@@ -1644,21 +1688,30 @@ public class A80Printer {
       if (printOp == null || !checkingDone) {
         return;
       }
+      logAnswer("asked", bean);
       if ((isLateDone(bean.data) && edgeDone(bean.data)) || (jobOptions.sheets && sheetRanOut)) {
         jobOptions.confirmed = true;
         pageOut();
         return;
       }
-      if (bean.data != null && DirectProtocol.isError(bean.data)) {
-        printFailed(pageError());
+      boolean errorAgain = bean.data != null && DirectProtocol.isError(bean.data);
+      if (errorAgain && errorAfterMs < 0) {
+        errorReply();
         return;
       }
-      String status = safeStatus(bean);
+      String status = errorAgain ? null : safeStatus(bean);
+      if (errorAfterMs >= 0 && !errorAgain && (status == null || "-1".equals(status))) {
+        busyAfterError = true;
+      }
       if ("0".equals(status) || "-4".equals(status)) {
         quietAnswers = 0;
         // "Ready" while the paper still moves to the edge does not count.
         if (System.currentTimeMillis() - pageStartedAt >= (long) imageHeight * DirectProtocol.READY_MS_PER_ROW && ++readyAnswers >= 2) {
-          pageOut();
+          if (errorAfterMs >= 0) {
+            settleError();
+          } else {
+            pageOut();
+          }
           return;
         }
       } else if (jobOptions.sheets && "-3".equals(status)) {
@@ -1676,6 +1729,11 @@ public class A80Printer {
           if (printedOnly && quietAnswers >= 4) {
             // The picture is out and it answers nothing more: go on.
             pageOut();
+            return;
+          }
+          if (errorAfterMs >= 0 && quietAnswers >= 6
+              && System.currentTimeMillis() - pageStartedAt >= (long) imageHeight * DirectProtocol.READY_MS_PER_ROW) {
+            settleError();
             return;
           }
         }
@@ -1708,6 +1766,7 @@ public class A80Printer {
       if (printOp == null) {
         return;
       }
+      logAnswer("page", bean);
       // Loose sheets: the sheet has left the printer, so there was no next edge to find and answer "OK" for.
       boolean sheetDone = jobOptions.sheets && sheetRanOut;
       if (bean.status == PrinterConstantPool.Status.TIMEOUT && !sheetDone) {
@@ -1719,8 +1778,8 @@ public class A80Printer {
         return;
       }
       if (bean.status != PrinterConstantPool.Status.OK && !sheetDone) {
-        // "ER": the page did not print. It must not count as the last copy being done.
-        printFailed(pageError());
+        // "ER": not always a page that did not print.
+        errorReply();
         return;
       }
       if (!sheetDone && !edgeDone(bean.data)) {
@@ -1788,6 +1847,13 @@ public class A80Printer {
       return 1000;
     }
   };
+
+  /** The percentage is the last byte of the answer ("00 64" = 100%). Anything else is an answer to another question. */
+  private static String batteryOf(byte[] data) {
+    if (data == null || data.length == 0 || data.length > 4) return null;
+    int value = data[data.length - 1] & 0xFF;
+    return value >= 1 && value <= 100 ? String.valueOf(value) : null;
+  }
 
   private String safeStatus(TaskCallBean bean) {
     try {

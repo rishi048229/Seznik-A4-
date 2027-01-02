@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { MARK_MM, markSvg } from '@/lib/page-mark';
+
+import { markFor } from '~/lib/page-mark';
 import { pageMargins } from '~/lib/printer/margins';
+import { useSync } from '~/lib/sync/manager';
+
+const MARK_PICTURE = `data:image/svg+xml,${encodeURIComponent(markSvg())}`;
 
 /** 210 mm at 96 dpi: the width the browser prints an A4 page at. */
 const A4_WIDTH = 794;
@@ -43,6 +49,9 @@ export function A4Preview({ html, maxHeight, fit }: { html: string; maxHeight?: 
   const wide = turned || LANDSCAPE.test(shown);
   const pageWidth = wide ? A4_HEIGHT : A4_WIDTH;
   const pageHeight = wide ? A4_WIDTH : A4_HEIGHT;
+  // Read again when the plan changes.
+  useSync();
+  const mark = markFor(shown);
   const [measured, setMeasured] = useState(0);
   const [clipped, setClipped] = useState(false);
   const height = Math.max(pageHeight, measured);
@@ -103,6 +112,13 @@ export function A4Preview({ html, maxHeight, fit }: { html: string; maxHeight?: 
               onLoad={onLoad}
               style={{ width: pageWidth, height }}
             />
+            {mark ? (
+              <img
+                src={MARK_PICTURE}
+                alt="Powered by Seznik A4"
+                style={{ position: 'absolute', left: '50%', bottom: `${MARK_MM.edge}mm`, width: `${MARK_MM.width}mm`, maxWidth: 'none', transform: 'translateX(-50%)', pointerEvents: 'none' }}
+              />
+            ) : null}
           </div>
         </div>
         <p className="caption" style={{ textAlign: 'center', marginTop: 10 }}>

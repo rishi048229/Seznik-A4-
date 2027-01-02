@@ -8,7 +8,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themedStyles } from '@/constants/theme';
-import { escapeHtml, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { openPreview } from '@/lib/open-preview';
 import { barcodeSvg, qrSvg } from '@/lib/printables/codes';
 
@@ -70,7 +70,7 @@ export default function CreateScreen() {
     openPreview({
       title: 'Image & text',
       kind: 'canvas',
-      html: wrapPrintHtml(body),
+      html: madeHere(wrapPrintHtml(body)),
     });
   }
 

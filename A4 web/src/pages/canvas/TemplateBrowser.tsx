@@ -94,7 +94,7 @@ export function TemplateCard({ tpl, locked, onPreview, onUse }: { tpl: CanvasTem
         <PageView doc={doc} width={width} lazy />
         {locked ? (
           <span className="tb-plus">
-            <Lock size={10} /> PLUS
+            <Lock size={10} /> PRO
           </span>
         ) : null}
         {doc.pages.length > 1 ? <span className="tb-pages">{doc.pages.length} pages</span> : null}

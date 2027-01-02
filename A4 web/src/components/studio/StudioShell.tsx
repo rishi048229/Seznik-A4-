@@ -14,6 +14,7 @@ import { isDue } from '@/lib/paper-reminder-core';
 import { usePaperReminder } from '~/lib/paper-reminder';
 import { FEATURES } from '~/lib/features';
 import { toggleTheme, useScheme } from '~/lib/theme';
+import { notePage } from '~/lib/visits';
 import { isToolPath, searchCatalog, setSideMode, studioCatalog, togglePin, usePins, useSideMode } from '~/studio/catalog';
 import { STUDIO_TABS } from '~/studio/data';
 import type { LazyPage } from '~/lazy';
@@ -60,6 +61,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
     setCreateOpen(false);
     setDrawer(false);
     setFillOpen(false);
+    notePage(pathname);
   }, [pathname]);
 
   // The rail's labels: one floating tooltip beside the hovered or focused item (the glass panel clips overflow).

@@ -1,5 +1,6 @@
 import type { Recode } from '@/lib/convert/pdf-compress';
 import type { PdfImage } from '@/lib/convert/pdf-tools';
+import { asStored, jpegOrientation } from '@/lib/jpeg';
 
 /**
  * A picked image file → bytes pdf-lib can embed (JPEG or PNG), in the browser.
@@ -11,47 +12,6 @@ import type { PdfImage } from '@/lib/convert/pdf-tools';
 const MAX_SIDE = 4000;
 
 export type PreparedImage = PdfImage & { name: string; url: string };
-
-/** Where a JPEG keeps its EXIF orientation (byte offset of the value), or null. */
-function orientationSpot(bytes: Uint8Array): { at: number; little: boolean; value: number } | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 262144));
-  try {
-    let offset = 2;
-    while (offset + 4 < view.byteLength) {
-      const marker = view.getUint16(offset);
-      const size = view.getUint16(offset + 2);
-      if (marker === 0xffe1 && view.getUint32(offset + 4) === 0x45786966) {
-        const tiff = offset + 10;
-        const little = view.getUint16(tiff) === 0x4949;
-        const ifd = tiff + view.getUint32(tiff + 4, little);
-        const entries = view.getUint16(ifd, little);
-        for (let i = 0; i < entries; i += 1) {
-          const entry = ifd + 2 + i * 12;
-          if (view.getUint16(entry, little) === 0x0112) return { at: entry + 8, little, value: view.getUint16(entry + 8, little) };
-        }
-        return null;
-      }
-      if ((marker & 0xff00) !== 0xff00) break;
-      offset += 2 + size;
-    }
-  } catch {
-    // A damaged EXIF block: the photo is used as it is stored.
-  }
-  return null;
-}
-
-/** EXIF orientation of a JPEG (1 = upright). */
-export const jpegOrientation = (bytes: Uint8Array) => orientationSpot(bytes)?.value || 1;
-
-/** The JPEG with its turn note taken out: a PDF shows the stored pixels and ignores that note. */
-function asStored(bytes: Uint8Array): Uint8Array {
-  const spot = orientationSpot(bytes);
-  if (!spot || spot.value <= 1) return bytes;
-  const out = bytes.slice();
-  new DataView(out.buffer).setUint16(spot.at, 1, spot.little);
-  return out;
-}
 
 function pngSize(bytes: Uint8Array) {
   if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;

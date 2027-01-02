@@ -11,6 +11,7 @@ class ThermalPrinterApplicationLifecycleListener : ApplicationLifecycleListener 
   override fun onCreate(application: Application) {
     CrashReport.install(application)
     A80Printer.initSdk(application)
+    PrinterHub.install(application)
   }
 }
 

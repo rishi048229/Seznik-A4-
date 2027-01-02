@@ -65,7 +65,7 @@ export function TemplatePreview({ tpl, locked, onClose, onUse }: { tpl: CanvasTe
         </div>
         {locked ? (
           <span className="tb-plus" style={{ position: 'static' }}>
-            <Lock size={11} /> PLUS
+            <Lock size={11} /> PRO
           </span>
         ) : null}
         <div className="tp-zoom" aria-label="Zoom">
@@ -130,6 +130,8 @@ export function UpgradePanel({
   onCheck,
   noun = 'template',
   next,
+  title,
+  text,
 }: {
   tpl: { id: string; label: string };
   signedIn: boolean;
@@ -139,6 +141,9 @@ export function UpgradePanel({
   onCheck: () => void;
   noun?: string;
   next?: string;
+  /** For a feature instead of a template: its own heading and sentence. */
+  title?: string;
+  text?: string;
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -149,14 +154,10 @@ export function UpgradePanel({
     <div className="tu-scrim" onClick={onClose}>
       <div className="tu" role="dialog" aria-modal="true" aria-label={`Premium ${noun}`} onClick={(event) => event.stopPropagation()}>
         <span className="tu-badge">
-          <Star size={12} fill="currentColor" /> SEZNIK PLUS
+          <Star size={12} fill="currentColor" /> PROFESSIONAL
         </span>
-        <h2>
-          “{tpl.label}” is a premium {noun}
-        </h2>
-        <p>
-          You can look at every {noun} for free. Premium ones open with Professional.
-        </p>
+        <h2>{title ?? `“${tpl.label}” is a premium ${noun}`}</h2>
+        <p>{text ?? `You can look at every ${noun} for free. Premium ones open with Professional.`}</p>
         <ul>
           {PREMIUM_PERKS.map((perk) => (
             <li key={perk}>

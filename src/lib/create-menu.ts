@@ -14,6 +14,7 @@ export const MAKE_GROUPS: readonly MakeGroup[] = [
       { label: 'Print a file', icon: 'print', web: '/print', do: 'document', words: 'pdf docs word excel' },
       { label: 'Photo', icon: 'image', web: '/print?photo=1', do: 'photo', words: 'picture gallery' },
       { label: 'ID photos', icon: 'idPhoto', web: '/id-photos', app: '/id-photos', words: 'passport aadhaar card copy' },
+      { label: 'Exam form photo', icon: 'signature', web: '/exam-photo', app: '/exam-photo', words: 'photo signature resize kb pixels ssc upsc neet jee ibps rrb gate pan job form' },
       { label: 'Scan & sign', icon: 'scan', web: '/scan', app: '/scan', words: 'camera' },
       { label: 'WhatsApp file', icon: 'chat', app: '/share', words: 'share' },
       { label: 'Collage', icon: 'collage', web: '/collage', app: '/collage', words: 'photos' },
@@ -70,6 +71,7 @@ export const MAKE_GROUPS: readonly MakeGroup[] = [
     title: 'Study & kids',
     items: [
       { label: 'Study sheets', icon: 'study', web: '/study', app: '/study', words: 'worksheets maths' },
+      { label: 'Remove handwriting', icon: 'eraser', web: '/remove-handwriting', app: '/remove-handwriting', words: 'worksheet erase answers homework rub out clean' },
       { label: 'Question paper', icon: 'clipboard', web: '/study/question-paper', app: '/study/question-paper', words: 'exam test' },
       { label: 'OMR sheet', icon: 'omr', web: '/study/omr', app: '/study/omr', words: 'bubble mcq' },
       { label: 'Timetable', icon: 'calendar', web: '/study/timetable', app: '/study/timetable', words: 'class schedule' },

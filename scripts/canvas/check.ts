@@ -246,7 +246,7 @@ ok(/font-size="44px"/.test(fonted.markup) && /font-weight="bold"/.test(fonted.ma
 }
 {
   const upi = qrValue('upi', { pa: 'shop@okaxis', pn: 'Sharma Store', am: '50' });
-  ok(upi === 'upi://pay?pa=shop%40okaxis&pn=Sharma%20Store&am=50.00&cu=INR', `UPI QR: ${upi}`);
+  ok(upi === 'upi://pay?pa=shop@okaxis&pn=Sharma%20Store&am=50.00&cu=INR', `UPI QR: ${upi}`);
   ok(parseQr(upi).kind === 'upi' && parseQr(upi).values.pn === 'Sharma Store', 'UPI QR reads back');
   ok(qrValue('whatsapp', { phone: '98765 43210' }) === 'https://wa.me/919876543210', 'WhatsApp adds 91');
   const wifi = qrValue('wifi', { ssid: 'Office;1', password: 'p@ss', security: 'WPA' });

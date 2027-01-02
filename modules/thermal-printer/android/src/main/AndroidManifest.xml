@@ -7,6 +7,8 @@
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.VIBRATE" />
+  <!-- Prints from other apps go on while the screen is off. -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <queries>
     <package android:name="com.whatsapp" />
     <package android:name="com.whatsapp.w4b" />
@@ -19,5 +21,22 @@
       android:grantUriPermissions="true">
       <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/a4_share_paths" />
     </provider>
+    <!-- The printer in Android's own Print menu (A4PrintService.kt). Only the system can bind to it. -->
+    <service
+      android:name="expo.modules.thermalprinter.A4PrintService"
+      android:exported="true"
+      android:permission="android.permission.BIND_PRINT_SERVICE">
+      <intent-filter>
+        <action android:name="android.printservice.PrintService" />
+      </intent-filter>
+      <meta-data android:name="android.printservice" android:resource="@xml/a4_print_service" />
+    </service>
+    <!-- "Settings" and "Add printer" in that menu. Opens the app's printer page. -->
+    <activity
+      android:name="expo.modules.thermalprinter.PrintSettingsActivity"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:noHistory="true"
+      android:theme="@android:style/Theme.NoDisplay" />
   </application>
 </manifest>

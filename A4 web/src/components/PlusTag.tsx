@@ -5,7 +5,7 @@ import './plus-tag.css';
 export function PlusTag() {
   return (
     <span className="plus-tag">
-      <Lock size={10} aria-hidden /> PLUS
+      <Lock size={10} aria-hidden /> PRO
     </span>
   );
 }

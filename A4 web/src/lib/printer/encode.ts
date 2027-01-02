@@ -1,5 +1,6 @@
 import { deflate } from 'pako';
 
+import { clearText } from './clear-text';
 import { CODECS, ESC, TSPL, concat, escImageHeader, type PaperType, type PrinterModel } from './protocol';
 
 /** RGBA pixels, as ImageData has them. */
@@ -13,45 +14,9 @@ export type RasterOptions = {
   threshold?: number;
   /** Floyd–Steinberg dithering for photos. The threshold then shifts how dark the result is. */
   dither?: boolean;
-  /** Without dithering: keep grey and gold words on white paper (keepFaintText). */
-  faint?: boolean;
+  /** Without dithering: print every stroke of the words in full (clear-text.ts). */
+  clear?: boolean;
 };
-
-const FAINT_BLOCK = 16;
-
-/**
- * Grey and gold words on white paper are lighter than the threshold and would vanish: this says which dots to print
- * anyway. A tinted area is left alone, or the words on it would drown, so only marks with mostly white paper around them
- * count. The soft grey edge of a black letter is not a faint word: blackened too, every letter came out fat and smudged,
- * so nothing is added beside a dot that prints anyway. The phone app does the same (keepFaintText in Documents.kt).
- */
-function openAreas({ width, height, data }: PixelSource) {
-  const cols = Math.ceil(width / FAINT_BLOCK);
-  const rows = Math.ceil(height / FAINT_BLOCK);
-  const sums = new Float64Array(cols * rows);
-  for (let y = 0; y < height; y++) {
-    const at = ((y / FAINT_BLOCK) | 0) * cols;
-    for (let x = 0, i = y * width * 4; x < width; x++, i += 4) {
-      const a = data[i + 3] / 255;
-      sums[at + ((x / FAINT_BLOCK) | 0)] += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * a + 255 * (1 - a);
-    }
-  }
-  const open = new Uint8Array(cols * rows);
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      let sum = 0;
-      let count = 0;
-      for (let rr = Math.max(0, r - 1); rr <= Math.min(rows - 1, r + 1); rr++) {
-        for (let cc = Math.max(0, c - 1); cc <= Math.min(cols - 1, c + 1); cc++) {
-          sum += sums[rr * cols + cc];
-          count += Math.min(FAINT_BLOCK, width - cc * FAINT_BLOCK) * Math.min(FAINT_BLOCK, height - rr * FAINT_BLOCK);
-        }
-      }
-      open[r * cols + c] = sum / count > 222 ? 1 : 0;
-    }
-  }
-  return { open, cols };
-}
 
 /**
  * Turns pixels into printer dots.
@@ -66,18 +31,16 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
   const bits = new Uint8Array(rowBytes * height);
 
   if (!options.dither) {
-    const areas = options.faint ? openAreas(image) : null;
-    const limit = Math.min(threshold + 72, 215);
-    const reach = width > 2000 ? 3 : 2;
-    const besideBlack = (x: number, y: number) => {
-      for (let yy = Math.max(0, y - reach); yy <= Math.min(height - 1, y + reach); yy++) {
-        for (let xx = Math.max(0, x - reach); xx <= Math.min(width - 1, x + reach); xx++) {
-          const i = (yy * width + xx) * 4;
-          if (data[i + 3] > 127 && data[i + 2] * 0.11 + data[i + 1] * 0.59 + data[i] * 0.3 < threshold) return true;
-        }
+    if (options.clear) {
+      const grey = new Uint8Array(width * height);
+      for (let p = 0, i = 0; p < grey.length; p++, i += 4) {
+        const a = data[i + 3] / 255;
+        grey[p] = Math.min(255, (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * a + 255 * (1 - a) + 0.001);
       }
-      return false;
-    };
+      const dots = clearText(grey, width, height, threshold);
+      for (let y = 0, p = 0; y < height; y++) for (let x = 0; x < width; x++, p++) if (dots[p]) bits[y * rowBytes + (x >> 3)] |= 0x80 >> (x & 7);
+      return { width, height, rowBytes, bits };
+    }
     for (let y = 0; y < height; y++) {
       const row = y * rowBytes;
       for (let x = 0; x < width; x++) {
@@ -89,7 +52,7 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
         if (a === 0 || (a === 255 && r === 255 && g === 255 && b === 255)) continue;
         // Same order of double operations as the SDK, so borderline greys land the same way.
         const grey = Math.trunc(b * 0.11 + (g * 0.59 + r * 0.3));
-        if (grey < threshold || (areas && a > 127 && grey < limit && areas.open[((y / FAINT_BLOCK) | 0) * areas.cols + ((x / FAINT_BLOCK) | 0)] && !besideBlack(x, y))) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
+        if (grey < threshold) bits[row + (x >> 3)] |= 0x80 >> (x & 7);
       }
     }
     return { width, height, rowBytes, bits };
@@ -130,11 +93,20 @@ export function toRaster(image: PixelSource, options: RasterOptions = {}): Raste
 }
 
 /**
+ * The app's heat (0–15) in the steps an A4 HD takes: 0 to 3. Asked on a real A80H (firmware 2.0.1): it answers "ER" to 4
+ * and above and keeps the heat it had, so every page used to print at its light standard setting. The phone app does the
+ * same (heatStep in DirectProtocol.java).
+ */
+export const heatStep = (level: number) => (level <= 0 ? 0 : level <= 4 ? 1 : level <= 9 ? 2 : 3);
+
+/**
  * Heat for a page, lowered where a lot of it is black: a wide black area at high heat can switch a printer off when its
  * battery is not full. Looks at the blackest 64 rows, as the phone app does (safeDensity in Documents.kt).
  */
 export function safeDensity(raster: Raster, density: number): number {
-  if (density <= 6) return density;
+  const most70 = 6;
+  const most40 = 8;
+  if (density <= most70) return density;
   const band = new Uint32Array(64);
   let sum = 0;
   let most = 0;
@@ -146,7 +118,7 @@ export function safeDensity(raster: Raster, density: number): number {
     if (sum > most) most = sum;
   }
   const share = most / (raster.width * 64);
-  return share > 0.7 ? Math.min(density, 6) : share > 0.4 ? Math.min(density, 8) : density;
+  return share > 0.7 ? Math.min(density, most70) : share > 0.4 ? Math.min(density, most40) : density;
 }
 
 /**
@@ -167,7 +139,7 @@ export function compressRaster(model: PrinterModel, raster: Raster): Uint8Array 
 
 export type PageJobOptions = {
   paper: PaperType;
-  /** SDK density 0–15, or null to keep the printer's own setting. */
+  /** Heat 0–15, or null to keep the printer's own setting. */
   density: number | null;
   /** Paper pushed out after a copy on continuous paper, in dots. */
   feedDots: number;
@@ -189,7 +161,11 @@ export function escPageJob(model: PrinterModel, raster: Raster, data: Uint8Array
   const marked = paper !== 'continuous';
   const lineUp = marked && !options.search && (copyIndex === 1 || Boolean(options.lineUp));
   const parts: Uint8Array[] = [ESC.enable, ESC.setPaperType(paper)];
-  if (options.density !== null && options.density >= 0) parts.push(ESC.setDensity(options.density));
+  if (options.density !== null && options.density >= 0) {
+    parts.push(ESC.setDensity(heatStep(options.density)));
+    // The A4 HD takes only 0 to 3. For the others the finer level follows; one that refuses it keeps the step.
+    if (model.dotsPerMm !== 12) parts.push(ESC.setDensity(options.density));
+  }
   if (model.id === 'A80') {
     parts.push(ESC.setPaperWidth(model.paperWidthMm));
     // Gap and black-mark paper: pull back to the mark before the first copy; black mark every copy. Never on tattoo paper.

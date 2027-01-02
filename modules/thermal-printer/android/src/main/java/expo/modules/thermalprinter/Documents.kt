@@ -281,7 +281,12 @@ fun placeOnPaper(page: Bitmap, place: PaperPlace, dotsPerMm: Float, showSheet: B
     height = Math.round(place.rollMm * dotsPerMm).coerceAtLeast(1)
     if (last > height) shrink = height / last
   }
-  val x = place.leftMm * dotsPerMm + page.width * (1 - shrink) / 2f
+  var x = place.leftMm * dotsPerMm + page.width * (1 - shrink) / 2f
+  // Moved by whole dots: part of a dot softens every thin line, and it prints pale.
+  if (shrink == 1f) {
+    x = Math.round(x).toFloat()
+    y = Math.round(y).toFloat()
+  }
   val outHeight = if (place.sheets && showSheet) Math.round(place.sheetMm * dotsPerMm) else height
   val out = Bitmap.createBitmap(page.width, outHeight, Bitmap.Config.ARGB_8888)
   out.eraseColor(Color.WHITE)
@@ -346,7 +351,6 @@ fun fitWidth(source: Bitmap, width: Int): Bitmap {
 /** Turns a page into what the thermal head prints: pure black and white dots. */
 object Dots {
   private const val BLACK = 0xFF000000.toInt()
-  private const val FAINT_BLOCK = 16
   private const val WHITE = 0xFFFFFFFF.toInt()
 
   private fun luminance(color: Int): Float {
@@ -360,61 +364,42 @@ object Dots {
   }
 
   /**
-   * Grey and gold words on white paper are lighter than the threshold and would vanish: they are made black. A tinted
-   * area is left alone, or the words on it would drown, so only marks with mostly white paper around them count. The
-   * website does the same (keepFaintText in A4 web/src/lib/printer/encode.ts).
+   * Text pages: every stroke printed in full (ClearText). Long strips are done in parts, so they need no more memory than
+   * a page. The parts overlap and start on a multiple of the block sizes, so no seam shows.
    */
-  fun keepFaintText(bitmap: Bitmap, threshold: Int) {
-    val limit = minOf(threshold + 72, 215)
+  fun clearText(bitmap: Bitmap, threshold: Int) {
     val w = bitmap.width
     val h = bitmap.height
-    val cols = (w + FAINT_BLOCK - 1) / FAINT_BLOCK
-    val rows = (h + FAINT_BLOCK - 1) / FAINT_BLOCK
-    val sums = FloatArray(cols * rows)
     val row = IntArray(w)
-    for (y in 0 until h) {
-      bitmap.getPixels(row, 0, w, 0, y, w, 1)
-      val at = y / FAINT_BLOCK * cols
-      for (x in 0 until w) sums[at + x / FAINT_BLOCK] += if (row[x] == WHITE) 255f else luminance(row[x])
-    }
-    val open = BooleanArray(cols * rows)
-    for (r in 0 until rows) for (c in 0 until cols) {
-      var sum = 0f
-      var count = 0
-      for (rr in maxOf(0, r - 1)..minOf(rows - 1, r + 1)) for (cc in maxOf(0, c - 1)..minOf(cols - 1, c + 1)) {
-        sum += sums[rr * cols + cc]
-        count += minOf(FAINT_BLOCK, w - cc * FAINT_BLOCK) * minOf(FAINT_BLOCK, h - rr * FAINT_BLOCK)
+    val unit = maxOf(4, Math.round(w * 2 / 208f)) * maxOf(3, Math.round(w * 1.5f / 208f))
+    val overlap = unit
+    val part = maxOf(unit, 4096 / unit * unit)
+    var tail: ByteArray? = null
+    var top = 0
+    while (top < h) {
+      val from = maxOf(0, top - overlap)
+      val to = minOf(h, top + part + overlap)
+      val grey = ByteArray(w * (to - from))
+      // The rows above were already turned into dots: their greys were kept.
+      val kept = tail
+      for (y in from until to) {
+        if (kept != null && y < top + overlap) continue
+        bitmap.getPixels(row, 0, w, 0, y, w, 1)
+        val at = (y - from) * w
+        for (x in 0 until w) grey[at + x] = if (row[x] == WHITE) -1 else luminance(row[x]).toInt().toByte()
       }
-      open[r * cols + c] = sum / count > 222f
-    }
-    // Which dots print anyway, for the rows around the one being looked at (read before any of them is changed).
-    val reach = if (w > 2000) 3 else 2
-    val dark = Array(reach * 2 + 1) { BooleanArray(w) }
-    fun readDark(y: Int) {
-      val into = dark[y % dark.size]
-      if (y >= h) return into.fill(false)
-      bitmap.getPixels(row, 0, w, 0, y, w, 1)
-      for (x in 0 until w) into[x] = row[x] != WHITE && luminance(row[x]) < threshold
-    }
-    for (y in 0 until reach) readDark(y)
-    for (y in 0 until h) {
-      readDark(y + reach)
-      bitmap.getPixels(row, 0, w, 0, y, w, 1)
-      val at = y / FAINT_BLOCK * cols
-      var changed = false
-      for (x in 0 until w) {
-        if (row[x] == WHITE || !open[at + x / FAINT_BLOCK]) continue
-        if (luminance(row[x]) < limit) {
-          // The soft edge of a black letter is not a faint word: blackened too, every letter came out fat and smudged.
-          val from = maxOf(0, x - reach)
-          val to = minOf(w - 1, x + reach)
-          if (dark.any { line -> (from..to).any { line[it] } }) continue
-          row[x] = BLACK
-          changed = true
-        }
+      if (kept != null) System.arraycopy(kept, 0, grey, 0, minOf(kept.size, grey.size))
+      val end = minOf(h, top + part)
+      tail = if (end < h) grey.copyOfRange((end - overlap - from) * w, minOf(grey.size, (end + overlap - from) * w)) else null
+      val dots = ClearText.dots(grey, w, to - from, threshold)
+      for (y in top until end) {
+        val at = (y - from) * w
+        for (x in 0 until w) row[x] = if (dots[at + x].toInt() == 1) BLACK else WHITE
+        bitmap.setPixels(row, 0, w, 0, y, w, 1)
       }
-      if (changed) bitmap.setPixels(row, 0, w, 0, y, w, 1)
+      top = end
     }
+    bitmap.setHasAlpha(false)
   }
 
   /** Sharp edges for text and line art: dark below the threshold. */
@@ -471,7 +456,9 @@ object Dots {
    * 8 mm of the page.
    */
   fun safeDensity(bitmap: Bitmap, threshold: Int, density: Int): Int {
-    if (density <= 6) return density
+    val most70 = 6
+    val most40 = 8
+    if (density <= most70) return density
     val w = bitmap.width
     val row = IntArray(w)
     val band = IntArray(64)
@@ -486,27 +473,26 @@ object Dots {
     }
     val share = most / (w * 64f)
     return when {
-      share > 0.7f -> minOf(density, 6)
-      share > 0.4f -> minOf(density, 8)
+      share > 0.7f -> minOf(density, most70)
+      share > 0.4f -> minOf(density, most40)
       else -> density
     }
   }
 
-  /** Applies the job's look. Text pages are left grey; the SDK applies the threshold itself. */
-  fun prepareForPrint(bitmap: Bitmap, dither: Boolean, threshold: Int, faint: Boolean): Bitmap {
+  /** Applies the job's look. Tattoo pages are left grey; the SDK applies the threshold itself. */
+  fun prepareForPrint(bitmap: Bitmap, dither: Boolean, threshold: Int, clear: Boolean): Bitmap {
     val page = if (bitmap.isMutable) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, true).also { bitmap.recycle() }
-    if (dither) dither(page, threshold - 128) else if (faint) keepFaintText(page, threshold)
+    if (dither) dither(page, threshold - 128) else if (clear) clearText(page, threshold)
     return page
   }
 
   /** What the preview shows: exactly the dots that will print. */
-  fun prepareForPreview(bitmap: Bitmap, dither: Boolean, threshold: Int, faint: Boolean): Bitmap {
+  fun prepareForPreview(bitmap: Bitmap, dither: Boolean, threshold: Int, clear: Boolean): Bitmap {
     val page = if (bitmap.isMutable) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, true).also { bitmap.recycle() }
     if (dither) {
       dither(page, threshold - 128)
     } else {
-      if (faint) keepFaintText(page, threshold)
-      threshold(page, threshold)
+      if (clear) clearText(page, threshold) else threshold(page, threshold)
     }
     return page
   }

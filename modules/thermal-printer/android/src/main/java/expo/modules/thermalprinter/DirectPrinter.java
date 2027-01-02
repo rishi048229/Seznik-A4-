@@ -363,6 +363,9 @@ final class DirectPrinter {
     boolean sheetOut = false;
     // It said that the picture is out, but not that the edge was found.
     boolean printed = false;
+    // "ER" came, and what the printer did after it: see printedDespiteError.
+    long errorAfter = -1;
+    boolean busyAfter = false;
     byte[] all = new byte[0];
     while (true) {
       byte[] data = next(active, sheetOut ? until : Math.min(until, askAt));
@@ -374,6 +377,9 @@ final class DirectPrinter {
         if (asked && ++quiet >= 4 && (printed || !active.reportsDone)) {
           return;
         }
+        if (errorAfter >= 0 && asked) {
+          busyAfter = true;
+        }
         write(active, DirectProtocol.STATUS);
         asked = true;
         askAt = System.currentTimeMillis() + STATUS_WAIT_MS;
@@ -381,7 +387,18 @@ final class DirectPrinter {
       }
       if (DirectProtocol.isError(data)) {
         boolean lost = !options.search && DirectProtocol.edgeLost(options.paperType, rows, System.currentTimeMillis() - started, printed);
-        throw new Trouble(lost ? A80Printer.NO_EDGE : A80Printer.PAGE_ERROR);
+        if (lost || options.search) {
+          throw new Trouble(lost ? A80Printer.NO_EDGE : A80Printer.PAGE_ERROR);
+        }
+        // The page may be out, or still coming out: ask before calling it failed.
+        if (errorAfter < 0) {
+          errorAfter = System.currentTimeMillis() - started;
+          asked = false;
+          ready = 0;
+          quiet = 0;
+          askAt = System.currentTimeMillis() + STATUS_WAIT_MS;
+        }
+        continue;
       }
       if (asked) {
         int status = DirectProtocol.status(data);
@@ -392,6 +409,14 @@ final class DirectPrinter {
             continue;
           }
           if (++ready >= 2) {
+            if (errorAfter >= 0) {
+              if (!DirectProtocol.printedDespiteError(errorAfter, rows, busyAfter)) {
+                throw new Trouble(A80Printer.PAGE_ERROR);
+              }
+              if (DirectProtocol.edgeMissed(options.paperType, errorAfter, rows)) {
+                throw new Trouble(A80Printer.NO_EDGE);
+              }
+            }
             return;
           }
           continue;
@@ -405,6 +430,7 @@ final class DirectPrinter {
           throw new Trouble(message(status));
         }
         if (status == DirectProtocol.PRINTING) {
+          busyAfter = errorAfter >= 0;
           ready = 0;
           quiet = 0;
           continue;

@@ -117,6 +117,9 @@ export type PlanLayout = {
   fitRatio: number;
 };
 
+/** Whether the printer is in Android's own Print menu. 'unsupported': the phone has no such menu, or the app is too old. */
+export type PrintServiceState = 'on' | 'off' | 'unknown' | 'unsupported';
+
 type NativeThermalPrinter = {
   isConnected(): boolean;
   takeLastCrash(): string | null;
@@ -131,6 +134,10 @@ type NativeThermalPrinter = {
   printTestPage(): Promise<string>;
   /** Missing in builds before this was added. */
   cancelPrint?(): boolean;
+  /** Missing in builds before the printer was in Android's Print menu; so are the next two. */
+  saveSystemPrintOptions?(json: string): void;
+  getPrintServiceState?(): PrintServiceState;
+  openPrintSettings?(): boolean;
   /** Missing in builds before this was added. */
   learnSheets?(blackMark: boolean): Promise<string | null>;
   /** Missing in builds before this was added. */
@@ -234,6 +241,27 @@ export const thermalPrinter = {
     const module = requireNative();
     if (!module.learnSheets) throw new Error('Update the app to use this.');
     return module.learnSheets(blackMark);
+  },
+  /** The print settings for pages from other apps, which print while this app is closed: { document, photo } as JSON. False in an old build. */
+  saveSystemPrintOptions(json: string) {
+    if (!native?.saveSystemPrintOptions) return false;
+    native.saveSystemPrintOptions(json);
+    return true;
+  },
+  getPrintServiceState(): PrintServiceState {
+    try {
+      return native?.getPrintServiceState?.() ?? 'unsupported';
+    } catch {
+      return 'unknown';
+    }
+  },
+  /** Opens the phone's print settings. False when it could not. */
+  openPrintSettings() {
+    try {
+      return native?.openPrintSettings?.() ?? false;
+    } catch {
+      return false;
+    }
   },
   async getDocumentInfo(uri: string, page = 0) {
     return requireNative().getDocumentInfo(uri, page);

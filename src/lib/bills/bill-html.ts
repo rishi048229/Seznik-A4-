@@ -1,4 +1,4 @@
-import { escapeHtml, pageCss, wrapPrintHtml } from '@/lib/documents/html';
+import { escapeHtml, pageCss, madeHere, wrapPrintHtml } from '@/lib/documents/html';
 import { amountInWords, billTotals, formatDate, money, rupees, stateName, upiLink } from '@/lib/bills/gst';
 import type { Bill, BillTemplate, BillTotals, BusinessProfile } from '@/lib/bills/types';
 import { qrSvg } from '@/lib/printables/codes';
@@ -197,7 +197,7 @@ function onePage(bill: Bill, profile: BusinessProfile, totals: BillTotals, copy:
         <div class="line">Authorised signatory</div>
       </div>
     </div>
-    <div class="generated">Thank you for your business · Made with Seznik A4</div>
+    <div class="generated">Thank you for your business</div>
   </section>`;
 }
 
@@ -260,7 +260,7 @@ export function billHtml(
   const template = options.template ?? profile.billTemplate ?? 'classic';
   const copies: (CopyLabel | null)[] = bill.type === 'estimate' ? [null] : options.copies?.length ? options.copies : ['original'];
   const pages = copies.map((copy) => onePage(bill, profile, totals, copy, options.withQr ?? true, template)).join('');
-  return wrapPrintHtml(pages, CSS + TEMPLATE_CSS);
+  return madeHere(wrapPrintHtml(pages, CSS + TEMPLATE_CSS));
 }
 
 const SERIF = 'Georgia, "Noto Serif", "Times New Roman", serif';
