@@ -20,9 +20,9 @@ const device = { deviceId: z.string().regex(DEVICE_ID), platform: z.enum(['andro
 const strict = <T extends z.ZodRawShape>(s: T) => z.object(s).strict();
 
 interface DeviceInfo { deviceId: string; platform: 'android' | 'ios' | 'web'; deviceName?: string }
-interface UserRow { id: string; email: string | null; phone: string | null; plan: string; token_version: number; display_name: string | null; password_hash: string | null; email_verified_at: Date | null; phone_verified_at: Date | null }
+interface UserRow { id: string; email: string | null; phone: string | null; plan: string; token_version: number; display_name: string | null; password_hash: string | null; email_verified_at: Date | null; phone_verified_at: Date | null; pending_phone: string | null }
 
-const USER_COLS = 'id, email, phone, plan, token_version, display_name, password_hash, email_verified_at, phone_verified_at';
+const USER_COLS = 'id, email, phone, plan, token_version, display_name, password_hash, email_verified_at, phone_verified_at, pending_phone';
 const PW_FAIL_WINDOW = 15 * 60;
 /** A refresh token re-sent this soon after it was rotated, from the same device, is a lost response, not theft. */
 export const REFRESH_GRACE_MS = 60_000;
@@ -86,6 +86,9 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
     await q.query('insert into user_sync (user_id) values ($1) on conflict do nothing', [id]);
     return r.rows[0];
   }
+
+  /** Signed up with a mobile number whose SMS code was never entered. If SMS is switched off nobody is kept out. */
+  const needsPhone = (u: UserRow) => !!u.pending_phone && !u.phone && ctx.d.sms.available === true;
 
   const revokeAll = (q: Queryable, userId: string) => q.query('update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null', [userId]);
   /**
@@ -165,9 +168,14 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
   // ---- email + password ------------------------------------------------------------------
 
   app.post('/v1/auth/signup', async (req, reply) => {
-    const b = parse(strict({ email, password, name: z.string().trim().max(80).optional() }), req.body);
+    const b = parse(strict({ email, password, name: z.string().trim().max(80).optional(), phone: z.string().trim().max(20).optional() }), req.body);
     await ipLimit(req, 'signup', 10, 3600);
-    checkPassword(b.password, b.email);
+    // The number only waits here. Its SMS goes out after the email code was right, so a bot cannot spend SMS from this form.
+    const smsOn = ctx.d.sms.available === true;
+    if (smsOn && ctx.cfg.signupPhone && !b.phone) throw E.badRequest('Enter your mobile number too. If you do not see a box for it, update the app.');
+    const pending = smsOn && b.phone ? normalizeIndianMobile(b.phone) : null;
+    if (smsOn && b.phone && !pending) throw E.badRequest('Enter a valid Indian mobile number');
+    checkPassword(b.password, b.email, pending);
     await otpSendLimits(req, b.email);
     const hash = await ctx.d.hasher.hash(b.password); // always computed, so existing and new emails cost the same
     const send = await ctx.db.tx(
@@ -175,7 +183,8 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
         const u = await findUser(q, 'email', b.email);
         if (!u) {
           try {
-            await createUser(q, { email: b.email, hash, name: b.name });
+            const made = await createUser(q, { email: b.email, hash, name: b.name });
+            if (pending) await q.query('update users set pending_phone = $2 where id = $1', [made.id, pending]);
             return true;
           } catch (e: any) {
             if (e?.code === '23505') return false; // raced with another signup for the same email
@@ -184,7 +193,7 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
         }
         if (!u.email_verified_at) {
           // Latest signup wins on a never-verified account, and verify-email re-checks this password.
-          await q.query('update users set password_hash = $2 where id = $1', [u.id, hash]);
+          await q.query('update users set password_hash = $2, pending_phone = $3 where id = $1', [u.id, hash, pending]);
           return true;
         }
         return false; // already registered and verified: answer the same, send nothing
@@ -217,10 +226,65 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       async (q) => {
         await q.query('update users set email_verified_at = coalesce(email_verified_at, $2) where id = $1', [u.id, new Date(ctx.now())]);
         await ctx.audit(q, u.id, 'email_verified', req);
+        if (needsPhone(u)) return { status: 'phone_required' as const, to: maskTarget(u.pending_phone!) };
         return startSession(q, u, b);
       },
       { privileged: true },
     );
+  });
+
+  /** The account behind the second step of Create account: right password, email confirmed, number still to confirm. */
+  async function halfMade(req: FastifyRequest, mail: string, pass: string): Promise<UserRow> {
+    const key = sha256hex(mail).slice(0, 32);
+    await lockedOut(key, ctx.ipKey(req));
+    const u = await ctx.db.tx((q) => findUser(q, 'email', mail), { privileged: true });
+    const ok = await ctx.d.hasher.verify(u?.password_hash ?? (await dummyHash()), pass);
+    if (!u || !u.password_hash || !ok || !u.email_verified_at) {
+      await failLogin(key, ctx.ipKey(req));
+      throw E.unauthorized('Wrong email, phone number or password');
+    }
+    if (!needsPhone(u)) throw E.badRequest('This account is ready. Sign in with your email and password.');
+    return u;
+  }
+
+  /** Create account, step 2: sends the SMS. `phone` changes the number (a typing mistake). */
+  app.post('/v1/auth/signup-phone/start', async (req, reply) => {
+    const b = parse(strict({ email, password, phone: z.string().trim().max(20).optional() }), req.body);
+    await ipLimit(req, 'phone', 10, 3600);
+    const u = await halfMade(req, b.email, b.password);
+    const phone = b.phone ? normalizeIndianMobile(b.phone) : u.pending_phone;
+    if (!phone) throw E.badRequest('Enter a valid Indian mobile number');
+    await smsLimits(req, phone);
+    if (phone !== u.pending_phone) await ctx.db.tx((q) => q.query('update users set pending_phone = $2 where id = $1', [u.id, phone]), { privileged: true });
+    ctx.defer(() => sendCode(ctx, { target: phone, channel: 'sms', purpose: 'verify' }));
+    return reply.status(202).send({ status: 'sent', to: maskTarget(phone) });
+  });
+
+  /** Create account, step 2: the SMS code. The account opens here. */
+  app.post('/v1/auth/signup-phone/verify', async (req) => {
+    const b = parse(strict({ email, password, code, ...device }), req.body);
+    await ipLimit(req, 'verify', 30, 900);
+    const u = await halfMade(req, b.email, b.password);
+    const phone = u.pending_phone!;
+    if (!(await verifyCode(ctx, { target: phone, purpose: 'verify', code: b.code }))) throw E.badRequest('That code is not right or has expired');
+    const inUse = () => E.conflict('This number already has its own Seznik account. Sign in with the number, or use another number here.', 'phone_in_use');
+    try {
+      return await ctx.db.tx(
+        async (q) => {
+          // Only now is it said that the number is taken: the person has shown that it is theirs.
+          if (await findUser(q, 'phone', phone)) throw inUse();
+          // `pending_phone = $2`: a number changed in another window meanwhile is not confirmed by this code.
+          const done = await q.query('update users set phone = $2, phone_verified_at = $3, pending_phone = null where id = $1 and pending_phone = $2', [u.id, phone, new Date(ctx.now())]);
+          if (!done.rowCount) throw E.badRequest('That code is not right or has expired');
+          await ctx.audit(q, u.id, 'phone_verified', req);
+          return startSession(q, { ...u, phone }, b);
+        },
+        { privileged: true },
+      );
+    } catch (e: any) {
+      if (e?.code === '23505') throw inUse();
+      throw e;
+    }
   });
 
   app.post('/v1/auth/login', async (req) => {
@@ -237,6 +301,7 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: Ctx }) {
       throw E.unauthorized('Wrong email, phone number or password');
     }
     if (isEmail ? !u.email_verified_at : !u.phone_verified_at) throw E.forbidden('Verify your email first. We can send the code again.', 'email_not_verified');
+    if (needsPhone(u)) throw E.forbidden('Confirm your mobile number to finish your account.', 'phone_not_verified');
     await Promise.all([ctx.limiter.reset(`pwfail:p:${key}:${ctx.ipKey(req)}`), ctx.limiter.reset(`pwfail:a:${key}`)]);
     return ctx.db.tx(
       async (q) => {

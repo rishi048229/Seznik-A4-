@@ -35,9 +35,11 @@ Every sign-in call takes a `deviceId` (`[A-Za-z0-9_-]{1,64}`, stable per install
 
 | Call | Body | Result |
 |---|---|---|
-| `POST /v1/auth/signup` | `{ email, password, name? }` | `202 { status: "verify_required" }`. Always the same answer, whether or not the email is registered. A 6-digit code is emailed (valid 10 min). |
+| `POST /v1/auth/signup` | `{ email, password, phone, name? }` (`phone`: Indian mobile, needed while SMS is on) | `202 { status: "verify_required" }`. Always the same answer, whether or not the email is registered. A 6-digit code is emailed (valid 10 min). |
 | `POST /v1/auth/resend-verification` | `{ email }` | `202`, same answer for every email. |
-| `POST /v1/auth/verify-email` | `{ email, code, password, deviceId, platform }` | Session. `password` must be the one given at signup (the client still has it on the code screen). |
+| `POST /v1/auth/verify-email` | `{ email, code, password, deviceId, platform }` | Session, or `{ status: "phone_required", to }` when the mobile number given at signup is not confirmed yet. `password` must be the one given at signup (the client still has it on the code screen). |
+| `POST /v1/auth/signup-phone/start` | `{ email, password, phone? }` | `202 { status: "sent", to }`. Step 2 of sign-up: the SMS code. `phone` changes the number. Until this is done `login` answers `403 phone_not_verified`. |
+| `POST /v1/auth/signup-phone/verify` | `{ email, password, code, deviceId, platform }` | Session. `409 phone_in_use` when the number already has its own account. |
 | `POST /v1/auth/login` | `{ identifier, password, deviceId, platform }` | Session. `identifier` is an email or a phone number. `403 email_not_verified` after a correct password if the email was never verified. |
 | `POST /v1/auth/forgot-password` | `{ email }` | `202`, same answer for every email. Emails a 6-digit code. |
 | `POST /v1/auth/reset-password` | `{ email, code, newPassword }` | `204`. Signs the account out everywhere; the user then logs in with the new password. |
@@ -268,7 +270,7 @@ The API is also an MCP server, so an AI app can use the user's Seznik A4 account
 it. Same plan rule as sync: **Professional** (Free accounts get `402 plan_required` when they try to connect, and a connected
 AI gets a clear "needs Professional" tool error if the plan lapses).
 
-**Server URL**: `<PUBLIC_API_URL>/mcp` (live: `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`), Streamable HTTP,
+**Server URL**: `<PUBLIC_API_URL>/mcp` (live: `https://a4-api.seznik.in/mcp`), Streamable HTTP,
 stateless. Serves the 2026-07-28 protocol and 2025-era clients (each request stands alone; `GET`/`DELETE` answer
 `405`). Auth is `Authorization: Bearer <token>` where the token is an OAuth access token (`sza_...`) or a personal
 key (`sz_live_...`). Website session tokens are not accepted here. No token or a bad one:
@@ -334,18 +336,18 @@ yearly counter (only if the shop profile is synced) and saves a new customer and
 ### Setup snippets (give these to users)
 
 - **Claude** (claude.ai / Desktop): Settings > Connectors > Add custom connector > URL
-  `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`. Claude opens the Seznik sign-in and consent page.
+  `https://a4-api.seznik.in/mcp`. Claude opens the Seznik sign-in and consent page.
 - **ChatGPT**: Settings > Apps & Connectors > Create (developer mode) > same URL, authentication OAuth.
-- **Claude Code**: `claude mcp add --transport http seznik https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`
+- **Claude Code**: `claude mcp add --transport http seznik https://a4-api.seznik.in/mcp`
   (signs in with OAuth on first use; or add `--header "Authorization: Bearer sz_live_..."` to use a key).
 - **Cursor** (`~/.cursor/mcp.json`), with a personal key from the website (Account > Connected AIs):
   ```json
-  { "mcpServers": { "seznik": { "url": "https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp",
+  { "mcpServers": { "seznik": { "url": "https://a4-api.seznik.in/mcp",
       "headers": { "Authorization": "Bearer sz_live_..." } } } }
   ```
 - **Gemini CLI** (`~/.gemini/settings.json`):
   ```json
-  { "mcpServers": { "seznik": { "httpUrl": "https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp",
+  { "mcpServers": { "seznik": { "httpUrl": "https://a4-api.seznik.in/mcp",
       "headers": { "Authorization": "Bearer sz_live_..." } } } }
   ```
 

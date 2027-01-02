@@ -4,7 +4,7 @@ import { AuthClient } from './auth-client';
 import { AuthError, ApiError, authErrorFrom, NetworkError, OfflineModeError } from './errors';
 import { CollectionAdapter, SyncEngine } from './engine';
 import { createGate } from './gate';
-import { maskEmail, maskPhone, normalizeEmail, normalizePhone } from './identity';
+import { indianMobile, maskEmail, maskPhone, normalizeEmail, normalizePhone } from './identity';
 import type { BlobPort, Clock, CryptoPort, FetchLike, KeyValue, LockRunner, SecureStorage, SocketFactory } from './ports';
 import { AuthSession, DEV_REFRESH } from './session';
 import { countPdfPages, MAX_PRINT_PDF_BYTES, type PrintJob, type PrintJobHint, type PrintJobStatus, uuidV4 } from './print-jobs';
@@ -83,6 +83,8 @@ const PLAN_CHECK_MS = 60 * 60_000;
 type Flow =
   | { kind: 'verify'; email: string; password?: string }
   | { kind: 'phone'; phone: string }
+  /** Create account, step 2: the email is confirmed, the mobile number is not. */
+  | { kind: 'signupPhone'; email: string; password: string; to?: string; problem?: string }
   | { kind: 'reset'; email: string };
 
 /**
@@ -317,15 +319,20 @@ export class SyncController {
         this.flow = { kind: 'verify', email, password };
         return { next: 'confirm', destination: maskEmail(email) };
       }
+      // Left Create account before the SMS code: carry on there.
+      if (error instanceof AuthError && error.code === 'phone_not_confirmed' && email) return this.askSignupPhone(email, password);
       throw error;
     }
   }
 
-  async signUpEmail(email: string, password: string): Promise<AuthNext> {
+  /** Email, password and mobile number. Both get a code: the email first, then the number. */
+  async signUpEmail(email: string, password: string, mobile?: string): Promise<AuthNext> {
     await this.enterConnecting();
     const address = normalizeEmail(email);
     if (!address) throw new AuthError('other', 'Enter a valid email address.');
-    await this.auth.signup({ email: address, password });
+    const phone = mobile === undefined ? undefined : indianMobile(mobile);
+    if (phone === null) throw new AuthError('other', 'Enter a valid Indian mobile number.');
+    await this.auth.signup({ email: address, password, ...(phone ? { phone } : {}) });
     this.flow = { kind: 'verify', email: address, password };
     return { next: 'confirm', destination: maskEmail(address) };
   }
@@ -355,7 +362,49 @@ export class SyncController {
     if (!flow || flow.kind !== 'verify') throw new AuthError('other', 'Start again from the sign-in screen.');
     const pw = flow.password ?? password;
     if (!pw) throw new AuthError('other', 'Type your password to finish.');
-    return this.finish(await this.auth.verifyEmail({ email: flow.email, code: code.trim(), password: pw }));
+    const out = await this.auth.verifyEmail({ email: flow.email, code: code.trim(), password: pw });
+    return out === 'phone_required' ? this.askSignupPhone(flow.email, pw) : this.finish(out);
+  }
+
+  /**
+   * Sends the SMS of Create account and moves on to its code screen. The email code is used up by now, so a refusal
+   * (too many messages, no internet) is shown on that screen, where the code can be asked for again.
+   */
+  private async askSignupPhone(email: string, password: string): Promise<AuthNext> {
+    const flow: Flow = { kind: 'signupPhone', email, password };
+    this.flow = flow;
+    try {
+      flow.to = await this.sendSignupPhone(flow);
+    } catch (error) {
+      flow.problem = error instanceof AuthError ? error.message : 'The SMS could not be sent. Check your internet and ask for the code again.';
+    }
+    return { next: 'code', destination: flow.to };
+  }
+
+  private async sendSignupPhone(flow: { email: string; password: string }, phone?: string): Promise<string | undefined> {
+    try {
+      return await this.auth.signupPhoneStart({ email: flow.email, password: flow.password, ...(phone ? { phone } : {}) });
+    } catch (error) {
+      if (error instanceof AuthError && error.code === 'sms_not_configured') throw new AuthError('other', 'SMS codes are paused for a while. Your account is saved: sign in again later to finish.');
+      throw error;
+    }
+  }
+
+  /** Set while the code screen belongs to Create account: where the SMS went, and why it did not go out. */
+  signupPhone(): { to?: string; problem?: string } | null {
+    return this.flow?.kind === 'signupPhone' ? { to: this.flow.to, problem: this.flow.problem } : null;
+  }
+
+  /** Create account: another mobile number (a typing mistake, or the number already has an account). */
+  async changeSignupPhone(input: string): Promise<{ destination?: string }> {
+    await this.enterConnecting();
+    const flow = this.flow;
+    if (!flow || flow.kind !== 'signupPhone') throw new AuthError('other', 'Start again from the sign-in screen.');
+    const phone = indianMobile(input);
+    if (!phone) throw new AuthError('other', 'Enter a valid Indian mobile number.');
+    flow.to = await this.sendSignupPhone(flow, phone);
+    flow.problem = undefined;
+    return { destination: flow.to };
   }
 
   async resendCode(): Promise<{ destination?: string }> {
@@ -365,6 +414,11 @@ export class SyncController {
     if (flow.kind === 'phone') {
       await this.auth.phoneStart(flow.phone);
       return { destination: maskPhone(flow.phone) };
+    }
+    if (flow.kind === 'signupPhone') {
+      flow.to = await this.sendSignupPhone(flow);
+      flow.problem = undefined;
+      return { destination: flow.to };
     }
     if (flow.kind === 'reset') await this.auth.forgotPassword(flow.email);
     else await this.auth.resendVerification(flow.email);
@@ -384,6 +438,7 @@ export class SyncController {
   async verifyPhoneCode(code: string): Promise<AuthNext> {
     await this.enterConnecting();
     const flow = this.flow;
+    if (flow?.kind === 'signupPhone') return this.finish(await this.auth.signupPhoneVerify({ email: flow.email, password: flow.password, code: code.trim() }));
     if (!flow || flow.kind !== 'phone') throw new AuthError('other', 'Start again from the sign-in screen.');
     return this.finish(await this.auth.phoneVerify(flow.phone, code.trim()));
   }

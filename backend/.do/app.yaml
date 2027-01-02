@@ -23,8 +23,8 @@ alerts:
 envs:
   - { key: NODE_ENV, value: production, scope: RUN_TIME }
   - { key: PUBLIC_API_URL, value: "${APP_URL}", scope: RUN_TIME }   # App Platform fills in the app's own https URL
-  - { key: WEBSITE_URL, value: "https://seznik-a4-web-zeta.vercel.app", scope: RUN_TIME }   # AI-connection consent page + Studio links in AI answers
-  - { key: CORS_ORIGINS, value: "https://seznik-a4-web-zeta.vercel.app,https://seznik-a4-web.vercel.app", scope: RUN_TIME }   # add the real domain later
+  - { key: WEBSITE_URL, value: "https://a4.seznik.in", scope: RUN_TIME }   # AI-connection consent page + Studio links in AI answers
+  - { key: CORS_ORIGINS, value: "https://a4.seznik.in,https://seznik-a4-web-zeta.vercel.app,https://seznik-a4-web.vercel.app", scope: RUN_TIME }   # the older addresses keep working
   - { key: TRUST_PROXY, value: "1", scope: RUN_TIME }   # App Platform's edge is one hop; verify with DEPLOY.md step 7
   # The real client IP for rate limits: App Platform puts it in do-connecting-ip (X-Forwarded-For there holds the
   # ingress server, shared by everyone). This is also the default in production when TRUST_PROXY > 0.
@@ -72,7 +72,7 @@ envs:
 services:
   - name: api
     github:
-      repo: rishi048229/Seznik-A4-
+      repo: SEZNIK-INNOVATIONS/Seznik-A4-
       branch: master
       deploy_on_push: true
     source_dir: backend                  # Docker build context
@@ -109,7 +109,7 @@ jobs:
   - name: migrate
     kind: PRE_DEPLOY
     github:
-      repo: rishi048229/Seznik-A4-
+      repo: SEZNIK-INNOVATIONS/Seznik-A4-
       branch: master
     source_dir: backend
     dockerfile_path: backend/Dockerfile
@@ -120,7 +120,7 @@ workers:
   # Tombstone purge, unused photos, expired tokens/codes, account deletions. Advisory locks make it safe to overlap.
   - name: worker
     github:
-      repo: rishi048229/Seznik-A4-
+      repo: SEZNIK-INNOVATIONS/Seznik-A4-
       branch: master
       deploy_on_push: true
     source_dir: backend

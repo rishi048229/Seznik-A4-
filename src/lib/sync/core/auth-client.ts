@@ -40,7 +40,7 @@ export class AuthClient {
     return this.call('GET', '/v1/auth/config').then(parseCapabilities);
   }
 
-  async signup(input: { email: string; password: string; name?: string }): Promise<void> {
+  async signup(input: { email: string; password: string; phone?: string; name?: string }): Promise<void> {
     await this.call('POST', '/v1/auth/signup', input);
   }
 
@@ -48,8 +48,21 @@ export class AuthClient {
     await this.call('POST', '/v1/auth/resend-verification', { email });
   }
 
-  verifyEmail(input: { email: string; code: string; password: string }): Promise<AuthSessionTokens> {
-    return this.call('POST', '/v1/auth/verify-email', { ...input, ...this.device() }).then(parseAuthSession);
+  /** 'phone_required': the email is confirmed, the mobile number given at sign-up is next. */
+  async verifyEmail(input: { email: string; code: string; password: string }): Promise<AuthSessionTokens | 'phone_required'> {
+    const out = await this.call('POST', '/v1/auth/verify-email', { ...input, ...this.device() });
+    if (out && typeof out === 'object' && (out as { status?: unknown }).status === 'phone_required') return 'phone_required';
+    return parseAuthSession(out);
+  }
+
+  /** Sign-up, step 2: sends the SMS (to another number when `phone` is given). Answers with the masked number. */
+  async signupPhoneStart(input: { email: string; password: string; phone?: string }): Promise<string | undefined> {
+    const out = (await this.call('POST', '/v1/auth/signup-phone/start', input)) as { to?: unknown };
+    return typeof out.to === 'string' ? out.to : undefined;
+  }
+
+  signupPhoneVerify(input: { email: string; password: string; code: string }): Promise<AuthSessionTokens> {
+    return this.call('POST', '/v1/auth/signup-phone/verify', { ...input, ...this.device() }).then(parseAuthSession);
   }
 
   login(identifier: string, password: string): Promise<AuthSessionTokens> {

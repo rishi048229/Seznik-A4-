@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { listenForSmsCode } from 'thermal-printer';
 
 import { AuthShell } from '@/components/auth-scene/auth-shell';
 import { CodeBoxes, FootText, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote } from '@/components/auth-scene/scene-fields';
@@ -18,6 +19,8 @@ export default function VerifyScreen() {
 
   const confirm = (value: string) =>
     void run(async () => {
+      // The mobile number's code goes out as soon as this one is right: listen for it before that.
+      listenForSmsCode();
       const next = await controller.confirmCode(value, password || undefined);
       await finish(nextKind(next), () => goNext(next));
     });

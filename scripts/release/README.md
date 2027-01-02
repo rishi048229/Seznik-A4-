@@ -55,7 +55,7 @@ the regenerated `android/` folder.
 
 ## 3. Over-the-air updates, cleartext HTTP, backup and ABIs
 
-Over-the-air updates are **on**: the app looks at `https://seznik-a4-web-zeta.vercel.app/app-updates/<version>/android.update`
+Over-the-air updates are **on**: the app looks at `https://a4.seznik.in/app-updates/<version>/android.update`
 each time it starts, downloads a newer update in the background and uses it at the next start. JavaScript, words
 and pictures can be fixed this way. Anything native (a new library, a permission, printer code in Kotlin or Java)
 needs a new version on Google Play.

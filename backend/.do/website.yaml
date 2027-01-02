@@ -16,7 +16,7 @@ domains:
 static_sites:
   - name: website
     github:
-      repo: rishi048229/Seznik-A4-
+      repo: SEZNIK-INNOVATIONS/Seznik-A4-
       branch: master
       deploy_on_push: true
     # The website imports shared code from ../src (phone app), so it installs both package trees.

@@ -54,6 +54,7 @@ export class OfflineModeError extends Error {
 export type AuthErrorCode =
   | 'invalid_credentials'
   | 'not_confirmed'
+  | 'phone_not_confirmed'
   | 'bad_code'
   | 'password_policy'
   | 'wrong_password'
@@ -98,6 +99,7 @@ export function authErrorFrom(status: number, code: string, serverMessage: strin
     return new AuthError('rate_limited', `Too many attempts. Try again in ${waitText(retryAfterSec)}.`, retryAfterSec);
   }
   if (code === 'email_not_verified') return new AuthError('not_confirmed', 'Verify your email first. We can send the code again.');
+  if (code === 'phone_not_verified') return new AuthError('phone_not_confirmed', 'Confirm your mobile number to finish your account.');
   if (code === 'wrong_password') return new AuthError('wrong_password', 'Your current password is not right.');
   if (code === 'confirm_required') return new AuthError('other', msg ?? 'Confirm it is you first.');
   if (code === 'plan_required' || status === 402) return new AuthError('plan_required', 'Cloud sync is part of the Professional plan.');

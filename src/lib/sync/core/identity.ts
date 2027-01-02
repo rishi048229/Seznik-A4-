@@ -15,6 +15,12 @@ export function normalizePhone(input: string, defaultCountry = '+91'): string | 
   return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
 }
 
+/** A mobile number we can send an SMS to: Indian numbers only. */
+export function indianMobile(input: string): string | null {
+  const phone = normalizePhone(input);
+  return phone && /^\+91[6-9]\d{9}$/.test(phone) ? phone : null;
+}
+
 export function normalizeEmail(input: string): string | null {
   const email = input.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : null;

@@ -76,7 +76,7 @@ Keep both in a password manager. Never commit them.
 1. Install `doctl` and sign in (`doctl auth init`), or use the web console (Create App -> from a spec).
 2. Edit `backend/.do/app.yaml`: replace every `CHANGE_ME.in` (domain, `PUBLIC_API_URL`, `CORS_ORIGINS`,
    `EMAIL_FROM`, `EMAIL_REPLY_TO`). Do **not** put secrets in the file.
-3. Give DigitalOcean access to the GitHub repo `rishi048229/Seznik-A4-` (it asks on first create).
+3. Give DigitalOcean access to the GitHub repo `SEZNIK-INNOVATIONS/Seznik-A4-` (it asks on first create).
 4. Create the app:
    ```
    doctl apps create --spec backend/.do/app.yaml

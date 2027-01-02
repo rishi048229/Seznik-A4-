@@ -29,6 +29,8 @@ export interface Config {
   msg91TemplateId?: string;
   msg91Api: 'flow' | 'otp';
   corsOrigins: string[];
+  /** Create account needs a mobile number too (when SMS works). On in production; SIGNUP_PHONE=false turns it off. */
+  signupPhone: boolean;
   publicApiUrl: string;
   /** The website (consent page for AI connections, Studio links in AI answers). Origin, no trailing slash. */
   websiteUrl: string;
@@ -129,8 +131,9 @@ export function loadConfig(env: Env = process.env): Config {
     msg91Api: env.MSG91_API === 'otp' ? 'otp' : 'flow',
     // A page on somebody's own computer never gets to call the live API, even if a test address is left in the setting.
     corsOrigins: list(env.CORS_ORIGINS).filter((o) => !prod || !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(o)),
+    signupPhone: env.SIGNUP_PHONE !== undefined ? bool(env.SIGNUP_PHONE) : prod,
     publicApiUrl: (env.PUBLIC_API_URL || `http://127.0.0.1:${int(env.PORT, 8080)}`).replace(/\/+$/, ''),
-    websiteUrl: (env.WEBSITE_URL || 'https://seznik-a4-web-zeta.vercel.app').replace(/\/+$/, ''),
+    websiteUrl: (env.WEBSITE_URL || 'https://a4.seznik.in').replace(/\/+$/, ''),
     trustProxy: env.TRUST_PROXY === 'true' ? 1 : Math.max(0, int(env.TRUST_PROXY, 0)),
     clientIpHeader: undefined,
     sms: {

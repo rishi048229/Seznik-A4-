@@ -88,7 +88,7 @@ describe('migrations', () => {
     const owner = await Harness.create({ rls: false }); // migrations run as the database owner, not as seznik_app
     expect(await migrate(owner.kit.handle.migrateTarget, migrationsDir())).toEqual([]);
     const v = await owner.kit.deps.db.query('select version from schema_migrations order by version');
-    expect(v.rows.map((r: any) => r.version)).toEqual(['001_init.sql', '002_server.sql', '003_print_jobs.sql', '004_plus_200mb.sql', '005_mcp.sql', '006_assistant.sql', '007_tools_usage.sql', '008_audit_fixes.sql', '009_audit2.sql', '010_audit3.sql', '011_far_print.sql', '012_free_five.sql', '013_billing.sql', '014_professional.sql']);
+    expect(v.rows.map((r: any) => r.version)).toEqual(['001_init.sql', '002_server.sql', '003_print_jobs.sql', '004_plus_200mb.sql', '005_mcp.sql', '006_assistant.sql', '007_tools_usage.sql', '008_audit_fixes.sql', '009_audit2.sql', '010_audit3.sql', '011_far_print.sql', '012_free_five.sql', '013_billing.sql', '014_professional.sql', '015_signup_phone.sql']);
     await owner.close();
   });
 });

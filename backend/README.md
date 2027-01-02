@@ -40,14 +40,14 @@ and listed at `GET /dev/outbox`. See the end of [API.md](API.md).
 
 ## MCP: connect your AI
 
-The API is also an MCP server at `<PUBLIC_API_URL>/mcp` (live: `https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`).
+The API is also an MCP server at `<PUBLIC_API_URL>/mcp` (live: `https://a4-api.seznik.in/mcp`).
 Claude, ChatGPT, Cursor, Gemini CLI and Claude Code can find bills, make GST bills and print them for a Professional user.
 Code: `server/mcp/` (OAuth server, tokens, tools), `db/005_mcp.sql`, widget HTML in `server/mcp-app/workspace.html`.
 Full contract and setup snippets: [API.md, "MCP"](API.md).
 
 - Claude / ChatGPT: add a custom connector with the URL above; sign-in and consent happen on the website
   (`WEBSITE_URL/connect/authorize`).
-- Claude Code: `claude mcp add --transport http seznik https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp`
+- Claude Code: `claude mcp add --transport http seznik https://a4-api.seznik.in/mcp`
 - Cursor / Gemini CLI: make a personal key on the website (Account > Connected AIs) and put
   `"headers": { "Authorization": "Bearer sz_live_..." }` next to the URL in `mcp.json` / `settings.json`.
 

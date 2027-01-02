@@ -548,7 +548,7 @@ function Assistant() {
 
 /* ------------------------------------------------------------------ MCP */
 
-const MCP_CMD = 'claude mcp add --transport http --scope user seznik https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp';
+const MCP_CMD = 'claude mcp add --transport http --scope user seznik https://a4-api.seznik.in/mcp';
 
 function Mcp() {
   const reduce = useReducedMotion();

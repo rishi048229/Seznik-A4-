@@ -8,20 +8,18 @@ Copy these into Play Console. Everything here describes version 1.0.0. Parts mar
 2. **OWNER** Have the legal pages read by a lawyer or your CA. They are written from what the app does; they are not legal advice.
 3. The app name is **Seznik A4**. The name can be changed later in Play Console. The package name `com.a4print.app` can never be changed.
 4. Deploy the website, so Google can open the links in section 1.
-5. **OWNER** Find the upload key (`.jks` or `.keystore` file, its alias and passwords) used for the version already in Play. Put it on this computer with a `keystore.properties` file in the project folder. Without it the build is signed with a test key and Google refuses it. If the key is lost, the Play account owner can ask for a new one: Play Console, App integrity, Request upload key reset.
+5. This is a **new app** in Play Console (`com.a4print.app`, made on 2 January 2027), so no old upload key is needed. I make the upload key; keep a second copy of it in a safe place.
 
 ## 1. Links Google asks for
 
 | Field in Play Console | Link |
 |---|---|
-| Privacy policy | https://seznik-a4-web-zeta.vercel.app/privacy |
-| Account deletion (Data safety) | https://seznik-a4-web-zeta.vercel.app/delete-account |
-| Website | https://seznik-a4-web-zeta.vercel.app |
-| Terms and conditions (link from the description) | https://seznik-a4-web-zeta.vercel.app/terms |
-| Refunds (Razorpay asks for this one) | https://seznik-a4-web-zeta.vercel.app/refunds |
-| Contact (Razorpay asks for this one) | https://seznik-a4-web-zeta.vercel.app/contact |
-
-If you move to your own domain, change them here and in Play Console.
+| Privacy policy | https://a4.seznik.in/privacy |
+| Account deletion (Data safety) | https://a4.seznik.in/delete-account |
+| Website | https://a4.seznik.in |
+| Terms and conditions (link from the description) | https://a4.seznik.in/terms |
+| Refunds (Razorpay asks for this one) | https://a4.seznik.in/refunds |
+| Contact (Razorpay asks for this one) | https://a4.seznik.in/contact |
 
 ## 2. App access (reviewer login)
 
@@ -46,7 +44,7 @@ Choosing an age group under 18 puts the app under Google's Families rules, which
 
 ## 5. Content rating (IARC form)
 
-Category: **Utility, productivity, communication or other.**
+Category: **All other app types.**
 
 | Question | Answer |
 |---|---|
@@ -57,7 +55,7 @@ Category: **Utility, productivity, communication or other.**
 | Gambling, or simulated gambling | No |
 | Users can interact or exchange content with each other | No |
 | Shares the user's location with others | No |
-| Lets users buy digital goods | Yes, once Professional is on sale in the app |
+| Lets users buy digital goods | No. Change to Yes when Professional is sold inside the app |
 
 ## 6. Data safety form
 
@@ -67,7 +65,7 @@ Category: **Utility, productivity, communication or other.**
 |---|---|
 | Does the app collect or share user data? | Yes |
 | Is all data encrypted in transit? | Yes |
-| How can users create an account? | Username and password; and OAuth if Google sign-in is on |
+| How can users create an account? | Username and password; and Username and other authentication (SMS code). Add OAuth if Google sign-in is switched on |
 | Can users ask for their data to be deleted? | Yes, in the app and at the link in section 1 |
 
 **Data types.** "Shared" is **No** for every row: our hosting and SMS companies are service providers, and a connected AI app only gets what the user approves.
@@ -75,8 +73,8 @@ Category: **Utility, productivity, communication or other.**
 | Data type | Collected | Required? | Why |
 |---|---|---|---|
 | Name | Yes | Optional | Account management |
-| Email address | Yes | Optional (or phone) | Account management |
-| Phone number | Yes | Optional (or email) | Account management |
+| Email address | Yes | Optional (an account can be made with only a phone number) | Account management |
+| Phone number | Yes | Required (every new account confirms one) | Account management |
 | User IDs | Yes | Required | Account management, app functionality |
 | Purchase history | Yes, once Professional is on sale | Optional | App functionality (which plan is on) |
 | Photos | Yes, Professional sync only | Optional | App functionality |
@@ -98,6 +96,7 @@ Category: **Utility, productivity, communication or other.**
 | Camera | Only when the user takes a photo or scans a page. |
 | Notifications | Only when the user sets a paper reminder in the shop. The phone makes the reminder itself; nothing is sent from a server. |
 | Start at boot | Puts the user's paper reminder back after the phone restarts. |
+| Wake lock | Keeps the phone awake while a page sent from another app's Print menu is printing. |
 | Vibrate, Internet | Small touch feedback; sign-in and sync. |
 
 ## 8. Other declarations
@@ -143,6 +142,8 @@ Do not use a government emblem, the word "official", or a court or police logo i
 > PRINT
 > • Bluetooth printing on A4 rolls, sheets and black mark paper
 > • Preview every page before it prints
+> • Print from other apps with Android's own Print menu
+> • On the free plan, pages made in the app have a small "Powered by Seznik A4" at the bottom. Your own files never do
 >
 > SEZNIK SHOP
 > • See Seznik printers, paper rolls and sheets, and buy them on Amazon
@@ -154,7 +155,7 @@ Do not use a government emblem, the word "official", or a court or police logo i
 > Templates are general formats, not legal, tax or financial advice. The app is not connected to any government office.
 >
 > Printing needs a supported Seznik A4 thermal printer, sold separately.
-> Terms: https://seznik-a4-web-zeta.vercel.app/terms
+> Terms: https://a4.seznik.in/terms
 
 **Category:** Productivity. **Tags:** Document editor, PDF, Printing.
 
@@ -177,7 +178,7 @@ Say "Claude", "ChatGPT" or "Professional" in the listing only when that feature 
 
 ## 10. Upload
 
-Google takes an app bundle (`.aab`), not the APK, signed with the same upload key as the version already in Play. The new build must have a higher version code than the last one uploaded. This build is version 1.0.0 with version code 54. **OWNER** Look in Play Console, App bundle explorer: if the last code there is 54 or more, tell me the number and I raise it.
+Google takes an app bundle (`.aab`), not the APK, signed with our upload key. This build is version 1.0.0 with version code 54. Every later upload needs a higher code.
 
 ## 11. Selling Professional
 

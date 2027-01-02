@@ -9,7 +9,7 @@ import type { McpActivityItem, McpConnection, McpScope } from './types';
  * `plan` (Allow answers 402 plan_required), `offline` (no connection).
  */
 
-const SERVER_URL = 'https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp';
+const SERVER_URL = 'https://a4-api.seznik.in/mcp';
 const MIN = 60_000;
 const now = Date.now();
 

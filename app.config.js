@@ -17,7 +17,7 @@
  * scripts/release/README.md. scripts/release/configure-android.js applies the same rule to an existing android/
  * folder, so a build does not need `expo prebuild`.
  */
-const WEBSITE = 'https://seznik-a4-web-zeta.vercel.app';
+const WEBSITE = 'https://a4.seznik.in';
 /** Where phones with this version look for updates. */
 const updateUrl = (version, site = WEBSITE) => `${site}/app-updates/${version}/android.update`;
 /** This computer, from a phone on USB (adb reverse tcp:3010 tcp:3010). */

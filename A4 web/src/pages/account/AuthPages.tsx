@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
-import { passwordProblem } from '@/lib/sync/core/identity';
+import { indianMobile, passwordProblem } from '@/lib/sync/core/identity';
 import { AuthScene } from '~/components/auth-scene/AuthScene';
 import { CodeBoxes, GhostButton, OrDivider, PasswordField, SceneButton, SceneField, SceneFoot, SceneLink, SceneNote, StrengthMeter } from '~/components/auth-scene/fields';
 import { GoogleG, PhoneIcon } from '~/components/auth-scene/parts';
@@ -118,10 +118,11 @@ export function PasswordSignIn() {
   );
 }
 
-/** /auth/sign-up: email and password; a code is emailed to confirm it. */
+/** /auth/sign-up: email, mobile number and password. The email gets a code first, then the number gets one by SMS. */
 export function SignUp() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const action = useAction();
@@ -130,28 +131,32 @@ export function SignUp() {
   const [params] = useSearchParams();
   const nextParam = params.get('next');
   useEffect(() => rememberNext(nextParam), [nextParam]);
+  // Without SMS on the server there is only the email to confirm.
+  const askPhone = !caps || caps.phone;
+  const phoneProblem = phone.replace(/\D/g, '').length >= 10 && !indianMobile(phone) ? 'Enter a 10-digit Indian mobile number.' : null;
   const mismatch = again !== '' && again !== password;
   const problem = password ? passwordProblem(password) : null;
   return (
-    <AuthCard title="Create account" caption="Free. One account for the website and the phone app." back="/auth" busy={action.busy} error={action.error} done={done} doneTitle="Code sent" doneSub="Check your email for a 6-digit code.">
+    <AuthCard title="Create account" caption={askPhone ? 'Free, for the website and the phone app. We send a code to your email, then one to your mobile.' : 'Free. One account for the website and the phone app.'} back="/auth" busy={action.busy} error={action.error} done={done} doneTitle="Code sent" doneSub="Check your email for a 6-digit code.">
       <form
         className="as-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void action.run(async () => {
-            const next = await syncController().signUpEmail(email, password);
+            const next = await syncController().signUpEmail(email, password, askPhone ? phone : undefined);
             await finish(nextKind(next), () => goNext(navigate, next));
           });
         }}>
         <SceneField label="Email" type="email" value={email} onChange={setEmail} placeholder="you@example.com" autoComplete="email" inputMode="email" />
+        {askPhone ? <SceneField label="Mobile number" type="tel" value={phone} onChange={setPhone} placeholder="98765 43210" autoComplete="tel" inputMode="tel" error={phoneProblem} /> : null}
         <div>
           <PasswordField label="Password" value={password} onChange={setPassword} placeholder="At least 8 characters" autoComplete="new-password" hint={problem ?? undefined} />
           <StrengthMeter password={password} />
         </div>
         <PasswordField label="Repeat password" value={again} onChange={setAgain} autoComplete="new-password" error={mismatch ? 'The two passwords are different.' : null} />
         <ErrorText message={action.error} />
-        <SceneButton busy={action.busy} disabled={!email.trim() || !!problem || !password || password !== again}>
+        <SceneButton busy={action.busy} disabled={!email.trim() || (askPhone && !indianMobile(phone)) || !!problem || !password || password !== again}>
           Create account
         </SceneButton>
       </form>
@@ -159,7 +164,7 @@ export function SignUp() {
       <GoogleButton action={action} google={google} finish={finish} />
       {caps?.phone ? (
         <GhostButton to="/auth">
-          <PhoneIcon /> Use a mobile number
+          <PhoneIcon /> Use only a mobile number
         </GhostButton>
       ) : null}
       <span className="as-spacer" />
@@ -295,7 +300,11 @@ export function PhoneCode() {
   const [params] = useSearchParams();
   const [code, setCode] = useState('');
   const [sent, setSent] = useState<string | null>(null);
-  const [wait, setWait] = useState(RESEND_AFTER);
+  /** Create account: the email is confirmed, this is the second code. */
+  const [signup, setSignup] = useState(() => syncController().signupPhone());
+  const [wait, setWait] = useState(signup?.problem ? 0 : RESEND_AFTER);
+  /** The other number being typed (Create account only). */
+  const [other, setOther] = useState<string | null>(null);
   const action = useAction();
   const { done, finish } = useFinish();
   useEffect(() => {
@@ -320,21 +329,44 @@ export function PhoneCode() {
     setCode(value);
     if (value.length === 6 && value !== code) check(value);
   };
+  const sentAgain = (to?: string) => {
+    setSignup(syncController().signupPhone());
+    setOther(null);
+    setCode('');
+    setSent(to ? `A new code was sent to ${to}.` : 'A new code was sent.');
+    setWait(RESEND_AFTER);
+  };
+  const caption = !signup
+    ? 'We sent it by SMS. It is checked as soon as you type the last digit.'
+    : signup.to
+      ? `Your email is confirmed. Now type the code we sent by SMS to ${signup.to}.`
+      : 'Your email is confirmed. Your mobile number is next.';
   return (
-    <AuthCard title="Enter the code" caption="We sent it by SMS. It is checked as soon as you type the last digit." back="/auth" screenKey="phone-code" busy={action.busy} error={action.error} done={done}>
+    <AuthCard title={signup ? 'Confirm your mobile' : 'Enter the code'} caption={caption} back="/auth" screenKey="phone-code" busy={action.busy} error={action.error} done={done}>
       <form
         className="as-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (code.length === 6) check(code);
+          if (other !== null) {
+            if (indianMobile(other)) void action.run(async () => sentAgain((await syncController().changeSignupPhone(other)).destination));
+          } else if (code.length === 6) check(code);
         }}>
         <CodeBoxes label="SMS code" value={code} onChange={type} disabled={action.busy} />
-        <ErrorText message={action.error} />
+        <ErrorText message={action.error ?? (sent ? null : (signup?.problem ?? null))} />
         {sent ? <SceneNote>{sent}</SceneNote> : null}
-        <SceneButton busy={action.busy} disabled={code.length < 6}>
-          Sign in
-        </SceneButton>
+        {other === null ? (
+          <SceneButton busy={action.busy} disabled={code.length < 6}>
+            {signup ? 'Confirm' : 'Sign in'}
+          </SceneButton>
+        ) : (
+          <>
+            <SceneField label="Your mobile number" type="tel" value={other} onChange={setOther} placeholder="98765 43210" autoComplete="tel" inputMode="tel" />
+            <SceneButton busy={action.busy} disabled={!indianMobile(other)}>
+              Send the code to this number
+            </SceneButton>
+          </>
+        )}
         <SceneFoot>
           {wait > 0 ? (
             <span>Send the code again in {wait} s</span>
@@ -343,9 +375,7 @@ export function PhoneCode() {
               disabled={action.busy}
               onClick={() =>
                 void action.run(async () => {
-                  await syncController().resendCode();
-                  setSent('A new code was sent.');
-                  setWait(RESEND_AFTER);
+                  sentAgain((await syncController().resendCode()).destination);
                 })
               }>
               Send the code again
@@ -353,7 +383,15 @@ export function PhoneCode() {
           )}
         </SceneFoot>
         <SceneFoot>
-          <Link to="/auth">Change the number</Link>
+          {!signup ? (
+            <Link to="/auth">Change the number</Link>
+          ) : other === null ? (
+            <SceneLink disabled={action.busy} onClick={() => setOther('')}>
+              Change the number
+            </SceneLink>
+          ) : (
+            <SceneLink onClick={() => setOther(null)}>Keep the number</SceneLink>
+          )}
         </SceneFoot>
       </form>
     </AuthCard>

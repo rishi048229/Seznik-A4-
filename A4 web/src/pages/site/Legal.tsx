@@ -136,7 +136,7 @@ export function Privacy() {
         <li>Vercel: delivers this website. Like any web host it sees the IP address of each visit.</li>
         <li>Google Play and Razorpay: take the payment when you buy a paid plan.</li>
         <li>Resend: sends sign-in codes and account emails.</li>
-        <li>MSG91: sends SMS codes, only if you sign in with a mobile number.</li>
+        <li>MSG91: sends SMS codes, when you create an account with a mobile number or sign in with one.</li>
         <li>Google: only if you choose &quot;Continue with Google&quot;.</li>
       </ul>
       <p>

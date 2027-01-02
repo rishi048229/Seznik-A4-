@@ -31,7 +31,7 @@ const CHATGPT = AI_GUIDE_APPS.find((a) => a.id === 'chatgpt')!;
 const KEY_PLACEHOLDER = '<your Seznik key>';
 
 /** The page any AI agent can read and follow to connect itself (served from public/mcp.md). */
-const SETUP_DOC = `${typeof window === 'undefined' ? 'https://seznik-a4-web-zeta.vercel.app' : window.location.origin}/mcp.md`;
+const SETUP_DOC = `${typeof window === 'undefined' ? 'https://a4.seznik.in' : window.location.origin}/mcp.md`;
 const SETUP_PROMPT = `Connect Seznik A4 to this AI. Fetch ${SETUP_DOC} and follow it.`;
 
 /** Cursor's one-click install link: base64 of the mcp.json entry. */
@@ -347,7 +347,7 @@ export function ConnectedAis() {
                     <pre className="ai-prompt">{SETUP_PROMPT}</pre>
                   </div>
                   <div className="ai-quick-row">
-                    <a className="ai-btn ai-btn-primary" href={cursorInstallLink(serverUrl || 'https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp')}>
+                    <a className="ai-btn ai-btn-primary" href={cursorInstallLink(serverUrl || 'https://a4-api.seznik.in/mcp')}>
                       <Plug size={14} /> Add to Cursor
                     </a>
                     <a className="ai-btn" href={SETUP_DOC} target="_blank" rel="noreferrer">

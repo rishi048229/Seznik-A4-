@@ -4,7 +4,7 @@
  * backend/scripts/ai-questions.mts, so add one only if it passes there.
  * Steps checked against the apps' own help pages in December 2026 (links in src/app/ai.tsx).
  */
-export const SEZNIK_AI_ADDRESS = 'https://seznik-a4-api-d2d6s.ondigitalocean.app/mcp';
+export const SEZNIK_AI_ADDRESS = 'https://a4-api.seznik.in/mcp';
 
 export type AiGuideApp = { id: 'claude' | 'chatgpt' | 'gemini'; name: string; where: string; steps: readonly string[]; shows: readonly AiShow[] };
 
